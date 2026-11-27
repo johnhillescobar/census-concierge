@@ -599,6 +599,17 @@ def test_no_other_phase_needs_the_approval_row_or_writes_to_jira(
     assert comments == []
 
 
+@pytest.mark.parametrize("phase", ["gate1", "gate2", "final"])
+def test_another_phase_stopped_by_moved_criteria_posts_no_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], phase: str
+) -> None:
+    # Only the implement brief reports a block on the ticket; a later phase stops in silence.
+    fields = {"status": OPEN, "description": doc(DESCRIPTION + "\nAC3. New.")}
+    manifest = RECORDED + approval_toml(**APPROVAL)
+    assert run_main(tmp_path, monkeypatch, fields, manifest, phase, "CC-9") == 1
+    assert comments == []
+
+
 def test_a_closed_ticket_gets_no_blocked_comment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
 ) -> None:
