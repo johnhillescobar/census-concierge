@@ -25,36 +25,72 @@ id = "AC1"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "the playbook says the owner-started session only coordinates and each phase runs in a fresh agent through the host's delegation tool; implementation may be delegated; permission bypasses stay banned"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). test_process.py 45 passed; mutations owner-session-implements, bypass-ban-dropped, implement-brief-keeps-the-session GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["docs/playbooks/run-slice.md", "scripts/brief.py", ".claude/settings.json", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC2"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "the playbook lists the commands a delegated agent needs; .claude/settings.json allows them and denies the Jira connectors' write tools"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). test_process.py 45 passed; mutations allow-anything-uv, powershell-entry-missing, listed-git-push, listed-any-uv-run, listed-jira-transition, jira-write-tool-allowed GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["docs/playbooks/run-slice.md", "scripts/brief.py", ".claude/settings.json", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC3"
 status = "NOT RUN"
 command = 'uv run python scripts/brief.py implement CC-146'
 expected = "implement exits non-zero unless the closure file holds an [[approval]] row (date, owner, criteria_sha256) for the live criteria; when blocked it posts one Blocked comment, never a duplicate, and exits non-zero"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). live implement brief exit 0 with the approval row, exit 1 and one intercepted Blocked comment without it, nothing posted (newest ticket comment unchanged); test_brief.py 76 passed; 14 brief mutations GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["scripts/brief.py", "scripts/closure.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC4"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_closure_gate.py -q'
 expected = "the closure check fails past 4 Gate 2 transcripts (every gate2*.txt except fix and mutation records), counting only files git added after the cap landed, unless an owner amendment row allows more"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). test_closure_gate.py 198 passed; 19 cap mutations GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["scripts/closure.py", "api/tests/test_closure_gate.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC5"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "the playbook says a new requirement or reversal during a ticket becomes a new ticket, and a red final run gets one fix cycle"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). test_process.py 45 passed; mutations new-requirement-stays-in-ticket, two-fix-cycles, playbook-cap-wrong GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["docs/playbooks/run-slice.md", "scripts/closure.py", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC6"
 status = "NOT RUN"
 command = 'uv run pytest -q -m "not integration"'
 expected = "as amended: the three context entries and their code and tests are deleted; the Gate 2 gate and its tests live in their own files"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). only .claude/hooks/gate2.py tracked, settings hooks = PreToolUse -> gate2.py only; mutation context-hook-rewired GOOD; full test line run 1: 3 failed (wall-clock rerank tests, unchanged files, under load), run 2: 2330 passed"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = [".claude/hooks/gate2.py", ".claude/settings.json", "api/tests/test_gate2_hook.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "AC7"
@@ -73,21 +109,43 @@ id = "AC9"
 status = "NOT RUN"
 command = 'uv run python scripts/check_budgets.py --structural-only'
 expected = "prescriptive docs end at or under 1820 lines"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). doc lines 1819 <= 1820, all budgets met"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["docs/playbooks/run-slice.md", "budgets.toml"]
 
 [[row]]
 id = "TC1"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_brief.py -q'
 expected = "the implement brief for a ticket with no approval row exits non-zero"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). the no-approval test passes; mutation implement-without-approval-starts GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["scripts/brief.py", "scripts/closure.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "TC2"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_closure_gate.py -q'
 expected = "a ticket with one Gate 2 transcript over the cap fails the closure check; CC-104's existing ten do not"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). cap tests pass, mutations cap-not-checked, cap-is-five, no-exemption-before-cap GOOD; real history: CC-104's 10 transcripts on cc-104/structured-geography 178c158 count 0"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = ["scripts/closure.py", "api/tests/test_closure_gate.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
 
 [[row]]
 id = "TC3"
 status = "NOT RUN"
 command = "make check (no make on this machine: the Makefile's check recipe lines)"
 expected = "make check passes with the hook and its test removed (as amended by AC6)"
+observed = "Gate 1 PASS at 80c5046; stays NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one). every check recipe line exit 0 (ruff, format, mypy, invariants, web, client, budgets); the test line as AC6 (run 1 3 failed, run 2 passed)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt" }]
+tested_head = "80c5046d79ac501432c8edb822f8771df34bdd1f"
+affects = [".claude/hooks/gate2.py", ".claude/settings.json", "api/tests/test_gate2_hook.py", "scripts/brief.py", "scripts/closure.py", "docs/playbooks/run-slice.md"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt" }
