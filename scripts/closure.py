@@ -11,7 +11,8 @@ whole: every required ID has a row, every row is PASS (or AMENDED by a dated own
 evidence exists and still hashes the same, it names the head it was tested at, a new test names its
 mutation check, evidence is not stale against the files the row says it covers, and, to close, the
 post-merge E2E ran on a commit that is on the base ref. Reviewers still verify the substance of a
-row. This cannot stop a human from closing a ticket in Jira directly.
+row. It also holds the ticket's Gate 2 transcripts to GATE2_CAP. This cannot stop a human from
+closing a ticket in Jira directly.
 
     required = ["AC1", "TC1"]      the ids this manifest claims to cover; each needs a row
     approved_ids, approved_sha256  the criteria approved at pre-flight (scripts/brief.py); each
@@ -20,8 +21,10 @@ row. This cannot stop a human from closing a ticket in Jira directly.
              new_tests mutation reviewer
              (every row but an AMENDED one names its command)
              (a PASS row pins every evidence entry and its mutation check: {path, sha256})
-    [[amendment]]  id date owner reason destination [criteria_sha256]
-             (with criteria_sha256 it re-approves the criteria text; it removes no row from scope)
+    [[approval]]  date owner criteria_sha256      the owner's approval (scripts/brief.py)
+    [[amendment]]  id date owner reason destination [criteria_sha256] [gate2_cap]
+             (with criteria_sha256 it re-approves the criteria text, with gate2_cap it allows
+             that many Gate 2 transcripts; with either it removes no row from scope)
     [post_merge]   e2e main_head
 """
 
@@ -39,6 +42,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUSES = {"PASS", "FAIL", "NOT RUN", "UNKNOWN", "AMENDED"}
+GATE2_CAP = 4  # two rounds, each a cold and an invariants transcript
+CAP_LANDED = datetime(2026, 11, 27, 3, 0, tzinfo=UTC)  # a transcript git added by then is exempt
 ROW_FIELDS = ("expected", "observed", "tested_head", "reviewer")  # what a PASS row also needs
 GitFn = Callable[..., subprocess.CompletedProcess[str]]
 HEX = set("0123456789abcdef")
@@ -252,6 +257,49 @@ def amendment_problems(amendment: dict[str, Any]) -> list[str]:
     return missing
 
 
+def approval_problems(approval: dict[str, Any]) -> list[str]:
+    """The fields an owner approval lacks: ISO date, owner, criteria_sha256."""
+    missing = [k for k in ("date", "owner", "criteria_sha256") if not approval.get(k)]
+    try:
+        date.fromisoformat(str(approval.get("date")))
+    except ValueError:
+        missing.append("date (ISO)")
+    return missing
+
+
+def gate2_transcripts(root: Path, key: str, git: GitFn) -> list[str]:
+    """The ticket's transcripts that count against the cap: every gate2*.txt in its evidence
+    folders except the fix and mutation records, whatever else the name says, unless git added
+    it before the cap landed. The date is the author date of the first commit that added the
+    path, which a rebase keeps. A file git has not committed counts."""
+    folders = [root / "evidence" / key.lower(), *(root / "evidence").glob(f"*/{key.lower()}")]
+    found: list[str] = []
+    for path in sorted(p for folder in folders for p in folder.rglob("*")):
+        name = path.name.lower()
+        if not (name.startswith("gate2") and name.endswith(".txt") and path.is_file()):
+            continue
+        if "fixes" in name or "mutations" in name:
+            continue
+        rel = path.relative_to(root).as_posix()
+        log = git(root, "log", "--full-history", "--diff-filter=A", "--format=%at", "--", rel)
+        added = [] if log.returncode else [int(t) for t in log.stdout.split()]
+        if not added or min(added) > CAP_LANDED.timestamp():
+            found.append(rel)
+    return found
+
+
+def _cap_problems(key: str, amendments: list[dict[str, Any]], root: Path, git: GitFn) -> list[str]:
+    raised = [a.get("gate2_cap") for a in amendments if not amendment_problems(a)]
+    cap = max([GATE2_CAP, *(n for n in raised if type(n) is int)])
+    found = gate2_transcripts(root, key, git)
+    if len(found) <= cap:
+        return []
+    return [
+        f"gate 2: {len(found)} transcripts, over the cap of {cap} ({', '.join(found)}); only "
+        "an owner [[amendment]] row with gate2_cap allows more"
+    ]
+
+
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
 
@@ -423,15 +471,20 @@ def problems(
             if missing
             else []
         )
-    # An amendment that re-approves the criteria text (criteria_sha256) adds or rewords scope; it
-    # does not remove its id, so it cannot stand in for that row's evidence.
-    amended = {str(a.get("id")) for a in amendments if not a.get("criteria_sha256")}
+    # An amendment that re-approves the criteria text (criteria_sha256) adds or rewords scope, and
+    # one with gate2_cap changes a limit: neither removes its id, so neither can stand in for that
+    # row's evidence.
+    keeps = ("criteria_sha256", "gate2_cap")
+    amended = {str(a.get("id")) for a in amendments if not any(a.get(k) for k in keeps)}
     for row in rows:
         out += _row_problems(row, root, head, amended, readiness, git, closed)
     if not readiness:
         return out
     if not rows:
         out.append("the manifest has no rows; it cannot back a closure")
+    key = Path(path).stem if path else str(manifest.get("ticket") or "")
+    if key:  # the file's name first: what it says about itself cannot move the count
+        out += _cap_problems(key, amendments, root, git)
     declared = manifest.get("required")
     if not isinstance(declared, list) or not declared or not all(_text(i) for i in declared):
         out.append("the manifest must declare `required`, the AC/TC ids it covers")

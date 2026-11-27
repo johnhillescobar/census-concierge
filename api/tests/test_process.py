@@ -18,6 +18,7 @@ say what to fix.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -315,6 +316,11 @@ def test_run_slice_playbook_states_the_handoff_rule() -> None:
     assert "never from conversation" in body
 
 
+def test_the_committed_settings_turn_auto_compaction_and_auto_memory_off() -> None:
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))
+    assert settings["autoCompactEnabled"] is False and settings["autoMemoryEnabled"] is False
+
+
 def test_ci_invariants_job_fetches_full_history() -> None:
     """`check_invariants --base` needs the merge base. The claim (a comment in
     check.yml) and the config are separate; a local run cannot tell the
@@ -501,3 +507,96 @@ def test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check(
 ) -> None:
     code, called = run_closure_step(tmp_path, branch, verdict=0)
     assert code != 0 and called == ""
+
+
+# --------------------------------------------------------------------------
+# Who runs each phase, what a delegated agent may run, and the loop limits
+
+SETTINGS = ROOT / ".claude" / "settings.json"
+JIRA_WRITE_TOOLS = {
+    "mcp__claude_ai_Atlassian_Rovo__": [
+        "addCommentToJiraIssue",
+        "addTeamworkGraphContext",
+        "addWorklogToJiraIssue",
+        "createIssueLink",
+        "createJiraIssue",
+        "editJiraIssue",
+        "transitionJiraIssue",
+    ],
+    "mcp__plugin_atlassian_atlassian__": [
+        "addGraphContext",
+        "addOrEditJiraIssueComment",
+        "createJiraIssue",
+        "editJiraIssue",
+        "executeDestructive",
+        "executeWrite",
+        "transitionJiraIssue",
+    ],
+    "mcp__GitKraken__": ["issues_add_comment", "issues_create"],
+}
+
+
+def playbook_section(heading: str) -> str:
+    return flat(section(RUN_SLICE_MD.read_text(encoding="utf-8"), heading)).lower()
+
+
+def permissions() -> dict[str, list[str]]:
+    return json.loads(SETTINGS.read_text("utf-8"))["permissions"]
+
+
+def listed_commands() -> list[str]:
+    body = section(RUN_SLICE_MD.read_text(encoding="utf-8"), "### Commands a delegated agent needs")
+    return backticked(body.split("Allowed:", 1)[1])
+
+
+def test_the_session_the_owner_starts_only_coordinates() -> None:
+    body = playbook_section("## 2. The coordinator, and implement")
+    for claim in ("only coordinates", "fresh agent", "delegation tool", "implementation included"):
+        assert claim in body, claim
+    for banned in ("never use headless", "permission bypasses", "--force", "--yolo"):
+        assert banned in body, banned
+
+
+def test_nothing_still_keeps_implementation_in_the_session_that_coordinates() -> None:
+    for path in (RUN_SLICE_MD, ROOT / "scripts" / "brief.py"):
+        text = flat(path.read_text(encoding="utf-8")).lower()
+        for old in ("interactive session only", "has to stay in the session that writes it"):
+            assert old not in text, f"{path.name}: {old}"
+
+
+def test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells() -> None:
+    commands = listed_commands()
+    assert len(commands) > 20 and len(set(commands)) == len(commands)
+    wanted = {f"{shell}({c})" for shell in ("Bash", "PowerShell") for c in commands}
+    allow = permissions()["allow"]
+    assert set(allow) == wanted and len(allow) == len(wanted)
+
+
+def test_no_listed_command_can_push_close_discard_or_run_anything_at_all() -> None:
+    for command in listed_commands():
+        words = command.split()
+        assert words[0] in {"uv", "npm", "git"}, command
+        # the program and its subcommand are fixed: a wildcard there would allow any command
+        assert "*" not in words[: 2 if words[0] == "git" else 3], command
+        assert words[:3] != ["uv", "run", "python"] or words[3].startswith("scripts/"), command
+        assert "jira_transition.py" not in command, command
+        assert not (words[0] == "git" and words[1] in {"push", "reset", "checkout", "restore"})
+
+
+def test_the_permission_file_denies_every_jira_write_tool_of_the_connectors() -> None:
+    wanted = {server + tool for server, tools in JIRA_WRITE_TOOLS.items() for tool in tools}
+    assert set(permissions()["deny"]) == wanted
+
+
+def test_the_loop_limits_are_a_new_ticket_and_one_fix_cycle() -> None:
+    body = playbook_section("## 5. Fixes are new code")
+    assert "new requirement or reversal during a ticket becomes a new ticket" in body
+    assert "red final run gets one fix cycle" in body
+
+
+def test_the_playbook_states_the_cap_closure_enforces() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    body = playbook_section("## 5. Fixes are new code")
+    assert f"past {closure.GATE2_CAP} gate 2 transcripts" in body and "gate2_cap" in body

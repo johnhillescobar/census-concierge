@@ -479,3 +479,130 @@ def test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_count
     # a path that is only a pattern's leading directories is not one of its files
     for rel in ("docs/playbooks", ".claude/skills/run-slice"):
         assert not check_budgets.is_prescriptive(rel), rel
+
+
+# --------------------------------------------------------------------------
+# The owner's approval, and the one Blocked comment
+
+
+SHA = closure.criteria_fingerprint(DESCRIPTION)
+RECORDED = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{SHA}"\n'
+APPROVAL = {"date": "2026-11-26", "owner": "owner", "criteria_sha256": SHA}
+
+
+def approval_toml(**fields: str) -> str:
+    return "[[approval]]\n" + "".join(f'{k} = "{v}"\n' for k, v in fields.items())
+
+
+@pytest.fixture
+def comments(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Jira's comments on the ticket, faked at the two calls that read and write them: no test
+    may reach the real ticket."""
+    posted: list[str] = []
+    monkeypatch.setattr(
+        brief.jira_fetch,
+        "_comments",
+        lambda key, last: [brief.jira_transition._comment_body(text) for text in posted][-last:],
+    )
+    monkeypatch.setattr(
+        brief.jira_transition, "_add_comment", lambda key, text: posted.append(text)
+    )
+    return posted
+
+
+def implement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: str, live: str = DESCRIPTION
+) -> int:
+    fields = {"status": OPEN, "description": doc(live)}
+    return run_main(tmp_path, monkeypatch, fields, manifest, "implement", "CC-9")
+
+
+def test_the_implement_brief_without_an_approval_row_exits_non_zero_and_prints_no_brief(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert "implement brief." not in capsys.readouterr().out
+    assert len(comments) == 1 and comments[0].startswith("Blocked: CC-9 implement brief")
+
+
+def test_the_implement_brief_with_the_owners_approval_prints_and_posts_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED + approval_toml(**APPROVAL)) == 0
+    assert "CC-9 implement brief." in capsys.readouterr().out
+    assert comments == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "date"}),
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "owner"}),
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "criteria_sha256"}),
+        approval_toml(**{**APPROVAL, "date": "today"}),
+        approval_toml(**{**APPROVAL, "criteria_sha256": "0" * 64}),
+        approval_toml(**APPROVAL).replace("[[approval]]", "[approval]"),
+        'approval = ["owner approved"]\n',
+    ],
+    ids=["no-date", "no-owner", "no-sha", "bad-date", "other-text", "one-table", "a-string"],
+)
+def test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], rows: str
+) -> None:
+    # a bare key must come before any [table] in TOML
+    manifest = rows + RECORDED if rows.startswith("approval =") else RECORDED + rows
+    assert implement(tmp_path, monkeypatch, manifest) == 1
+
+
+def test_a_blocked_agent_posts_one_comment_however_often_it_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    for _ in range(3):
+        assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert len(comments) == 1
+
+
+def test_criteria_that_moved_block_implement_with_their_own_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1  # first block: no approval
+    live = DESCRIPTION + "\nAC3. New."
+    manifest = RECORDED + approval_toml(**APPROVAL)
+    assert implement(tmp_path, monkeypatch, manifest, live) == 1  # then new criteria text
+    assert len(comments) == 2 and "AC3" in comments[1]
+
+
+def test_an_owners_amendment_after_the_approval_lets_implement_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    live = DESCRIPTION + "\nAC3. New."
+    row = amendment(live)
+    listed = ", ".join(f'"{i}"' for i in row.pop("approved_ids"))
+    toml = "[[amendment]]\n" + "".join(f'{k} = "{v}"\n' for k, v in row.items())
+    manifest = RECORDED + approval_toml(**APPROVAL) + toml + f"approved_ids = [{listed}]\n"
+    assert implement(tmp_path, monkeypatch, manifest, live) == 0
+    assert comments == []
+
+
+@pytest.mark.parametrize("phase", ["preflight", "gate1", "gate2", "final"])
+def test_no_other_phase_needs_the_approval_row_or_writes_to_jira(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], phase: str
+) -> None:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, phase, "CC-9") == 0
+    assert comments == []
+
+
+def test_a_closed_ticket_gets_no_blocked_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    fields = {"status": DONE, "description": doc(DESCRIPTION)}
+    monkeypatch.setattr(brief, "record_on", lambda key, base: False)
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, "implement", "CC-9") == 1
+    assert comments == []
