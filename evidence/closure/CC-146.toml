@@ -1,0 +1,93 @@
+ticket = "CC-146"
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+# Approved by the owner in chat at pre-flight 2026-11-26 (evidence/slice-6/cc-146/preflight.txt). Each phase's brief
+# compares the live Jira description with these two. No post-merge E2E is owed: no api/src, evals/ or run-harness change.
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+approved_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+
+[[approval]]
+date = "2026-11-26"
+owner = "John Hill Escobar"
+criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+
+# Rewords AC6 and removes no row from scope (it carries criteria_sha256): AC6 and TC3 still need evidence.
+[[amendment]]
+id = "AC6"
+date = "2026-11-26"
+owner = "John Hill Escobar"
+reason = "AC6 names three settings entries; there are four. The fourth, the Gate 2 gate (e323eaa), was added after the ticket was filed and is kept: delete the three context entries and their code, move the gate and its tests into their own files."
+destination = "CC-146 (this ticket)"
+criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook says the owner-started session only coordinates and each phase runs in a fresh agent through the host's delegation tool; implementation may be delegated; permission bypasses stay banned"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook lists the commands a delegated agent needs; .claude/settings.json allows them and denies the Jira connectors' write tools"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'uv run python scripts/brief.py implement CC-146'
+expected = "implement exits non-zero unless the closure file holds an [[approval]] row (date, owner, criteria_sha256) for the live criteria; when blocked it posts one Blocked comment, never a duplicate, and exits non-zero"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_closure_gate.py -q'
+expected = "the closure check fails past 4 Gate 2 transcripts (every gate2*.txt except fix and mutation records), counting only files git added after the cap landed, unless an owner amendment row allows more"
+
+[[row]]
+id = "AC5"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook says a new requirement or reversal during a ticket becomes a new ticket, and a red final run gets one fix cycle"
+
+[[row]]
+id = "AC6"
+status = "NOT RUN"
+command = 'uv run pytest -q -m "not integration"'
+expected = "as amended: the three context entries and their code and tests are deleted; the Gate 2 gate and its tests live in their own files"
+
+[[row]]
+id = "AC7"
+status = "NOT RUN"
+command = 'uv run python scripts/brief.py preflight CC-N'
+expected = "in Claude Code, Cursor and Codex: brief loaded, fresh agent delegated, two status commands run; owner prompts, compaction and memory setting recorded in the playbook's host table; a host that cannot be run is recorded unverified"
+
+[[row]]
+id = "AC8"
+status = "NOT RUN"
+command = 'uv run python scripts/jira_fetch.py issue CC-N --md; uv run python scripts/closure.py check evidence/closure/CC-N.toml --pre-merge (at each handoff)'
+expected = "one small ticket: pre-flight and implement in one host, gates in another, no status or plan file created, owner needed only at the three points"
+
+[[row]]
+id = "AC9"
+status = "NOT RUN"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive docs end at or under 1820 lines"
+
+[[row]]
+id = "TC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "the implement brief for a ticket with no approval row exits non-zero"
+
+[[row]]
+id = "TC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_closure_gate.py -q'
+expected = "a ticket with one Gate 2 transcript over the cap fails the closure check; CC-104's existing ten do not"
+
+[[row]]
+id = "TC3"
+status = "NOT RUN"
+command = "make check (no make on this machine: the Makefile's check recipe lines)"
+expected = "make check passes with the hook and its test removed (as amended by AC6)"
