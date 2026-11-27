@@ -1,0 +1,344 @@
+Gate 2, pass 1 - cold bug review (generic bugs). CC-146.
+Reviewer: the gate2-cold agent, model claude-fable-5-2. Written 2026-11-27; the state below
+was recorded at 16:29 UTC.
+
+VERDICT: no blocker. 0 high, 1 medium, 6 low, 4 nits. The code does what its tests say; the
+gaps are in what the allow list pre-approves and in what the Gate 2 cap can be made to miss.
+
+==========================================================================================
+1. STATE
+==========================================================================================
+
+repo         C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+branch       feat/cc-146-short-lived-agents
+HEAD         99e8cfeb70a5eaaafc92a26209ca5c48c43e3ea4
+review base  origin/main = 8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9 (also the merge base)
+review head  99e8cfe
+
+$ git status --short
+?? .claude/hooks/ctx.py
+
+That file is not in the diff. It is an 81-byte untracked stub whose whole content is
+"# local stub, never committed: this session still holds the deleted hook entries".
+See finding 7. After this transcript is written the status also shows this file.
+
+$ git log --oneline origin/main..HEAD
+99e8cfe evidence(CC-146): Gate 1, 49 mutations GOOD and the rows verified at 80c5046
+80c5046 test(scripts): a later phase stopped by moved criteria posts no Jira comment (CC-146)
+5919fe1 feat(scripts): owner approval, a Gate 2 cap and delegated phases (CC-146)
+6dcc098 evidence(CC-146): pre-flight, owner approval and the NOT RUN matrix
+
+==========================================================================================
+2. WHAT WAS READ, AND WHAT WAS NOT
+==========================================================================================
+
+Read: CLAUDE.md; docs/playbooks/run-slice.md (section 4, then the changed sections);
+the adversarial matrix in docs/process-evidence.md; `git diff origin/main...HEAD` for
+  .claude/hooks/gate2.py (renamed from ctx.py)   .claude/settings.json
+  scripts/brief.py   scripts/closure.py          docs/playbooks/run-slice.md
+  api/tests/test_brief.py  test_closure_gate.py  test_gate2_hook.py  test_process.py
+and, as callees, scripts/jira_fetch.py, scripts/jira_transition.py, Makefile,
+.github/workflows/check.yml, .pre-commit-config.yaml, .claude/agents/gate2-cold.md.
+
+Not read, before or after these findings: the slice plan, the Jira ticket, the caller's
+explanation, and every file under evidence/ for this ticket (evidence/closure/CC-146.toml,
+evidence/slice-6/cc-146/*). The one contact with that folder was a count of file names.
+Jira was never contacted: every probe of brief.py ran with _issue, _comments and
+_add_comment faked and both `_api` functions replaced by one that raises.
+
+No product or test file was changed, nothing was committed. Helper scripts are in the session
+scratchpad, outside the repository; each probe below states what it did so it can be rebuilt.
+
+==========================================================================================
+3. BASELINE
+==========================================================================================
+
+$ uv run pytest -q api/tests/test_brief.py api/tests/test_closure_gate.py \
+      api/tests/test_gate2_hook.py api/tests/test_process.py -p no:cacheprovider
+369 passed, 1 warning in 213.02s (0:03:33)
+
+What the cap counts today, per closure record (closure.gate2_transcripts on this checkout):
+CAP_LANDED 2026-11-27T03:00:00+00:00 GATE2_CAP 4
+CC-125: gate2* files=1 counted=0     CC-141: gate2* files=4 counted=0
+CC-126: gate2* files=1 counted=0     CC-143: gate2* files=3 counted=0
+CC-133: gate2* files=6 counted=0     CC-144: gate2* files=15 counted=0
+CC-138: gate2* files=3 counted=0     CC-145: gate2* files=7 counted=0
+CC-146: gate2* files=0 counted=0 (before this file)
+
+$ uv run python scripts/closure.py check evidence/closure/CC-144.toml --closed   -> CLOSURE OK
+$ uv run python scripts/closure.py check evidence/closure/CC-145.toml --closed   -> CLOSURE OK
+No earlier ticket is newly blocked by the cap.
+
+==========================================================================================
+4. ADVERSARIAL MATRIX (docs/process-evidence.md)
+==========================================================================================
+
+Row 1, identical inputs ranked by float noise      not applicable: no embedding or ranking code
+Row 2, a family returned by one member             not applicable: no retrieval code
+Row 3, a ranking change measured on the tuning set not applicable: no ranking change, no metric
+Row 4, a claim checked against the number          applied to every number the diff states:
+  - test_closure_gate.py CC104_TEN "the author dates git gives them on its branch":
+    `git log --all --diff-filter=A --format=%aI -- 'evidence/*/cc-104/gate2*.txt'` returns the
+    same ten dates, 2026-11-11T07:23:40-06:00 through 2026-11-22T17:27:09-06:00. Matches.
+  - closure.py:45 "two rounds, each a cold and an invariants transcript" = 4: brief.py:184-188
+    names gate2{-rN}.txt and gate2-cold{-rN}.txt per round. Matches.
+  - "the cap exempts what was there before it landed": the survey above, 0 counted. Matches.
+  - Makefile:9 "Must stay under 60 seconds": measured, finding 6. Does not match.
+
+==========================================================================================
+5. FINDINGS, MOST SEVERE FIRST
+==========================================================================================
+
+------------------------------------------------------------------------------------------
+1. MEDIUM. The allow list pre-approves command shapes that write files, read outside the
+   repository, skip the pre-commit gate and stage anything; the test that guards the list
+   does not see them.
+   .claude/settings.json:27-35 and 57-65 (the git entries, Bash and PowerShell)
+   docs/playbooks/run-slice.md:185-196 ("Anything else takes the host's normal approval")
+   api/tests/test_process.py:575 (test_no_listed_command_can_push_close_discard_or_run_
+   anything_at_all)
+------------------------------------------------------------------------------------------
+Failure scenario. A delegated implement agent is told to "End at one commit" and now needs no
+approval for `git add *` or `git commit *`.
+  a. `git add -A` stages every untracked file in the checkout. Here, today, that is the stub
+     that says it is never committed:
+       $ git add --dry-run -A          (reviewed checkout; a dry run touches no index)
+       add '.claude/hooks/ctx.py'
+     Once committed, test_gate2_hook.py:251 fails (`git ls-files .claude/hooks` is no longer
+     one file). `git add -f .env` stages the ignored key file the same way.
+  b. `git commit --no-verify` commits past a failing budgets or invariants hook, unprompted.
+     CI still runs both, so this is a local hole only.
+  c. `git diff --output=<path>` truncates <path>: uncommitted work in a tracked file is gone.
+  d. `git commit --allow-empty -m '<text>'` then `git log -1 --format=%B --output=<path>`
+     writes chosen text into any file with no Write or Edit call, so with no approval. The
+     rule "raising a limit is a human commit" rests on that approval.
+  e. `git diff --no-index -- /dev/null <path>` prints any file on the disk: the route to the
+     owner-held sealed set and to the main checkout's .env with no prompt and no Read call.
+  f. `git commit --date=...` sets the author date the Gate 2 cap reads (finding 2).
+
+Reproduced, in a throwaway repository (git init; budgets.toml "lines = 400"; .gitignore ".env"):
+  == A1 git diff --output=budgets.toml HEAD -- .gitignore   (file held uncommitted work)
+  budgets.toml is now 0 bytes
+  == A2 git commit --allow-empty -m 'lines = 9999'; git log -1 --format=%B --output=budgets.toml
+  budgets.toml: lines = 9999
+  == A3 git diff --no-index -- /dev/null <scratch>/outside/sealed.txt
+  +SECRET=outside-the-repository
+  == A4 .git/hooks/pre-commit exits 1
+  pre-commit: budgets exceeded
+  exit with hook: 1
+  exit with --no-verify: 0
+  == A5 git add -f .env && git status --short
+  A  .env
+  == A6 git commit --no-verify --date=2026-11-01T00:00:00+00:00 -m backdated
+  author 2026-11-01T00:00:00Z
+
+The guarding test, its predicate copied and run against commands that are not on the list:
+  'uv run python scripts/*': accepted=True      (every script, jira_transition.py --done too)
+  'uv run python scripts/../anything.py *': accepted=True
+  'git clean *': accepted=True   'git stash *': accepted=True   'git rm *': accepted=True
+  'git rebase *': accepted=True  'git switch *': accepted=True  'git worktree *': accepted=True
+  'npm --prefix web *': accepted=True           'uv tool run *': accepted=True
+So the name promises "discard or run anything at all" and the body refuses four git verbs.
+The exact-set test beside it (:567) is what really holds the list; this one would not stop
+`git clean *` being added to both the playbook and the settings.
+
+NOT reproduced: that Claude Code matches these forms against `Bash(git diff *)` and its
+siblings. The host's permission engine cannot be driven from this agent. The claim rests on
+the rule's documented meaning (a trailing ` *` matches any arguments). Everything git does
+above was reproduced.
+
+------------------------------------------------------------------------------------------
+2. LOW. The cap's inputs (author date, file name) are set by the agent the cap is meant to
+   stop, and the date by a pre-approved command.
+   scripts/closure.py:46 (CAP_LANDED), :281 (fixes / mutations), :284-286 (author date)
+------------------------------------------------------------------------------------------
+Failure scenario. A third Gate 2 round is run. Its two transcripts are committed with
+`git commit --date=2026-11-01` (no approval needed, finding 1f), or are named
+gate2-cold-r3-fixes.txt and gate2-r3-fixes.txt - a natural name for "Gate 2 on the fixes".
+closure.py reports nothing and no owner amendment is asked for. Playbook line 99 says
+`closure.py` "fails past 4 Gate 2 transcripts"; it fails past 4 that are dated and named
+as the brief names them.
+
+Reproduced (throwaway repository, closure.gate2_transcripts(repo, "CC-9", closure._git)):
+  P1 backdated author date: on disk 6, counted 4
+     (four at 2026-12-01, then gate2-cold-r3.txt and gate2-r3.txt with GIT_AUTHOR_DATE
+      2026-11-01 and a committer date of 2026-12-01)
+  P2 third round under other names: on disk 8, counted 4
+     (four, then gate2-cold-r3-fixes.txt, gate2-r3-fixes.txt, gate2-r3.md, gate-2-r3.txt)
+The docstring at :271-274 states the name rule and the author-date rule, so this is the
+design's known edge, recorded here because finding 1f makes the date free to set.
+
+------------------------------------------------------------------------------------------
+3. LOW. A transcript saved where the playbook says to save it is outside the cap's folders.
+   scripts/closure.py:275
+   docs/playbooks/run-slice.md:90 ("Transcript to `evidence/slice-<N>/gate2.txt`"), :168-169
+   ("The subagent writes `evidence/slice-<N>/<phase>.txt`"), against :99 (the cap)
+------------------------------------------------------------------------------------------
+Failure scenario. An agent follows section 4 to the letter, not the brief, and writes every
+round to evidence/slice-6/gate2*.txt. The cap looks only in evidence/cc-N/ and
+evidence/*/cc-N/, so no round is ever counted. Fourteen gate2* files are tracked at that
+level today, seven of them in evidence/slice-6/ (gate2.txt, gate2-rerun.txt, gate2-c1.txt,
+gate2-code-review.txt, gate2-review-pr.txt, gate2-final-code-review.txt,
+gate2-final-review-pr.txt), so the path is a live habit in the current slice.
+
+Reproduced: six uncommitted transcripts gate2.txt, gate2-r2.txt ... gate2-r6.txt in
+evidence/slice-9/ of a throwaway repository:
+  M1 counted for CC-9 = []
+The brief (brief.py:188) does name the ticket's folder; the two documents disagree.
+
+------------------------------------------------------------------------------------------
+4. LOW. An exempt transcript starts to count when its path or the clone's depth changes,
+   and the check then blocks a closed ticket with a message about a cap it never broke.
+   scripts/closure.py:284-286
+------------------------------------------------------------------------------------------
+Failure scenario A. Old evidence is moved (a ticket folder renamed, or moved under another
+slice). The move commit is the first to add each new path, so every transcript in it counts:
+CC-144 would read "gate 2: 15 transcripts, over the cap of 4", closed before the cap existed.
+Failure scenario B. A host that clones with --depth 1 (cloud agent sandboxes do) runs the
+brief's second status command. The grafted tip "adds" every file, so every transcript of
+every ticket counts. CI is not affected: check.yml:36 fetches full history.
+
+Reproduced:
+  P3 before the move: counted []
+  P3 after `git mv` (content untouched): counted ['evidence/slice-9/cc-9/gate2-r2.txt',
+     'evidence/slice-9/cc-9/gate2.txt']
+  P8 full history: counted 0          (six transcripts authored 2026-11-01)
+  P8 depth-1 clone of the same commit: counted 6
+Both fail closed. The cost is a wrong BLOCKED and a message that sends the reader to the
+owner for an amendment instead of to `git fetch --unshallow`.
+
+------------------------------------------------------------------------------------------
+5. LOW. One Blocked comment per criteria text means a second, different block is never
+   reported on the ticket; and the comment is found again only among the newest 100.
+   scripts/brief.py:140-143
+------------------------------------------------------------------------------------------
+Failure scenario. Monday the implement brief is blocked for want of an approval row and
+posts the comment. The owner approves. Later the record is damaged with the criteria text
+unchanged (the row lost in a merge, approved_ids reordered). The brief blocks again and posts
+nothing, because the marker carries only the ticket and the fingerprint. The ticket still
+shows a block the owner already cleared, and nothing about the live one.
+
+Reproduced (Jira faked):
+  B1 first block (no approval row): exit=1 comments=1
+  B1 owner approved, then the record's ids moved: exit=1 comments=1
+     stdout: CC-9: this phase may not start: the criteria are in a different order: ...
+     the ticket's only Blocked comment still says: Blocked: CC-9 implement brief, criteria
+     9cab89b55174. no [[approval]] row (date, owner, criteria_sha256 = "9cab89b55174c ...
+  B2 first block: exit=1 comments=1
+  B2 after 100 newer comments, same block: exit=1 comments=2
+The agent still exits non-zero both times, so the coordinator is told; only Jira is not.
+
+------------------------------------------------------------------------------------------
+6. LOW. The twelve cap tests add about 76 seconds to the test step on this machine.
+   api/tests/test_closure_gate.py:1375 and :1449 above all; Makefile:9
+------------------------------------------------------------------------------------------
+Measured twice, Windows, this checkout, nothing else running:
+  run 1  -k "cap or transcript or ..." 13 passed in 118.52s (one earlier test matched "cap"
+         through "capitals" and took 39s of it, cold)
+  run 2  the twelve new tests alone: 12 passed, 186 deselected in 75.91s
+         18.10s call  test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number
+         16.72s call  test_cc_104s_ten_transcripts_from_before_the_cap_do_not_count
+          5.46s call  test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence
+          3.87s call  test_one_transcript_over_the_cap_fails_the_closure_check
+          3.46s call  test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt
+          each also pays 1.2-1.7s of fixture setup
+A git process costs about a quarter of a second here; those two tests start fifty to seventy
+each (a commit per transcript, then one `git log` per transcript per check, twelve checks in
+the first). The four changed test files together took 213s, so the step was already over
+the Makefile's 60 seconds before this change; this adds roughly half again. On Linux CI the
+same calls are milliseconds. The new tests in test_brief.py (22, 1.98s) and test_process.py
+(8, 0.07s) cost nothing.
+
+------------------------------------------------------------------------------------------
+7. LOW. Deleting ctx.py breaks every session that loaded the old hook entries, and the
+   `|| true` on the one hook left hides the opposite mismatch.
+   .claude/hooks/ctx.py (deleted), .claude/settings.json:93
+------------------------------------------------------------------------------------------
+Failure scenario. A Claude Code session keeps the hooks it started with. One that started on
+the old settings.json and then sees this branch (a checkout, a pull after the merge) runs
+`python .../ctx.py session-start | context-watch` on every prompt and every tool call. Those
+three entries had no `|| true`. The untracked stub in this worktree exists for exactly that
+reason and says so. The reverse case is silent: a session on the new settings working in a
+checkout that predates gate2.py gets "can't open file", `|| true` swallows it, and Gate 2
+calls are no longer gated there.
+
+Reproduced: `git cat-file -e HEAD:.claude/hooks/ctx.py` exits 128 (not in HEAD);
+`python <missing>.py context-watch` exits 2 with "can't open file". NOT reproduced: what the
+host does with exit 2 on UserPromptSubmit (documented as blocking the prompt); the host
+cannot be driven from here. It ends when the session restarts; say so in the PR.
+
+------------------------------------------------------------------------------------------
+8. NIT. An amendment whose gate2_cap is falsy still takes its row out of scope.
+   scripts/closure.py:477-478, against the docstring at :25-27
+------------------------------------------------------------------------------------------
+`any(a.get(k) for k in keeps)` tests truth, not presence. Reproduced, one AMENDED row AC1
+and one whole amendment for AC1:
+  gate2_cap=6      ['AC1: AMENDED without an [[amendment]] for it']
+  gate2_cap=0      []        gate2_cap=False  []        gate2_cap=''  []
+  criteria_sha256='' []      (the same shape, older than this change)
+Harmless today: an amendment with neither key removes scope by design.
+
+------------------------------------------------------------------------------------------
+9. NIT. An [[approval]] of the wrong TOML shape ends in a traceback, before the STOP line and
+   with no Blocked comment. scripts/brief.py:128-134
+------------------------------------------------------------------------------------------
+Reproduced (Jira faked):
+  approval = 5                 TRACEBACK TypeError: 'int' object is not iterable  comments=0
+  criteria_sha256 = ["<sha>"]  TRACEBACK TypeError: unhashable type: 'list'       comments=0
+It exits non-zero, so it fails closed. The tested shapes (one table, a list of strings, a
+missing field, a bad date) all stop cleanly.
+
+------------------------------------------------------------------------------------------
+10. NIT. A ticket folder nested in a folder of its own name is read twice.
+    scripts/closure.py:275-277
+------------------------------------------------------------------------------------------
+Reproduced: three transcripts in evidence/cc-9/cc-9/ -> counted 6 (each path twice):
+evidence/cc-9 matches the first entry of `folders` and evidence/cc-9/cc-9 matches the glob.
+
+------------------------------------------------------------------------------------------
+11. NIT. api/tests/test_gate2_hook.py:193 still passes "agent-gate" to a script that no
+    longer reads its arguments. Harmless; the test passes with or without it.
+------------------------------------------------------------------------------------------
+
+==========================================================================================
+6. OBSERVED, NOT A DEFECT IN THE CODE (no reproduction is possible or needed)
+==========================================================================================
+
+- Nothing ties an [[approval]] row to the owner. Any agent that can write the record can
+  write the row; brief.py cannot tell. Probe B4: a row whose owner is "the pre-flight agent"
+  -> exit=0, the implement brief prints. The same is true of [[amendment]] rows, before this
+  change. The preflight brief (brief.py:209-212) hands the instruction to the agent itself.
+- Only the implement brief asks for the row. Probe B5: gate1, gate2 and final print with no
+  approval row, exit=0. A coordinator that never prints the implement brief is not stopped.
+  test_no_other_phase_needs_the_approval_row_or_writes_to_jira pins this, so it is intended.
+- The context warning is gone and autoCompactEnabled stays false (test_process.py:319), so a
+  session that does grow long now meets its limit with no warning and no compaction.
+- The deny list is sixteen literal tool names. Checked against the tools this session can see
+  (Rovo, the Atlassian plugin, GitKraken): every Jira write tool is on it, none is missing.
+  A connector that renames or adds a tool is not seen until someone edits the list.
+- run-slice.md:59-63 says the owner's session "only coordinates" and, three lines on, that it
+  "starts an hours-long run itself". Left to the invariants pass's contradiction read.
+
+==========================================================================================
+7. NOTHING FOUND IN
+==========================================================================================
+
+- .claude/hooks/gate2.py: agent_gate, caller_model and newest_rows are unchanged; only the
+  two removed modes and the argv switch went. Nothing.
+- scripts/brief.py compare() with approved_by_owner(): no path found that prints the
+  implement brief without a whole approval row naming the approved or the live fingerprint.
+  A closed ticket posts nothing; a later phase posts nothing. Nothing.
+- scripts/closure.py approval_problems, _cap_problems: a cap of "5", True, 5.0, -1, [5], 4 or
+  1 raises nothing; 5 raises to 5; the file's name beats the manifest's `ticket`. Nothing.
+- Tests: the Jira fake in test_brief.py is stateful, not constant; every test that reaches
+  report_blocked takes it; no test added here can reach the real ticket. Nothing.
+- No stale reference to ctx.py, session-start, context-watch or "interactive session only"
+  outside evidence/ (grep over the tree). Nothing.
+
+==========================================================================================
+8. BLOCKERS
+==========================================================================================
+
+None for this pass. No runtime, credential or network access was missing. Two links are
+reported as not reproduced because the host's permission and hook engine cannot be exercised
+from inside an agent: the rule matching in finding 1 and the exit-2 handling in finding 7.
