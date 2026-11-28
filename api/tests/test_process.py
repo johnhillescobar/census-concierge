@@ -641,6 +641,7 @@ def test_no_listed_command_can_push_close_discard_or_run_anything_at_all() -> No
         "git worktree *",
         "git *",
         "uv run python scripts/*",
+        "uv run python scripts/*.py *",
         "uv run python scripts/../anything.py *",
         "uv run python scripts/jira_transition.py *",
         "uv run python *",
