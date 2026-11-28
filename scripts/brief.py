@@ -17,6 +17,7 @@ phase's evidence is written by the agent that runs it, never by the caller.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -126,18 +127,22 @@ def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
     pre-flight agent writes `approved_sha256` itself, so that alone approves nothing. A change
     after the approval is `compare`'s business: it needs the owner's amendment."""
     covered = {sha, (manifest or {}).get("approved_sha256")}
-    return any(
+    rows = (manifest or {}).get("approval") or []
+    return isinstance(rows, list) and any(
         isinstance(a, dict)
         and not closure.approval_problems(a)
+        and isinstance(a.get("criteria_sha256"), str)  # a list would not even hash
         and a.get("criteria_sha256") in covered
-        for a in (manifest or {}).get("approval") or []
+        for a in rows
     )
 
 
 def report_blocked(key: str, sha: str, why: list[str]) -> None:
-    """One Blocked comment per ticket and criteria text: the comments are read first, so a
-    second run posts nothing. An unreachable Jira exits non-zero, as every Jira call here does."""
-    marker = f"Blocked: {key} implement brief, criteria {sha[:12]}."
+    """One Blocked comment per ticket, criteria text and reason: the comments are read first, so
+    a second run of the same block posts nothing, and a different block posts its own. An
+    unreachable Jira exits non-zero, as every Jira call here does."""
+    reason = hashlib.sha256("; ".join(why).encode()).hexdigest()[:12]
+    marker = f"Blocked: {key} implement brief, criteria {sha[:12]}, reason {reason}."
     if any(marker in closure.adf_text(c.get("body")) for c in jira_fetch._comments(key, 100)):
         print(f"  {key} already carries this Blocked comment; none posted", file=sys.stderr)
         return

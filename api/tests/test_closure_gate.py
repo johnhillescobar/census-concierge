@@ -1329,6 +1329,7 @@ CC104_TEN = {  # CC-104's transcripts and the author dates git gives them on its
     "gate2-final.txt": "2026-11-22T16:46:30-06:00",
     "gate2-final-r2.txt": "2026-11-22T17:27:09-06:00",
 }
+CC104_COMMITTED = "2026-11-23T19:10:31-06:00"  # its rebase: the latest committer date there
 LATE = "2026-12-01T12:00:00+00:00"
 EARLY = "2026-11-01T00:00:00+00:00"
 FOUR = ["gate2-cold.txt", "gate2.txt", "gate2-cold-r2.txt", "gate2-r2.txt"]
@@ -1372,24 +1373,25 @@ def test_one_transcript_over_the_cap_fails_the_closure_check(fresh: Path) -> Non
     assert len(lines) == 1 and "5 transcripts, over the cap of 4" in lines[0]
 
 
-def test_cc_104s_ten_transcripts_from_before_the_cap_do_not_count(fresh: Path) -> None:
+def test_ten_transcripts_committed_before_the_cap_landed_do_not_count(fresh: Path) -> None:
     for name, authored in CC104_TEN.items():
-        transcripts(fresh, [name], authored)  # a later committer date, as after its rebase
+        transcripts(fresh, [name], authored, committed=CC104_COMMITTED)
     assert counted(fresh) == []
     assert cap_lines(fresh) == []
     transcripts(fresh, ["gate2-cold.txt", "gate2-after.txt"])
     assert len(counted(fresh)) == 2
 
 
-def test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
-    transcripts(fresh, ["gate2-at.txt"], closure.CAP_LANDED.isoformat())
-    transcripts(fresh, ["gate2-rebased.txt"], EARLY, committed=LATE)
-    transcripts(fresh, ["gate2-new.txt"], LATE, committed=EARLY)
-    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-new.txt"]
+def test_the_committer_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
+    landed = closure.CAP_LANDED.isoformat()
+    transcripts(fresh, ["gate2-at.txt"], landed, committed=landed)
+    transcripts(fresh, ["gate2-backdated.txt"], EARLY, committed=LATE)  # `git commit --date`
+    transcripts(fresh, ["gate2-old.txt"], LATE, committed=EARLY)
+    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-backdated.txt"]
 
 
 def test_editing_an_old_transcript_does_not_make_it_new(fresh: Path) -> None:
-    transcripts(fresh, ["gate2.txt"], EARLY)
+    transcripts(fresh, ["gate2.txt"], EARLY, committed=EARLY)
     (fresh / "evidence/slice-9/cc-9/gate2.txt").write_text("edited later\n")
     git(fresh, "commit", "-q", "-am", "edit")
     assert counted(fresh) == []
@@ -1407,11 +1409,24 @@ def test_fix_and_mutation_records_and_other_gates_do_not_count(fresh: Path) -> N
         "gate2-mutations.txt",
         "gate1.txt",
         "gate1-gate2-fixes.txt",
-        "gate2.md",
+        "gate2-r3-fixes.md",
+        "gate1-e2e-single-parent.txt",
+        "gate1-r2.txt",
         "preflight.txt",
     ]
     transcripts(fresh, FOUR + others)
     assert len(counted(fresh)) == 4
+
+
+def test_a_gate_2_transcript_of_any_extension_or_spelling_counts(fresh: Path) -> None:
+    names = ["gate2-r3.md", "gate-2-r3.txt", "GATE_2.txt", "gate2-cold-r3.json"]
+    transcripts(fresh, names)
+    assert sorted(counted(fresh)) == sorted(f"evidence/slice-9/cc-9/{n}" for n in names)
+
+
+def test_a_ticket_folder_inside_one_of_its_own_name_is_read_once(fresh: Path) -> None:
+    transcripts(fresh, FOUR[:3], folder="evidence/cc-9/cc-9")
+    assert len(counted(fresh)) == 3
 
 
 def test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence(
@@ -1449,7 +1464,7 @@ def allowance(cap: object, **change: Any) -> dict[str, Any]:
 def test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number(fresh: Path) -> None:
     transcripts(fresh, [*FOUR, "gate2-r3.txt"])
     assert cap_lines(fresh, amendment=[allowance(5)]) == []
-    for refused in ("5", True, 4, 1, None):
+    for refused in ("5", True, 4, 1, None, 0, False, ""):
         assert cap_lines(fresh, amendment=[allowance(refused)]), refused
     for missing in ("id", "date", "owner", "reason", "destination"):
         assert cap_lines(fresh, amendment=[allowance(5, **{missing: ""})]), missing
@@ -1457,9 +1472,10 @@ def test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number(fres
     assert cap_lines(fresh, amendment=[allowance(5)])
 
 
-def test_raising_the_cap_does_not_amend_a_row_out_of_scope(repo: Path) -> None:
+@pytest.mark.parametrize("cap", [6, 0, False, ""])
+def test_raising_the_cap_does_not_amend_a_row_out_of_scope(repo: Path, cap: object) -> None:
     amended = row(repo, status="AMENDED")
-    found = blocked(repo, manifest(repo, amended, amendment=[allowance(6)]))
+    found = blocked(repo, manifest(repo, amended, amendment=[allowance(cap)]))
     assert any("AC1: AMENDED without" in line for line in found)
 
 

@@ -267,21 +267,32 @@ def approval_problems(approval: dict[str, Any]) -> list[str]:
     return missing
 
 
+def is_gate2_name(name: str) -> bool:
+    """A Gate 2 transcript's file name, of any extension: `gate`, any separators, then `2`
+    (gate2.txt, gate-2-r3.md, GATE_2.txt), less the fix and mutation records. gate1-e2e.txt is
+    Gate 1's, though it holds a 2."""
+    name = name.lower()
+    after = name[4:].lstrip("-_ .")
+    return (
+        name.startswith("gate")
+        and after.startswith("2")
+        and not ("fixes" in name or "mutations" in name)
+    )
+
+
 def gate2_transcripts(root: Path, key: str, git: GitFn) -> list[str]:
-    """The ticket's transcripts that count against the cap: every gate2*.txt in its evidence
-    folders except the fix and mutation records, whatever else the name says, unless git added
-    it before the cap landed. The date is the author date of the first commit that added the
-    path, which a rebase keeps. A file git has not committed counts."""
+    """The ticket's transcripts that count against the cap: every Gate 2 file (is_gate2_name) in
+    its evidence folders, whatever else the name says, unless git added it before the cap landed.
+    The date is the committer date of the first commit that added the path: `git commit --date`
+    sets only the author date. A file git has not committed counts."""
     folders = [root / "evidence" / key.lower(), *(root / "evidence").glob(f"*/{key.lower()}")]
+    paths = {p for folder in folders for p in folder.rglob("*")}  # a nested cc-n/cc-n reads once
     found: list[str] = []
-    for path in sorted(p for folder in folders for p in folder.rglob("*")):
-        name = path.name.lower()
-        if not (name.startswith("gate2") and name.endswith(".txt") and path.is_file()):
-            continue
-        if "fixes" in name or "mutations" in name:
+    for path in sorted(paths):
+        if not (is_gate2_name(path.name) and path.is_file()):
             continue
         rel = path.relative_to(root).as_posix()
-        log = git(root, "log", "--full-history", "--diff-filter=A", "--format=%at", "--", rel)
+        log = git(root, "log", "--full-history", "--diff-filter=A", "--format=%ct", "--", rel)
         added = [] if log.returncode else [int(t) for t in log.stdout.split()]
         if not added or min(added) > CAP_LANDED.timestamp():
             found.append(rel)
@@ -474,8 +485,8 @@ def problems(
     # An amendment that re-approves the criteria text (criteria_sha256) adds or rewords scope, and
     # one with gate2_cap changes a limit: neither removes its id, so neither can stand in for that
     # row's evidence.
-    keeps = ("criteria_sha256", "gate2_cap")
-    amended = {str(a.get("id")) for a in amendments if not any(a.get(k) for k in keeps)}
+    keeps = ("criteria_sha256", "gate2_cap")  # present at all, whatever the value: 0 keeps the row
+    amended = {str(a.get("id")) for a in amendments if not any(k in a for k in keeps)}
     for row in rows:
         out += _row_problems(row, root, head, amended, readiness, git, closed)
     if not readiness:

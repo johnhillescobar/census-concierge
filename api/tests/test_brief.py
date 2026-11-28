@@ -578,6 +578,36 @@ def test_criteria_that_moved_block_implement_with_their_own_comment(
     assert len(comments) == 2 and "AC3" in comments[1]
 
 
+def test_a_different_block_on_the_same_criteria_posts_its_own_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1  # first block: no approval
+    moved = RECORDED.replace('["AC1", "AC2", "TC1"]', '["AC2", "AC1", "TC1"]')
+    for _ in range(2):  # then the record is damaged with the criteria text unchanged
+        assert implement(tmp_path, monkeypatch, moved + approval_toml(**APPROVAL)) == 1
+    assert len(comments) == 2 and "different order" in comments[1]
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        "approval = 5\n" + RECORDED,
+        RECORDED + approval_toml(**APPROVAL).replace(f'"{SHA}"', f'["{SHA}"]'),
+    ],
+    ids=["a-number", "a-list-for-the-fingerprint"],
+)
+def test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    manifest: str,
+) -> None:
+    assert implement(tmp_path, monkeypatch, manifest) == 1
+    assert "STOP" in capsys.readouterr().err
+    assert len(comments) == 1
+
+
 def test_an_owners_amendment_after_the_approval_lets_implement_start(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
 ) -> None:

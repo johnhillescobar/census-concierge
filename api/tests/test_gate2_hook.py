@@ -245,7 +245,7 @@ def test_a_label_that_is_not_text_is_still_read(capsys: pytest.CaptureFixture[st
 def test_the_hook_command_denies_on_stdout_and_exits_zero() -> None:
     call = {"tool_input": {"subagent_type": "general-purpose", "description": "Gate 2 review"}}
     done = subprocess.run(
-        [sys.executable, str(ROOT / ".claude" / "hooks" / "gate2.py"), "agent-gate"],
+        [sys.executable, str(ROOT / ".claude" / "hooks" / "gate2.py")],
         input=json.dumps(call),
         capture_output=True,
         text=True,
