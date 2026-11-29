@@ -5,7 +5,9 @@
 
     phase   preflight | implement | gate1 | gate2 | final
 
-Every brief opens with the two status commands. Before it prints, the live Jira criteria are
+Every brief opens with the two status commands. No brief starts, or writes to Jira, when the
+account the scripts sign in as is JIRA_OWNER_ACCOUNT_ID or that id is unset (jira_fetch
+.signed_in_problems). Before it prints, the live Jira criteria are
 compared with the ones approved at pre-flight (`approved_ids` and `approved_sha256` in
 evidence/closure/CC-N.toml). A difference stops the phase unless an [[amendment]] row names the
 new fingerprint as `criteria_sha256`. Every phase also stops when the description was last edited
@@ -24,7 +26,7 @@ import argparse
 import hashlib
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -179,7 +181,6 @@ def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
 
 
 APPROVED = "Approved:"  # how the owner's approval comment on the ticket begins
-LATEST = datetime.max.replace(tzinfo=UTC)  # an edit Jira gives no time for: none follows it
 
 
 def jira_time(value: object) -> datetime | None:
@@ -191,12 +192,18 @@ def jira_time(value: object) -> datetime | None:
     return when if when.tzinfo else None
 
 
-def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, datetime]:
+def is_description(item: object) -> bool:
+    """A changelog item that changes the description: by `fieldId`, else by `field` alone."""
+    return isinstance(item, dict) and (item.get("fieldId") or item.get("field")) == "description"
+
+
+def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, datetime | None]:
     """(account id, display name, time) of the description's last edit: the newest changelog entry
     that changes the description, read page by page, else the issue's creator at its creation,
-    since a description never edited has no entry. An edit with no readable time counts as the
-    latest, so nothing is taken to follow it."""
+    since a description never edited has no entry. The time is None when any such edit has no
+    readable time: which edit is the last cannot then be told."""
     newest: tuple[datetime, dict[str, Any]] | None = None
+    untimed = False
     start = 0
     while True:
         page = jira_fetch._api("GET", f"/issue/{key}/changelog?startAt={start}&maxResults=100")
@@ -205,28 +212,58 @@ def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, date
             break
         for entry in (r for r in rows if isinstance(r, dict)):
             items = entry.get("items") if isinstance(entry.get("items"), list) else []
-            if any(isinstance(i, dict) and i.get("fieldId") == "description" for i in items):
-                when = jira_time(entry.get("created")) or LATEST
-                if newest is None or when >= newest[0]:
+            if any(is_description(i) for i in items):
+                when = jira_time(entry.get("created"))
+                untimed = untimed or when is None
+                if when and (newest is None or when >= newest[0]):
                     newest = (when, entry.get("author") or {})
         start += len(rows)
         total = page.get("total")
         if page.get("isLast") is True or (isinstance(total, int) and start >= total):
             break
-    when, who = newest or (jira_time(fields.get("created")) or LATEST, fields.get("creator") or {})
+    when, who = newest or (jira_time(fields.get("created")), fields.get("creator") or {})
     who = who if isinstance(who, dict) else {}
-    return str(who.get("accountId") or ""), str(who.get("displayName") or "?"), when
+    return (
+        str(who.get("accountId") or ""),
+        str(who.get("displayName") or "?"),
+        (None if untimed else when),
+    )
+
+
+def opening(body: object) -> str:
+    """The text a comment opens with: its first block when that is a paragraph, struck-through
+    text left out, so a quote of another comment or a retracted line approves nothing."""
+    if not isinstance(body, dict):
+        return closure.adf_text(body)
+    blocks = body.get("content")
+    first = blocks[0] if isinstance(blocks, list) and blocks else None
+    if not isinstance(first, dict) or first.get("type") != "paragraph":
+        return ""
+    nodes = first.get("content") if isinstance(first.get("content"), list) else []
+    return "".join(
+        str(n.get("text") or "")
+        for n in nodes
+        if isinstance(n, dict)
+        and n.get("type") == "text"
+        and not any(isinstance(m, dict) and m.get("type") == "strike" for m in n.get("marks") or [])
+    )
+
+
+def account(person: object) -> object:
+    """The account id of a Jira user object, else None."""
+    return person.get("accountId") if isinstance(person, dict) else None
 
 
 def owner_approved(comments: list[dict[str, Any]], owner: str, since: datetime) -> bool:
     """A comment beginning "Approved:", written by the owner's account after `since` (the last
     description edit) and edited by nobody else since."""
     for comment in comments:
-        author = (comment.get("author") or {}).get("accountId")
-        editor = (comment.get("updateAuthor") or {}).get("accountId", author)
+        author = account(comment.get("author"))
+        edited = comment.get("updateAuthor")
+        editor = author if edited is None else account(edited)  # one with no id is nobody's
         created = jira_time(comment.get("created"))
         if (
-            closure.adf_text(comment.get("body")).lstrip().startswith(APPROVED)
+            opening(comment.get("body")).lstrip().startswith(APPROVED)
             and author == owner
             and editor == owner
             and created is not None
@@ -238,13 +275,14 @@ def owner_approved(comments: list[dict[str, Any]], owner: str, since: datetime) 
 
 def who_edited(key: str, fields: dict[str, Any], owner: str) -> tuple[list[str], datetime | None]:
     """Why the description's last editor stops the phase (none when it is the owner's account),
-    and the time of that edit when it was the owner's."""
-    if not owner:
+    and the time of that edit when it was the owner's. `owner` is set: main checks it first."""
+    editor, name, when = description_editor(key, fields)
+    if when is None:
         return [
-            "JIRA_OWNER_ACCOUNT_ID is not set in .env: the criteria's editor cannot be checked"
+            "a description edit in Jira's history has no readable time: its last editor "
+            "cannot be told"
         ], None
-    account, name, when = description_editor(key, fields)
-    if account != owner:
+    if editor != owner:
         return [f"the description was last edited by {name}, not the owner's account"], None
     return [], when
 
@@ -298,11 +336,12 @@ def brief(
     name = (
         "e2e-post" if phase == "final" and after_merge else "e2e-pre" if phase == "final" else phase
     )
-    names = [name, "gate2-cold"] if phase == "gate2" else [name]
     taken = existing or set()
     rounds = ("", *(f"-r{n}" for n in range(2, 100)))  # a re-run never overwrites a round
-    suffix = next(s for s in rounds if not any(f"{n}{s}.txt" in taken for n in names))
+    # a gate2 round ends with its invariants transcript: a bug-pass file alone is that round's
+    suffix = next(s for s in rounds if f"{name}{s}.txt" not in taken)
     out_file, cold = f"{folder}/{name}{suffix}.txt", f"{folder}/gate2-cold{suffix}.txt"
+    cold_done = cold.rsplit("/", 1)[1] in taken
     lines = [
         f"{key} {name} brief. Status comes from these two commands, never from chat or memory:",
         f"  {first}",
@@ -325,7 +364,8 @@ def brief(
             lines += [f"  approved_ids = [{ids}]", f'  approved_sha256 = "{approve[1]}"']
         lines += [
             "Only after the owner approves them, add the row the implement brief needs:",
-            "[[approval]] with date, owner and criteria_sha256.",
+            "[[approval]] with date, owner and criteria_sha256. It also needs the owner's own",
+            f'Jira comment beginning "{APPROVED}", written after the last description edit.',
         ]
     elif phase == "implement":
         lines += [
@@ -341,9 +381,15 @@ def brief(
             f"Capture raw output to {out_file}. Report back only the path and a one-line verdict.",
         ]
     elif phase == "gate2":
+        first = (
+            f"The bug pass is done ({cold} exists); do not run it again."
+            if cold_done
+            else f"First the {COLD} agent for the bug pass: give it only the repo path, the review"
+            f" base and head, and {cold}."
+        )
         lines += [
-            f"First the {COLD} agent for the bug pass: give it only the repo path, the review",
-            f"base and head, and {cold}. Then a general-purpose agent described as",
+            first,
+            "Then a general-purpose agent described as",
             "'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names",
             f"{cold} and does not repeat that pass. Other hosts: a fresh session, code only first.",
             f"Capture raw output to {out_file}. Report the path, a verdict and the findings.",
@@ -393,6 +439,12 @@ def main() -> int:
         print(f"  STOP  {path.name} cannot be read: {exc}", file=sys.stderr)
         return 1
     jira_fetch.load_env()
+    setup = jira_fetch.signed_in_problems()  # this machine's setup: stops, and posts nothing
+    if setup:
+        for line in setup:
+            print(f"  STOP  {line}", file=sys.stderr)
+        print(f"{key}: this phase may not start: {setup[0]}.")
+        return 1
     fields = jira_fetch._issue(key).get("fields") or {}
     description = fields.get("description")
     if is_closed(fields):
@@ -414,7 +466,9 @@ def main() -> int:
     if args.phase == "implement" and since and not owner_approved(all_comments(key), owner, since):
         problems.append(
             f'no comment beginning "{APPROVED}" by the owner\'s account follows the last '
-            "description edit; only the owner approves"
+            f"description edit ({since.isoformat(timespec='seconds')}); any edit of the "
+            "description voids an earlier one, even an edit outside the criteria; only the owner "
+            "approves"
         )
     if problems:
         for line in problems:

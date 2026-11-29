@@ -636,13 +636,19 @@ def test_the_apply_command_writes_what_the_printed_hash_approves(
         path = request.full_url.removeprefix("https://jira.invalid")
         return io.BytesIO(json.dumps(jira.api("GET", path)).encode())
 
-    def v3_only(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    def v3_only(
+        method: str, path: str, body: dict[str, Any] | None = None, *, owner: bool = False
+    ) -> dict[str, Any]:
         assert path.startswith("/issue/"), path
+        assert owner, "--apply is the owner's run: its reads and writes use the owner's pair"
         return jira.api(method, path, body)
+
+    def header(*, owner: bool = False) -> dict[str, str]:
+        return {"Authorization": "owner-pair" if owner else "agent-pair"}
 
     monkeypatch.setattr(urllib.request, "urlopen", serving)
     monkeypatch.setattr(jg.jira_transition, "_site", lambda: "jira.invalid")
-    monkeypatch.setattr(jg.jira_transition, "_auth_header", lambda: {"Authorization": "stand-in"})
+    monkeypatch.setattr(jg.jira_transition, "_auth_header", header)
     monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: loaded.append(True))
     monkeypatch.setattr(jg.jira_transition, "_api", v3_only)
     monkeypatch.setattr(jg.jira_fetch, "_api", never)
@@ -651,7 +657,7 @@ def test_the_apply_command_writes_what_the_printed_hash_approves(
     assert jira.writes == ["CC-1"]
     assert loaded == [True]
     text_read = "https://jira.invalid/rest/api/2/issue/CC-1?fields=description"
-    assert opened == [("GET", text_read, "stand-in")] * 2  # before the write, and after it
+    assert opened == [("GET", text_read, "owner-pair")] * 2  # before the write, and after it
 
 
 def test_a_dry_run_and_an_apply_asked_at_once_write_nothing(

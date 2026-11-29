@@ -65,13 +65,19 @@ def _site() -> str:
     return os.environ.get("ATLASSIAN_SITE", DEFAULT_SITE).removeprefix("https://").rstrip("/")
 
 
-def _auth_header() -> dict[str, str]:
+AGENT_PAIR = ("ATLASSIAN_AGENT_EMAIL", "ATLASSIAN_AGENT_API_TOKEN")
+OWNER_PAIR = ("ATLASSIAN_EMAIL", "ATLASSIAN_API_TOKEN")  # read by jira_gate_line --apply only
+TOKENS = "https://id.atlassian.com/manage-profile/security/api-tokens"
+
+
+def _auth_header(*, owner: bool = False) -> dict[str, str]:
     """The agent account's credentials, never the owner's: Jira's history then tells an agent's
-    write from the owner's. There is no fallback to another pair."""
-    email = os.environ.get("ATLASSIAN_AGENT_EMAIL", "")
-    token = os.environ.get("ATLASSIAN_AGENT_API_TOKEN", "")
+    write from the owner's. There is no fallback to another pair. Only the owner-only script
+    (jira_gate_line.py --apply) asks for the owner's own pair, by name."""
+    names = OWNER_PAIR if owner else AGENT_PAIR
+    email, token = (os.environ.get(name, "") for name in names)
     if not email or not token:
-        print("Missing ATLASSIAN_AGENT_EMAIL or ATLASSIAN_AGENT_API_TOKEN in .env", file=sys.stderr)
+        print(f"Missing {names[0]} or {names[1]} in .env (token: {TOKENS})", file=sys.stderr)
         sys.exit(2)
     encoded = base64.b64encode(f"{email}:{token}".encode()).decode()
     return {"Authorization": f"Basic {encoded}", "Accept": "application/json"}
@@ -413,15 +419,31 @@ def owner_account_id() -> str:
     return os.environ.get("JIRA_OWNER_ACCOUNT_ID", "").strip()
 
 
+def signed_in_problems(me: dict[str, Any] | None = None) -> list[str]:
+    """Why the account the scripts sign in as may not act as the agent: JIRA_OWNER_ACCOUNT_ID is
+    not set, so nobody can tell, or it is that account, so an agent's writes would read as the
+    owner's. `me` is Jira's /myself, read here when not given."""
+    owner = owner_account_id()
+    if not owner:
+        return ["JIRA_OWNER_ACCOUNT_ID is not set in .env: who signs in cannot be checked"]
+    me = _api("GET", "/myself") if me is None else me
+    if me.get("accountId") == owner:
+        return [
+            "the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; "
+            f"{AGENT_PAIR[0]} and {AGENT_PAIR[1]} must be the agent account's own pair"
+        ]
+    return []
+
+
 def cmd_whoami(args: argparse.Namespace) -> int:
     """The display name of the account the scripts sign in as. Exits 1 when that is the owner's
-    account: an agent's writes would then read as the owner's."""
+    account, or when JIRA_OWNER_ACCOUNT_ID is not set, so it cannot be compared."""
     me = _api("GET", "/myself")
     print(me.get("displayName") or "?")
-    if owner_account_id() and me.get("accountId") == owner_account_id():
-        print("this is the owner's account, not the agent's", file=sys.stderr)
-        return 1
-    return 0
+    problems = signed_in_problems(me)
+    for line in problems:
+        print(line, file=sys.stderr)
+    return 1 if problems else 0
 
 
 def cmd_can_edit(args: argparse.Namespace) -> int:

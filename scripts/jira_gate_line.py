@@ -48,9 +48,9 @@ write's own entry is not listed yet.
 Three things are not caught. While this write's entry is not listed, another entry with the same
 two texts is taken for it. A change that the text form leaves out cannot be compared. A change
 made after a ticket's last read is not seen, even while later tickets are still being written. Do
-not edit the listed tickets while --apply runs. Auth as in jira_transition.py, the agent account's
-ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN; an owner's run sets those two to the owner's
-own in the shell, which .env does not override.
+not edit the listed tickets while --apply runs. --dry-run reads as the agent account
+(ATLASSIAN_AGENT_EMAIL, ATLASSIAN_AGENT_API_TOKEN). --apply is the owner's run and signs in with
+the owner's own pair, ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN; no other repo script reads them.
 """
 
 from __future__ import annotations
@@ -665,12 +665,13 @@ def _apply_approved(
 
 
 def _jira(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """jira_transition's client, plus the one read it has no path to."""
+    """jira_transition's client signed in with the owner's own pair, plus the one read it has no
+    path to. --apply is the owner's run: its edits must read as the owner's."""
     if not path.startswith(TEXT_API):
-        return jira_transition._api(method, path, body)
+        return jira_transition._api(method, path, body, owner=True)
     request = urllib.request.Request(
         f"https://{jira_transition._site()}{path}",
-        headers=jira_transition._auth_header(),
+        headers=jira_transition._auth_header(owner=True),
         method="GET",
     )
     with urllib.request.urlopen(request, timeout=30) as response:

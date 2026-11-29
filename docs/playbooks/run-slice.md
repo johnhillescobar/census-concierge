@@ -155,7 +155,7 @@ lives, and what `.claude/PLAN.md` may hold: the rule at its top.
 | owner prompts | none seen by a delegated agent (CC-146, `ac7-hosts.txt`) | unverified: `agent -p` stopped at Workspace Trust Required | Codex: not recorded; the owner started and steered each session |
 | compaction | off (`autoCompactEnabled: false`); none seen in a delegated run | unverified | Codex: one session says none; otherwise not recorded |
 | memory setting | off (`autoMemoryEnabled: false`); a session started from an older checkout still loads memory | unverified: no setting found from the CLI | Codex: off (`codex features list`: memories = false) |
-| Jira connector (the scripts sign in as the agent account: `jira_fetch.py whoami`) | disconnected (owner, 2026-11-29): Atlassian Rovo and the `atlassian` plugin; `.claude/settings.json` also denies their and GitKraken's Jira write tools | none configured in the repo (`.cursor/mcp.json`) | Codex: GitKraken disconnected (owner, 2026-11-29) |
+| Jira connector (the scripts sign in as the agent account: `jira_fetch.py whoami`) | Atlassian Rovo and the `atlassian` plugin sign in as the agent account (owner, 2026-11-29); `.claude/settings.json` denies their and GitKraken's Jira write tools | none configured in the repo (`.cursor/mcp.json`); account not verified | Codex: GitKraken's Jira not signed in; `whoami` prints the agent account (owner, 2026-11-29) |
 
 `scripts/brief.py` prints the same brief for every host and launches no agent. The cold
 review is required in every host; never replace it with self-review.

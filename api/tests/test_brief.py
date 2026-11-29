@@ -36,14 +36,22 @@ def edit(account: str, when: str, field: str = "description") -> dict[str, Any]:
     }
 
 
+@pytest.fixture
+def signed_in() -> dict[str, str]:
+    """Jira's /myself: the account the scripts sign in as, the agent's unless a test says so."""
+    return person(AGENT)
+
+
 @pytest.fixture(autouse=True)
-def history(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+def history(monkeypatch: pytest.MonkeyPatch, signed_in: dict[str, str]) -> list[dict[str, Any]]:
     """The ticket's changelog, oldest first, faked at the HTTP call, and the owner's account id:
     no test reaches Jira. Empty, the description was never edited, so its creator edited it last.
     A read honours startAt and maxResults one page at a time, as Jira does."""
     entries: list[dict[str, Any]] = []
 
     def api(method: str, path: str, body: object = None) -> dict[str, Any]:
+        if method == "GET" and path == "/myself":
+            return signed_in
         assert method == "GET" and "/changelog?" in path, path
         query = urllib.parse.parse_qs(path.split("?", 1)[1])
         start = int(query.get("startAt", ["0"])[0])
@@ -294,12 +302,27 @@ def test_a_non_ascii_path_in_the_change_is_read_whole(repo: Path) -> None:
     assert brief.changed_files("main") == ["docs/playbooks/Área.md"]
 
 
-@pytest.mark.parametrize("taken", [set(), {"gate2.txt", "gate2-cold.txt"}, {"gate2-cold.txt"}])
+@pytest.mark.parametrize("taken", [set(), {"gate2.txt", "gate2-cold.txt"}])
 def test_a_rerun_brief_names_new_evidence_files_and_never_an_earlier_round(taken: set[str]) -> None:
     text = " ".join(brief.brief("gate2", "CC-9", [], "e", existing=taken).split())
     suffix = "" if not taken else "-r2"
     assert f"e/gate2{suffix}.txt" in text and f"e/gate2-cold{suffix}.txt" in text
     assert all(f"e/{name} " not in text and f"e/{name}." not in text for name in taken)
+    assert f"the {brief.COLD} agent for the bug pass" in text
+
+
+@pytest.mark.parametrize("suffix", ["", "-r2"])
+def test_a_round_whose_bug_pass_is_written_sends_the_invariants_pass_to_that_round(
+    suffix: str,
+) -> None:
+    # the bug pass writes its file first; the invariants pass, briefed after it, is the same round
+    taken = {"gate2.txt", "gate2-cold.txt"} if suffix else set()
+    taken.add(f"gate2-cold{suffix}.txt")
+    text = " ".join(brief.brief("gate2", "CC-9", [], "e", existing=taken).split())
+    later = "-r3" if suffix else "-r2"
+    assert f"e/gate2{suffix}.txt" in text and f"e/gate2-cold{suffix}.txt" in text
+    assert f"gate2{later}.txt" not in text and f"gate2-cold{later}.txt" not in text
+    assert f"the {brief.COLD} agent for the bug pass" not in text  # it is not run twice
 
 
 def test_the_printed_brief_names_the_round_after_the_files_in_the_evidence_folder(
@@ -561,7 +584,7 @@ def comments(monkeypatch: pytest.MonkeyPatch, written: list[dict[str, Any]]) -> 
     changelog = brief.jira_fetch._api
 
     def api(method: str, path: str, body: object = None) -> dict[str, Any]:
-        if "/changelog?" in path:
+        if "/changelog?" in path or path == "/myself":
             return changelog(method, path, body)
         assert method == "GET" and "/comment?" in path, path
         query = urllib.parse.parse_qs(path.split("?", 1)[1])
@@ -679,8 +702,10 @@ def test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     comments: list[str],
+    written: list[dict[str, Any]],
     manifest: str,
 ) -> None:
+    written.append(jira_comment("Approved: as written."))  # so the row is all that is wrong
     assert implement(tmp_path, monkeypatch, manifest) == 1
     assert "STOP" in capsys.readouterr().err
     assert len(comments) == 1
@@ -882,3 +907,133 @@ def test_an_edit_with_no_readable_time_is_followed_by_no_approval(
     history.append(edit(OWNER, "not a time"))
     written.append(jira_comment("Approved: as written.", OWNER, LATEST))
     assert implement(tmp_path, monkeypatch, APPROVED_ROW) == 1
+
+
+# --------------------------------------------------------------------------
+# Who the scripts sign in as, and edits and comments of an unexpected shape
+
+
+@pytest.mark.parametrize("phase", brief.PHASES)
+def test_signed_in_as_the_owners_account_no_brief_starts_and_nothing_is_posted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    written: list[dict[str, Any]],
+    signed_in: dict[str, str],
+    phase: str,
+) -> None:
+    # everything else would let the phase start: the owner's own approval comment and row
+    signed_in.update(person(OWNER))
+    written.append(jira_comment("Approved: as written.", OWNER, LATEST))
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, APPROVED_ROW, phase, "CC-9") == 1
+    out = capsys.readouterr()
+    assert f"CC-9 {phase} brief." not in out.out and "JIRA_OWNER_ACCOUNT_ID" in out.err
+    assert comments == []
+
+
+def test_an_unset_owner_account_id_stops_implement_and_writes_nothing_to_jira(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    monkeypatch.delenv("JIRA_OWNER_ACCOUNT_ID")
+    assert implement(tmp_path, monkeypatch, APPROVED_ROW) == 1
+    assert comments == []  # a machine's setup is not the ticket's state
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        [edit(OWNER, "not a time"), edit(AGENT, LATEST)],  # the owner's hides nothing after it
+        [edit(OWNER, LATER), edit(AGENT, "not a time")],  # the agent's may be the later
+    ],
+    ids=["owner-untimed", "agent-untimed"],
+)
+def test_a_description_edit_with_no_readable_time_stops_the_phase(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    history: list[dict[str, Any]],
+    edits: list[dict[str, Any]],
+) -> None:
+    history += edits
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, "gate1", "CC-9") == 1
+
+
+def test_an_edit_named_by_field_alone_is_still_a_description_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, history: list[dict[str, Any]]
+) -> None:
+    entry = edit(AGENT, LATEST)
+    entry["items"] = [{"field": "description"}]  # no fieldId
+    history.append(entry)
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, "gate1", "CC-9") == 1
+
+
+SINCE = brief.jira_time(LATER)
+
+
+def adf(*blocks: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+def run_of(value: str, *marks: str) -> dict[str, Any]:
+    return {"type": "text", "text": value, "marks": [{"type": m} for m in marks]}
+
+
+def owners(body: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"body": body, "author": person(OWNER), "created": LATEST, **extra}
+
+
+@pytest.mark.parametrize(
+    ("comment", "counts"),
+    [
+        (owners(adf({"type": "paragraph", "content": [run_of("Approved: as written.")]})), True),
+        (
+            owners(
+                adf(
+                    {"type": "blockquote", "content": [para("Approved: as written.")]},
+                    para("No: AC2 must be reworded first."),
+                )
+            ),
+            False,
+        ),
+        (
+            owners(
+                adf(
+                    {"type": "paragraph", "content": [run_of("Approved: as written.", "strike")]},
+                    para("Withdrawn."),
+                )
+            ),
+            False,
+        ),
+        (owners(adf(para("Approved: as written.")), updateAuthor={"displayName": "?"}), False),
+        ({**owners(adf(para("Approved: as written."))), "author": "owner-account"}, False),
+    ],
+    ids=["plain", "a-quote", "struck-through", "editor-without-id", "author-not-an-object"],
+)
+def test_only_an_approval_the_comment_opens_with_counts(
+    comment: dict[str, Any], counts: bool
+) -> None:
+    assert SINCE is not None
+    assert brief.owner_approved([comment], OWNER, SINCE) is counts
+
+
+def test_an_approval_older_than_an_edit_says_which_edit_voided_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    written: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+) -> None:
+    written.append(jira_comment("Approved: as written.", OWNER, LATER))
+    history.append(edit(OWNER, LATEST))  # e.g. a sentence outside the criteria
+    assert implement(tmp_path, monkeypatch, APPROVED_ROW) == 1
+    when = brief.jira_time(LATEST)
+    assert when is not None and when.isoformat(timespec="seconds") in capsys.readouterr().err
+
+
+def test_the_preflight_brief_names_both_halves_of_the_owners_approval() -> None:
+    text = " ".join(brief.brief("preflight", "CC-9", [], "e").split())
+    assert "[[approval]]" in text and f'"{brief.APPROVED}"' in text

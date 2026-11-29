@@ -44,18 +44,25 @@ def _site() -> str:
     return os.environ.get("ATLASSIAN_SITE", DEFAULT_SITE).removeprefix("https://").rstrip("/")
 
 
-def _auth_header() -> dict[str, str]:
-    return jira_fetch._auth_header()  # the agent account, as every repo Jira script signs in
+def _auth_header(*, owner: bool = False) -> dict[str, str]:
+    return jira_fetch._auth_header(owner=owner)  # the agent account unless an owner-only script
 
 
-def _api(method: str, path: str, body: dict | None = None) -> dict:
+def _api(method: str, path: str, body: dict | None = None, *, owner: bool = False) -> dict:
+    """One Jira call. A write as the agent first asks Jira who the scripts sign in as and refuses
+    when that is JIRA_OWNER_ACCOUNT_ID (or it is unset): the write would read as the owner's.
+    `owner` is the owner-only script's own pair (jira_gate_line.py --apply)."""
+    if method != "GET" and not owner:
+        for line in jira_fetch.signed_in_problems():
+            print(f"Refused {method} {path}: {line}", file=sys.stderr)
+            sys.exit(1)
     url = f"https://{_site()}/rest/api/3{path}"
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(
         url,
         data=data,
         method=method,
-        headers={**_auth_header(), "Content-Type": "application/json"},
+        headers={**_auth_header(owner=owner), "Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:

@@ -278,3 +278,78 @@ def test_env_example_names_the_agent_pair_and_the_owner_id_and_holds_no_value() 
         assert name in settings, name
     jira = {k: v for k, v in settings.items() if k.startswith(("ATLASSIAN_", "JIRA_"))}
     assert all(value == "" for value in jira.values()), sorted(jira)
+
+
+def test_whoami_fails_when_the_owners_account_id_is_not_set(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("JIRA_OWNER_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(jf, "_api", me_api("owner-id"))  # nothing to compare it with
+    assert run(monkeypatch, "whoami") == 1
+    assert "JIRA_OWNER_ACCOUNT_ID" in capsys.readouterr().err
+
+
+class Sent:
+    """urlopen, faked: every request the transition script sends, with whose pair it was sent."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, str]] = []
+
+    def urlopen(self, request: Any, timeout: float) -> Any:
+        import base64
+        import io
+
+        auth = str(request.get_header("Authorization")).removeprefix("Basic ")
+        self.requests.append((request.get_method(), base64.b64decode(auth).decode()))
+        return io.BytesIO(b"{}")
+
+
+@pytest.fixture
+def sent(monkeypatch: pytest.MonkeyPatch) -> Sent:
+    found = Sent()
+    monkeypatch.setattr(jt.urllib.request, "urlopen", found.urlopen)
+    monkeypatch.setenv("ATLASSIAN_AGENT_EMAIL", "agent@example.com")
+    monkeypatch.setenv("ATLASSIAN_AGENT_API_TOKEN", "agent-token")
+    monkeypatch.setenv("ATLASSIAN_EMAIL", "owner@example.com")
+    monkeypatch.setenv("ATLASSIAN_API_TOKEN", "owner-token")
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", "owner-id")
+    return found
+
+
+@pytest.mark.parametrize(
+    ("signed_in", "owner_id", "refused"),
+    [("agent-id", "owner-id", False), ("owner-id", "owner-id", True), ("agent-id", "", True)],
+    ids=["the-agent", "the-owners-account", "no-owner-id"],
+)
+def test_a_write_as_the_agent_is_refused_when_it_would_read_as_the_owners(
+    monkeypatch: pytest.MonkeyPatch, sent: Sent, signed_in: str, owner_id: str, refused: bool
+) -> None:
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", owner_id)
+    monkeypatch.setattr(jf, "_api", me_api(signed_in))
+    if refused:
+        with pytest.raises(SystemExit) as stopped:
+            jt._add_comment("CC-9", "Approved: as written.")
+        assert stopped.value.code == 1 and sent.requests == []
+    else:
+        jt._add_comment("CC-9", "Blocked: ...")
+        assert sent.requests == [("POST", "agent@example.com:agent-token")]
+    jt._api("GET", "/issue/CC-9")  # a read is never refused
+    assert sent.requests[-1] == ("GET", "agent@example.com:agent-token")
+
+
+def test_only_the_owner_only_path_signs_in_with_the_owners_pair(
+    monkeypatch: pytest.MonkeyPatch, sent: Sent
+) -> None:
+    monkeypatch.setattr(jf, "_api", me_api("owner-id"))  # what the owner's pair answers
+    jt._api("PUT", "/issue/CC-9", {"fields": {}}, owner=True)
+    assert sent.requests == [("PUT", "owner@example.com:owner-token")]
+
+
+def test_missing_credentials_name_the_setting_and_where_to_get_a_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("ATLASSIAN_AGENT_API_TOKEN", raising=False)
+    with pytest.raises(SystemExit):
+        jf._auth_header()
+    err = capsys.readouterr().err
+    assert "ATLASSIAN_AGENT_API_TOKEN" in err and jf.TOKENS in err
