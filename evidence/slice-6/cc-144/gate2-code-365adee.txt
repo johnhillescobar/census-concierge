@@ -1,0 +1,83 @@
+CC-144 | Gate 2 | cold generic code review
+Base 0b6984256eeaf28cd93c08950794add3d378c709
+Head 365adeed7f51f047cef3071130521852cad9cad2
+Worktree .worktrees/cc-144
+
+Verdict: Not yet.
+
+Independent cold read and local offline probes
+
+1. A successful dry run removes the checked-in approval evidence on a fresh
+   checkout. scripts/jira_gate_line.py:50 sets OUT to the committed snapshots
+   directory. Lines 289-303 run _discard before returning a clean no-change
+   result. The checkout contains the manifest and 80 snapshots but no APPROVED
+   marker. The same command that verifies a completed migration therefore
+   deletes all 81 files from the working tree. Git can restore them. The
+   current test at api/tests/test_jira_gate_line.py:420 keeps the approval
+   marker when reusing the original folder, so it misses the fresh checkout.
+   Give ordinary dry runs a separate default output directory, or preserve
+   the committed archive when scanning with no outstanding changes.
+
+   Replayed git ls-files and git show HEAD:<path> for the tracked OUT directory
+   into a disposable directory. The in-memory Jira double returned the twenty
+   recorded after descriptions. Called dry_run on that directory. No access
+   to external Jira.
+   tracked files before verification 81; approved marker present False
+   20 open ticket(s) read: 0 ticket(s) left to change, 0 refused
+   exit 0; tracked files remaining in disposable copy 0
+
+2. Apply accepts a write to a ticket closed between the last read and PUT.
+   scripts/jira_gate_line.py:395 reads the ticket back and discards its
+   closed flag. A transition to Done before PUT is observable on read-back,
+   but only description history is counted. The run reports success, clears
+   FAILED and proceeds. Handle a closed read-back as an unconfirmed write,
+   retain the recovery marker, and stop before the next ticket. The test at
+   api/tests/test_jira_gate_line.py:706 closes the ticket before preflight.
+   The status test at line 848 records a status event while leaving it open.
+
+   Replayed two tickets from the real CC-105 before fixture, dry-ran and
+   approved the temporary manifest. The fake closed CC-1 and recorded its
+   status change immediately before processing its PUT. Results:
+   2 written, 0 refused
+   exit 0; writes ['CC-1', 'CC-2']; closed ['CC-1']; FAILED present False
+
+Control for the committed cohort: for 20/20 tickets edit(before) equaled
+the committed after description, refusal returned None, and all four snapshot
+hashes matched the manifest. The changes to closure.py consistently require a
+nonblank command on non-AMENDED rows. CI and the AC/TC matrix belong to the
+separate invariants pass.
+
+Additional independent current-head probes supplied by the coordinating
+reviewer after the cold pass. These used public apply/dry_run, the repository
+Jira double and the CC-105 fixture. They made no Jira writes.
+
+3. High priority: an overwritten owner edit can be reported as a confirmed
+   write. scripts/jira_gate_line.py:395-415 tests the stored document and the
+   number of newly visible description history IDs. One history entry cannot
+   identify whose write it records. With an owner edit immediately before PUT
+   and the script's history entry delayed, the one visible entry was the
+   owner's. Apply exited 0, wrote CC-1 and CC-2, removed FAILED, and lost the
+   owner's note from the live description. With both entries visible, the
+   control exited 1 after CC-1 and retained FAILED. Confirmation must account
+   for the prior/next description or establish which history change the
+   script made before treating a single visible entry as confirmation.
+
+4. A clean post-apply verification can report outstanding edits against an
+   out-of-date search index. scripts/jira_gate_line.py:266 obtains the
+   descriptions from enhanced search. Apply returned 0, then a second dry run
+   against the pre-edit search view reported 1 left and returned 1. After the
+   search index refreshed, it reported 0 left and returned 0. Confirm known
+   affected IDs against the issue records or use Jira search reconciliation
+   for those IDs. Jira documents delayed search visibility and reconcileIssues:
+   https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/#api-rest-api-3-search-jql-post
+
+The coordinating reviewer also reproduced finding 2 independently. Its
+machine checks for budgets, invariants (+0 regex), ruff lint, formatting and
+mypy exited 0. The full pytest result was pending at this handoff. The
+coordinator reported AC3 and TC3 pending in closure.
+
+Final full-suite result supplied by the coordinating reviewer:
+Command: .venv/Scripts/python.exe -m pytest -q -m 'not integration' --tb=short
+Exit: 0
+1807 passed, 34 skipped, 8 xfailed, 1 warning in 449.84s (0:07:29)
+Warning: pytest-asyncio event_loop_policy fixture deprecation.
