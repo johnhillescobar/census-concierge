@@ -1,0 +1,34 @@
+ticket = "CC-152"
+required = ["AC1", "AC2", "AC3", "AC4"]
+# Criteria printed by `scripts/brief.py preflight CC-152` at pre-flight 2026-11-28
+# (evidence/cc-152/preflight.txt). Owner approval is pending: the [[approval]] row is added only
+# after the owner approves. The brief parsed only AC4 ("AC1 (C4)." is not an id to
+# closure.required_ids), so approved_ids/approved_sha256 below cover AC4 alone until the
+# description is reworded and the brief re-run (question Q1). No post-merge E2E is owed: no
+# api/src, evals/ or run-harness change.
+approved_ids = ["AC4"]
+approved_sha256 = "a08f13f1882180a7e876d26c1f5401bda285c7115f46363c729e44a389add9b3"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "run-slice.md section 4, CLAUDE.md and the run-slice delegation table name the same Gate 2 bug pass for Claude Code; a test reads both sides and fails when they disagree"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = ".cursor/rules/00-guardrails.mdc's rule on ticket state under evidence/ agrees with the closure matrix and approval rows in evidence/closure/; a test fails when it does not"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'git grep -n POOL_DEPTH'
+expected = ".cursor/rules/30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool, agreeing with docs/retrieval.md, docs/ask-path.md and scripts/eval_retrieval.py"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive docs end at or under 1820 lines (1820 at pre-flight, 9f0990e), budgets.toml untouched"
