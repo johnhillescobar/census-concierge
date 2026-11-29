@@ -1,0 +1,157 @@
+# CC-147 Gate 2 invariants pass (review-pr.md). base 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc head 3fcf4388b5f3398a6dc6a91c754219f225fda2d5
+# date 2026-11-29T15:42:33-06:00
+# bug pass: evidence/cc-147/gate2-cold.txt (not repeated)
+
+$ uv run python scripts/brief.py gate2 CC-147
+CC-147 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-147 --md
+  uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review
+base and head, and evidence/cc-147/gate2-cold-r2.txt. Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-147/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-147/gate2-r2.txt. Report the path, a verdict and the findings.
+This change touches a prescriptive rule file (CLAUDE.md, docs/playbooks/run-slice.md). Read every file in
+check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  AC5: NOT RUN blocks closure
+CLOSURE BLOCKED: 2 problem(s)
+exit=1
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+318 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+..........sssssssssss..s.ss............................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.........................                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2431 passed, 34 skipped, 8 xfailed, 1 warning in 345.14s (0:05:45)
+exit=0
+
+# ---------------------------------------------------------------- review (review-pr.md, after the machines)
+# Bug pass: evidence/cc-147/gate2-cold.txt (gate2-cold agent, at 3fcf438); not repeated, cited below.
+# Note: the brief printed above names gate2-cold-r2.txt / gate2-r2.txt because gate2-cold.txt already
+# exists (scripts/brief.py:301-305 picks the first round with neither file). This pass used the
+# caller's round-1 paths, gate2-cold.txt + gate2.txt.
+# .env.example was not opened (caller rule: no .env* file); AC1's no-credential claim rests on gate1.txt.
+#
+# Machines: brief exit 0; closure --pre-merge exit 1 (AC4, AC5 NOT RUN); check_budgets exit 0 (doc
+# lines 1820 <= 1820, no headroom); check_invariants --base origin/main exit 0 (regex delta +0);
+# ruff check / format exit 0; mypy exit 0; pytest 2431 passed, 34 skipped, 8 xfailed, exit 0.
+#
+# Claim: no user-facing change (no api/src). Process/harness: Jira history now separates agent from
+# owner writes, and implement needs the owner's own Approved: comment. Scope 14 files; ARCHITECTURE.md
+# updated; no response path touched, so URL/MOE/GEOID/universe review is not applicable.
+#
+# Findings, most severe first:
+# 1. closure.py check --pre-merge exits 1: AC4 and AC5 are NOT RUN. Blocks readiness per review-pr.md.
+# 2. docs/playbooks/run-slice.md:158 says the Claude Code Atlassian Rovo connector and atlassian plugin
+#    are "disconnected (owner, 2026-11-29)". This Gate 2 session (third session today) is offered
+#    mcp__claude_ai_Atlassian_Rovo__* and mcp__plugin_atlassian_atlassian__* read tools plus GitKraken
+#    issue tools; the write tools are absent (settings.json denies). None was called. A false factual
+#    claim in a prescriptive doc; api/tests/test_process.py:700-703 checks only four non-empty cells.
+# 3. Cold-pass HIGH 1 (gate2-cold.txt): brief.py never checks that the signed-in account is not the
+#    owner's; whoami's check is off the protected path. MEDIUM 2 (owner pair in the same .env),
+#    MEDIUM 3 (test_brief.py:669-686 can no longer fail for its reason). Unfixed at 3fcf438.
+# 4. LOW, pre-existing: scripts/brief.py:301-305 round naming sends the invariants pass to a
+#    nonexistent gate2-cold-r2.txt once round 1's bug pass has written its file.
+# 5. INFO: doc lines 1820/1820; any doc fix for 2 or cold-pass 8 must delete a line elsewhere.
+#
+# DOC_PATTERNS contradictions (all 21 files read): none introduced by this diff. Pre-existing:
+#  a. CLAUDE.md "Definition of done" (make demo; "Done means a user got an answer") vs
+#     run-slice.md:111-112 (a merge touching no api/src, evals/ or run-harness owes no post-merge E2E).
+#  b. CLAUDE.md Architecture "LangGraph only where durable checkpointing ... require it" vs
+#     .claude/DESIGN.md:50 and .cursor/rules/10-api-python.mdc:19 "No LangGraph" (DESIGN §9 "revisit" softens it).
+#  c. Geography minimum: docs/requirements.md:24 / docs/ask-path.md:121 "one county or place by number,
+#     the state" vs CLAUDE.md and .cursor/rules/40-census-domain.mdc:55 "one county by number" (place omitted).
+#
+# Verdict: Not yet. First reason: AC4 and AC5 are NOT RUN (closure exit 1), and AC4's host-table cell
+# is contradicted by this session.
