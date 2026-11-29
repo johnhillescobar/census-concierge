@@ -534,30 +534,13 @@ JIRA_WRITE_TOOLS = {
     ],
     "mcp__GitKraken__": ["issues_add_comment", "issues_create"],
 }
-# What an allowed git verb must never do unprompted: write a file, read outside the repository,
-# skip the pre-commit hook, stage an ignored file.
-GIT_DENIED = {
-    "git commit *--no-verify*",
-    "git diff *--output*",
-    "git log *--output*",
-    "git show *--output*",
-    "git diff *--no-index*",
-    "git add -f *",
-    "git add * -f",
-    "git add * -f *",
-    "git add *--force*",
-}
-GIT_VERBS = {
-    "status",
-    "diff",
-    "log",
-    "show",
-    "rev-parse",
-    "ls-files",
-    "merge-base",
-    "add",
-    "commit",
-}
+# Git verbs an agent may run unprompted. Only these take any argument: none of them writes a file
+# or reads one outside the repository, whatever follows. diff, log and show can do both
+# (--output, --no-index, a path outside the work tree), so they are allowed in fixed forms only.
+GIT_ANY_ARGUMENTS = {"status", "rev-parse", "ls-files", "merge-base"}
+GIT_FIXED_ONLY = {"diff", "log", "show"}
+UV_PROGRAMS = {"pytest", "ruff", "mypy"}
+NPM_FORMS = (["ci"], ["test"], ["run", "typecheck"], ["run", "build"])
 
 
 def playbook_section(heading: str) -> str:
@@ -573,31 +556,33 @@ def commands_section() -> str:
 
 
 def listed_commands() -> list[str]:
-    return backticked(commands_section().split("Allowed:", 1)[1])
-
-
-def denied_commands() -> list[str]:
-    return backticked(commands_section().split("Denied,", 1)[1].split("Allowed:", 1)[0])
+    return backticked(commands_section().split("Allowed:", 1)[1].split("Covered:", 1)[0])
 
 
 def narrow(command: str) -> bool:
-    """A command an agent may run unprompted: a fixed program and subcommand, a named script, a
-    git verb that reads or records, never one that discards, rewrites or reaches the network."""
+    """A command an agent may run unprompted: a named program or script, a git verb that only
+    reads, never one that stages, commits, pushes, discards or closes a ticket."""
     words = command.split()
+    if "jira_transition" in command or not words:
+        return False
     if words[0] == "git":
-        return len(words) > 1 and words[1] in GIT_VERBS
+        verb = words[1] if len(words) > 1 else ""
+        return verb in GIT_ANY_ARGUMENTS or (verb in GIT_FIXED_ONLY and "*" not in command)
     if words[0] == "npm":
-        return words[1:3] == ["--prefix", "web"] and "*" not in words[:4]
-    if words[:3] == ["uv", "run", "python"]:
-        script = words[3] if len(words) > 3 else ""
-        return (
-            script.startswith("scripts/")
-            and script.endswith(".py")
-            and not any(c in script for c in "*?[")
-            and ".." not in script
-            and "jira_transition" not in script
-        )
-    return words[:2] in (["uv", "sync"], ["uv", "run"]) and "*" not in words[:3]
+        return words[1:3] == ["--prefix", "web"] and words[3:] in NPM_FORMS
+    if words[:2] == ["uv", "sync"]:
+        return words == ["uv", "sync", "--frozen"]
+    if words[:2] != ["uv", "run"] or len(words) < 3:
+        return False
+    if words[2] in UV_PROGRAMS:
+        return True
+    script = words[3] if words[2] == "python" and len(words) > 3 else ""
+    return (
+        script.startswith("scripts/")
+        and script.endswith(".py")
+        and not any(c in script for c in "*?[")
+        and ".." not in script
+    )
 
 
 def test_the_session_the_owner_starts_only_coordinates() -> None:
@@ -644,27 +629,47 @@ def test_no_listed_command_can_push_close_discard_or_run_anything_at_all() -> No
         "uv run python scripts/*.py *",
         "uv run python scripts/../anything.py *",
         "uv run python scripts/jira_transition.py *",
+        "uv run python3 scripts/jira_transition.py *",
+        "uv run python.exe scripts/jira_transition.py *",
+        "uv run --frozen python scripts/jira_transition.py *",
+        "uv run python3 *",
         "uv run python *",
+        "uv run --with requests python *",
+        "uv run git push *",
+        "uv run bash *",
         "uv tool run *",
+        "uv sync *",
         "uv *",
         "npm --prefix web *",
+        "npm --prefix web exec *",
+        "npm --prefix web install *",
+        "npm --prefix web run *",
         "npx *",
+        "git add *",
+        "git commit *",
+        "git diff *",
+        "git log *",
+        "git show *",
+        "git diff --stat *",
+        "git log --oneline *",
     ],
 )
 def test_the_guard_refuses_a_command_that_could_discard_or_run_anything(command: str) -> None:
     assert not narrow(command)
 
 
-def test_the_permission_file_denies_the_git_forms_that_write_or_skip_the_hook() -> None:
-    assert set(denied_commands()) == GIT_DENIED
-    wanted = {f"{shell}({c})" for shell in ("Bash", "PowerShell") for c in GIT_DENIED}
-    assert wanted <= set(permissions()["deny"])
+def test_the_playbook_says_staging_and_committing_prompt_the_owner_and_what_is_not_covered() -> (
+    None
+):
+    body = flat(commands_section()).lower()
+    assert "`git add` and `git commit` included, prompts the owner" in body
+    assert "covered:" in body and "not covered:" in body
+    assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
 
 
 def test_the_permission_file_denies_every_jira_write_tool_of_the_connectors() -> None:
     wanted = {server + tool for server, tools in JIRA_WRITE_TOOLS.items() for tool in tools}
-    git = {f"{shell}({c})" for shell in ("Bash", "PowerShell") for c in GIT_DENIED}
-    assert set(permissions()["deny"]) == wanted | git
+    assert set(permissions()["deny"]) == wanted
 
 
 def test_the_loop_limits_are_a_new_ticket_and_one_fix_cycle() -> None:
@@ -686,18 +691,57 @@ HOST_TABLE = "| | Claude Code | Cursor | Codex / other hosts |"
 
 def test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memory() -> None:
     rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
-    for wanted in ("owner prompts (AC7)", "compaction", "memory setting"):
+    for wanted in ("owner prompts", "compaction", "memory setting"):
         assert wanted in rows, wanted
         assert len(rows[wanted]) == 4 and all(rows[wanted]), rows[wanted]
+        assert not any("not yet run" in cell for cell in rows[wanted]), rows[wanted]
 
 
-def test_every_transcript_path_the_playbook_names_is_in_the_tickets_folder() -> None:
+def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
+    rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
+    first = rows[0].lower()
+    assert all(phase in first for phase in ("pre-flight", "implement", "gates")), first
+
+
+def test_every_transcript_path_the_playbook_names_is_where_its_writer_puts_it() -> None:
+    # gate transcripts go in the ticket's folder; an E2E transcript where `make e2e` writes it
     paths = [
         p for p in backticked(RUN_SLICE_MD.read_text("utf-8")) if p.startswith("evidence/slice-")
     ]
-    assert len(paths) >= 5
-    for path in paths:
+    e2e = [p for p in paths if "e2e" in p]
+    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
+    for path in set(paths) - set(e2e):
         assert path.startswith("evidence/slice-<N>/cc-N/"), path
+    capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
+    assert (
+        'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
+    )
+    assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
+
+
+def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (
+    None
+):
+    body = playbook_section("## Delegating the phases")
+    assert "the subagent writes" in body and "a long run the coordinator starts writes" in body
+
+
+def test_the_cap_names_one_rule_for_which_files_count_the_one_closure_applies() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    body = section(RUN_SLICE_MD.read_text(encoding="utf-8"), "## 5. Fixes are new code")
+    assert "closure.is_gate2_name" in body and callable(closure.is_gate2_name)
+    assert not any(c.startswith("gate") and "*" in c for c in backticked(body)), body
+
+
+def test_the_playbook_keeps_its_prose_at_the_width_it_had() -> None:
+    # Lines are the doc budget's unit; a wider wrap would fit more text under the same count.
+    text = RUN_SLICE_MD.read_text("utf-8")
+    clearance = section(text, "## AC/TC clearance").splitlines()
+    for line in text.splitlines():
+        if len(line) > 100 and not line.startswith("|") and line not in clearance:
+            assert line.startswith("claim against the thing it names"), line
 
 
 def test_starting_a_long_run_in_the_background_is_part_of_coordinating() -> None:

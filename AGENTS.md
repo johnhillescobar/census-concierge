@@ -18,7 +18,7 @@ Canonical workflows: [run-slice](docs/playbooks/run-slice.md),
 | Tests, evals, scripts | [.cursor/rules/30-evals-and-tests.mdc](.cursor/rules/30-evals-and-tests.mdc) |
 | Census behavior | [.cursor/rules/40-census-domain.mdc](.cursor/rules/40-census-domain.mdc) |
 
-Every phase, implement included, uses a fresh context without caller history per the playbook.
+Every phase, implement included, uses a fresh context (long runs: playbook section 2).
 Owner-only merges, budgets and waivers still apply. Never read sealed eval sets
 or E2E transcripts, regardless of host protections. Codex skills are in
 `.agents/skills/`; Claude skills and Cursor commands retain their existing paths.

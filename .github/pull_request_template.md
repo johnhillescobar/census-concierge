@@ -14,7 +14,7 @@ $ make eval
 ```
 $ make demo
 # quote the DEMO / MISSES block only
-# transcript: evidence/slice-<N>/e2e-pre.txt
+# transcript: evidence/slice-<N>/cc-N-e2e-pre.txt
 ```
 
 ## Checklist
