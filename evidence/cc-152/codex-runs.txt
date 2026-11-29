@@ -81,3 +81,19 @@ The fix phase's first Agent call, described "CC-152 Gate 2 trivial fixes", was r
 PreToolUse hook (.claude/hooks/gate2.py): it reads a description containing "Gate 2" as a Gate 2
 bug-pass call and requires the gate2-cold agent. The call was a fix phase, not a review; it was
 re-sent unchanged in substance with the description "CC-152 fix phase" and ran (8a4af3a, af261fc).
+
+== Run 4: Gate 2 bug pass re-run (cold, the one re-run the owner allowed, Q4)
+start/end   2026-11-29T10:17:02-06:00 / 2026-11-29T10:20:20-06:00, exit 0 (same command + "< /dev/null")
+reviewed    9f0990e..036b803 (code and docs; evidence/ excluded)
+prompt      same shape as Run 2 (four facts, gate2-cold.md procedure, status commands redirected
+            unread into handoffs.txt), evidence path evidence/cc-152/gate2-cold-r2.txt.
+            Log check: no ticket, evidence/ or commit-message reads before its findings.
+session id  01a22818-872f-7701-a836-2eaf1c5cabfe
+log         C:\Users\johnh\.codex\sessions\2026\11\29\rollout-2026-11-29T10-17-07-01a22818-872f-7701-a836-2eaf1c5cabfe.jsonl
+verdict     3 reproduced findings: Medium 00-guardrails.mdc:72 "read through scripts/closure.py"
+            but closure.py check prints no amendment rows; Medium test_process.py:809 selector test
+            survives a 10-candidate caller (= cold finding 3, ruled out of scope by the owner, Q2);
+            Low pull_request_template.md:27 offers "a fresh cold session" to Claude Code too, which
+            the gate2.py hook denies.
+sandbox     git commit denied (index.lock Permission denied); forced cleanup "rejected: blocked by
+            policy", non-forced cleanup worked. Coordinator committed gate2-cold-r2.txt unedited (2bf141f).
