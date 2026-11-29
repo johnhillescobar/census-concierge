@@ -76,10 +76,10 @@ mutating: a restore by `git checkout` drops uncommitted work. Transcript to
 Read the code with no knowledge of intent. Not a duplicate of Gate 1: a test from
 the same mental model as the implementation cannot falsify that model. Two passes:
 
-- **generic bugs**: `/code-review` (Claude Code) or the same cold read in a fresh
-  subagent/session in any host — code only, no implementation intent. Do not read
-  the slice plan, implementation notes or the caller's explanation until this
-  pass has recorded its findings. Shared project rules still apply.
+- **generic bugs**: the `gate2-cold` agent (Claude Code); in Codex and other hosts a
+  fresh cold session (Codex: gpt-6.2-astra, reasoning high, fast mode) — code only, no
+  implementation intent. Do not read the slice plan, implementation notes or the caller's
+  explanation until this pass has recorded its findings. Shared project rules still apply.
 - **project invariants**: `docs/playbooks/review-pr.md`. Run the machines first; a
   non-zero exit ends the review.
 
@@ -157,7 +157,7 @@ lives, and what `.claude/PLAN.md` may hold: the rule at its top.
 | memory setting | off (`autoMemoryEnabled: false`); a session started from an older checkout still loads memory | unverified: no setting found from the CLI | Codex: off (`codex features list`: memories = false) |
 
 `scripts/brief.py` prints the same brief for every host and launches no agent. The cold
-review is required where a host lacks the slash command; never replace it with self-review.
+review is required in every host; never replace it with self-review.
 
 Pass only the repo path, phase, slice, exact review base/head and evidence path, never
 caller history or intent; record branch, HEAD and scoped uncommitted changes in the evidence.

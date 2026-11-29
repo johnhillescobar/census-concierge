@@ -1,0 +1,65 @@
+ticket = "CC-152"
+required = ["AC1", "AC2", "AC3", "AC4"]
+# Criteria printed by `scripts/brief.py preflight CC-152` at pre-flight 2026-11-28
+# (evidence/cc-152/preflight.txt). The first print parsed only AC4 ("AC1 (C4)." is not an id to
+# closure.required_ids); the owner had the description reworded to "AC1. (C4) ..." (format only)
+# and approved the re-printed criteria in chat 2026-11-28. No post-merge E2E is owed: no api/src,
+# evals/ or run-harness change.
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+approved_sha256 = "11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914"
+
+[[approval]]
+date = "2026-11-28"
+owner = "John Hill Escobar"
+criteria_sha256 = "11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914"
+
+[[row]]
+id = "AC1"
+status = "PASS"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "run-slice.md section 4, CLAUDE.md and the run-slice delegation table name the same Gate 2 bug pass for Claude Code; a test reads both sides and fails when they disagree"
+observed = "full check recipe at 5a5c5e2: every line exit 0, pytest 2407 passed, 34 skipped (Postgres, DATABASE_URL unset, owner Q1), 8 xfailed; test_process.py 93 passed. run-slice.md section 4 and :160, CLAUDE.md Slice workflow, review-pr SKILL.md:11 and the PR template (owner Q5) name the gate2-cold agent the delegation table and brief.COLD name; mutations: section 4, CLAUDE.md, SKILL.md reverted each FAIL (gate1.txt), template reverted FAIL twice (template-fix.txt, gate2-fixes-r2.txt (b))"
+evidence = [{ path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }, { path = "evidence/cc-152/template-fix.txt", sha256 = "d5159b0b9abc618614879da5d2f953dca9f0401a822c72fff102677c6a1f171c" }, { path = "evidence/cc-152/gate2-fixes-r2.txt", sha256 = "4a5c00cfacc68f03b22cf8cbb967144052993629b1ca9dced72c917532b42c64" }, { path = "evidence/cc-152/check.txt", sha256 = "cc7423ac39648fb6af04fe0670b24d904eb7aca664232b64d29ca6a852a9c654" }]
+tested_head = "5a5c5e29f423137f5b440939ce634557e52907cc"
+affects = ["docs/playbooks/run-slice.md", "CLAUDE.md", ".claude/skills/review-pr/SKILL.md", ".github/pull_request_template.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }
+reviewer = "evidence/cc-152/gate2-cold.txt (cold bug pass, Codex gpt-6.2-astra high, session 01a22574, read 9f0990e..05dc414) and evidence/cc-152/gate2.txt (invariants pass, Codex, session 01a225e6, dbc3d4b); fixes 8a4af3a (gate2-fixes.txt) and 632cdd1 (owner Q5, template-fix.txt); the one re-run evidence/cc-152/gate2-cold-r2.txt (Codex, session 01a22818, read 9f0990e..036b803), its findings 1 and 3 fixed in 33cfdfa (gate2-fixes-r2.txt), finding 2 out of scope by owner ruling Q2 (owner-rulings.txt). No cold review has read 33cfdfa; it is two one-line doc corrections, mutation (b) GOOD, (a) NOT COVERED, and the full check recipe passes at 5a5c5e2 (check.txt)"
+
+[[row]]
+id = "AC2"
+status = "PASS"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = ".cursor/rules/00-guardrails.mdc's rule on ticket state under evidence/ agrees with the closure matrix and approval rows in evidence/closure/; a test fails when it does not"
+observed = "full check recipe at 5a5c5e2: every line exit 0, pytest 2407 passed, 34 skipped (Postgres, DATABASE_URL unset, owner Q1), 8 xfailed; test_process.py 93 passed. 00-guardrails.mdc:71-72 excepts evidence/closure/<KEY>.toml itself (matrix, approval and amendment rows), which scripts/closure.py checks; the test takes the path from run-slice.md's closure.py check command and the table names from closure.py; mutations: guardrail reverted FAIL (gate1.txt), bare path FAIL, second citation PASS, no amendment FAIL, no path FAIL (gate2-fixes.txt); 'read through' vs 'checks' NOT COVERED (prose, gate2-fixes-r2.txt (a))"
+evidence = [{ path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }, { path = "evidence/cc-152/gate2-fixes.txt", sha256 = "8d759a6441d540e04eb15b220c29478aeeb199ab74951f2b0fbb5b56c54f3533" }, { path = "evidence/cc-152/gate2-fixes-r2.txt", sha256 = "4a5c00cfacc68f03b22cf8cbb967144052993629b1ca9dced72c917532b42c64" }, { path = "evidence/cc-152/check.txt", sha256 = "cc7423ac39648fb6af04fe0670b24d904eb7aca664232b64d29ca6a852a9c654" }]
+tested_head = "5a5c5e29f423137f5b440939ce634557e52907cc"
+affects = [".cursor/rules/00-guardrails.mdc", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-152/gate2-fixes.txt", sha256 = "8d759a6441d540e04eb15b220c29478aeeb199ab74951f2b0fbb5b56c54f3533" }
+reviewer = "evidence/cc-152/gate2-cold.txt (cold bug pass, Codex gpt-6.2-astra high, session 01a22574, read 9f0990e..05dc414) and evidence/cc-152/gate2.txt (invariants pass, Codex, session 01a225e6, dbc3d4b); fixes 8a4af3a (gate2-fixes.txt) and 632cdd1 (owner Q5, template-fix.txt); the one re-run evidence/cc-152/gate2-cold-r2.txt (Codex, session 01a22818, read 9f0990e..036b803), its findings 1 and 3 fixed in 33cfdfa (gate2-fixes-r2.txt), finding 2 out of scope by owner ruling Q2 (owner-rulings.txt). No cold review has read 33cfdfa; it is two one-line doc corrections, mutation (b) GOOD, (a) NOT COVERED, and the full check recipe passes at 5a5c5e2 (check.txt)"
+
+[[row]]
+id = "AC3"
+status = "PASS"
+command = 'git grep -n POOL_DEPTH'
+expected = ".cursor/rules/30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool, agreeing with docs/retrieval.md, docs/ask-path.md and scripts/eval_retrieval.py"
+observed = "git grep -n POOL_DEPTH at 5a5c5e2 lists .cursor/rules/30-evals-and-tests.mdc:17 (rerank over the `POOL_DEPTH` (30) pool) beside rerank.py:34 POOL_DEPTH = 30, docs/retrieval.md:54, docs/ask-path.md:15, scripts/eval_retrieval.py:113; test reads the constant; mutation: selector line reverted FAIL (gate1.txt). Eval-caller coverage out of scope (owner Q2). full check recipe at 5a5c5e2: every line exit 0, pytest 2407 passed, 34 skipped (Postgres, DATABASE_URL unset, owner Q1), 8 xfailed; test_process.py 93 passed"
+evidence = [{ path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }, { path = "evidence/cc-152/check.txt", sha256 = "cc7423ac39648fb6af04fe0670b24d904eb7aca664232b64d29ca6a852a9c654" }]
+tested_head = "5a5c5e29f423137f5b440939ce634557e52907cc"
+affects = [".cursor/rules/30-evals-and-tests.mdc", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }
+reviewer = "evidence/cc-152/gate2-cold.txt (cold bug pass, Codex gpt-6.2-astra high, session 01a22574, read 9f0990e..05dc414) and evidence/cc-152/gate2.txt (invariants pass, Codex, session 01a225e6, dbc3d4b); fixes 8a4af3a (gate2-fixes.txt) and 632cdd1 (owner Q5, template-fix.txt); the one re-run evidence/cc-152/gate2-cold-r2.txt (Codex, session 01a22818, read 9f0990e..036b803), its findings 1 and 3 fixed in 33cfdfa (gate2-fixes-r2.txt), finding 2 out of scope by owner ruling Q2 (owner-rulings.txt). No cold review has read 33cfdfa; it is two one-line doc corrections, mutation (b) GOOD, (a) NOT COVERED, and the full check recipe passes at 5a5c5e2 (check.txt)"
+
+[[row]]
+id = "AC4"
+status = "PASS"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive docs end at or under 1820 lines (1820 at pre-flight, 9f0990e), budgets.toml untouched"
+observed = "check_budgets.py --structural-only at 5a5c5e2: doc lines 1820 <= 1820, all budgets met; git diff 9f0990e..HEAD -- budgets.toml empty; check_invariants --base origin/main exit 0 (check.txt)"
+evidence = [{ path = "evidence/cc-152/check.txt", sha256 = "cc7423ac39648fb6af04fe0670b24d904eb7aca664232b64d29ca6a852a9c654" }, { path = "evidence/cc-152/gate1.txt", sha256 = "99897df0c47839b38eda1d801f6deb377a3f258913f0a8f23f3b0e4ce50d0c75" }]
+tested_head = "5a5c5e29f423137f5b440939ce634557e52907cc"
+affects = ["budgets.toml", "docs/playbooks/run-slice.md", "CLAUDE.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/30-evals-and-tests.mdc", ".claude/skills/review-pr/SKILL.md"]
+new_tests = false
+reviewer = "evidence/cc-152/gate2-cold.txt (cold bug pass, Codex gpt-6.2-astra high, session 01a22574, read 9f0990e..05dc414) and evidence/cc-152/gate2.txt (invariants pass, Codex, session 01a225e6, dbc3d4b); fixes 8a4af3a (gate2-fixes.txt) and 632cdd1 (owner Q5, template-fix.txt); the one re-run evidence/cc-152/gate2-cold-r2.txt (Codex, session 01a22818, read 9f0990e..036b803), its findings 1 and 3 fixed in 33cfdfa (gate2-fixes-r2.txt), finding 2 out of scope by owner ruling Q2 (owner-rulings.txt). No cold review has read 33cfdfa; it is two one-line doc corrections, mutation (b) GOOD, (a) NOT COVERED, and the full check recipe passes at 5a5c5e2 (check.txt)"

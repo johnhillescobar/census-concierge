@@ -1,0 +1,84 @@
+CC-152 Gate 2 fixes for the cold re-run (evidence/cc-152/gate2-cold-r2.txt), findings 1 and 3
+Finding 2 (selector caller coverage) is out of scope by owner ruling Q2 (evidence/cc-152/owner-rulings.txt).
+Branch docs/cc-152-rule-contradictions
+HEAD   33cfdfa928cf31d91c2e8d3d6c80f40c6c2afc72 (fix commit)
+git status --short:
+?? .claude/hooks/ctx.py
+
+Finding 1 (Medium) .cursor/rules/00-guardrails.mdc:71-72: rows said to be read through scripts/closure.py, whose check prints none.
+Finding 3 (Low) .github/pull_request_template.md:27: fresh cold session offered on every host; in Claude Code the gate2.py hook requires gate2-cold.
+
+Changes (git show --stat HEAD and diff):
+33cfdfa928cf31d91c2e8d3d6c80f40c6c2afc72 fix(rules): closure file is read directly and checked by closure.py; PR template splits the bug pass by host (CC-152)
+
+diff --git a/.cursor/rules/00-guardrails.mdc b/.cursor/rules/00-guardrails.mdc
+index 4d4796d..ca20a98 100644
+--- a/.cursor/rules/00-guardrails.mdc
++++ b/.cursor/rules/00-guardrails.mdc
+@@ -69,7 +69,7 @@ geography level; say so and ship no URL (`40-census-domain.mdc`, Geography).
+ - Do not work ahead of the current slice in `.claude/PLAN.md`. If something belongs to a
+   later slice, say which one and stop.
+ - Do not carry ticket state in the conversation or under `evidence/`, except the file `evidence/closure/<KEY>.toml`
+-  itself (its matrix, approval and amendment rows) read through `scripts/closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
++  itself (its matrix, approval and amendment rows), which `scripts/closure.py` checks; read ticket state with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
+ - Do not ship a new test without mutation-checking it: revert the behaviour it covers,
+   confirm the test fails, restore.
+ - Do not read the sealed eval set or tune against its misses (owner-held, outside the
+diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md
+index 7fc9087..4e912fc 100644
+--- a/.github/pull_request_template.md
++++ b/.github/pull_request_template.md
+@@ -24,7 +24,7 @@ $ make demo
+       (If a budget needed raising, that is a separate PR of your own.)
+ - [ ] Pre-flight done: every technical claim run against the thing it names.
+ - [ ] Every new test mutation-checked (revert the behaviour, confirm it fails).
+-- [ ] Gate 2 run (cold bug pass: `gate2-cold` agent or a fresh cold session, then `review-pr`); findings stated below, "nothing" included.
++- [ ] Gate 2 run (cold bug pass: `gate2-cold` in Claude Code, a fresh cold session elsewhere; then `review-pr`); findings stated below, "nothing" included.
+ - [ ] Retrieval and answered rates did not regress on the `long_tail` tier.
+ - [ ] p95 latency did not regress.
+ - [ ] Every new response path still renders the API URL, MOE, GEOID and universe.
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index ab6bc5a..fe48d95 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -781,6 +781,7 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
+     }
+     for site, text in sites.items():
+         assert agent in backticked(text) and "/code-review" not in text, (site, text)
++    assert f"`{agent}` in Claude Code" in sites["PR template Gate 2 item"], sites
+ 
+ 
+ def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
+
+=== Mutation (a): guardrail back to 'read through `scripts/closure.py`; read it with' ===
+ .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+NOT COVERED: the ticket-state test still passes. It checks the facts the rule names (closure path, `scripts/closure.py`, the matrix/approval/amendment tables), which both wordings carry; whether closure.py "checks" or is "read through" is prose a test would only pin by wording (CLAUDE.md: do not assert on prose). Left uncovered.
+1 passed, 92 deselected, 1 warning in 0.08s
+restored: git diff --exit-code 0
+
+=== Mutation (b): PR template back to the 036b803 wording ===
+ .github/pull_request_template.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+template identical to 036b803
+GOOD: the bug-pass test fails on the 036b803 template wording.
+1 failed, 92 deselected, 1 warning in 0.28s
+restored: git diff --exit-code 0
+
+=== Final verification at 33cfdfa ===
+$ uv run pytest api/tests/test_process.py -q
+93 passed, 1 warning in 17.06s
+exit=0
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+319 files already formatted
+exit=0
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1820 <= 1820
+All budgets met.
+exit=0
+git status --short:
+?? .claude/hooks/ctx.py
+?? evidence/cc-152/gate2-fixes-r2.txt

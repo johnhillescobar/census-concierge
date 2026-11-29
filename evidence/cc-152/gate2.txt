@@ -1,0 +1,1114 @@
+CC-152 | Gate 2 invariants pass | Codex (fresh session)
+Cold bug pass: evidence/cc-152/gate2-cold.txt (completed separately). Per coordinator, this pass uses gate2.txt; the brief auto-selected r2 because the first cold transcript already exists.
+Review range 9f0990e..dbc3d4b; origin/main is the additional playbook baseline.
+UV_CACHE_DIR=.codex-tmp/uv-cache; pytest temp and tool caches under .codex-tmp.
+
+$ git branch --show-current
+docs/cc-152-rule-contradictions
+-> exit 0
+
+$ git rev-parse HEAD 9f0990e dbc3d4b origin/main
+dbc3d4bef46087bdc1b4541b0d4dae5c579f72da
+9f0990e9ff6ff0cab98df2018d073baa400faeb7
+dbc3d4bef46087bdc1b4541b0d4dae5c579f72da
+d0a293c8655d349286c2caaf65e8a79ca38c100c
+-> exit 0
+
+$ git status --short
+?? .claude/hooks/ctx.py
+?? evidence/cc-152/codex-runs.txt
+?? evidence/cc-152/gate2.txt
+?? evidence/cc-152/handoffs.txt
+-> exit 0
+
+$ git diff --name-status 9f0990e dbc3d4b
+M	.claude/skills/review-pr/SKILL.md
+M	.cursor/rules/00-guardrails.mdc
+M	.cursor/rules/30-evals-and-tests.mdc
+M	CLAUDE.md
+M	api/tests/test_process.py
+M	docs/playbooks/run-slice.md
+A	evidence/cc-152/gate1.txt
+A	evidence/cc-152/gate2-cold.txt
+A	evidence/cc-152/preflight.txt
+A	evidence/closure/CC-152.toml
+-> exit 0
+
+Opening handoff (original status commands and full output also in handoffs.txt)
+
+host  Codex (codex exec, Gate 2 invariants)
+time  2026-11-29T06:04:03.843740+00:00
+HEAD  dbc3d4bef46087bdc1b4541b0d4dae5c579f72da
+uv run python scripts/jira_fetch.py issue CC-152 --md
+## CC-152 — Three contradictions among the rule files
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+- AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+
+- AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+
+- AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+
+Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as reworded ([[approval]] row added).
+- C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+- All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+- Codex may use network for the status commands (codex exec workspace-write with network_access).
+-> exit 0
+uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+-> exit 1
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+-> exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+-> exit 0
+
+$ uv run python scripts/check_invariants.py --base 9f0990e
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+-> exit 0
+
+$ uv run ruff check .
+All checks passed!
+-> exit 0
+
+$ uv run ruff format --check .
+319 files already formatted
+-> exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+-> exit 0
+
+$ uv run pytest -q -m "not integration" --basetemp=.codex-tmp/pytest -p no:cacheprovider -rs
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+.............EE.......E........................................EEEEEE... [ 11%]
+E.EE....E.......EEEE....EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 14%]
+EEEEEEEEEEEEEE....................................EEEEEEEEEEEEEEEEEEEE.. [ 17%]
+....EEE...............E.EEEEEEEEEEEEEEE.EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 20%]
+EEE.....EEEEEEEEEEEEEEEEEEEEEE.E.EEEEEEEEEEE.....EEEEEEEEEEEE........... [ 23%]
+E...........EEE.....EEEEEEEEEEEEEEEEEE................sssssssssssssssss. [ 26%]
+.sss............................................E......E...EE..EE...xxxx [ 29%]
+xxx...x................................................................. [ 32%]
+........................................................................ [ 35%]
+........................................................................ [ 38%]
+...................................................................EEEEE [ 41%]
+EEEEEEE....E............................................................ [ 44%]
+........................................................................ [ 47%]
+...............................EEEEEEEEEEEEEEEEEEEEE.................... [ 49%]
+........................................................................ [ 52%]
+....EEEEEE..EEEEEEE.EEEEE..........EEEEE..EEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 55%]
+EEEEEEEEE................E.E.....EEEE................EEEEEEEEEEEEEEEEEEE [ 58%]
+.EEEEEEEEEEEEEEEEEEEEEEEEEEE.EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 61%]
+EEEEEEEEEEEEEEEEEEE.EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 64%]
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 67%]
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 70%]
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE.EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE [ 73%]
+EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE............................. [ 76%]
+..........................................EE.........................EEE [ 79%]
+EEEEEEEE.EEEEEEEEEEEEE...E..................E.....EEEEEEEE.EE....E.....E [ 82%]
+EEEE.EEEEEE..EEEEEEEEE...E.EE............................EE.EEE..E.E.... [ 85%]
+..........................................................EEEE.......... [ 88%]
+...................................................EEEEEEEsssssssssss..s [ 91%]
+.ss....................................................EEEEEEEEE........ [ 94%]
+EEEEEEEEEEEEEEEEE......E.....................................EEEEEEE.... [ 97%]
+...............................EEEEEEEE................................. [ 99%]
+.                                                                        [100%]Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Scripts\pytest.exe\__main__.py", line 10, in <module>
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\config\__init__.py", line 253, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\config\__init__.py", line 229, in _main
+    ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 167, in _multicall
+    raise exception
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\main.py", line 377, in pytest_cmdline_main
+    return wrap_session(config, _main)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\main.py", line 365, in wrap_session
+    config.hook.pytest_sessionfinish(
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 167, in _multicall
+    raise exception
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\logging.py", line 888, in pytest_sessionfinish
+    return (yield)
+            ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\terminal.py", line 961, in pytest_sessionfinish
+    result = yield
+             ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\warnings.py", line 119, in pytest_sessionfinish
+    return (yield)
+            ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\tmpdir.py", line 337, in pytest_sessionfinish
+    cleanup_dead_symlinks(basetemp)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\pathlib.py", line 354, in cleanup_dead_symlinks
+    for left_dir in root.iterdir():
+                    ^^^^^^^^^^^^^^
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py", line 1056, in iterdir
+    for name in os.listdir(self):
+                ^^^^^^^^^^^^^^^^
+PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\pytest'
+-> exit 1
+
+Windows scratch-directory retry. Original machine exited 1 as recorded above. Retain that result. In a new scratch directory use Gate 1's workspace-inheritance workaround; the full suite runs from the repository root after pytest initializes its basetemp. No test selection, logic or verdict is changed by this plugin.
+"""Preserve workspace ACL inheritance only for pytest scratch directories on Windows."""
+import os
+from pathlib import Path
+import pytest
+
+def pytest_configure(config):
+    base = (Path.cwd() / ".codex-tmp" / "pytest").resolve()
+    assert Path(config.option.basetemp).resolve() == base
+    mkdir = Path.mkdir
+    def mkdir_in_workspace(path, mode=0o777, parents=False, exist_ok=False):
+        if os.name == "nt" and mode == 0o700 and path.resolve().is_relative_to(base):
+            mode = 0o777
+        return mkdir(path, mode=mode, parents=parents, exist_ok=exist_ok)
+    patch = pytest.MonkeyPatch()
+    patch.setattr(Path, "mkdir", mkdir_in_workspace)
+    config.add_cleanup(patch.undo)
+
+def pytest_sessionstart(session):
+    # Run repository-relative tests from the worktree after pytest resolves its temp root.
+    os.chdir(session.config.rootpath)
+
+
+Launch cwd = C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\retry
+UV_CACHE_DIR=C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\uv-cache
+PYTHONPATH prepended with C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp
+$ uv run pytest -q -m "not integration" C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests --basetemp=.codex-tmp/pytest -p no:cacheprovider -rs -p workspace_temp_acl
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+......................................................sssssssssssssssss. [ 26%]
+.sss................................................................xxxx [ 29%]
+xxx...x................................................................. [ 32%]
+........................................................................ [ 35%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 61%]
+.......................................F................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+.......................................FFF.............................. [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+..........................................................ssss.......... [ 88%]
+..........................................................sssssssssss..s [ 91%]
+.ss..................................................................... [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.                                                                        [100%]
+================================== FAILURES ===================================
+_ test_the_default_snapshot_folder_is_new_each_run_and_outside_the_repository _
+
+argv = ['--dry-run']
+
+    def main(argv: list[str] | None = None) -> int:
+        parser = argparse.ArgumentParser(
+            description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        )
+        mode = parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--dry-run", action="store_true", help="snapshot; never changes Jira")
+        mode.add_argument("--apply", action="store_true", help="write the approved snapshots")
+        parser.add_argument(
+            "--out",
+            type=Path,
+            help="where --dry-run writes (default: a new folder in the system's temporary directory)",
+        )
+        parser.add_argument("--approved", type=Path, help="the approved snapshot directory")
+        args = parser.parse_args(argv)
+        if args.apply and not args.approved:
+            parser.error("--apply needs --approved <snapshot dir>; nothing written")
+        jira_transition._load_env()
+        if args.apply:
+            return apply(args.approved, _jira)
+        if args.out:
+            return dry_run(args.out, jira_fetch._search, jira_transition._api)
+        # made by this run, so it cannot be another's folder, or a link, waiting under a known name
+        out = Path(tempfile.mkdtemp(prefix=OUT_PREFIX))
+        try:
+>           return dry_run(out, jira_fetch._search, jira_transition._api)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:703: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:424: in dry_run
+    (out / name).write_bytes(data)
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1036: in write_bytes
+    with self.open(mode='wb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_snapshot_fold0/jira-gate-line-i1wm4tmc/CC-1.before.json')
+mode = 'wb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_snapshot_fold0\\jira-gate-line-i1wm4tmc\\CC-1.before.json'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_snapshot_fold0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002009E200320>
+
+    def test_the_default_snapshot_folder_is_new_each_run_and_outside_the_repository(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A fixed name in a shared temporary directory could be there already, as another's folder
+        or a link to one."""
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        waiting = tmp_path / "jira-gate-line"
+        waiting.mkdir()
+        jira = Jira(CC_1=ticket())
+        monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: None)
+        monkeypatch.setattr(jg.jira_transition, "_api", jira.api)
+        monkeypatch.setattr(jg.jira_fetch, "_search", jira.search)
+    
+>       assert jg.main(["--dry-run"]) == 0 and jg.main(["--dry-run"]) == 0
+               ^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_jira_gate_line.py:1294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:705: in main
+    if not any(out.iterdir()):
+           ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_snapshot_fold0/jira-gate-line-i1wm4tmc')
+
+    def iterdir(self):
+        """Yield path objects of the directory contents.
+    
+        The children are yielded in arbitrary order, and the
+        special entries '.' and '..' are not included.
+        """
+>       for name in os.listdir(self):
+                    ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_snapshot_fold0\\jira-gate-line-i1wm4tmc'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1056: PermissionError
+---------------------------- Captured stdout call -----------------------------
+change   CC-1  replaces: metric contract, AC/TC clearance
+1 open ticket(s) read: 1 ticket(s) left to change, 0 refused
+_ test_the_default_folder_stays_only_when_it_holds_something[nothing to change] _
+
+tmp_path = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002009E0A05C0>
+run = 'nothing to change'
+
+    @pytest.mark.parametrize("run", ["nothing to change", "no answer", "a change to make"])
+    def test_the_default_folder_stays_only_when_it_holds_something(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str
+    ) -> None:
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        jira = Jira(CC_1=ticket() if run != "nothing to change" else doc("clean"))
+    
+        def failing(*args: Any, **kwargs: Any) -> Any:
+            raise TimeoutError("timed out")
+    
+        monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: None)
+        monkeypatch.setattr(jg.jira_transition, "_api", failing if run == "no answer" else jira.api)
+        monkeypatch.setattr(jg.jira_fetch, "_search", jira.search)
+    
+>       assert jg.main(["--dry-run"]) == (1 if run == "no answer" else 0)
+               ^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_jira_gate_line.py:2271: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:705: in main
+    if not any(out.iterdir()):
+           ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_0/jira-gate-line-oqd5olfo')
+
+    def iterdir(self):
+        """Yield path objects of the directory contents.
+    
+        The children are yielded in arbitrary order, and the
+        special entries '.' and '..' are not included.
+        """
+>       for name in os.listdir(self):
+                    ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1056: PermissionError
+---------------------------- Captured stdout call -----------------------------
+1 open ticket(s) read: 0 ticket(s) left to change, 0 refused
+____ test_the_default_folder_stays_only_when_it_holds_something[no answer] ____
+
+tmp_path = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002009E112AE0>
+run = 'no answer'
+
+    @pytest.mark.parametrize("run", ["nothing to change", "no answer", "a change to make"])
+    def test_the_default_folder_stays_only_when_it_holds_something(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str
+    ) -> None:
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        jira = Jira(CC_1=ticket() if run != "nothing to change" else doc("clean"))
+    
+        def failing(*args: Any, **kwargs: Any) -> Any:
+            raise TimeoutError("timed out")
+    
+        monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: None)
+        monkeypatch.setattr(jg.jira_transition, "_api", failing if run == "no answer" else jira.api)
+        monkeypatch.setattr(jg.jira_fetch, "_search", jira.search)
+    
+>       assert jg.main(["--dry-run"]) == (1 if run == "no answer" else 0)
+               ^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_jira_gate_line.py:2271: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:705: in main
+    if not any(out.iterdir()):
+           ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_1/jira-gate-line-rn4ixwrp')
+
+    def iterdir(self):
+        """Yield path objects of the directory contents.
+    
+        The children are yielded in arbitrary order, and the
+        special entries '.' and '..' are not included.
+        """
+>       for name in os.listdir(self):
+                    ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_1\\jira-gate-line-rn4ixwrp'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1056: PermissionError
+---------------------------- Captured stderr call -----------------------------
+nothing changed in C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\retry\.codex-tmp\pytest\test_the_default_folder_stays_1\jira-gate-line-rn4ixwrp: CC-1: the request to Jira failed (TimeoutError: timed out)
+_ test_the_default_folder_stays_only_when_it_holds_something[a change to make] _
+
+argv = ['--dry-run']
+
+    def main(argv: list[str] | None = None) -> int:
+        parser = argparse.ArgumentParser(
+            description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        )
+        mode = parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument("--dry-run", action="store_true", help="snapshot; never changes Jira")
+        mode.add_argument("--apply", action="store_true", help="write the approved snapshots")
+        parser.add_argument(
+            "--out",
+            type=Path,
+            help="where --dry-run writes (default: a new folder in the system's temporary directory)",
+        )
+        parser.add_argument("--approved", type=Path, help="the approved snapshot directory")
+        args = parser.parse_args(argv)
+        if args.apply and not args.approved:
+            parser.error("--apply needs --approved <snapshot dir>; nothing written")
+        jira_transition._load_env()
+        if args.apply:
+            return apply(args.approved, _jira)
+        if args.out:
+            return dry_run(args.out, jira_fetch._search, jira_transition._api)
+        # made by this run, so it cannot be another's folder, or a link, waiting under a known name
+        out = Path(tempfile.mkdtemp(prefix=OUT_PREFIX))
+        try:
+>           return dry_run(out, jira_fetch._search, jira_transition._api)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:703: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:424: in dry_run
+    (out / name).write_bytes(data)
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1036: in write_bytes
+    with self.open(mode='wb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_2/jira-gate-line-g7rvat6f/CC-1.before.json')
+mode = 'wb', buffering = -1, encoding = None, errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_2\\jira-gate-line-g7rvat6f\\CC-1.before.json'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1013: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002009E1B6B70>
+run = 'a change to make'
+
+    @pytest.mark.parametrize("run", ["nothing to change", "no answer", "a change to make"])
+    def test_the_default_folder_stays_only_when_it_holds_something(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run: str
+    ) -> None:
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        jira = Jira(CC_1=ticket() if run != "nothing to change" else doc("clean"))
+    
+        def failing(*args: Any, **kwargs: Any) -> Any:
+            raise TimeoutError("timed out")
+    
+        monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: None)
+        monkeypatch.setattr(jg.jira_transition, "_api", failing if run == "no answer" else jira.api)
+        monkeypatch.setattr(jg.jira_fetch, "_search", jira.search)
+    
+>       assert jg.main(["--dry-run"]) == (1 if run == "no answer" else 0)
+               ^^^^^^^^^^^^^^^^^^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_jira_gate_line.py:2271: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\scripts\jira_gate_line.py:705: in main
+    if not any(out.iterdir()):
+           ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest/test_the_default_folder_stays_2/jira-gate-line-g7rvat6f')
+
+    def iterdir(self):
+        """Yield path objects of the directory contents.
+    
+        The children are yielded in arbitrary order, and the
+        special entries '.' and '..' are not included.
+        """
+>       for name in os.listdir(self):
+                    ^^^^^^^^^^^^^^^^
+E       PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_2\\jira-gate-line-g7rvat6f'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1056: PermissionError
+---------------------------- Captured stdout call -----------------------------
+change   CC-1  replaces: metric contract, AC/TC clearance
+1 open ticket(s) read: 1 ticket(s) left to change, 0 refused
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [6] ..\..\api\tests\test_conversation_routes.py:120: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:131: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:147: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [3] ..\..\api\tests\test_conversation_routes.py:175: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:186: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:198: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:214: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:222: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:235: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:244: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [2] ..\..\api\tests\test_conversation_routes.py:289: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_conversation_routes.py:306: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [4] ..\..\api\tests\test_process.py:460: no bash on this machine that passes the environment through
+SKIPPED [1] ..\..\api\tests\test_store.py:29: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:38: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:46: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:58: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:71: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:87: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:99: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:107: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:117: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:132: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:139: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:173: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:207: DATABASE_URL unset; start Postgres per the README to run store tests
+SKIPPED [1] ..\..\api\tests\test_store.py:215: DATABASE_URL unset; start Postgres per the README to run store tests
+4 failed, 2399 passed, 38 skipped, 8 xfailed, 1 warning in 276.48s (0:04:36)
+-> exit 1
+
+$ uv run pytest -q C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_process.py --basetemp=.codex-tmp/pytest -p no:cacheprovider -rs -p workspace_temp_acl
+..................................EEEE.................................. [ 77%]
+.....................                                                    [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.rmdir(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\landed0\\.git\\objects\\08'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:627: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+fixturedef = <FixtureDef argname='tmp_path' scope='function' baseid=''>
+request = <SubRequest 'tmp_path' for <Function test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names>>
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -> object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+>               return (yield)
+                        ^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:781: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except OSError as err:
+>                   onexc(os.rmdir, fullname, err)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\landed0\\.git\\objects\\08'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:629: PermissionError
+_________ ERROR at setup of test_ci_fails_when_the_closure_check_does _________
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.rmdir(fullname)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:627: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+fixturedef = <FixtureDef argname='tmp_path' scope='function' baseid=''>
+request = <SubRequest 'tmp_path' for <Function test_ci_fails_when_the_closure_check_does>>
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -> object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+>               return (yield)
+                        ^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:781: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except OSError as err:
+>                   onexc(os.rmdir, fullname, err)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:629: PermissionError
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source] _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.rmdir(fullname)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:627: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+fixturedef = <FixtureDef argname='tmp_path' scope='function' baseid=''>
+request = <SubRequest 'tmp_path' for <Function test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source]>>
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -> object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+>               return (yield)
+                        ^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:781: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except OSError as err:
+>                   onexc(os.rmdir, fullname, err)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:629: PermissionError
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask] _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.rmdir(fullname)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:627: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+fixturedef = <FixtureDef argname='tmp_path' scope='function' baseid=''>
+request = <SubRequest 'tmp_path' for <Function test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask]>>
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -> object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+>               return (yield)
+                        ^^^^^
+
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:781: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+path = '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest'
+onexc = functools.partial(<function on_rm_rf_error at 0x000002837B032F20>, start_path=WindowsPath('//?/C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-152/.codex-tmp/retry/.codex-tmp/pytest'))
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except OSError as err:
+>                   onexc(os.rmdir, fullname, err)
+E                   PermissionError: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\shutil.py:629: PermissionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+api/tests/test_process.py::test_ci_fails_when_the_closure_check_does
+api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source]
+api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\pathlib.py:102: PytestWarning: (rm_rf) unknown function <built-in function scandir> when removing \\?\C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\retry\.codex-tmp\pytest\test_the_default_folder_stays_0\jira-gate-line-oqd5olfo:
+  <class 'PermissionError'>: [WinError 5] Access is denied: '\\\\?\\C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\retry\\.codex-tmp\\pytest\\test_the_default_folder_stays_0\\jira-gate-line-oqd5olfo'
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+89 passed, 4 warnings, 4 errors in 4.16s
+-> exit 1
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+-> exit 0
+
+$ git diff --exit-code 9f0990e dbc3d4b -- budgets.toml
+
+-> exit 0
+
+$ git diff --name-status e3b6574 dbc3d4b
+A	evidence/cc-152/gate1.txt
+A	evidence/cc-152/gate2-cold.txt
+-> exit 0
+
+$ git grep -n POOL_DEPTH -- .cursor/rules/30-evals-and-tests.mdc docs/retrieval.md docs/ask-path.md scripts/eval_retrieval.py api/src/retrieval/rerank.py
+.cursor/rules/30-evals-and-tests.mdc:17:- **selector `@1`** — generative pick correct after rerank over the `POOL_DEPTH` (30) pool (long_tail).
+api/src/retrieval/rerank.py:34:POOL_DEPTH = 30
+docs/ask-path.md:15:| `search_tables` | `tools.py` | The app sets `POOL_DEPTH` (30) for `index.search` on the model's `topic` (the question if none). The tool filters by publication and uses `rerank.choose` over the full question, keeping the pick and up to nine other hits. An accepted URL retains the first pool containing its table for display and measure guards. The latest search governs permission to build another URL. |
+docs/retrieval.md:54:`search_tables` then calls `rerank.choose()` (Gemini) over the top-30 pool (`POOL_DEPTH`, since CC-117; the plain base table of a family ranks below its cross-tabs, often past 10).
+scripts/eval_retrieval.py:32:# Retriever gate: containment in the pool the selector sees (rerank uses POOL_DEPTH).
+scripts/eval_retrieval.py:81:    With `rerank`, an LLM picks one table out of the POOL_DEPTH pool and it is promoted
+scripts/eval_retrieval.py:104:        POOL_DEPTH,
+scripts/eval_retrieval.py:113:        ranked = search(question, max(k, POOL_DEPTH))
+scripts/eval_retrieval.py:213:        help="let an LLM pick one of the top POOL_DEPTH, as the ask loop will",
+-> exit 0
+
+$ "C:\Program Files\Git\usr\bin\bash.EXE" -c "printf %s \"$PROBE\""
+      0 [main] bash (26016) C:\Program Files\Git\usr\bin\bash.EXE: *** fatal error - CreateFileMapping S-1-5-21-1993980429-3281966186-2947175768-1001.1, Win32 error 5.  Terminating.
+-> exit 256
+
+$ "C:/Program Files/Git/bin/bash.exe" -c "printf %s \"$PROBE\""
+      0 [main] bash (18188) C:\Program Files\Git\bin\..\usr\bin\bash.exe: *** fatal error - CreateFileMapping S-1-5-21-1993980429-3281966186-2947175768-1001.1, Win32 error 5.  Terminating.
+-> exit 256
+
+Process module only, same workspace_temp_acl plugin and environment, empty scratch tree (launch cwd C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\process-only); the prior module run could not remove scratch folders left inaccessible by the four full-suite failures.
+$ uv run pytest C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_process.py -q --basetemp=.codex-tmp/pytest -p no:cacheprovider -p workspace_temp_acl -rs
+..................................ssss.................................. [ 77%]
+.....................                                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [4] ..\..\api\tests\test_process.py:460: no bash on this machine that passes the environment through
+89 passed, 4 skipped, 1 warning in 2.56s
+-> exit 0
+
+Machine gate: BLOCKED (high, owner-ruling on access to a suitable runner). The required non-integration run exited 1. On the workspace-inheritance retry, pytest reported 4 failed, 2399 passed, 38 skipped, 8 xfailed. At api/tests/test_jira_gate_line.py:1281 and :2258, all four snapshot-folder cases reached Windows access denials on tempfile-created subdirectories. The clean process-module run had 89 passed, 4 skipped. At api/tests/test_process.py:460 the Git Bash probe exited 256; all four Bash checks are blocked. The other 34 skipped cases are PostgreSQL-backed tests with DATABASE_URL unset (api/tests/conftest.py). These are missing results. A green full machine run is still required. The AC assessment below is a reading of the available evidence requested by the coordinator, not a waiver of the review-pr machine stop.
+
+Cleanup: deletion of the original empty base returned verbatim:
+Access to the path 'C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\pytest' is denied.
+The validated PowerShell Remove-Item -LiteralPath $target -Recurse -Force request for the worktree's .codex-tmp was rejected before execution: rejected: blocked by policy
+The scratch directory remains untracked.
+
+Opening phase brief (output confirmed on replay)
+$ uv run python scripts/brief.py gate2 CC-152 --base 9f0990e
+CC-152 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-152 --md
+  uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review
+base and head, and evidence/cc-152/gate2-cold-r2.txt. Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-152/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-152/gate2-r2.txt. Report the path, a verdict and the findings.
+This change touches a prescriptive rule file (.claude/skills/review-pr/SKILL.md, .cursor/rules/00-guardrails.mdc, .cursor/rules/30-evals-and-tests.mdc, CLAUDE.md, docs/playbooks/run-slice.md). Read every file in
+check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+-> exit 0
+
+Review scope and evidence currency
+
+Claim: a contributor can follow the documented cold-review procedure and distinguish the raw retrieval @10 measure from the selector's 30-candidate input. The closure instructions work for ordinary rows and approvals, with an amendment conflict detailed below. This is a contributor workflow change. It makes no Census answer-quality or latency claim.
+Range: 10 paths (five prescriptive files, one existing process-test module, four evidence files). The three tests were explicitly approved in Jira. The stacked parent's implementation is outside this ticket. No change to api/src, evals, the run harness, the response contract, app architecture or budgets.toml. Product URL/MOE/GEOID/universe, redaction, numeric rendering, eval leakage, tool/route/node/model shape and ranking logic: nothing in the ticket diff. The frozen corpus probes in docs/process-evidence.md concern ranking/corpus changes. The ticket requires no live eval/demo, pre- or post-merge, and claims no metric movement. Owner-recorded budget exceptions are printed above.
+Evidence currency: Gate 1 at e3b6574 and evidence/cc-152/gate2-cold.txt at 05dc414 apply to dbc3d4b. Only evidence/cc-152/gate1.txt and evidence/cc-152/gate2-cold.txt changed after e3b6574. Gate 1 ran three good tests and five one-at-a-time reverts, each of which failed the corresponding assertion before restoration. The cold pass's three findings below are carried forward from its transcript, without repeating its reproductions.
+
+Closure matrix substance at dbc3d4b
+AC1 (evidence/closure/CC-152.toml:17): supported for the approved Claude Code reviewer and Codex procedure. CLAUDE.md:115, docs/playbooks/run-slice.md:79, its host table at :153, and .claude/skills/review-pr/SKILL.md:11 name gate2-cold for the Claude pass. Section 4 specifies the fresh Codex session, model, reasoning and fast mode. Gate 1 BAD outcomes at gate1.txt:87,144,199 catch three independent reversions. The shared shorthand and skill description are discussed below.
+AC2 (manifest:23): partial. The new exception explicitly covers [[row]] and [[approval]] in the enforced manifest, which Gate 1 verified against the old prohibition (gate1.txt:264). Its literal list still excludes [[amendment]], needed by the same workflow. The current green assertion checks the path and checker tokens, not that all required record types are permitted. Hold AC2.
+AC3 (manifest:29): supported at this head. The @10 retriever rule and @1 selector rule have different depths. docs/ask-path.md:15, docs/retrieval.md:54, rerank.py:34 and scripts/eval_retrieval.py:113-121 confirm 30 candidates are requested when the eval asks for ten, and all available candidates from that search are passed to choose before slicing the result. Gate 1 reverted the selector bullet and observed the intended failure (gate1.txt:322). The cold pass documents a future caller regression the new test misses. The old comment at scripts/eval_retrieval.py:31-32 is explicitly outside the owner's scope.
+AC4 (manifest:35): supported. 1820 <= 1820 in both structural and full budget checks. The stacked-range diff of budgets.toml is empty.
+The manifest preserves the four required and approved IDs and the dated approval for fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914. All four rows are still NOT RUN. Their observed results, evidence pins, tested head and reviewer verification remain the coordinator's job. The pre-merge closure command exited 1 as expected. No ticket readiness or closure is certified here.
+
+Prescriptive-file review
+Read all 21 files matched by scripts/check_budgets.py DOC_PATTERNS: AGENTS.md, CLAUDE.md, .claude/{DESIGN,PLAN}.md, .cursor/rules/{00-guardrails,10-api-python,20-web-typescript,30-evals-and-tests,40-census-domain}.mdc, .cursor/commands/{review-pr,run-slice}.md, .claude/skills/{review-pr,run-slice}/SKILL.md, .agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/{review-pr,run-slice}.md, docs/{requirements,ask-path,retrieval,slices}.md. Compared the retrieval catalogs, handoff rules and the approval, amendment and test instructions. Consulted docs/process-evidence.md for the Gate 1 matrix and docs/ARCHITECTURE.md for the response path.
+- C4: the four operative Claude instructions agree. CLAUDE.md:115 gives the named agent without a host qualifier; docs/playbooks/run-slice.md:79-81 gives the Codex and other-host equivalent. The Claude skill description at :3 still describes /code-review as a generic bug tool, but does not prescribe it for Gate 2. Its operative line :11 names gate2-cold.
+- C5: the ordinary matrix/approval contradiction is repaired. The amendment contradiction survives (finding 1).
+- C6: no current pool-depth contradiction between the guardrail and either catalog. The top-ten rerank in docs/retrieval.md:28 is explicitly a historical slice-0 result.
+- Two inherited process instructions also disagree. CLAUDE.md:117-118 requires Jira for every handoff, while docs/playbooks/run-slice.md:128-130 permits any listed destination. A file-only handoff meets one wording and violates the other. docs/playbooks/review-pr.md:66-67 forbids the model handling fetched values while docs/playbooks/run-slice.md:138 explicitly allows reading fetched figures. The same read could be accepted during implementation and rejected by review. Both predate 9f0990e. Low / owner-ruling for each if the coordinator takes them up separately. Neither changes this ticket's approved criteria.
+
+Findings (highest severity first)
+1. Medium, blocks AC2 | trivial | .cursor/rules/00-guardrails.mdc:71 and docs/playbooks/run-slice.md:97. The guardrail enumerates only matrix and approval rows. Recording an AMENDED criterion or the owner's transcript-cap decision requires a separate [[amendment]] in that very manifest (scripts/closure.py:349-350,304-311). A contributor following the literal rule cannot complete an authorized amendment. The existing owner decision already designates the single manifest as the exception. Clarify that it covers the required records and mutation-check the correction. Carried from cold finding 1.
+2. Low | trivial | api/tests/test_process.py:791. Removing the closure check command while leaving its path citation still passes; repeating a legitimate path citation fails. Bind the expected path to the actual check invocation. Carried from cold finding 2.
+3. Low | owner-ruling on coverage scope | api/tests/test_process.py:799. Shortening the eval caller's pool to ten leaves the declaration at 30 and the new doc test green. Current behavior supports AC3. A chooser-boundary regression test would cover a future caller change beyond the approved document mutation. Carried from cold finding 3. No change to the eval caller is needed to demonstrate the current behavior.
+4. Low / inherited | owner-ruling | CLAUDE.md:118 versus docs/playbooks/run-slice.md:129, and docs/playbooks/review-pr.md:67 versus docs/playbooks/run-slice.md:138. The handoff destination and fetched-value scenarios are described in the prescriptive-file review above. Both were present at the stacked parent.
+
+Verdict: Not yet. The full pytest machine is red, and the AC2 amendment conflict is substantive. The coordinator can use the supported AC1, AC3 and AC4 evidence, retain the outstanding machine blockers, and take AC2 through the fix and verification step. The current NOT RUN rows independently prevent pre-merge clearance. No scope waiver assumed.
+
+$ git status --short
+warning: could not open directory '.codex-tmp/pytest/': Permission denied
+?? .claude/hooks/ctx.py
+?? .codex-tmp/
+?? evidence/cc-152/codex-runs.txt
+?? evidence/cc-152/gate2.txt
+?? evidence/cc-152/handoffs.txt
+-> exit 0
+
+$ git diff --exit-code HEAD -- :(exclude)evidence/cc-152/gate2.txt
+
+-> exit 0
+
+$ git add -- evidence/cc-152/gate2.txt
+fatal: Unable to create 'C:/Users/johnh/Dropbox/Python/census-concierge/.git/worktrees/cc-152/index.lock': Permission denied
+-> exit 1
+No evidence commit. The coordinator requested leaving the transcript untracked on this denial.
+$ git diff --cached --name-only
+
+-> exit 0
+
+$ git status --short -- evidence/cc-152/gate2.txt evidence/cc-152/handoffs.txt
+?? evidence/cc-152/gate2.txt
+?? evidence/cc-152/handoffs.txt
+-> exit 0
+
+$ git rev-parse HEAD
+dbc3d4bef46087bdc1b4541b0d4dae5c579f72da
+-> exit 0
+

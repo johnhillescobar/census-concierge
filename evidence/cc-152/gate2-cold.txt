@@ -1,0 +1,32 @@
+Gate 2 cold bug review, pass 1
+Repository  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152
+Branch      docs/cc-152-rule-contradictions
+HEAD        05dc414d201bdfc9c6e12584da3d65fb31f674f6
+Review base 9f0990e9ff6ff0cab98df2018d073baa400faeb7
+Review head 05dc414d201bdfc9c6e12584da3d65fb31f674f6
+
+git status --short at review start, after the two handoff commands
+?? .claude/hooks/ctx.py
+?? evidence/cc-152/codex-runs.txt
+?? evidence/cc-152/handoffs.txt
+
+Verdict  Three reproduced findings, one in the guardrail and two in its accompanying process tests.
+
+1. Medium | .cursor/rules/00-guardrails.mdc:71 | An owner-approved scope removal cannot satisfy the literal storage rule.
+   The exception permits matrix and approval rows. For an AMENDED criterion, closure.py also requires a distinct [[amendment]] row recording the owner's decision. An agent following the stated exception cannot persist that row and pass the pre-merge check.
+   Reproduction: call closure.problems(manifest, root=scratch, done=False) with required=["AC1"], one row {id="AC1", status="AMENDED"} and a dated approval. Observed ["AC1: AMENDED without an [[amendment]] for it"]. Add a dated amendment with id AC1, owner, reason and destination. Observed []. The guardrail exception needs to cover the closure record fields the workflow requires.
+
+2. Low | api/tests/test_process.py:791 | A closure path citation can replace the checker command and still pass.
+   In a scratch copy of run-slice.md, replace the inline command "scripts/closure.py check evidence/closure/<KEY>.toml" with just "evidence/closure/<KEY>.toml". The closure-rule test still passes, although the operator has lost the command. Conversely, keep the original command and cite the same path again in pre-flight prose. The test fails with two identical list entries. Check the path argument of the checker command so ordinary citations cannot affect the result.
+
+3. Low | api/tests/test_process.py:799 | The selector rule can report 30 candidates while the eval supplies only 10.
+   The test reads the declaration in rerank.py. The eval caller constructs the candidate list. In a scratch tree with the unchanged rule and constant, run load_retriever(rerank=True) with 30 ordered synthetic tables and a fake chooser returning the last candidate. With k=TOP_K the original caller passed 30 tables and picked T30. Change max(k, POOL_DEPTH) to max(k, RETRIEVER_DEPTH) in scripts/eval_retrieval.py. The chooser received 10 and picked T10. The new selector-rule test passed against both trees. Checking the candidate count at the chooser would detect this regression.
+
+Verification
+- Reviewed git diff 9f0990e..05dc414 across all six changed paths outside evidence/.
+- Handoff command exit codes: jira_fetch 0, closure check --pre-merge 1. Output redirected to handoffs.txt.
+- UV_CACHE_DIR=.codex-tmp/uv-cache
+- uv run pytest --basetemp=.codex-tmp/pytest -p no:cacheprovider api/tests/test_process.py -q -k "test_every_rule_file_names_the_bug_pass or test_the_guardrail_on_ticket_state or test_the_selector_rule_names_the_pool"
+  3 passed, 90 deselected, 1 pytest-asyncio deprecation warning.
+- Scratch reproductions used synthetic records, copied rule/playbook/eval files and a fake index and chooser. All three reproduced.
+- Adversarial matrix: the diff changes no ranking algorithm or corpus and claims no measured score movement. Checked the documented selector pool numerically at the chooser as described above.

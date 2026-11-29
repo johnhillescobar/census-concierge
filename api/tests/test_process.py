@@ -753,3 +753,62 @@ def test_the_entry_point_runs_every_phase_implement_included_in_a_fresh_context(
     text = flat((ROOT / "AGENTS.md").read_text("utf-8")).lower()
     sentence = next(s for s in text.split(". ") if "fresh context" in s)
     assert "every phase" in sentence and "implement" in sentence
+
+
+def bullet(text: str, marker: str) -> str:
+    """The one top-level `- ` list item of `text` that contains `marker`, on one line."""
+    found = [flat(item) for item in re.split(r"\n(?=- )", text) if marker in item]
+    assert len(found) == 1, (marker, found)
+    return found[0]
+
+
+def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brief
+
+    claude_code = cells(table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)[0])[1]
+    agent = backticked(claude_code.split("bug pass", 1)[1])[0]
+    assert agent == brief.COLD and (ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+    gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+    workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+    skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8")
+    sites = {
+        "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+        "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+        "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        "PR template Gate 2 item": bullet(template, "Gate 2 run"),
+    }
+    for site, text in sites.items():
+        assert agent in backticked(text) and "/code-review" not in text, (site, text)
+    assert f"`{agent}` in Claude Code" in sites["PR template Gate 2 item"], sites
+
+
+def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    command = ["scripts/closure.py", "check"]
+    enforced = {
+        words[2]
+        for span in backticked(RUN_SLICE_MD.read_text("utf-8"))
+        if (words := span.split())[:2] == command and len(words) > 2
+    }
+    assert len(enforced) == 1, enforced
+    tables = set(re.findall(r"^\s+\[\[(\w+)\]\]", closure.__doc__ or "", re.MULTILINE))
+    assert "amendment" in tables and "approval" in tables, tables
+    rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    guard = bullet(rule, "ticket state")
+    path = enforced.pop()
+    assert path in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+    for table in tables:
+        assert re.search(rf"\b{table}s?\b", guard), (table, guard)
+
+
+def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
+    rerank = (ROOT / "api" / "src" / "retrieval" / "rerank.py").read_text("utf-8")
+    depth = re.findall(r"^POOL_DEPTH = (\d+)$", rerank, re.MULTILINE)
+    assert len(depth) == 1, depth
+    rule = (ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc").read_text("utf-8")
+    selector = bullet(rule, "**selector `@1`**")
+    assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector
