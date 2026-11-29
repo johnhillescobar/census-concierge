@@ -1,0 +1,83 @@
+Cursor CLI independent review output. Assertions about the live Jira v2 shape below are Cursor's inference from its offline fixtures. See review4-live.txt for measurements on the target site.
+
+**Not yet.** HEAD is `599a57d2f7eb5d725bac01a51827ce1a8fbe49bb` (`599a57d`), which is the end of the reviewed range. The apply confirmation added in `365adee..599a57d` rejects a write after Jira has already accepted it when API v2 returns the description as a document, and it still accepts a different history row when the before/after text pair matches.
+
+Reviewed `scripts/jira_gate_line.py` and `api/tests/test_jira_gate_line.py` only. No source edits, no live Jira calls.
+
+## Findings
+
+### 1. High — a Cloud description fails the new check after the PUT
+
+`scripts/jira_gate_line.py` lines 447–452, with the read at 397–399 and the client at 537–548 (the assumption is on line 59).
+
+`_write` keeps the write only when the one new changelog pair equals `(was, now)`. Those two values come from `GET /rest/api/2/issue/{key}?fields=description`, and `_jira` returns `json.loads(...)["fields"]["description"]` with no text conversion. Changelog `fromString` / `toString` are plain strings. On Jira Cloud, which is the default host in `scripts/jira_transition.py` (`johnhillescobar.atlassian.net`), that v2 description field is an Atlassian document, the same shape v3 stores. A document compared with a pair of strings is unequal, so every confirmed PUT is then reported as someone else’s edit.
+
+Offline result: the v2 reads returned the stored document and the history row held the plain text. `apply` returned 1, `writes` was `['CC-1']`, and `FAILED` said the change “is not shown to be this write” and to put back only what this write took out. The same client, pointed at a stand-in URL, decoded a document body as a `dict`. The suite stays green because the test double at `api/tests/test_jira_gate_line.py` lines 99–101 returns `adf_text` (a string) for `/rest/api/2/`.
+
+The PUT is already done by then. `_apply_approved` stops the batch on that result (lines 525–530), so later tickets are left unwritten and the failure text tells the operator to restore from the before snapshot.
+
+### 2. Medium — the same text pair accepts another person’s row
+
+`scripts/jira_gate_line.py` lines 427 and 447–452.
+
+The new id set proves there is exactly one new description row. The pair compare then accepts that row whenever its endpoints equal the two v2 reads. The row id is not tied to this PUT.
+
+Offline result, with this write’s own history row omitted and a single row id `other-person` carrying the same before/after strings the v2 reads returned (those two strings differed from each other): `apply` returned 0, `writes` was `['CC-1']`, and no `FAILED` file was left. A second probe where both v2 reads were `null` and the only row was `{fromString: null, toString: null}` also returned 0. A row whose endpoints were different text returned 1, which is the case the tests cover (`test_one_listed_change_that_is_not_shown_to_be_this_write_stops_the_run`, `test_a_history_entry_without_its_text_is_not_taken_for_this_write`).
+
+On Cloud this is latent behind finding 1, because a document never equals those strings. The predicate still accepts another row once both sides are the same pair, including a null pair.
+
+### 3. Low — one history id keeps only its last description item
+
+`scripts/jira_gate_line.py` lines 410–412.
+
+Each matching item overwrites `found[id]`. A probe returned one new history id with two description items: the first was `stranger-from` → `stranger-to`, the second was this write’s real pair. `apply` returned 0 and left no `FAILED` file.
+
+## Commands and outcomes
+
+PowerShell rejected the first git invocation (`&&` is not a separator), so git did not run. The successful commands:
+
+```text
+git rev-parse HEAD; git log -1 --oneline; git status --short; git rev-parse 365adee 599a57d; git log --oneline 365adee..599a57d; git diff --stat 365adee 599a57d -- scripts api/tests
+```
+
+Exit 0. HEAD `599a57d`. Range is `56fae43`, `767f18b`, `599a57d`. Diff stat: `api/tests/test_jira_gate_line.py` +237/−, `scripts/jira_gate_line.py` +122/−. Untracked `evidence/slice-6/cc-144/gate2-code-365adee.txt` and `gate2-owner-review.txt` were not read.
+
+```text
+git diff 365adee 599a57d -- scripts api/tests
+```
+
+Exit 0. That diff is the review input.
+
+```text
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider api/tests/test_jira_gate_line.py
+```
+
+Exit 0. `139 passed, 1 warning in 8.34s` (pytest-asyncio `event_loop_policy` deprecation).
+
+```text
+.venv\Scripts\python.exe -P C:\Users\johnh\AppData\Local\Temp\cc144-review-probe.py
+```
+
+Exit 0. Data stayed under `C:\Users\johnh\AppData\Local\Temp\cc144-probe-cl90nx9w`. A first run without `-P` failed before any probe because `Temp\inspect.py` shadowed the standard library; that run is not evidence about this code.
+
+| Probe | Result |
+| --- | --- |
+| v2 plain text matches the one new history row | return 0, no FAILED |
+| v2 returns the ADF document, history stays plain text | return 1, PUT done, FAILED |
+| other row id, same before/after strings | return 0, no FAILED |
+| other row id, different strings | return 1, FAILED |
+| v2 `null` and history `(null, null)` on another id | return 0, no FAILED |
+| two description items on one id; last item matches | return 0, no FAILED |
+| stale v3 read, owner edit, only this write’s row listed | return 1, FAILED |
+| `_jira` against a stand-in URL, body is an ADF document | GET `https://jira.invalid/rest/api/2/issue/CC-1?fields=description`, description type `dict` |
+| fixture `api/tests/fixtures/gate_wording/CC-104.before.json` | plain text 23320 characters, 83 lines; dry run return 0 and lists CC-104 to change |
+
+## Verdict
+
+**Not yet.** Finding 1 breaks `--apply` on the Jira Cloud payload this script reads: the first ticket is written, then the run stops and asks for a restore. The 139 passing tests exercise a v2 string the production client does not produce.
+
+Coordinating verification at 599a57d, after Cursor returned. Used GET only on the target Jira site, with the ticket list from the committed manifest and the implementation's v2 and history readers. For every ticket, compared the v2 description with the latest description change's toString. No issue was edited.
+Current target tickets: 20
+v2 type / latest changelog type / exact non-null match: {('str', 'str', True): 20}
+The sample disproves the claim that this site's v2 reader returns ADF for these tickets. The offline object-payload probe demonstrates conditional behavior only.
+Independent broad checks: ruff check, ruff format, mypy, budgets and invariants passed. Full non-integration pytest: 1 failed, 1820 passed, 34 skipped, 8 xfailed. The failure was api/tests/test_census_http.py::test_the_first_response_back_wins ('slow' vs 'fast'). A separate run of that module passed 8 tests and failed two timing tests. Its source and tests are unchanged across 365adee..599a57d.

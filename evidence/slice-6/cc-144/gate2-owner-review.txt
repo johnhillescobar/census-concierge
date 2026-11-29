@@ -1,0 +1,144 @@
+CC-144 owner-requested Gate 2 review
+Base 0b6984256eeaf28cd93c08950794add3d378c709
+Head d1c5ee41053b9f5e9dfee2c98ce4e95ed7c4bdad
+Branch cc-144/gate-line, initially clean
+
+Cold code-only pass (before reading implementation intent or earlier findings)
+1. scripts/jira_gate_line.py:309,343,350. The pre-write GET and unconditional full-description PUT are separate operations. A concurrent edit or ticket closure between them is overwritten or ignored. Read-back will report success for the script's own overwrite.
+2. scripts/jira_gate_line.py:142. The residual-copy check depends on the complete original heading. In an in-memory copy of api/tests/fixtures/gate_wording/CC-105.before.json, only "and non-regression" was changed to "& non-regression". changes() returned:
+changes 1 replaced ['AC/TC clearance'] refused None old contract still there True new line present True
+The old metric contract and the new gate line coexist in an approved candidate. Use a surviving body signature or flag ambiguous partial matches.
+3. scripts/jira_gate_line.py:195. The dry-run cleanup trusts filenames in an unapproved manifest for deletion. Validate the derived names and resolved destination before deleting any files.
+4. scripts/jira_gate_line.py:327,363,373. Concurrent applies can both pass the stop check, then overwrite and unlink each other's FAILED marker. Serialize directory operations using an exclusively acquired lock.
+Finding 2 was exercised using a local fixture. The remaining findings are from code inspection. No Jira request or Jira write was made by this reviewer.
+
+Machine checks at d1c5ee4; stdout and stderr combined.
+
+$ python.exe scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         26.335 <= 20
+        run 2026-11-25T17:26:12+00:00; slowest trial 40.236s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  excpt answered_rate            0.675 >= 0.7
+        exception: baseline 0.683, CC-148 restores it, approved 2026-11-25 John Hill
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (3 excepted by the owner).
+
+exit 0
+
+$ python.exe scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ ruff.exe check .
+All checks passed!
+exit 0
+
+$ ruff.exe format --check .
+325 files already formatted
+exit 0
+
+$ python.exe -m mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ python.exe scripts/closure.py check evidence/closure/CC-144.toml --pre-merge
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 2 problem(s)
+exit 1
+
+Scope and evidence reconciliation
+The change prepares a one-time edit to open Jira descriptions and requires non-amended closure rows to name a command. No product, evaluation or harness path in closure.E2E_PATHS changed. No fresh product metric claim is made. Of 107 changed paths, 81 belong to the snapshot set including its manifest. The previous budget exceptions remained in effect.
+
+Direct checks on the archived dry-run
+Manifest sha256 b586fe375a9c511c7e37d8f88e97eec55f9b22a12f95e4fa21c5b39662410e05. APPROVED absent.
+20 tickets, 80 file hashes verified, 154 ordered criterion ID occurrences retained, 8 tickets without any recognized ID. Recomputed edit(before) equals the after JSON, refusal returned None, and exactly one gate line remained in each of the 20. The 44 removed paragraphs comprised 18 metric contracts, 18 clearance blocks and 8 audit blocks. These checks apply to the archived search of 54 open tickets and do not attest to current live Jira state.
+All 15 evidence and mutation references in the five PASS rows matched their sha256. The tested source, fixtures, tests and playbook did not change between the evidence head 368a1e2f798b894731fd40c04bda9c0b915b2b20 and d1c5ee4. The intervening commit added the closure record.
+
+Criterion reconciliation
+AC1: recorded PASS for the observed dry-run (54 searched, 20 prepared, no Jira writes); 80 snapshot files verified. The cold fixture counterexample limits any stronger claim that differently headed copies are always detected.
+AC2: recorded PASS; 88 named Jira-gate tests passed on unchanged code, including ordered repeated-ID preservation. Directly verified every archived pair.
+AC3: NOT RUN. The artifact on disk has no owner approval, no live write receipt and no post-write ID verification.
+AC4: PASS; playbook names the command, and 9 recorded tests exercise missing commands in both modes plus the explicit AMENDED exemption.
+TC1: PASS; four recorded cases exercise dropped IDs, a dropped repeat, added IDs and the apply-time ID check.
+TC2: PASS; the archived real CLI refused missing/unapproved directories with exit 2. Eight tests exercised no-call approval failures.
+TC3: NOT RUN. The fake Jira test exercises convergence; the required live dry-run follows AC3.
+The pre-merge closure command exited 1 with precisely those two blocked rows. No criterion has a recorded owner amendment in this manifest.
+
+Contract-preservation review
+The blanket unresolved-findings blocker disappears (CC-105.before.md:48). The target review playbook explicitly permits shipping with follow-ups. CC-104.before.md:63-64 assigns TC14 merged-main evidence to the post-merge gate; the bulk edit drops the explicit exemption while the common playbook requires all in-scope items PASS for readiness. CC-104.after.md:29,45 still state the timing and line 77 references a removed paragraph.
+The removed language also defined how negative controls and unsupported answers are scored, comparability for new capabilities, separate scores for interpretation/execution/answers, pre-code scope and threshold freezes, matrix coverage of references/uncertainty/earned floors/dependencies, independent category outcomes, equal concurrency for candidates and controls, quality protection during latency repair, and the limited effect of an audit on previously closed work. The source instructions are visible in CC-105.before.md:11-17 and CC-136.before.md:65. The new gate line links to documents and scripts that only partially express these obligations. Individual tickets may retain some of them.
+Stale surviving text includes CC-3.after.md:28 ('gates above' and blocking A), CC-39/43/107/108 after checklists (3-point own-run conditions), and CC-132.after.md:21,31 (removed CC-3 clearance and legacy B/P/A/L rules). The ratified protocol uses a 7-point tolerance for large cohorts and report-only A/A0. The absolute 0.712 historical floor is a separate requirement. The PLAN latency wording also differs from the configured 2.5-second rise tolerance. A hash of a snapshot does not establish authorization to retire substantive operating requirements.
+Review verdict: Not yet. Preserve or explicitly resolve the removed obligations and conflicting references, then review revised snapshots before asking for live approval. Retain the two unrun rows until the authorized live apply and second dry-run have evidence. See the cold-pass findings above.
+
+Independent verification supplied by the root reviewer on the same head
+Live Jira read: CC-144 In Progress, its seven AC/TC match the manifest, explicit owner approval and final-run exemption. CC-143 is Done; AC7 makes A and A0 report-only.
+Live AC1 rerun into a scratch directory (read-only Jira). Root reported:
+54 open ticket(s) read: 20 ticket(s) left to change, 0 refused
+sha256 b586fe375a9c511c7e37d8f88e97eec55f9b22a12f95e4fa21c5b39662410e05
+Manifest matches committed snapshot: True
+Newly included keys: []
+Dropped keys: []
+Changed snapshot entries: []
+exit 0
+AC1 is verified against the current open-ticket set; TC3 still requires a live apply first.
+
+Local mock reproduction of cold finding 1. Root inserted an ordinary owner's note after the simulated pre-write GET on the real CC-105 fixture:
+written  CC-105  IDs unchanged: AC1, AC2, AC3, AC4, TC1, TC2, TC3, TC4, TC5
+1 written, 0 refused
+Fake apply exit 0
+Owner note retained False
+
+Root's initial full non-integration pytest attempt could not access the Windows pytest temporary/cache location (WinError 5). It returned 1 failed, 1325 passed, 34 skipped, 8 xfailed, 444 errors. Rerun requested with temp access.
+
+$ python.exe -m pytest -q -m "not integration" --tb=short
+Root rerun with approved Windows temp access. Warning: PytestDeprecationWarning for the overridden event_loop_policy in api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe.
+1770 passed, 34 skipped, 8 xfailed, 1 warning in 366.47s (0:06:06)
+exit 0
+
+Final verdict: Not yet. All five machine checks completed successfully. Closure exited 1 (AC3, TC3); substantive contract losses, stale references and the reproduced overwrite remain open. Working tree held only this new review file. No live apply, approval, commit or merge.

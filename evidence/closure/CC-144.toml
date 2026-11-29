@@ -47,9 +47,9 @@ id = "AC4"
 status = "PASS"
 command = "uv run python scripts/closure.py check evidence/closure/<KEY>.toml --pre-merge"
 expected = "the playbook's pre-flight step says every criterion names a command, and the closure check rejects a row without one"
-observed = "A NOT RUN row with no command is reported as 'AC1: missing command'; 9 cases pass; the 6 other manifests stay well formed; doc lines 1820 of 1820. AMENDED rows are exempt (a default). Rerun at 5931fb4 after merging main, which had changed run-slice.md."
-evidence = [{ path = "evidence/slice-6/cc-144/closure-run-six/AC4.txt", sha256 = "cbcf5d762665593b83e01a234d3f2f59ac0c1d9f643050df781589ab08b7c031" }]
-tested_head = "5931fb419ebf818c38792b6470351019a886c992"
+observed = "A NOT RUN row with no command is reported as 'AC1: missing command'; 9 cases pass; the 6 other manifests stay well formed; doc lines 1820 of 1820. AMENDED rows are exempt (a default). Rerun at 5931fb4 after merging main, which had changed run-slice.md. Rerun at 4c77ccc (owner, 2026-11-29) on the evidence-only branch that commits the four review transcripts, because CC-145, CC-146 and CC-152 had changed the covered files: same result (closure-run-seven/AC4.txt)."
+evidence = [{ path = "evidence/slice-6/cc-144/closure-run-six/AC4.txt", sha256 = "cbcf5d762665593b83e01a234d3f2f59ac0c1d9f643050df781589ab08b7c031" }, { path = "evidence/slice-6/cc-144/closure-run-seven/AC4.txt", sha256 = "9401f2fc9dc41c34b26585f7c7ae9af7b1de54766363eee789b1b01c43a48625" }]
+tested_head = "4c77cccf028c5eadd2487f54a8316884eebcd934"
 affects = ["scripts/closure.py", "api/tests/test_closure_gate.py", "docs/playbooks/run-slice.md"]
 new_tests = true
 mutation = { path = "evidence/slice-6/cc-144/gate1-r5.txt", sha256 = "81425a1746d92f4d6e2dc7fada12c254afdace2328cdd2e6657d70bb475f25cf" }

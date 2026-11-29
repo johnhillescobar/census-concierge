@@ -1,0 +1,48 @@
+HEAD 4c77cccf028c5eadd2487f54a8316884eebcd934
+
+Why this re-run: an evidence-only branch for CC-144 (four review transcripts) runs CC-144's
+closure check in CI, and AC4 read stale because CC-145, CC-146 and CC-152 later changed the
+files it covers (scripts/closure.py, api/tests/test_closure_gate.py, docs/playbooks/run-slice.md).
+Owner chose a re-test of AC4 (chat, 2026-11-29). Same steps as closure-run-six/AC4.txt.
+
+A record with one NOT RUN row that names no command:
+required = ["AC1"]
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+
+$ uv run python scripts/closure.py check CC-0-no-command.toml --pre-merge
+  BLOCKED  AC1: missing command
+  BLOCKED  AC1: NOT RUN blocks closure
+CLOSURE BLOCKED: 2 problem(s)
+exit 1
+
+$ uv run pytest api/tests/test_closure_gate.py -q -k 'names_no_command or needs_no_command'
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 195 deselected, 1 warning in 7.75s
+exit 0
+
+Every committed manifest, form check (closure.problems with readiness=False):
+  CC-125.toml: well formed
+  CC-126.toml: well formed
+  CC-133.toml: well formed
+  CC-138.toml: well formed
+  CC-141.toml: well formed
+  CC-143.toml: well formed
+  CC-144.toml: well formed
+  CC-145.toml: well formed
+  CC-146.toml: well formed
+  CC-151.toml: well formed
+  CC-152.toml: well formed
+exit 0
+
+The playbook sentence AC4 added, still present:
+$ grep -n 'rejects a row without one' docs/playbooks/run-slice.md
+35:claim against the thing it names, before code depends on it. Every criterion names the command that proves it; `scripts/closure.py check` rejects a row without one (an amended row is exempt).
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1820 <= 1820
+All budgets met.
+exit 0
