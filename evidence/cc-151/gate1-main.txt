@@ -1,0 +1,559 @@
+# Gate 1, CC-151 on main: .claude/hooks/ctx.py newest_rows keeps a transcript's first row
+# Review base origin/main 8a12c8f; head under test b4c085b
+
+$ git branch --show-current
+fix/cc-151-ctx-first-row
+[exit 0]
+
+$ git rev-parse HEAD
+3fc440650b73c7e8028ce0d25db1028f7991f526
+[exit 0]
+
+$ git log --oneline -3
+3fc4406 evidence(CC-151): trial record from fix/cc-151-gate2-first-row, closure file with the ctx.py amendment
+b4c085b fix(hooks): ctx.py newest_rows keeps a transcript's first row (CC-151)
+8a12c8f Merge pull request #154 from johnhillescobar:evidence/cc-145-post-merge
+[exit 0]
+
+$ git status --short
+[exit 0]
+
+# HEAD differs from b4c085b only in evidence files:
+$ git diff --stat b4c085b HEAD -- .claude api
+[exit 0]
+
+$ git diff --stat b4c085b HEAD
+ evidence/cc-151/gate1.txt      |  87 +++++++
+ evidence/cc-151/gate2-cold.txt |  23 ++
+ evidence/cc-151/gate2.txt      | 549 +++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-151/preflight.txt  |  88 +++++++
+ evidence/closure/CC-151.toml   |  58 +++++
+ 5 files changed, 805 insertions(+)
+[exit 0]
+
+# The change under test:
+$ git diff origin/main b4c085b -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index d3f462f..800922b 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -79,9 +79,13 @@ def newest_rows(transcript: object) -> list[str]:
+     try:
+         with open(transcript, "rb") as handle:
+             handle.seek(0, os.SEEK_END)
+-            handle.seek(max(0, handle.tell() - TAIL))
++            # one byte before the window, so its first row runs to the first newline: the rest
++            # of a cut row, or nothing when the window starts on a row. From byte 0 all are whole.
++            start = max(0, handle.tell() - TAIL - 1)
++            handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+-            return handle.read().decode("utf-8", "replace").split("\n")[:0:-1]
++            rows = handle.read().decode("utf-8", "replace").split("\n")
++            return rows[:0:-1] if start else rows[::-1]
+     except OSError:
+         return []
+ 
+[exit 0]
+
+## Unmutated: the full hook test file
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider
+......................................................................   [100%]
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_tokens_are_the_whole_context_of_the_newest_main_thread_message
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 1 warning in 0.39s
+[exit 0]
+
+## Unmutated: the new tests alone
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k test_a_one_line_transcript_keeps_its_row or test_a_transcript_of_exactly_tail_bytes or test_a_transcript_just_over_tail or test_a_window_that_starts_inside_a_row or test_a_window_that_starts_on_a_row
+.......                                                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 63 deselected, 1 warning in 0.08s
+[exit 0]
+
+## Mutation checks: one behaviour of newest_rows at a time, the new tests only
+
+### mutation: revert-whole-fix-to-origin-main
+$ git diff -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..1a9be09 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -81,11 +81,11 @@ def newest_rows(transcript: object) -> list[str]:
+             handle.seek(0, os.SEEK_END)
+             # one byte before the window, so its first row runs to the first newline: the rest
+             # of a cut row, or nothing when the window starts on a row. From byte 0 all are whole.
+-            start = max(0, handle.tell() - TAIL - 1)
++            start = max(0, handle.tell() - TAIL)
+             handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+             rows = handle.read().decode("utf-8", "replace").split("\n")
+-            return rows[:0:-1] if start else rows[::-1]
++            return rows[:0:-1]
+     except OSError:
+         return []
+ 
+GOOD (tests fail)
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k "<new tests>"
+FFFF..F                                                                  [100%]
+================================== FAILURES ===================================
+_ test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_one_line_transcript_kee0')
+capsys = <_pytest.capture.CaptureFixture object at 0x000001927E6F0C20>
+end = '\n'
+
+    @pytest.mark.parametrize("end", ["\n", ""])
+    def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+    ) -> None:
+        path = tmp_path / "t.jsonl"
+        path.write_bytes((json.dumps(said(OPUS)) + end).encode())
+>       assert ctx.caller_model(str(path)) == OPUS
+E       AssertionError: assert None == 'claude-opus-5-5'
+E        +  where None = <function caller_model at 0x000001927E64FCE0>('C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4623\\test_a_one_line_transcript_kee0\\t.jsonl')
+E        +    where <function caller_model at 0x000001927E64FCE0> = ctx.caller_model
+E        +    and   'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4623\\test_a_one_line_transcript_kee0\\t.jsonl' = str(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_one_line_transcript_kee0/t.jsonl'))
+
+api\tests\test_context_hook.py:284: AssertionError
+_ test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_one_line_transcript_kee1')
+capsys = <_pytest.capture.CaptureFixture object at 0x000001927E6F1550>, end = ''
+
+    @pytest.mark.parametrize("end", ["\n", ""])
+    def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+    ) -> None:
+        path = tmp_path / "t.jsonl"
+        path.write_bytes((json.dumps(said(OPUS)) + end).encode())
+>       assert ctx.caller_model(str(path)) == OPUS
+E       AssertionError: assert None == 'claude-opus-5-5'
+E        +  where None = <function caller_model at 0x000001927E64FCE0>('C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4623\\test_a_one_line_transcript_kee1\\t.jsonl')
+E        +    where <function caller_model at 0x000001927E64FCE0> = ctx.caller_model
+E        +    and   'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4623\\test_a_one_line_transcript_kee1\\t.jsonl' = str(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_one_line_transcript_kee1/t.jsonl'))
+
+api\tests\test_context_hook.py:284: AssertionError
+_________ test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row _________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_transcript_of_exactly_t0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001927E6F1D00>
+
+    def test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first, last = json.dumps(said(OPUS)), json.dumps({"type": "user"})
+        rows = tail_of(tmp_path, monkeypatch, [first, last], len(first) + len(last) + 2)
+>       assert rows == ["", last, first]
+E       assert ['', '{"type": "user"}'] == ['', '{"type"...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:304: AssertionError
+_ test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_transcript_just_over_ta0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001927E6F2390>
+over = 1, kept = True
+
+    @pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+    def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+    ) -> None:
+        # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+        first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        size = len(first) + len(last) + 2
+        rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+>       assert rows == (["", last, first] if kept else ["", last])
+E       assert ['', '{"messa...okens": 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:315: AssertionError
+___________ test_a_window_that_starts_on_a_row_keeps_that_whole_row ___________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4623/test_a_window_that_starts_on_a0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001927E6F1D60>
+
+    def test_a_window_that_starts_on_a_row_keeps_that_whole_row(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+>       assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 1) == ["", newest]
+E       assert [''] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:330: AssertionError
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+FAILED api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+FAILED api/tests/test_context_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+FAILED api/tests/test_context_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+FAILED api/tests/test_context_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+5 failed, 2 passed, 63 deselected, 1 warning in 0.29s
+[exit 1]
+$ git checkout -- .claude/hooks/ctx.py
+[exit 0]
+
+### mutation: no-byte-before-window
+$ git diff -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..f7c3566 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -81,7 +81,7 @@ def newest_rows(transcript: object) -> list[str]:
+             handle.seek(0, os.SEEK_END)
+             # one byte before the window, so its first row runs to the first newline: the rest
+             # of a cut row, or nothing when the window starts on a row. From byte 0 all are whole.
+-            start = max(0, handle.tell() - TAIL - 1)
++            start = max(0, handle.tell() - TAIL)
+             handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+             rows = handle.read().decode("utf-8", "replace").split("\n")
+GOOD (tests fail)
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k "<new tests>"
+...F..F                                                                  [100%]
+================================== FAILURES ===================================
+_ test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4624/test_a_transcript_just_over_ta0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000295B4631610>
+over = 1, kept = True
+
+    @pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+    def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+    ) -> None:
+        # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+        first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        size = len(first) + len(last) + 2
+        rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+>       assert rows == (["", last, first] if kept else ["", last])
+E       assert ['', '{"messa...okens": 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:315: AssertionError
+___________ test_a_window_that_starts_on_a_row_keeps_that_whole_row ___________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4624/test_a_window_that_starts_on_a0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000295B45D6060>
+
+    def test_a_window_that_starts_on_a_row_keeps_that_whole_row(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+>       assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 1) == ["", newest]
+E       assert [''] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:330: AssertionError
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_context_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+FAILED api/tests/test_context_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+2 failed, 5 passed, 63 deselected, 1 warning in 0.25s
+[exit 1]
+$ git checkout -- .claude/hooks/ctx.py
+[exit 0]
+
+### mutation: first-row-always-dropped
+$ git diff -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..5da8b96 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -85,7 +85,7 @@ def newest_rows(transcript: object) -> list[str]:
+             handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+             rows = handle.read().decode("utf-8", "replace").split("\n")
+-            return rows[:0:-1] if start else rows[::-1]
++            return rows[:0:-1]
+     except OSError:
+         return []
+ 
+GOOD (tests fail)
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k "<new tests>"
+FFFF...                                                                  [100%]
+================================== FAILURES ===================================
+_ test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_one_line_transcript_kee0')
+capsys = <_pytest.capture.CaptureFixture object at 0x00000259B40B0C50>
+end = '\n'
+
+    @pytest.mark.parametrize("end", ["\n", ""])
+    def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+    ) -> None:
+        path = tmp_path / "t.jsonl"
+        path.write_bytes((json.dumps(said(OPUS)) + end).encode())
+>       assert ctx.caller_model(str(path)) == OPUS
+E       AssertionError: assert None == 'claude-opus-5-5'
+E        +  where None = <function caller_model at 0x00000259B400FCE0>('C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4625\\test_a_one_line_transcript_kee0\\t.jsonl')
+E        +    where <function caller_model at 0x00000259B400FCE0> = ctx.caller_model
+E        +    and   'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4625\\test_a_one_line_transcript_kee0\\t.jsonl' = str(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_one_line_transcript_kee0/t.jsonl'))
+
+api\tests\test_context_hook.py:284: AssertionError
+_ test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_one_line_transcript_kee1')
+capsys = <_pytest.capture.CaptureFixture object at 0x00000259B40B1550>, end = ''
+
+    @pytest.mark.parametrize("end", ["\n", ""])
+    def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+    ) -> None:
+        path = tmp_path / "t.jsonl"
+        path.write_bytes((json.dumps(said(OPUS)) + end).encode())
+>       assert ctx.caller_model(str(path)) == OPUS
+E       AssertionError: assert None == 'claude-opus-5-5'
+E        +  where None = <function caller_model at 0x00000259B400FCE0>('C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4625\\test_a_one_line_transcript_kee1\\t.jsonl')
+E        +    where <function caller_model at 0x00000259B400FCE0> = ctx.caller_model
+E        +    and   'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh\\pytest-4625\\test_a_one_line_transcript_kee1\\t.jsonl' = str(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_one_line_transcript_kee1/t.jsonl'))
+
+api\tests\test_context_hook.py:284: AssertionError
+_________ test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row _________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_transcript_of_exactly_t0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000259B40B1D30>
+
+    def test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first, last = json.dumps(said(OPUS)), json.dumps({"type": "user"})
+        rows = tail_of(tmp_path, monkeypatch, [first, last], len(first) + len(last) + 2)
+>       assert rows == ["", last, first]
+E       assert ['', '{"type": "user"}'] == ['', '{"type"...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:304: AssertionError
+_ test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4625/test_a_transcript_just_over_ta0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000259B40B23C0>
+over = 1, kept = True
+
+    @pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+    def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+    ) -> None:
+        # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+        first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        size = len(first) + len(last) + 2
+        rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+>       assert rows == (["", last, first] if kept else ["", last])
+E       assert ['', '{"messa...okens": 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:315: AssertionError
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+FAILED api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+FAILED api/tests/test_context_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+FAILED api/tests/test_context_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+4 failed, 3 passed, 63 deselected, 1 warning in 0.28s
+[exit 1]
+$ git checkout -- .claude/hooks/ctx.py
+[exit 0]
+
+### mutation: first-row-always-kept
+$ git diff -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..c81943a 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -85,7 +85,7 @@ def newest_rows(transcript: object) -> list[str]:
+             handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+             rows = handle.read().decode("utf-8", "replace").split("\n")
+-            return rows[:0:-1] if start else rows[::-1]
++            return rows[::-1]
+     except OSError:
+         return []
+ 
+GOOD (tests fail)
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k "<new tests>"
+....FFF                                                                  [100%]
+================================== FAILURES ===================================
+_ test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4626/test_a_transcript_just_over_ta1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001FCE7829250>
+over = 2, kept = False
+
+    @pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+    def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+    ) -> None:
+        # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+        first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        size = len(first) + len(last) + 2
+        rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+>       assert rows == (["", last, first] if kept else ["", last])
+E       assert ['', '{"messa...okens": 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Left contains one more item: '"message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:315: AssertionError
+_________ test_a_window_that_starts_inside_a_row_drops_that_rows_rest _________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4626/test_a_window_that_starts_insi0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001FCE77F2CC0>
+
+    def test_a_window_that_starts_inside_a_row_drops_that_rows_rest(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        # the window holds the last 5 bytes of the older row, its newline, and the newest row
+>       assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 7) == ["", newest]
+E       assert ['', '{"messa...}}', ': 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Left contains one more item: ': 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:323: AssertionError
+___________ test_a_window_that_starts_on_a_row_keeps_that_whole_row ___________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4626/test_a_window_that_starts_on_a0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001FCE7829550>
+
+    def test_a_window_that_starts_on_a_row_keeps_that_whole_row(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+>       assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 1) == ["", newest]
+E       assert ['', '{"messa...s": 1}}}', ''] == ['', '{"messa...okens": 1}}}']
+E         
+E         Left contains one more item: ''
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:330: AssertionError
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_context_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False]
+FAILED api/tests/test_context_hook.py::test_a_window_that_starts_inside_a_row_drops_that_rows_rest
+FAILED api/tests/test_context_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+3 failed, 4 passed, 63 deselected, 1 warning in 0.30s
+[exit 1]
+$ git checkout -- .claude/hooks/ctx.py
+[exit 0]
+
+### mutation: drop-decided-by-file-size
+$ git diff -- .claude/hooks/ctx.py
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..87db403 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -81,11 +81,12 @@ def newest_rows(transcript: object) -> list[str]:
+             handle.seek(0, os.SEEK_END)
+             # one byte before the window, so its first row runs to the first newline: the rest
+             # of a cut row, or nothing when the window starts on a row. From byte 0 all are whole.
++            size = handle.tell()
+             start = max(0, handle.tell() - TAIL - 1)
+             handle.seek(start)
+             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
+             rows = handle.read().decode("utf-8", "replace").split("\n")
+-            return rows[:0:-1] if start else rows[::-1]
++            return rows[:0:-1] if size > TAIL else rows[::-1]
+     except OSError:
+         return []
+ 
+GOOD (tests fail)
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider -k "<new tests>"
+...F...                                                                  [100%]
+================================== FAILURES ===================================
+_ test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True] _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-4627/test_a_transcript_just_over_ta0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000234CD798710>
+over = 1, kept = True
+
+    @pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+    def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+    ) -> None:
+        # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+        first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+        size = len(first) + len(last) + 2
+        rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+>       assert rows == (["", last, first] if kept else ["", last])
+E       assert ['', '{"messa...okens": 1}}}'] == ['', '{"messa...okens": 1}}}']
+E         
+E         Right contains one more item: '{"message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 1}}}'
+E         Use -v to get more diff
+
+api\tests\test_context_hook.py:315: AssertionError
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_context_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+1 failed, 6 passed, 63 deselected, 1 warning in 0.20s
+[exit 1]
+$ git checkout -- .claude/hooks/ctx.py
+[exit 0]
+
+## Restored
+$ git diff --stat -- .claude/hooks/ctx.py
+[exit 0]
+
+$ uv run pytest api/tests/test_context_hook.py -q -p no:cacheprovider
+......................................................................   [100%]
+============================== warnings summary ===============================
+api/tests/test_context_hook.py::test_tokens_are_the_whole_context_of_the_newest_main_thread_message
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 1 warning in 0.37s
+[exit 0]
+
+$ git status --short
+[exit 0]
+

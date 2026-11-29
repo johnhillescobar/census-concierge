@@ -1,0 +1,88 @@
+CC-151 pre-flight, 2026-11-28. Facts and the commands that settled them. Decisions go to Jira.
+
+Worktree  .worktrees/cc-151
+Branch    fix/cc-151-gate2-first-row
+HEAD      3f5274aefeb5952aab3d49d69ac8d4f002dc324f (cut from the unmerged CC-146 branch)
+Status    `git status --short`: only `?? .claude/hooks/ctx.py` (local shim, not ours)
+
+## Status commands
+
+$ uv run python scripts/jira_fetch.py issue CC-151 --md
+  exit 0. Story, To Do, epic CC-142. AC1, AC2, TC1 as in the brief. Scope: .claude/hooks/gate2.py
+  and its test, no api/src change. Final run not required.
+$ uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+  before this commit: exit 1, "malformed manifest (FileNotFoundError ... CC-151.toml)"
+  after writing the closure file: exit 1, and only these three lines:
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  TC1: NOT RUN blocks closure
+
+Approved criteria (from the brief, not yet owner-approved; no [[approval]] row):
+  approved_ids = ["AC1", "AC2", "TC1"]
+  approved_sha256 = bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8
+Commit tested: none yet. Evidence missing: all three rows NOT RUN.
+Next permitted step: owner approves the criteria (the coordinator adds [[approval]]); then the
+implement brief.
+
+## Claims
+
+1. `newest_rows` exists in .claude/hooks/gate2.py and returns `split("\n")[:0:-1]`.  HOLDS
+   $ grep -n "TAIL\|def newest_rows\|split" .claude/hooks/gate2.py
+     18:TAIL = 400_000
+     50:def newest_rows(transcript: object) -> list[str]:
+     57:            handle.seek(max(0, handle.tell() - TAIL))
+     59:            return handle.read().decode("utf-8", "replace").split("\n")[:0:-1]
+
+2. A transcript shorter than TAIL loses row 0, so a one-line transcript reads as no model and
+   a gate2-cold call without `model` goes through; with two lines it is denied.  HOLDS
+   $ uv run python <scratchpad>/repro.py   (writes jsonl files to a temp dir, imports gate2)
+     TAIL = 400000 GATE2_MODEL = opus
+     one-line newest_rows: ['']
+     one-line caller_model: None
+     two-line caller_model: claude-opus-5-5
+     one-line no trailing newline newest_rows: []
+     one-line gate2-cold without model -> allowed
+     two-line gate2-cold without model -> deny
+   ("one-line" = a single {"message": {"model": "claude-opus-5-5"}} row plus "\n";
+    "two-line" = {"type": "summary"} then the same row.)
+
+3. A transcript longer than TAIL drops the partial row after the seek.  HOLDS
+   same script: file of 400106 bytes = a padding row longer than TAIL, then the opus row.
+     big file size 400106 > TAIL; rows: 2 oldest row starts: '{"message": {"model"'
+     big caller_model: claude-opus-5-5
+   (rows are the trailing '' and the opus row; the partial padding row is gone.)
+
+4. Same bug at the edges the ticket does not name (found here).  HOLDS, OUTSIDE AC1's WORDING
+   $ uv run python <scratchpad>/edge.py
+     exact size 400000 == TAIL: True caller_model: None
+     boundary size 400003 seek offset 3 caller_model: None
+   - A file of exactly TAIL bytes seeks to 0 and loses its whole first row. AC1 says "shorter
+     than TAIL"; equal is the same case (offset 0).
+   - A file longer than TAIL whose seek lands right after a "\n" loses a whole row. Rare, and
+     the lost row is the oldest in the window, so only a window holding one assistant row is hurt.
+
+5. The agent file's model is `opus`, the one GATE2_MODEL names.  HOLDS
+   $ grep -n "model:" .claude/agents/gate2-cold.md   ->  4:model: opus
+
+6. The test file exists and passes before the fix; its helper hides the bug.  HOLDS
+   $ ls api/tests/test_gate2_hook.py   -> present
+   $ uv run pytest api/tests/test_gate2_hook.py -q   ->  50 passed, 1 warning
+   `session_on` always prepends {"type": "summary"}, so every existing transcript has a
+   sacrificial row 0; no test writes a transcript whose first row is the assistant message.
+
+7. Scope: no api/src change.  HOLDS
+   $ git diff --stat main...HEAD -- api/src   -> empty
+   gate2.py and test_gate2_hook.py are not on main:
+   $ git cat-file -e main:.claude/hooks/gate2.py         -> exit 128 (not in main)
+   $ git cat-file -e main:api/tests/test_gate2_hook.py   -> exit 128 (not in main)
+   $ git log --oneline -3 -- .claude/hooks/gate2.py      -> 5919fe1 feat(scripts): ... (CC-146)
+   So CC-151 cannot merge before CC-146 (or its PR must target the CC-146 branch).
+
+8. The work is not already a ticket.  HOLDS
+   $ uv run python scripts/jira_fetch.py epic CC-142 --list   -> exit 0; CC-143..CC-152, only
+     CC-151 names newest_rows / the first line.
+
+## Read
+
+AGENTS.md, docs/playbooks/run-slice.md (pipeline and section 1). Touched paths are
+.claude/hooks and api/tests: no catalog (requirements, ask-path, retrieval) applies.

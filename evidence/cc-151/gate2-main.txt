@@ -1,0 +1,392 @@
+Gate 2, pass 2 (project invariants) - docs/playbooks/review-pr.md, CC-151 on main
+=================================================================================
+
+Written 2026-11-28 by a fresh general-purpose subagent (Claude Opus 5.5, claude-opus-5-5),
+no caller history. Procedure: AGENTS.md, CLAUDE.md, docs/playbooks/run-slice.md,
+docs/playbooks/review-pr.md. The cold bug pass (gate2-cold-main.txt) was not repeated.
+
+repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main
+branch        fix/cc-151-ctx-first-row
+HEAD          6fb58ce27990d20140ea6188c22afe1f6495c0d9
+review base   origin/main = 8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9
+review head   6fb58ce27990d20140ea6188c22afe1f6495c0d9 (= HEAD)
+
+$ git status --short
+ M evidence/cc-151/gate2-fixes-main.txt
+# Stat-only: the working-tree blob equals the committed one, no content or eol change.
+$ git hash-object evidence/cc-151/gate2-fixes-main.txt
+faef87432d44204d3ee2e27d53908392cf7af081
+$ git rev-parse HEAD:evidence/cc-151/gate2-fixes-main.txt
+faef87432d44204d3ee2e27d53908392cf7af081
+$ git ls-files --eol evidence/cc-151/gate2-fixes-main.txt
+i/lf    w/lf    attr/text=auto eol=lf 	evidence/cc-151/gate2-fixes-main.txt
+$ git diff --raw
+(prints nothing)
+
+$ git log --oneline origin/main..HEAD
+6fb58ce evidence(CC-151): Gate 2 fix record, docstring nit F1 at 6713064, 70 passed
+6713064 docs(hooks): newest_rows docstring says which rows it returns (CC-151)
+7d50502 evidence(CC-151): Gate 2 cold bug pass at bd296f1 (gate2-cold on fable): no blocker/major/minor, one docstring nit
+bd296f1 evidence(CC-151): Gate 1 on main at b4c085b, 5 mutations of ctx.py newest_rows GOOD
+3fc4406 evidence(CC-151): trial record from fix/cc-151-gate2-first-row, closure file with the ctx.py amendment
+b4c085b fix(hooks): ctx.py newest_rows keeps a transcript's first row (CC-151)
+
+$ git diff --stat origin/main..HEAD
+ .claude/hooks/ctx.py                 |  11 +-
+ api/tests/test_context_hook.py       |  55 ++++
+ evidence/cc-151/gate1-main.txt       | 559 +++++++++++++++++++++++++++++++++++
+ evidence/cc-151/gate1.txt            |  87 ++++++
+ evidence/cc-151/gate2-cold-main.txt  | 466 +++++++++++++++++++++++++++++
+ evidence/cc-151/gate2-cold.txt       |  23 ++
+ evidence/cc-151/gate2-fixes-main.txt |  39 +++
+ evidence/cc-151/gate2.txt            | 549 ++++++++++++++++++++++++++++++++++
+ evidence/cc-151/preflight.txt        |  88 ++++++
+ evidence/closure/CC-151.toml         |  58 ++++
+ 10 files changed, 1932 insertions(+), 3 deletions(-)
+
+
+0. Status (from the two status commands only)
+---------------------------------------------
+
+$ uv run python scripts/jira_fetch.py issue CC-151 --md
+## CC-151 — gate2.py newest_rows drops the transcript's first line
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. `newest_rows` in `.claude/hooks/gate2.py` returns `split("\n")[:0:-1]`, which always drops row 0 to skip a partial line after the tail seek. When the transcript is shorter than `TAIL`, row 0 is a whole line and is lost, so a transcript whose only assistant message is on line one reads as no model and the Gate 2 model gate lets a same-model call through. Found 2026-11-27 while testing the gate during CC-146 (one-line transcript: no deny; two-line: deny). Real transcripts are rarely affected. This is also the small ticket for CC-146 AC8 (pre-flight and implement in one host, the gates in another).
+
+Scope. `.claude/hooks/gate2.py` and its test. No `api/src` change.
+
+Acceptance criteria
+
+- AC1. A transcript shorter than `TAIL` keeps its first row; a transcript longer than `TAIL` still drops the partial row after the seek. Command: `uv run pytest api/tests/test_gate2_hook.py -q`.
+
+- AC2. A one-line transcript whose assistant message names the agent file's model makes a `gate2-cold` call without `model` be denied. Command: `uv run pytest api/tests/test_gate2_hook.py -q`.
+
+
+Test cases
+
+- TC1. The new tests fail when the fix is reverted (mutation check).
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T14:24:39.009-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch fix/cc-151-gate2-first-row cut from the CC-146 branch at 3f5274a, not pushed. Posted by an agent at the owner's request. Record: evidence/cc-151/preflight.txt; criteria: evidence/closure/CC-151.toml (AC1, AC2, TC1; fingerprint bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8). Every claim in the description held (one-line transcript: no model read, same-model call allowed; two-line: denied). The existing tests miss it because their helper always writes a summary row first.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as written ([[approval]] row added).
+- Also fix the line-start case: a transcript longer than TAIL loses a whole row when the seek lands right after a newline. One fix covers both: read from one byte before the seek point and drop up to the first newline. Treated as AC1's "drops the partial row" (a whole row is not partial).
+- The PR targets main and stays a draft until CC-146 merges (gate2.py exists only on the CC-146 branch), then it is rebased on main.
+
+Defaults (revertible): the new tests write transcripts directly, without the session_on helper; existing tests unchanged; a file of exactly TAIL bytes is covered by the tests. This ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, the gates in another host.
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+CLOSURE BLOCKED: 3 problem(s)
+exit=1
+
+Read from them:
+- Approved criteria: AC1, AC2, TC1 as written (approval row 2026-11-28, sha256 bc8e7622...).
+  Owner decisions in the Jira comment: also fix the line-start case under AC1 (read from one
+  byte before the window); PR targets main. Amendment AC1-AC2-TC1-ctx (2026-11-28, owner): the
+  fix lands in .claude/hooks/ctx.py with tests in api/tests/test_context_hook.py, because
+  gate2.py and test_gate2_hook.py exist only on the unmerged CC-146 branch; criteria unchanged,
+  each row's command names test_context_hook.py.
+- Commit tested: Gate 1 ran at b4c085b (gate1-main.txt); the cold pass at bd296f1; the fix
+  record at 6713064; this pass at 6fb58ce. ctx.py changed after b4c085b only in its docstring
+  (6713064, diff in section 2).
+- Stale or missing: all three rows are NOT RUN (by design, the caller fills them) and still
+  point at the trial evidence evidence/cc-151/gate1.txt with tested_head b4c085b. When filled
+  they should cite gate1-main.txt, gate2-cold-main.txt, gate2-fixes-main.txt and this file, and
+  a tested_head whose ctx.py equals the head's (6713064 or later), since ctx.py is in `affects`.
+- Next permitted step: fill AC1/AC2/TC1 from this review; closure.py --pre-merge must then exit
+  0; then the draft PR to main. No E2E is owed (no api/src, evals/ or run-harness change,
+  confirmed in section 2).
+
+
+1. Machines (review-pr.md, in order)
+------------------------------------
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1805 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+318 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run pytest -q -m "not integration"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 2309 passed, 34 skipped, 8 xfailed, 1 warning in 324.92s (0:05:24)
+exit=1
+
+# The one failure is a wall-clock hedging test (sleep 0.8 s vs hedge 0.05 s) in a file this diff
+# does not touch; the suite ran 5.4 min under load. Re-run once, as the brief allows:
+$ git diff --stat origin/main..HEAD -- api/src/census_http.py api/tests/test_census_http.py
+(prints nothing)
+exit=0
+
+$ uv run pytest -q -m "not integration"   (re-run 2)
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2310 passed, 34 skipped, 8 xfailed, 1 warning in 215.60s (0:03:35)
+exit=0
+
+Machines: check_budgets, check_invariants --base origin/main (no weakened budget, regex delta
++0), ruff check, ruff format --check and mypy all exit 0. pytest run 1 exit 1 (timing flake in
+test_census_http.py, a file not in the diff), run 2 exit 0. The review continues.
+
+
+2. Criteria commands at the head
+--------------------------------
+
+$ git diff b4c085b 6fb58ce -- .claude api
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..5ca423c 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -73,7 +73,8 @@ def session_start() -> None:
+ 
+ 
+ def newest_rows(transcript: object) -> list[str]:
+-    """The transcript's last TAIL bytes as rows, newest first; none if it cannot be read."""
++    """The rows that start in the transcript's last TAIL bytes, newest first (every row when the
++    file is at most TAIL + 1 bytes, since the read then starts at byte 0); none if unreadable."""
+     if not transcript or not isinstance(transcript, str):
+         return []
+     try:
+exit=0
+
+$ uv run pytest api/tests/test_context_hook.py -q
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 1 warning in 0.50s
+exit=0
+
+$ uv run pytest api/tests/test_context_hook.py -q -k "one_line_transcript or exactly_tail_bytes or just_over_tail or starts_inside_a_row or starts_on_a_row" -v
+================= 7 passed, 63 deselected, 1 warning in 0.13s =================
+exit=0
+
+$ git diff --stat origin/main..6fb58ce -- api/src evals
+exit=0
+
+
+3. Manual checks
+----------------
+
+The claim. A Gate 2 cold-review call from an opus session is now denied (sent to the fallback
+model) even when the session transcript is a single row, and the context-watch token count no
+longer misses a newest row that is the transcript's first row or starts exactly where the tail
+window starts. This is harness tooling, not a user-facing Census feature, and is stated as such.
+
+Evidence real. No api/src, evals/ or run-harness change (`git diff --stat origin/main..6fb58ce
+-- api/src evals` prints nothing, section 2), so no make eval / make demo scoreboard is owed
+(run-slice.md 6, closure.py).
+
+Scope. 2 code files (.claude/hooks/ctx.py +8/-3, api/tests/test_context_hook.py +55) plus 8
+evidence/closure files; under 15. Nothing added "while we were in there": the only other code
+change is the F1 docstring fix. The trial files (preflight/gate1/gate2-cold/gate2.txt) are
+history of the other branch, labelled as such in the closure file header. The ticket names
+gate2.py; the owner amendment moves the fix to ctx.py with criteria unchanged, consistent with
+the diff.
+
+Silent-wrong-answer review. No response path, URL, MOE, GEOID, universe, CensusURL or model
+value-handling is touched. Not applicable; nothing found.
+
+Shape. No new tool, route, Pydantic model, graph node or module. No shape change, so
+docs/ARCHITECTURE.md need not change. No regex added (delta +0), no question-wording parsing.
+
+Code read. newest_rows: start = max(0, size - TAIL - 1). From byte 0 every split piece is a
+whole row (rows[::-1]). Otherwise the first piece is the rest of a cut row, or "" when byte
+`start` is a newline (the window begins on a row), and it is dropped (rows[:0:-1]). That meets
+both halves of AC1 and the owner's line-start decision. The new docstring ("The rows that start
+in the transcript's last TAIL bytes ... every row when the file is at most TAIL + 1 bytes")
+matches that behaviour, closing F1. `git grep` finds no other text describing newest_rows:
+
+$ git grep -n -i "newest_rows\|last TAIL\|TAIL bytes" 6fb58ce -- . ':!evidence'
+6fb58ce:.claude/hooks/ctx.py:75:def newest_rows(transcript: object) -> list[str]:
+6fb58ce:.claude/hooks/ctx.py:76:    """The rows that start in the transcript's last TAIL bytes, newest first (every row when the
+6fb58ce:.claude/hooks/ctx.py:96:    for row in newest_rows(transcript):
+6fb58ce:.claude/hooks/ctx.py:111:    for row in newest_rows(transcript):
+6fb58ce:api/tests/test_context_hook.py:292:    """newest_rows of a transcript of these rows, oldest first, read with TAIL set to tail."""
+6fb58ce:api/tests/test_context_hook.py:296:    return ctx.newest_rows(str(path))
+
+Tests. Behaviour only: the rows returned and the gate decision; no prompt or prose assertion;
+names describe behaviour, not tickets (check_invariants "ticket-named tests" ok). No
+fixed-output fake. Five functions, seven cases: one-line transcript with and without trailing
+newline (AC2, through agent_gate to a deny), exactly TAIL bytes, TAIL+1 (first row kept) and
+TAIL+2 (cut, dropped), window inside a row (dropped), window on a row start (kept).
+
+Mutation check (gate1-main.txt, at b4c085b). Five mutations, each GOOD with real counts:
+revert-whole-fix-to-origin-main 5 failed / 2 passed; no-byte-before-window 2 failed;
+first-row-always-dropped 4 failed; first-row-always-kept 3 failed; drop-decided-by-file-size
+1 failed. Restored: diff empty, 70 passed. Reverting to main leaves exactly the two "drop the
+cut row" cases passing, which is correct (the base already dropped cut rows), and
+first-row-always-kept kills those, so every new case is falsified by some mutation. Between
+b4c085b and the head ctx.py differs only in the docstring (section 2), so the mutation evidence
+applies to the head's executable code; reused with that rationale (run-slice.md, AC/TC
+clearance: "Existing applicable evidence may be reused with rationale").
+
+Cold-pass findings and their disposition (gate2-cold-main.txt, gate2-fixes-main.txt):
+- F1 nit (docstring): fixed at 6713064, docstring only, 70 passed after. A one-line correction,
+  so no Gate 2 re-run is owed (run-slice.md 5). Accepted.
+- P1 low (a newest row alone longer than TAIL reads as no row): identical on base, outside the
+  diff. The fix record calls it "a follow-up", but no ticket exists for it (CC-142 children:
+  CC-143..147, 150, 151, 152; none covers it). See G1.
+- U1 (transcript write order against PreToolUse): inherited, unchanged by the diff. Accepted.
+
+$ uv run python scripts/jira_fetch.py epic CC-142 --list   (tail)
+  CC-143  Done          Story       Acceptance gate that passes identical code and catches a seeded defect
+  CC-144  Done          Story       One line names the gate in every open ticket
+  CC-145  Done          Story       One source of truth: Jira is the contract, status comes from two commands
+  CC-146  In Progress   Story       Short-lived agents, loop limits and the three-host check
+  CC-147  To Do         Story       Agents use their own Jira account, so history shows who wrote what
+  CC-150  To Do         Story       An E2E in a fresh worktree stops before any API call when the built index or the metadata cache is missing
+  CC-151  In Progress   Story       gate2.py newest_rows drops the transcript's first line
+  CC-152  To Do         Story       Three contradictions among the rule files
+
+
+4. Findings, most severe first
+------------------------------
+
+Blocker   nothing.
+Major     nothing.
+Minor     nothing.
+
+G1  low - process. P1 from the cold pass is called "a follow-up" in gate2-fixes-main.txt but has
+    no Jira ticket. Not a silent-wrong-answer finding and not in this ticket's scope; file it (or
+    record it as deliberately dropped) so it is not lost. Does not block.
+
+G2  low - evidence hygiene. The closure rows still cite the trial evidence
+    (evidence/cc-151/gate1.txt) and tested_head b4c085b, whose ctx.py differs from the head's
+    (docstring only). When filling them, cite the *-main.txt files and this file, and a
+    tested_head of 6713064 or 6fb58ce (or keep b4c085b for TC1 with the docstring-only
+    rationale), or closure.py may judge them stale. Not a code finding.
+
+G3  nit - gate1-main.txt line 71 prints the -k expression unquoted, and the mutation runs print
+    `-k "<new tests>"` instead of the literal expression. The counts (7 selected, 63
+    deselected) and the per-test FAILED lines make the selection unambiguous; no rerun needed.
+
+Observation, not a finding: api/tests/test_census_http.py::test_the_first_response_back_wins is
+wall-clock sensitive and failed once under load in this run; it is outside this diff.
+
+
+5. Per-row support at head 6fb58ce
+----------------------------------
+
+AC1  SUPPORTS PASS. `uv run pytest api/tests/test_context_hook.py -q`: 70 passed at 6fb58ce
+     (section 2). A transcript at or under TAIL (+1) keeps its first row (exactly-TAIL test,
+     [1-True]); one longer than TAIL drops the cut row ([2-False], window-inside-a-row) and keeps
+     a row the window starts on (the owner's line-start decision). Same result at b4c085b
+     (gate1-main.txt) and 6713064 (gate2-fixes-main.txt).
+AC2  SUPPORTS PASS. Same command, 70 passed at 6fb58ce. The one-line transcript test, with and
+     without a trailing newline, asserts caller_model == claude-opus-5-5 and that agent_gate
+     denies a gate2-cold call without `model` (the agent file names `model: opus`;
+     GATE2_MODEL = "opus").
+TC1  SUPPORTS PASS. gate1-main.txt: five single-behaviour mutations of newest_rows, all GOOD;
+     revert-to-origin-main fails 5 of the 7 new cases and first-row-always-kept kills the other
+     2; restored to 70 passed. Run at b4c085b; ctx.py at the head differs only in the
+     docstring, so the result carries to 6fb58ce.
+
+
+6. Verdict
+----------
+
+Ship it with follow-ups, once the caller fills AC1/AC2/TC1 and closure.py --pre-merge exits 0
+(blocked until then by design). The claim in my words: the Gate 2 model gate and the context
+watch now read a transcript's first row and a row the tail window starts on, so a one-row opus
+session can no longer let a same-model cold review through. Follow-ups: G1 (ticket P1), G2
+(cite the *-main evidence and a current tested_head when filling the rows). None is a
+silent-wrong-answer finding.

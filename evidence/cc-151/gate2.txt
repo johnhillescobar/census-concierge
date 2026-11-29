@@ -1,0 +1,549 @@
+CC-151 Gate 2 invariants review
+Branch fix/cc-151-gate2-first-row
+Review range 3f5274aefeb5952aab3d49d69ac8d4f002dc324f..97f7f755d71590336cf0fa2d4e65cd3c95d83f77
+Existing generic bug pass  evidence/cc-151/gate2-cold.txt, PASS, no findings at 3cc8f1a
+The commits after that pass changed its evidence only. This review uses the recorded bug pass.
+
+Verdict  Not yet. Pre-merge closure exits 1. AC1, AC2 and TC1 still have
+status NOT RUN and no reviewer in evidence/closure/CC-151.toml.
+
+Reviewer verification  Codex, Gate 2 invariants pass, 2026-11-28.
+I verified AC1, AC2 and TC1 against Gate 1 at 9784754 and the diff through
+97f7f75. The evidence supports PASS for each. The remaining closure step is
+to record this verification and the PASS statuses in the manifest and rerun
+the pre-merge check. The owner requested an evidence-only commit.
+
+Scope and findings  A same-model cold review is denied when its only model
+record is on the first transcript line. The six changed files are the hook,
+its behavioral tests and four evidence files. The hook preserves whole rows
+read from byte zero and discards a fragment when reading from a later offset.
+The tests assert row contents and the hook decision. The diff is confined
+to review tooling and evidence. The response contract, application shape
+and product metric gates have no affected paths. No code findings.
+
+All review and Makefile machine checks exited 0. The Python suite recorded
+2368 passed, 34 skipped and 8 xfailed. The web suite recorded 112 passed.
+Budgets applied two existing owner exceptions. npm ci reported six audit
+advisories (one moderate, three high, two critical) in the existing web
+dependencies. CC-151 changed neither the dependency declarations nor lockfile.
+
+Opening status and brief
+
+Both status commands initially stopped at uv cache initialization (WinError 5).
+Rerunning with cache access produced the live results below.
+
+$ uv run python scripts/jira_fetch.py issue CC-151 --md
+CC-151 — gate2.py newest_rows drops the transcript's first line
+Story | In Progress | epic CC-142 | exit 0
+The owner approved AC1, AC2 and TC1 on 2026-11-28, including keeping a whole row when
+the tail window begins just after LF. The PR targets main and stays draft until CC-146
+merges, then rebases. The ticket exempts the final run for this hook-only change.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+CLOSURE BLOCKED: 3 problem(s)
+exit 1
+
+$ uv run python scripts/brief.py gate2 CC-151 --base 3f5274a
+CC-151 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-151 --md
+  uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review
+base and head, and evidence/cc-151/gate2-cold-r2.txt. Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-151/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-151/gate2-r2.txt. Report the path, a verdict and the findings.
+exit 0
+
+The owner specified the existing cold pass and gate2.txt. The earlier uncommitted
+gate2.txt run is retained below. At the start of this review both gate2.txt and
+.claude/hooks/ctx.py were untracked. No implementation or test edit was pending.
+
+Closure evidence at the Gate 1 tested head 9784754b5e035e153703f790d38bbc5c905098e4
+
+git diff --name-status 9784754..97f7f75 listed only gate1.txt, gate2-cold.txt and
+the closure manifest. The cited hook and tests therefore match the review head.
+The focused run in evidence/cc-151/gate1.txt lines 4–13 reports 57 passed.
+
+AC1  Gate 1 lines 15–26 cover a short transcript, exactly TAIL, TAIL+1 and TAIL+2,
+     and windows beginning inside a row or immediately after LF. The lookbehind,
+     always-drop, always-keep and size-based mutations all failed the applicable cases.
+AC2  Lines 15–16 and 54–60 cover the same-model gate2-cold call without an explicit
+     model. With and without a trailing LF, the one-line transcript led to denial.
+     Both cases failed when the reader always discarded row zero.
+TC1  Lines 35–44 record 5 failures and 2 passes on a full revert. The two passes
+     exercise partial-row discard already present in the parent and both failed the
+     always-keep mutation at lines 64–68. Gate 1 detected all five mutations.
+
+The commands, observations, tested head and mutation references support the three
+manifest rows. All three status fields still read NOT RUN and lack reviewer entries.
+The pre-merge closure check exits 1 until those entries and statuses are recorded.
+
+Machine output at 97f7f75
+
+> uv run python scripts/check_budgets.py
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1816 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+> uv run python scripts/check_invariants.py --base 3f5274a
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+> uv run python scripts/check_invariants.py --base origin/main
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+> uv run ruff check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+All checks passed!
+exit 0
+> uv run ruff format --check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+319 files already formatted
+exit 0
+> uv run mypy api/src
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+Success: no issues found in 30 source files
+exit 0
+> uv run pytest -q -m "not integration"
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................sssssssssssssssss..sss.......... [ 26%]
+......................................................xxxxxxx...x....... [ 29%]
+........................................................................ [ 32%]
+........................................................................ [ 35%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+...................sssssssssss..s.ss.................................... [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+..................................                                       [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2368 passed, 34 skipped, 8 xfailed, 1 warning in 508.14s (0:08:28)
+exit 0
+> npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 11s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (1 moderate, 3 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+> npm --prefix web test
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-151/web
+
+ ✓ src/display.test.ts (28 tests) 43ms
+ ✓ src/chart.test.tsx (10 tests) 157ms
+ ✓ src/csv.test.ts (4 tests) 15ms
+ ✓ src/ask.test.ts (7 tests) 18ms
+ ✓ src/plan.test.ts (7 tests) 13ms
+ ✓ src/restore.test.tsx (14 tests) 2458ms
+   ✓ restore in App > renders a stored turn with the same elements as a freshly asked one  825ms
+   ✓ restore in App > ignores a restore that settles after an ask (resolves: true)  721ms
+   ✓ restore in App > ignores a restore that settles after an ask (resolves: false)  841ms
+ ✓ src/PlanStrip.test.tsx (7 tests) 2776ms
+   ✓ PlanStrip > renders the returned plan, not answer prose  439ms
+   ✓ PlanStrip > enters edit mode, restores the draft on cancel, and returns focus to the strip  642ms
+   ✓ PlanStrip > marks the geography group invalid when the API names geographies  749ms
+   ✓ PlanStrip > does not apply with every geography unchecked  437ms
+ ✓ src/App.plan.test.tsx (10 tests) 6018ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  1857ms
+   ✓ plan refinement > posts a geography pick from returned candidates  503ms
+   ✓ plan refinement > posts dataset, year list, and overlapping-ACS5 together  806ms
+   ✓ plan refinement > keeps the prior result when the override is rejected and shows the field error  563ms
+   ✓ plan refinement > keeps the prior result when the refinement cannot reach the API  301ms
+   ✓ plan refinement > does not send a plan when the editor is cancelled  357ms
+   ✓ plan refinement > uses the original question even if the chat input changed  561ms
+   ✓ plan refinement > clears a chat error after a successful plan apply  531ms
+ ✓ src/App.test.tsx (25 tests) 9063ms
+   ✓ App pane states > shows a loading state distinct from idle while the request is in flight  686ms
+   ✓ App result > renders URL, estimate with MOE, GEOID, universe, and an alternative  1419ms
+   ✓ App result > copies the visible Census URL without a key parameter  357ms
+   ✓ App result > keeps the copy control when clipboard write is denied  505ms
+   ✓ App result > does not present a Census missing sentinel as a numeric MOE  382ms
+   ✓ App result > renders a missing MOE as unavailable rather than zero or another row's margin  338ms
+   ✓ App result > replaces every previous table row when a new result arrives  647ms
+   ✓ App workspace > keeps the prior result visible while a later question is loading  481ms
+   ✓ App workspace > replaces the active result only after a successful response  437ms
+   ✓ App workspace > keeps the prior result and shows a later failure separately  538ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  577ms
+
+ Test Files  9 passed (9)
+      Tests  112 passed (112)
+   Start at  18:46:08
+   Duration  19.10s (transform 5.09s, setup 8.53s, collect 10.00s, tests 20.56s, environment 40.75s, prepare 3.62s)
+
+exit 0
+> npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+> uv run python scripts/generate_client.py --check
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp7z7gxfpj\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp7z7gxfpj\schema.d.ts [66.1ms]
+packages/client is up to date.
+exit 0
+> uv run python scripts/check_budgets.py
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1816 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+
+Earlier run, retained from the uncommitted evidence file
+
+CC-151 | Gate 2 invariants | Codex, fresh session
+Verdict  Not yet. The non-integration pytest recipe exited 1. Gate 2 stopped
+at that command. The 855 fixture errors share one permissions failure. Four
+additional failures concern the Census HTTP hedge and rerank timing. Their
+cause is unverified. A successful Gate 2 machine run is still required.
+
+Branch  fix/cc-151-gate2-first-row
+Base    3f5274aefeb5952aab3d49d69ac8d4f002dc324f
+HEAD at status check    5c626906b21bc9c4f43a00623b7ce23187972085
+HEAD during pytest      97f7f755d71590336cf0fa2d4e65cd3c95d83f77
+The intervening commit changed only evidence/cc-151/gate2-cold.txt.
+The code and tests in the requested range are identical at both heads.
+
+Status commands
+
+Both initial uv invocations exited 1 before Python started:
+error: Failed to initialize cache at `C:\Users\johnh\AppData\Local\uv\cache`
+  Caused by: failed to open file `C:\Users\johnh\AppData\Local\uv\cache\sdists-v9\.git`: Access is denied. (os error 5)
+Retried with UV_CACHE_DIR=.venv/.gate2-cache for this session.
+
+$ uv run python scripts/jira_fetch.py issue CC-151 --md
+Jira unreachable GET /issue/CC-151?fields=%2Aall&expand=names%2Cschema: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>
+exit 1
+
+Offline Jira source: C:/Users/johnh/AppData/Local/Temp/claude/5b8db11426f64676/b42d247c-4eef-4f8a-993d-d18103ec02f1/scratchpad/cc151-jira-status.txt
+Capture header: captured by the coordinator (Claude Code) at 2026-11-28T18:27:28-06:00, HEAD 5c62690
+Its fetch exited 0. CC-151 was In Progress, Story, epic CC-142.
+John Hill Escobar approved AC1, AC2 and TC1 on 2026-11-28. AC1 includes retaining
+a whole row when the window starts immediately after LF. The PR targets main and
+stays draft until CC-146 merges, then rebases. The ticket exempts the final run
+because this hook change touches no api/src, evals or run harness.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+CLOSURE BLOCKED: 3 problem(s)
+exit 1
+
+All three rows cite Gate 1 at 9784754 and await Gate 2 reviewer verification.
+
+$ uv run python scripts/brief.py gate2 CC-151 --base 3f5274a
+Jira unreachable GET /issue/CC-151?fields=%2Aall&expand=names%2Cschema: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>
+exit 1
+
+Offline brief output, using scripts/brief.py's compare() and brief() on the
+coordinator's capture and this checkout. Hashing the rendered Markdown verbatim
+initially differed because of its list markers and inline-code delimiters.
+Removing that presentation markup reproduces the approved fingerprint.
+
+Captured criteria SHA-256 (without Markdown markup): bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8
+Comparison: matches approved criteria
+CC-151 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-151 --md
+  uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review
+base and head, and evidence/cc-151/gate2-cold-r2.txt. Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-151/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-151/gate2-r2.txt. Report the path, a verdict and the findings.
+
+The renderer reserves -r2 when a cold transcript already exists. The requested
+invariants pass completes the existing first round at evidence/cc-151/gate2.txt.
+Generic bug pass: evidence/cc-151/gate2-cold.txt, reviewed 3f5274a..3cc8f1a,
+recorded in 5c62690. Verdict PASS, no actionable bugs. Used that record once.
+
+Machine checks from docs/playbooks/review-pr.md, in order, using the ticket base.
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1816 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+exit 0
+
+$ uv run python scripts/check_invariants.py --base 3f5274a
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+319 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m "not integration"
+TMP and TEMP pointed to a new directory inside the worktree's .venv.
+Selected raw output:
+E               PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-151\\.venv\\gate2-invariants-242f5516679d4fe89f26f5031dab76f0\\pytest-of-johnh'
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+E       AssertionError: assert 'slow' == 'fast'
+FAILED api/tests/test_rerank.py::test_a_stalled_call_is_abandoned_at_3_seconds_without_a_server_deadline
+E           assert not True
+E            +  where True = is_alive()
+FAILED api/tests/test_rerank.py::test_a_retriable_status_does_not_wait_out_a_backoff
+E       assert 3.615141300004325 < 3.0
+FAILED api/tests/test_rerank.py::test_a_stalled_rerank_keeps_related_tables_universe_and_margins
+E               TimeoutError
+4 failed, 1509 passed, 34 skipped, 8 xfailed, 3 warnings, 855 errors in 117.41s (0:01:57)
+exit 1
+
+Complete local stdout/stderr: .venv/gate2-invariants-pytest.log
+SHA-256 1a726a090da711566c64fac397d738d27e91a9bb1207d80adbef642170c5cca8
+The 855 errors report access denied to pytest-of-johnh. Cache writes for
+nodeids and lastfailed also warned on .pytest_cache/v/cache. Git status
+reported permission denied enumerating .pytest-cc151-cold/. The default uv
+cache denial was recovered before the status commands ran. Live Jira status
+and live criteria verification were blocked by network access (WinError 10061).
+No compaction occurred.
+
+The machine stop ends the playbook review here. Web install/test/typecheck
+and client drift were not reached. Fetching uncached npm dependencies would
+require network access. No passing result is claimed for those recipes.
+
+Closure evidence cross-check (Gate 1 record only)
+
+All three rows name 9784754b5e035e153703f790d38bbc5c905098e4. The affected
+paths (.claude/hooks/gate2.py and api/tests/test_gate2_hook.py) have no diff
+from that commit to either review head. The focused run at gate1.txt:12
+reports 57 passed. The full suite recorded there at line 80 passed at that head.
+
+AC1  Supported. gate1.txt:15-19 covers a short first row, exactly TAIL,
+     TAIL+1 (the lookbehind reaches byte zero), TAIL+2 (cut row), a window
+     inside a row, and a window starting immediately after LF. Mutations at
+     lines 46, 54, 64 and 72 distinguish losing a whole row from keeping a
+     fragment. Each produced failures with zero test errors.
+AC2  Supported. The one-line same-model gate2-cold call without an explicit
+     model was denied both with and without a terminal LF. Both cases failed
+     when the first row was always dropped (gate1.txt:54-57).
+TC1  Supported. Reverting the fix to its parent produced 5 failures and 2
+     passes among 7 cases (gate1.txt:35-42). The two passes exercise the
+     existing partial-row discard, and both failed the always-keep mutation
+     (lines 64-67). All five mutations were detected (line 76).
+
+The manifest still reports NOT RUN for all three rows and has no reviewer
+entries. The row-level observations match the cited Gate 1 run. A passing
+Gate 2 machine run and reviewer sign-off are still outstanding.
+
+Next permitted step: rerun Gate 2's machines where pytest can use its
+temporary directory, and resolve or reproduce the four independent test
+failures. Resume the manual invariants review after the machines exit 0.

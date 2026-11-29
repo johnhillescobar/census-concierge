@@ -1,0 +1,87 @@
+CC-151 Gate 1, 2026-11-28. Review base 5bcef7c; fix under test 744686e; tested head 9784754b5e035e153703f790d38bbc5c905098e4 (744686e + one Gate 1 test).
+Status at start: jira_fetch issue CC-151 --md -> In Progress, criteria AC1 AC2 TC1 approved 2026-11-28 (fingerprint bc8e7622...); closure.py check --pre-merge -> AC1/AC2/TC1 NOT RUN, CLOSURE BLOCKED: 3 problem(s).
+
+== Row command (AC1, AC2): uv run pytest api/tests/test_gate2_hook.py -q, at 9784754b5e035e153703f790d38bbc5c905098e4 ==
+.........................................................                [100%]
+============================== warnings summary ===============================
+api/tests/test_gate2_hook.py::test_a_gate_2_call_to_any_other_agent_is_denied_and_told_which_agent_to_use[general-purpose-Gate 2 cold review, CC-1]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+57 passed, 1 warning in 0.37s
+exit=0
+
+== Tests for AC1/AC2 (in 744686e) and the matrix they cover ==
+shorter than TAIL, one row, with and without a trailing newline: test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n|] (AC1 + AC2: caller_model reads the row, gate2-cold call without model is denied)
+exactly TAIL bytes: test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+TAIL+1 / TAIL+2 bytes: test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True|2-False] (new in Gate 1)
+longer, window starts inside a row: test_a_window_that_starts_inside_a_row_drops_that_rows_rest
+longer, window starts right after a newline: test_a_window_that_starts_on_a_row_keeps_that_whole_row
+
+== New test written in Gate 1 ==
+9784754 test(hooks): a transcript one or two bytes over TAIL keeps or drops its first row (CC-151)
+Gap it closes: no 744686e test told a read from byte 0 (TAIL+1 bytes: first row whole, kept) from a read that cuts the first row (TAIL+2: dropped), so deciding the drop by file size instead of the read's start passed every test.
+Note for Gate 2: at TAIL+1 bytes the window starts one byte into row 0, but the read starts at byte 0 so row 0 is read whole and kept; the test pins that choice of 744686e.
+
+== Mutation checks, one behaviour at a time ==
+Covers every test 744686e added and the Gate 1 test. fix-reverted is TC1. test_a_window_that_starts_inside_a_row_drops_that_rows_rest guards behaviour the parent already had, so it passes against fix-reverted by design; first-row-always-kept is its mutation.
+Runner: file clean against HEAD (9784754); one literal replacement; only the named tests run
+(pytest -q -p no:cacheprovider); restored with git checkout and confirmed clean.
+GOOD = the tests fail against the mutation; BAD = they pass. failed/errors are pytest's own counts.
+--- mutation fix-reverted: reverts 744686e's newest_rows change to its parent (TC1)
+    file: .claude/hooks/gate2.py
+    tests: api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied api/tests/test_gate2_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it api/tests/test_gate2_hook.py::test_a_window_that_starts_inside_a_row_drops_that_rows_rest api/tests/test_gate2_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+GOOD  exit=1  failed=5  errors=0
+    pytest: 5 failed, 2 passed, 1 warning in 0.23s
+    FAILED api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+    FAILED api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    FAILED api/tests/test_gate2_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    restored by git checkout: clean
+--- mutation no-byte-before-window: reverts reading one byte before the window (the line-start case)
+    file: .claude/hooks/gate2.py
+    tests: api/tests/test_gate2_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 passed, 1 warning in 0.22s
+    FAILED api/tests/test_gate2_hook.py::test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    restored by git checkout: clean
+--- mutation first-row-always-dropped: reverts keeping row 0 when the read starts at byte 0 (short transcript, AC1/AC2)
+    file: .claude/hooks/gate2.py
+    tests: api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied api/tests/test_gate2_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it
+GOOD  exit=1  failed=4  errors=0
+    pytest: 4 failed, 1 passed, 1 warning in 0.27s
+    FAILED api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+    FAILED api/tests/test_gate2_hook.py::test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    restored by git checkout: clean
+--- mutation first-row-always-kept: reverts dropping the cut row when the read starts past byte 0 (AC1 long transcript)
+    file: .claude/hooks/gate2.py
+    tests: api/tests/test_gate2_hook.py::test_a_window_that_starts_inside_a_row_drops_that_rows_rest api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 passed, 1 warning in 0.18s
+    FAILED api/tests/test_gate2_hook.py::test_a_window_that_starts_inside_a_row_drops_that_rows_rest
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False]
+    restored by git checkout: clean
+--- mutation drop-decided-by-size: reverts deciding the drop by where the read starts (decides by file size instead)
+    file: .claude/hooks/gate2.py
+    tests: api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 passed, 1 warning in 0.17s
+    FAILED api/tests/test_gate2_hook.py::test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    restored by git checkout: clean
+mutations: 5, BAD: 0
+
+== Full suite: uv run pytest -q -m "not integration", at 9784754b5e035e153703f790d38bbc5c905098e4 ==
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2368 passed, 34 skipped, 8 xfailed, 1 warning in 269.07s (0:04:29)
+exit=0
+
+== Lint ==
+All checks passed!
+2 files already formatted
+
+Verdict: Gate 1 PASS for AC1, AC2, TC1 at 9784754b5e035e153703f790d38bbc5c905098e4; 5 mutations, 0 BAD. Rows stay NOT RUN until Gate 2 adds the reviewer (closure.py refuses a PASS row without one).
