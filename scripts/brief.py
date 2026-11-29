@@ -8,13 +8,17 @@
 Every brief opens with the two status commands. Before it prints, the live Jira criteria are
 compared with the ones approved at pre-flight (`approved_ids` and `approved_sha256` in
 evidence/closure/CC-N.toml). A difference stops the phase unless an [[amendment]] row names the
-new fingerprint as `criteria_sha256`. It prints a prompt; it launches nothing. The phase's
-evidence is written by the agent that runs it, never by the caller.
+new fingerprint as `criteria_sha256`. The implement brief also needs the owner's approval, an
+[[approval]] row (date, owner, criteria_sha256); when it may not start it posts one Blocked
+comment on the ticket per criteria text and reason, so a different block posts its own. A record
+key of the wrong type stops the phase with a reason. It prints a prompt; it launches nothing.
+The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -23,10 +27,11 @@ from typing import Any
 import check_budgets
 import closure
 import jira_fetch
+import jira_transition
 
 ROOT = Path(__file__).resolve().parent.parent
 PHASES = ("preflight", "implement", "gate1", "gate2", "final")
-COLD = "gate2-cold"  # .claude/agents/gate2-cold.md; .claude/hooks/ctx.py holds the name too
+COLD = "gate2-cold"  # .claude/agents/gate2-cold.md; .claude/hooks/gate2.py holds the name too
 
 
 def status_commands(key: str, *, closed: bool = False) -> list[str]:
@@ -118,6 +123,70 @@ def compare(manifest: dict[str, Any] | None, description: object, phase: str) ->
     return out
 
 
+SHAPES = {"approved_ids": list, "approved_sha256": str, "approval": list, "amendment": list}
+
+
+def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
+    """The record keys read here that hold the wrong type, one reason each, so a slip in the TOML
+    stops the phase with a reason instead of a traceback. An absent key is not wrong here."""
+    out = []
+    for key, kind in SHAPES.items():
+        value = (manifest or {}).get(key)
+        if value is None:
+            continue
+        if not isinstance(value, kind):
+            wanted = "a list" if kind is list else "a string"
+            out.append(f"{key} in the closure record must be {wanted}, not {type(value).__name__}")
+        elif key in ("approval", "amendment") and not all(isinstance(r, dict) for r in value):
+            out.append(f"every {key} entry in the closure record must be a [[{key}]] table")
+    return out
+
+
+def all_comments(key: str) -> list[dict[str, Any]]:
+    """Every comment on the ticket, oldest first. Jira returns one page per call, so this reads
+    page after page until it has `total` or a page comes back empty."""
+    out: list[dict[str, Any]] = []
+    start = 0
+    while True:
+        page = jira_fetch._api("GET", f"/issue/{key}/comment?startAt={start}&maxResults=100")
+        rows = page.get("comments")
+        if not isinstance(rows, list) or not rows:
+            return out
+        out += [c for c in rows if isinstance(c, dict)]
+        start += len(rows)
+        total = page.get("total")
+        if not isinstance(total, int) or start >= total:
+            return out
+
+
+def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
+    """A whole [[approval]] row names the criteria approved at pre-flight, or the live ones. The
+    pre-flight agent writes `approved_sha256` itself, so that alone approves nothing. A change
+    after the approval is `compare`'s business: it needs the owner's amendment."""
+    covered = {sha, (manifest or {}).get("approved_sha256")}
+    rows = (manifest or {}).get("approval") or []
+    return isinstance(rows, list) and any(
+        isinstance(a, dict)
+        and not closure.approval_problems(a)
+        and isinstance(a.get("criteria_sha256"), str)  # a list would not even hash
+        and a.get("criteria_sha256") in covered
+        for a in rows
+    )
+
+
+def report_blocked(key: str, sha: str, why: list[str]) -> None:
+    """One Blocked comment per ticket, criteria text and reason: every comment is read first, so
+    a second run of the same block posts nothing, and a different block posts its own. An
+    unreachable Jira exits non-zero, as every Jira call here does."""
+    reason = hashlib.sha256("; ".join(why).encode()).hexdigest()[:12]
+    marker = f"Blocked: {key} implement brief, criteria {sha[:12]}, reason {reason}."
+    if any(marker in closure.adf_text(c.get("body")) for c in all_comments(key)):
+        print(f"  {key} already carries this Blocked comment; none posted", file=sys.stderr)
+        return
+    jira_transition._add_comment(key, f"{marker} {'; '.join(why)}. Posted by scripts/brief.py.")
+    print(f"  Blocked comment posted on {key}", file=sys.stderr)
+
+
 def changed_files(base: str) -> list[str] | None:
     """The paths this branch changes against `base`, or None when git cannot say. Renames are
     split into a deletion and an addition, so a rule file moved out of the rule set is seen."""
@@ -179,10 +248,15 @@ def brief(
         if approve:
             ids = ", ".join(f'"{i}"' for i in approve[0])  # TOML, ready to paste
             lines += [f"  approved_ids = [{ids}]", f'  approved_sha256 = "{approve[1]}"']
+        lines += [
+            "Only after the owner approves them, add the row the implement brief needs:",
+            "[[approval]] with date, owner and criteria_sha256.",
+        ]
     elif phase == "implement":
         lines += [
-            "Implement in this interactive session only, against the approved criteria. End at",
-            "one commit. Gate 1 and Gate 2 go to fresh agents with their own briefs.",
+            "Hand to a fresh agent through the host's delegation tool, with normal approvals",
+            "and no permission bypass. Implement against the approved criteria. End at one",
+            "commit. Gate 1 and Gate 2 go to other fresh agents with their own briefs.",
         ]
     elif phase == "gate1":
         lines += [
@@ -252,15 +326,25 @@ def main() -> int:
         return 1
     ids = closure.required_ids(closure.adf_text(description))
     sha = closure.criteria_fingerprint(description)
-    if problems := compare(manifest, description, args.phase):
+    shapes = wrong_shapes(manifest)
+    problems = shapes or compare(manifest, description, args.phase)
+    if args.phase == "implement" and not shapes and not approved_by_owner(manifest, sha):
+        problems.append(
+            f'no [[approval]] row (date, owner, criteria_sha256 = "{sha}") approves these '
+            "criteria; only the owner approves"
+        )
+    if problems:
         for line in problems:
             print(f"  STOP  {line}", file=sys.stderr)
-        print(f"{key}: the criteria do not match the approved ones; this phase may not start.")
+        print(f"{key}: this phase may not start: {problems[0]}.")
         if not (manifest or {}).get("approved_sha256"):  # a record from before CC-145
             record = f"evidence/closure/{key}.toml"
             print(f"Once the owner approves the live criteria, record in {record}:")
             print("  approved_ids = [" + ", ".join(f'"{i}"' for i in ids) + "]")
             print(f'  approved_sha256 = "{sha}"')
+        if args.phase == "implement":
+            sys.stdout.flush()
+            report_blocked(key, sha, problems)
         return 1
     approve = (ids, sha) if args.phase == "preflight" else None
     changed = changed_files(args.base) if args.phase == "gate2" else []

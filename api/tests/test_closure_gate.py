@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -1310,3 +1311,190 @@ def test_the_closed_flag_on_the_command_line_reaches_the_check(
 def test_a_superscript_digit_is_no_ticket_number(branch: str) -> None:
     key, why = closure.branch_ticket(branch)
     assert key is None and "exactly one ticket" in why
+
+
+# --------------------------------------------------------------------------
+# The Gate 2 transcript cap
+
+
+CC104_TEN = {  # CC-104's transcripts and the author dates git gives them on its branch
+    "gate2.txt": "2026-11-11T07:23:40-06:00",
+    "gate2-r2.txt": "2026-11-11T07:42:23-06:00",
+    "gate2-c3.txt": "2026-11-11T09:27:51-06:00",
+    "gate2-c3-r2.txt": "2026-11-11T09:41:47-06:00",
+    "gate2-ac3.txt": "2026-11-12T09:25:46-06:00",
+    "gate2-timeprod.txt": "2026-11-12T10:25:11-06:00",
+    "gate2-rebase.txt": "2026-11-21T20:14:33-06:00",
+    "gate2-rebase-r2.txt": "2026-11-21T20:47:25-06:00",
+    "gate2-final.txt": "2026-11-22T16:46:30-06:00",
+    "gate2-final-r2.txt": "2026-11-22T17:27:09-06:00",
+}
+CC104_COMMITTED = "2026-11-23T19:10:31-06:00"  # its last rebase: the latest committer date there
+LATE = "2026-12-01T12:00:00+00:00"
+EARLY = "2026-11-01T00:00:00+00:00"
+FOUR = ["gate2-cold.txt", "gate2.txt", "gate2-cold-r2.txt", "gate2-r2.txt"]
+
+
+def transcripts(
+    repo: Path,
+    names: list[str],
+    authored: str | None = LATE,
+    folder: str = "evidence/slice-9/cc-9",
+    committed: str = LATE,
+) -> None:
+    """Write each transcript and, unless `authored` is None, commit it with that author date."""
+    for name in names:
+        (repo / folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / folder / name).write_text(f"{name}\n")
+    if authored is None:
+        return
+    git(repo, "add", "evidence")
+    env = {**os.environ, "GIT_AUTHOR_DATE": authored, "GIT_COMMITTER_DATE": committed}
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "gate 2"], cwd=repo, env=env, check=True, capture_output=True
+    )
+
+
+def counted(repo: Path) -> list[str]:
+    return closure.gate2_transcripts(repo, "CC-9", closure._git)
+
+
+def cap_lines(repo: Path, **extra: Any) -> list[str]:
+    body = manifest(repo, row(repo, status="NOT RUN"), ticket="CC-9", **extra)
+    found = closure.problems(body, repo, base="main", done=False)
+    return [line for line in found if line.startswith("gate 2:")]
+
+
+def test_one_transcript_over_the_cap_fails_the_closure_check(fresh: Path) -> None:
+    transcripts(fresh, FOUR)
+    assert cap_lines(fresh) == []
+    transcripts(fresh, ["gate2-r3.txt"])
+    lines = cap_lines(fresh)
+    assert len(lines) == 1 and "5 transcripts, over the cap of 4" in lines[0]
+
+
+@pytest.mark.parametrize("committed", [CC104_COMMITTED, LATE])  # as it stands; after a rebase
+def test_ten_transcripts_written_before_the_cap_landed_do_not_count_even_after_a_rebase(
+    fresh: Path, committed: str
+) -> None:
+    for name, authored in CC104_TEN.items():
+        transcripts(fresh, [name], authored, committed=committed)
+    assert counted(fresh) == []
+    assert cap_lines(fresh) == []
+    transcripts(fresh, ["gate2-cold.txt", "gate2-after.txt"])
+    assert len(counted(fresh)) == 2
+
+
+def test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
+    landed = closure.CAP_LANDED.isoformat()
+    transcripts(fresh, ["gate2-at.txt"], landed, committed=landed)
+    transcripts(fresh, ["gate2-rebased.txt"], EARLY, committed=LATE)  # or `git commit --date`
+    transcripts(fresh, ["gate2-new.txt"], LATE, committed=EARLY)
+    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-new.txt"]
+
+
+def test_editing_an_old_transcript_does_not_make_it_new(fresh: Path) -> None:
+    transcripts(fresh, ["gate2.txt"], EARLY, committed=EARLY)
+    (fresh / "evidence/slice-9/cc-9/gate2.txt").write_text("edited later\n")
+    git(fresh, "commit", "-q", "-am", "edit")
+    assert counted(fresh) == []
+
+
+def test_an_uncommitted_transcript_counts(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"], authored=None)
+    assert len(cap_lines(fresh)) == 1
+
+
+def test_fix_and_mutation_records_backup_copies_and_other_gates_do_not_count(fresh: Path) -> None:
+    others = [
+        "gate2-fixes.txt",
+        "gate2-fixes-r2-mutations.txt",
+        "gate2-mutations.txt",
+        "gate1.txt",
+        "gate1-gate2-fixes.txt",
+        "gate2-r3-fixes.md",
+        "gate1-e2e-single-parent.txt",
+        "gate1-r2.txt",
+        "preflight.txt",
+        "gate2-cold.txt.orig",
+        "gate2.txt.bak",
+        "GATE2-R2.TXT.BAK",
+    ]
+    transcripts(fresh, FOUR + others)
+    assert len(counted(fresh)) == 4
+
+
+def test_a_gate_2_transcript_of_any_extension_or_spelling_counts(fresh: Path) -> None:
+    names = ["gate2-r3.md", "gate-2-r3.txt", "GATE_2.txt", "gate2-cold-r3.json"]
+    transcripts(fresh, names)
+    assert sorted(counted(fresh)) == sorted(f"evidence/slice-9/cc-9/{n}" for n in names)
+
+
+def test_a_ticket_folder_inside_one_of_its_own_name_is_read_once(fresh: Path) -> None:
+    transcripts(fresh, FOUR[:3], folder="evidence/cc-9/cc-9")
+    assert len(counted(fresh)) == 3
+
+
+def test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence(
+    fresh: Path,
+) -> None:
+    transcripts(fresh, FOUR[:2])
+    transcripts(fresh, ["gate2-codex-599a57d.txt"], folder="evidence/cc-9")
+    transcripts(fresh, ["outside/GATE2-owner-review.txt"])
+    transcripts(fresh, ["gate2-code-365adee.txt"], folder="evidence/slice-8/cc-9")
+    transcripts(fresh, FOUR, folder="evidence/slice-9/cc-90")  # another ticket's
+    assert len(counted(fresh)) == 5
+
+
+def test_a_transcript_git_cannot_date_counts(fresh: Path) -> None:
+    transcripts(fresh, ["gate2.txt"], EARLY)
+
+    def failing(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(list(args), 128, "1000000000\n", "no history")
+
+    assert len(closure.gate2_transcripts(fresh, "CC-9", failing)) == 1
+
+
+def allowance(cap: object, **change: Any) -> dict[str, Any]:
+    made = {
+        "id": "AC1",
+        "date": "2026-12-02",
+        "owner": "owner",
+        "reason": "one more round",
+        "destination": "CC-9",
+        "gate2_cap": cap,
+    }
+    return {**made, **change}
+
+
+def test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    assert cap_lines(fresh, amendment=[allowance(5)]) == []
+    for refused in ("5", True, 4, 1, None, 0, False, ""):
+        assert cap_lines(fresh, amendment=[allowance(refused)]), refused
+    for missing in ("id", "date", "owner", "reason", "destination"):
+        assert cap_lines(fresh, amendment=[allowance(5, **{missing: ""})]), missing
+    transcripts(fresh, ["gate2-cold-r3.txt"])
+    assert cap_lines(fresh, amendment=[allowance(5)])
+
+
+@pytest.mark.parametrize("cap", [6, 0, False, ""])
+def test_raising_the_cap_does_not_amend_a_row_out_of_scope(repo: Path, cap: object) -> None:
+    amended = row(repo, status="AMENDED")
+    found = blocked(repo, manifest(repo, amended, amendment=[allowance(cap)]))
+    assert any("AC1: AMENDED without" in line for line in found)
+
+
+def test_the_cap_follows_the_manifest_files_name_not_what_it_says(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    body = manifest(fresh, row(fresh, status="NOT RUN"), ticket="CC-90")
+    found = closure.problems(
+        body, fresh, base="main", done=False, path="evidence/closure/CC-9.toml"
+    )
+    assert any(line.startswith("gate 2:") for line in found)
+
+
+def test_a_record_only_checked_for_form_is_not_held_to_the_cap(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    body = manifest(fresh, row(fresh, status="NOT RUN"), ticket="CC-9")
+    assert closure.problems(body, fresh, readiness=False) == []

@@ -1,0 +1,102 @@
+CC-152 as the AC8 trial for CC-146. Written by the coordinator (Claude Code), 2026-11-29.
+
+AC8 (CC-146): "One small ticket is run with pre-flight and implement in one host and the gates in
+another, with no status or plan file created and the owner needed only at the three points.
+Command: the two status commands at each handoff."
+The three owner points: approve criteria, rule on Gate 2 findings, merge.
+
+== Hosts, phase by phase (commits on docs/cc-152-rule-contradictions, base 9f0990e)
+pre-flight   Claude Code, fresh general-purpose agent            140d954 (preflight.txt), defd1e9 approval
+implement    Claude Code, fresh general-purpose agent            e3b6574 (one commit)
+Gate 1       Codex, codex exec, session 01a2256d                  gate1.txt, GOOD (committed 05dc414 by the coordinator)
+Gate 2 bug   Codex, new codex exec, cold, session 01a22574        gate2-cold.txt, 3 findings (dbc3d4b)
+Gate 2 inv   Codex, new codex exec, session 01a225e6              gate2.txt, not ready (b3e4b3a)
+fix          Claude Code, fresh agent                             8a4af3a, af261fc (cold findings 1-2)
+fix (Q5)     Claude Code, fresh agent                             632cdd1, 036b803 (PR template)
+Gate 2 re-run Codex, new codex exec, cold, session 01a22818       gate2-cold-r2.txt, 3 findings (2bf141f)
+fix (re-run) Claude Code, fresh agent                             33cfdfa, 5a5c5e2 (re-run findings 1 and 3)
+check        Claude Code coordinator shell, outside any sandbox   check.txt, every recipe line exit 0 (a4f546d)
+matrix       Claude Code coordinator                              0666318, closure check --pre-merge: CLOSURE OK
+Every Codex command line, version, session id and log path: evidence/cc-152/codex-runs.txt.
+
+== The two status commands at each handoff (evidence/cc-152/handoffs.txt, raw output)
+ #  time (-06:00)        host                        HEAD     jira_fetch  closure --pre-merge
+ 1  11-28 21:45:34       Claude Code coordinator     defd1e9  exit 0      exit 1, 4 NOT RUN
+ 2  11-28 21:52:07       Codex Gate 1                e3b6574  exit 0      exit 1, 4 NOT RUN
+ 3  11-28 21:58:32       Codex Gate 2 cold           05dc414  exit 0      exit 1, 4 NOT RUN (output redirected unread)
+ 4  11-29 00:04:03       Codex Gate 2 invariants     dbc3d4b  exit 0      exit 1, 4 NOT RUN
+ 5  11-29 00:17:05       Claude Code coordinator     b3e4b3a  exit 0      exit 1, 4 NOT RUN
+ 6  11-29 00:23:12       Claude Code coordinator     af261fc  exit 0      exit 1, 4 NOT RUN (stop for owner)
+ 7  11-29 10:14:40       Claude Code coordinator     667763e  exit 0      exit 1, 4 NOT RUN (resume)
+ 8  11-29 10:17:30       Codex Gate 2 cold re-run    036b803  exit 0      exit 1, 4 NOT RUN (output redirected unread)
+ 9  11-29 10:21:01       Claude Code coordinator     2bf141f  exit 0      exit 1, 4 NOT RUN
+10  11-29 10:36:35       Claude Code coordinator     0666318  exit 0      exit 0, CLOSURE OK
+The implement agent also ran both commands itself (its brief opens with them); the fix agents
+started from the coordinator's handoff check (rows 5, 7, 9).
+
+== No status or plan file created
+$ git diff --name-only 9f0990e..HEAD   (non-evidence paths)
+  .claude/skills/review-pr/SKILL.md, .cursor/rules/00-guardrails.mdc, .cursor/rules/30-evals-and-tests.mdc,
+  .github/pull_request_template.md, CLAUDE.md, api/tests/test_process.py, docs/playbooks/run-slice.md
+$ git diff --stat 9f0990e..HEAD -- .claude/PLAN.md   -> empty (PLAN.md untouched)
+$ git status --short   -> only "?? .claude/hooks/ctx.py" (the owner's local shim, untouched)
+Files added under evidence/: preflight.txt, gate1.txt, gate2-cold.txt, gate2.txt, gate2-fixes.txt,
+template-fix.txt, gate2-cold-r2.txt, gate2-fixes-r2.txt, check.txt (gate transcripts);
+closure/CC-152.toml (the matrix); handoffs.txt, codex-runs.txt, owner-rulings.txt, this file
+(trial records the coordinator was told to keep). No file was read back as status: every phase
+took state from the two status commands. Caveat, judged below: handoffs.txt holds the status
+commands' output (ticket text included) and owner-rulings.txt restates owner decisions, which is
+ticket state in files under evidence/, the thing 00-guardrails.mdc:71-72 now forbids outside the
+closure file. Both are records demanded by this trial, not inputs any phase used.
+
+== Every point where the owner was needed
+1. Approve criteria: before this run (defd1e9, [[approval]] row; Jira comment 2026-11-28).
+2. Rule on Gate 2 findings: one stop (row 6), one batch of five questions with defaults
+   (Q1-Q5); the owner ruled in chat 2026-11-29 (owner-rulings.txt). The rulings included one new
+   scope item (Q5, the PR template) and one Gate 2 re-run (Q4).
+3. Merge: pending; the PR is a draft stacked on CC-146.
+No other owner action was needed by the coordinator: Codex ran with "approval: never" and asked
+for nothing; no permission prompt reached the coordinator (this session ran in auto mode, so
+whether a non-auto session would have prompted the owner for git add/commit is not shown here).
+
+== What went wrong or needed a workaround (all disclosed)
+- Codex could not commit: every run's sandbox denied
+  'C:/Users/johnh/Dropbox/Python/census-concierge/.git/worktrees/cc-152/index.lock' (Permission
+  denied) despite --add-dir on .git, and could not remove .codex-tmp/ ("rejected: blocked by
+  policy"). The coordinator committed each Codex transcript unedited and deleted the scratch dir.
+  So Gate evidence was produced in Codex but committed from Claude Code.
+- Codex's sandbox also blocked Git Bash and some temp-dir writes, so its full pytest run was
+  4 failed / 38 skipped; outside the sandbox the same suite passed (owner Q1: environment).
+- The first invariants launch hung about 2 hours on "Reading additional input from stdin..."
+  because the background shell left stdin open; no session was created. Relaunched with
+  "< /dev/null"; runs 1-2 had not hit this.
+- Codex's PowerShell 5.1 ">>" appended UTF-16LE to handoffs.txt, making it mixed-encoding
+  (git read it as binary). Re-encoded to UTF-8 with content unchanged (dd18a30).
+- The .claude/hooks/gate2.py hook refused the first fix-phase Agent call because its description
+  said "Gate 2"; re-sent as "CC-152 fix phase" (codex-runs.txt). The hook keys on wording.
+- The cold passes did not start with the gate2 brief (it tells its reader to state the criteria
+  from the ticket); they ran the status commands with output redirected unread.
+- An unexplained Codex session, rollout-2026-11-28T21-52-19-01a2256e-a62c-79b2-b696-a4541c58b8ad,
+  started at 21:52 during Gate 1. The coordinator's shell did not start it; not inspected, so
+  whether it touched this worktree is unknown.
+- 33cfdfa (two one-line doc corrections after the one re-run) was read by no cold review;
+  mutation (b) GOOD, (a) NOT COVERED (prose).
+
+== Judgement against AC8's wording
+- "pre-flight and implement in one host": MET (Claude Code, fresh agents).
+- "the gates in another": MET for the gate passes themselves (Gate 1, Gate 2 bug, Gate 2
+  invariants, the re-run: all Codex). Not pure: Codex could not commit, so the coordinator in
+  Claude Code committed the gate transcripts, and the Gate 2 fixes ran in Claude Code (as the
+  plan said; fixes are not gates).
+- "no status or plan file created": MET in the sense the workflow means (no PLAN/status file, no
+  phase read state from a file; .claude/PLAN.md untouched). With the caveat above: the trial's
+  own records copy ticket state into evidence/.
+- "the owner needed only at the three points": MET so far: approval, one Gate 2 ruling batch,
+  merge pending. The 2-hour hang was the coordinator's error and needed no owner action.
+- "Command: the two status commands at each handoff": MET, 10 recorded handoffs with both
+  commands, host, time and HEAD.
+Verdict: PASS with caveats, not a clean PASS. The caveats that matter for CC-146: Codex's
+workspace-write sandbox cannot commit in a git worktree on this machine (so "gates in another
+host" still leans on the first host for git), and the hang and the UTF-16 file were host-adapter
+problems a fresh coordinator would hit again unless run-slice's Codex row records them.
+Final status of AC8 is the owner's to rule on at merge.

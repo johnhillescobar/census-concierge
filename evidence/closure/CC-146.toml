@@ -1,0 +1,174 @@
+ticket = "CC-146"
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+# Approved by the owner in chat at pre-flight 2026-11-26 (evidence/slice-6/cc-146/preflight.txt). Each phase's brief
+# compares the live Jira description with these two. No post-merge E2E is owed: no api/src, evals/ or run-harness change.
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+approved_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+
+[[approval]]
+date = "2026-11-26"
+owner = "John Hill Escobar"
+criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+
+# Rewords AC6 and removes no row from scope (it carries criteria_sha256): AC6 and TC3 still need evidence.
+[[amendment]]
+id = "AC6"
+date = "2026-11-26"
+owner = "John Hill Escobar"
+reason = "AC6 names three settings entries; there are four. The fourth, the Gate 2 gate (e323eaa), was added after the ticket was filed and is kept: delete the three context entries and their code, move the gate and its tests into their own files."
+destination = "CC-146 (this ticket)"
+criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1", "TC2", "TC3"]
+
+[[row]]
+id = "AC1"
+status = "PASS"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook says the owner-started session only coordinates and each phase runs in a fresh agent through the host's delegation tool; implementation may be delegated; permission bypasses stay banned"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; test_process.py 90 passed. Gate 1 mutations owner-session-implements, bypass-ban-dropped, implement-brief-keeps-the-session GOOD at 80c5046 (gate1.txt); section 2 re-wrapped at main's width in 928c534 (rewrap mutation GOOD, gate2-fixes-r2.txt)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }, { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md", "scripts/brief.py", "AGENTS.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC2"
+status = "PASS"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook lists the commands a delegated agent needs; .claude/settings.json allows them and denies the Jira connectors' write tools"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; test_process.py 90 passed. Owner redo (928c534): git add/commit not allowed, diff/log/show in fixed forms, git deny rules gone, Covered/Not covered stated; mutations git-commit-allowed-again, git-diff-wildcard-again, guard-reads-the-script-only-after-uv-run-python, git-deny-rule-left-behind, covered-paragraph-dropped GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }, { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md", ".claude/settings.json", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC3"
+status = "PASS"
+command = 'uv run python scripts/brief.py implement CC-146'
+expected = "implement exits non-zero unless the closure file holds an [[approval]] row (date, owner, criteria_sha256) for the live criteria; when blocked it posts one Blocked comment, never a duplicate, and exits non-zero"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; test_brief.py 92 passed. Live brief exit 0 with the approval row and exit 1 with one intercepted Blocked comment without it (gate1.txt, 80c5046); round 2: every comment is paged (mutations blocked-check-reads-newest-100-only, comments-read-one-page-only GOOD on the strengthened test), wrong-shape keys stop with a reason (3 mutations GOOD)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }, { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["scripts/brief.py", "scripts/closure.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC4"
+status = "PASS"
+command = 'uv run pytest api/tests/test_closure_gate.py -q'
+expected = "the closure check fails past 4 Gate 2 transcripts (the names closure.is_gate2_name counts), counting only files git added after the cap landed (author date), unless an owner amendment row allows more"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; 19 cap mutations GOOD at 80c5046 (gate1.txt); round 2 author date again and .bak/.orig skipped, mutations cap-dates-by-committer-again, backup-copies-count GOOD (gate2-fixes-r2.txt)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }, { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["scripts/closure.py", "api/tests/test_closure_gate.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC5"
+status = "PASS"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "the playbook says a new requirement or reversal during a ticket becomes a new ticket, and a red final run gets one fix cycle"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; test_process.py 90 passed; mutations new-requirement-stays-in-ticket, two-fix-cycles, playbook-cap-wrong GOOD at 80c5046 (gate1.txt); the sentences kept verbatim through the 928c534 re-wrap"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }, { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md", "scripts/closure.py", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC6"
+status = "PASS"
+command = 'uv run pytest -q -m "not integration"'
+expected = "as amended: the three context entries and their code and tests are deleted; the Gate 2 gate and its tests live in their own files"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed. Only .claude/hooks/gate2.py tracked; settings hooks = PreToolUse -> gate2.py only; CC-151's newest_rows fix and tests ported by the rebase (dc3d2b1), test_gate2_hook.py 57 passed, mutation first-row-dropped-again GOOD; context-hook-rewired GOOD at 80c5046"
+evidence = [{ path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }, { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = [".claude/hooks/gate2.py", ".claude/settings.json", "api/tests/test_gate2_hook.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "AC7"
+status = "PASS"
+command = 'uv run python scripts/brief.py preflight CC-N'
+expected = "in Claude Code, Cursor and Codex: brief loaded, fresh agent delegated, two status commands run; owner prompts, compaction and memory setting recorded in the playbook's host table; a host that cannot be run is recorded unverified"
+observed = "Claude Code: a delegated fresh general-purpose agent ran brief.py preflight CC-146 (exit 0) and both status commands (exit 0; exit 1, rows NOT RUN); no prompt or compaction seen; memory index loaded because the session started from a checkout older than autoMemoryEnabled false. Codex: only the owner's interactive CC-151 sessions, gate2 brief not preflight, a fresh session not a delegated agent, so unverified for the run AC7 names; memories = false. Cursor: agent -p stopped at Workspace Trust Required, unverified. Host table filled from this (928c534). PASS in the 'run or recorded unverified' form AC7 allows"
+evidence = [{ path = "evidence/slice-6/cc-146/ac7-hosts.txt", sha256 = "a296b3b044df16c0202dc2ca3f2ecf949ef22609dc87f078714b5e3d5bd03954" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "no cold review read this row's evidence: it was written after the spent Gate 2 re-run; its host-table test is mutation-checked in evidence/slice-6/cc-146/gate2-fixes-r2.txt"
+
+[[row]]
+id = "AC8"
+status = "FAIL"
+command = 'uv run python scripts/jira_fetch.py issue CC-N --md; uv run python scripts/closure.py check evidence/closure/CC-N.toml --pre-merge (at each handoff)'
+expected = "one small ticket: pre-flight and implement in one host, gates in another, no status or plan file created, owner needed only at the three points"
+observed = "CC-151: pre-flight and implement in Claude Code and Gate 2 in Codex on fix/cc-151-gate2-first-row, no status or plan file created; but Gate 1 stayed in Claude Code, the merged change (PR #155) was gated in Claude Code only, the status commands are missing at several handoffs, and the owner was needed beyond the three points (starting the Codex sessions, choosing records, an evidence-only commit, the redo on main). Needs another trial or an owner amendment"
+evidence = [{ path = "evidence/slice-6/cc-146/ac8-trial.txt", sha256 = "fdf2dad25d52234c2221fe0d855fe04559eaf0138b59a58dc795b6f67bdc76e1" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md"]
+
+[[row]]
+id = "AC9"
+status = "PASS"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive docs end at or under 1820 lines"
+observed = "doc lines 1820 <= 1820 at 742bbd1, budgets.toml untouched; owner decision: run-slice.md at main's width (prose <= 98 columns but main's four wider lines) and real text cut (gate2-fixes-r2.txt F2); width test mutation playbook-rewrapped-wide GOOD"
+evidence = [{ path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["docs/playbooks/run-slice.md", "AGENTS.md", "budgets.toml"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "TC1"
+status = "PASS"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "the implement brief for a ticket with no approval row exits non-zero"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; test_brief.py 92 passed; mutation implement-without-approval-starts GOOD at 80c5046 (gate1.txt)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }, { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["scripts/brief.py", "scripts/closure.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "TC2"
+status = "PASS"
+command = 'uv run pytest api/tests/test_closure_gate.py -q'
+expected = "a ticket with one Gate 2 transcript over the cap fails the closure check; CC-104's existing ten do not"
+observed = "at 742bbd1 the check recipe's test line: 2404 passed, 34 skipped, 8 xfailed; cap tests pass, mutations cap-not-checked, cap-is-five, no-exemption-before-cap GOOD at 80c5046; CC-104's ten exempt as committed and after a rebase (author date), mutation cap-dates-by-committer-again GOOD (gate2-fixes-r2.txt)"
+evidence = [{ path = "evidence/slice-6/cc-146/gate1.txt", sha256 = "f0cad31ac79f5435c9f412d2269733322267d8aedbc6db3ebefc9dc138c5852c" }, { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = ["scripts/closure.py", "api/tests/test_closure_gate.py"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"
+
+[[row]]
+id = "TC3"
+status = "PASS"
+command = "make check (no make on this machine: the Makefile's check recipe lines)"
+expected = "make check passes with the hook and its test removed (as amended by AC6)"
+observed = "every check recipe line exit 0 at 742bbd1: ruff check, ruff format --check, mypy, pytest (2404 passed), check_invariants --base origin/main, npm ci/test/typecheck (second run: the first npm ci hit EBUSY on a locked node_modules folder), generate_client --check, check_budgets"
+evidence = [{ path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }]
+tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+affects = [".claude/hooks/gate2.py", ".claude/settings.json", "api/tests/test_gate2_hook.py", "scripts/brief.py", "scripts/closure.py", "docs/playbooks/run-slice.md"]
+new_tests = true
+mutation = { path = "evidence/slice-6/cc-146/gate2-fixes-r2.txt", sha256 = "d7a4713eb59a288ce3c641e7ff20566dc88162eaedb802c9079462790bf92f3a" }
+reviewer = "evidence/slice-6/cc-146/gate2-cold.txt (cold, gate2-cold on fable, 83437ca) and evidence/slice-6/cc-146/gate2.txt (invariants, 403b152), fixes in evidence/slice-6/cc-146/gate2-fixes.txt; the one re-run evidence/slice-6/cc-146/gate2-cold-r2.txt (fable, b3e907d) and evidence/slice-6/cc-146/gate2-r2.txt (9fb1885), verdict Not yet, its findings fixed in dc3d2b1, 5436fef, 928c534 and 742bbd1. No cold review has read dc3d2b1..742bbd1 (the cap of 4 is spent); they are mutation-checked (20 GOOD) and the full check recipe passes at 742bbd1 (evidence/slice-6/cc-146/gate2-fixes-r2.txt)"

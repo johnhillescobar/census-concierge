@@ -112,7 +112,7 @@ Recommend an epic and ask before filing a ticket into one.
 
 One pipeline per slice: **pre-flight** (run every technical claim before coding) ->
 implement -> **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate
-2** (cold review: `/code-review` then `docs/playbooks/review-pr.md`) -> fix ->
+2** (cold review: the `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix ->
 **E2E** (`make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again**
 against merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/`
 and **Jira** before the next; a fresh context rebuilds from the two status commands

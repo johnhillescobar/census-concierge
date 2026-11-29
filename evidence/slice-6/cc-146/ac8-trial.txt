@@ -1,0 +1,210 @@
+CC-146 AC8 trial record: CC-151 across two hosts
+
+Repo     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+Branch   feat/cc-146-short-lived-agents
+HEAD     dc3d2b1 (at the start of this record)
+Date     2026-11-28
+Written  by a fresh general-purpose subagent in Claude Code (Claude Opus 5.5), delegated by
+         the coordinator through the Agent tool (not fork). Read only; nothing committed.
+Read     CLAUDE.md and docs/playbooks/run-slice.md (this worktree);
+         uv run python scripts/jira_fetch.py issue CC-151 --md --comments 100   (exit 0; the
+           ticket has 3 comments in all, dated 14:24, 19:47 and 20:02);
+         git log --format='%h %ad %an %s' --date=iso origin/main..fix/cc-151-gate2-first-row;
+         git log --format='%h %ad %an %s' --date=iso -25 origin/main;
+         git show --name-status / -s for each trial commit;
+         git show fix/cc-151-gate2-first-row:evidence/cc-151/{preflight,gate1,gate2-cold,
+           gate2}.txt, and 5c62690:evidence/cc-151/gate2-cold.txt (the codex exec version);
+         origin/main:evidence/cc-151/{gate1,gate2-cold,gate2-fixes,gate2}-main.txt (headers
+           and status lines) and origin/main:evidence/closure/CC-151.toml.
+
+AC8 as written: "One small ticket is run with pre-flight and implement in one host and the
+gates in another, with no status or plan file created and the owner needed only at the three
+points (approval at pre-flight, owner decisions, merge). Command: the two status commands at
+each handoff. The owner chose CC-151 as the trial."
+
+The two status commands (from every brief):
+  uv run python scripts/jira_fetch.py issue CC-151 --md
+  uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge
+
+== Two branches ==
+
+Trial branch  fix/cc-151-gate2-first-row, cut at 3f5274a (the CC-146 branch as of
+              2026-11-27; 3f5274a is no longer an ancestor of CC-146's HEAD dc3d2b1, and the
+              trial branch's merge-base with it is 8a12c8f). Fixes .claude/hooks/gate2.py.
+              Never pushed as a PR and never merged.
+Merged branch fix/cc-151-ctx-first-row, cut from origin/main 8a12c8f after an owner
+              amendment moved the fix to .claude/hooks/ctx.py. Merged as PR #155, d0a293c
+              (parents 8a12c8f, 4c4a73f), 2026-11-28 19:58:47 -0600.
+
+Trial commits (git log origin/main..fix/cc-151-gate2-first-row, oldest last):
+  a22218b 2026-11-28 18:48:35 test: record CC-151 Gate 2 invariants review
+  97f7f75 2026-11-28 18:29:48 test: record CC-151 cold bug review
+  5c62690 2026-11-28 18:26:29 evidence(CC-151): Gate 2 bug pass in Codex (codex exec,
+          workspace-write) at 3cc8f1a
+  3cc8f1a 2026-11-28 14:34:35 evidence(CC-151): Gate 1 at 9784754, 5 mutations GOOD, ...
+  9784754 2026-11-28 14:28:26 test(hooks): a transcript one or two bytes over TAIL ...
+  744686e 2026-11-28 14:26:21 fix(hooks): newest_rows keeps a transcript's first row
+  5bcef7c 2026-11-28 14:24:34 evidence(CC-151): owner approval of the criteria
+  b791523 2026-11-28 14:20:08 evidence(CC-151): pre-flight claims checked, closure file ...
+All authored and committed as John Hill Escobar. b791523..5c62690 carry the
+"Co-Authored-By: Claude Opus 5.5" trailer (Claude Code); 97f7f75 and a22218b carry none.
+
+Merged-branch commits (origin/main, after 8a12c8f):
+  b4c085b 19:02:51 fix(hooks): ctx.py newest_rows keeps a transcript's first row (CC-151)
+  3fc4406 19:03:57 evidence(CC-151): trial record from fix/cc-151-gate2-first-row, ...
+  bd296f1 19:06:01 evidence(CC-151): Gate 1 on main at b4c085b, 5 mutations ... GOOD
+  7d50502 19:22:58 evidence(CC-151): Gate 2 cold bug pass at bd296f1 (gate2-cold on fable)
+  6713064 19:23:22 docs(hooks): newest_rows docstring says which rows it returns (CC-151)
+  6fb58ce 19:24:00 evidence(CC-151): Gate 2 fix record, docstring nit F1 at 6713064
+  957302a 19:38:42 evidence(CC-151): Gate 2 invariants pass at 6fb58ce, machines green ...
+  4c4a73f 19:39:51 evidence(CC-151): AC1, AC2, TC1 PASS at 6fb58ce, pinned ...
+  d0a293c 19:58:47 Merge pull request #155 from johnhillescobar:fix/cc-151-ctx-first-row
+The four trial files on main are byte-identical to the trial branch (same blob ids for
+preflight.txt, gate1.txt, gate2-cold.txt, gate2.txt).
+
+== Per phase ==
+
+1. Pre-flight (trial)
+   Host    Claude Code. Evidence: b791523 (Claude trailer); Jira comment 14:24 "This ticket
+           is CC-146's AC8 trial: pre-flight and implement in Claude Code, the gates in
+           another host." "Posted by an agent at the owner's request."
+   Who     An agent; preflight.txt does not name the agent type, so "a fresh subagent" is
+           the caller's account, not shown in the record.
+   Commit  b791523 (closure file, three NOT RUN rows); 5bcef7c adds the [[approval]] row.
+   Status commands  Both appear in preflight.txt:
+             "$ uv run python scripts/jira_fetch.py issue CC-151 --md
+                exit 0. Story, To Do, epic CC-142. ..."
+             "$ uv run python scripts/closure.py check evidence/closure/CC-151.toml
+              --pre-merge ... after writing the closure file: exit 1, and only these three
+              lines: BLOCKED AC1 ... AC2 ... TC1"
+   Owner   Approval of the criteria (5bcef7c; Jira 14:24 "Criteria approved as written").
+           Owner decisions in chat: also fix the line-start case; PR targets main and stays
+           a draft until CC-146 merges.
+
+2. Implement (trial)
+   Host    Claude Code. 744686e, 9784754 carry the Claude trailer.
+   Who     Not recorded. There is no implement transcript; only the commits.
+   Commit  744686e (fix); 9784754 is the Gate 1 test.
+   Status commands  Not observed: no implement record exists to show them.
+   Owner   None recorded.
+
+3. Gate 1 (trial)
+   Host    Claude Code (3cc8f1a, Claude trailer). Not the other host: on the trial only
+           Gate 2 moved to Codex.
+   Commit  3cc8f1a, tested head 9784754; 5 mutations, 0 BAD.
+   Status commands  Paraphrased, not raw, in gate1.txt line 2:
+             "Status at start: jira_fetch issue CC-151 --md -> In Progress, criteria AC1 AC2
+              TC1 approved 2026-11-28 (fingerprint bc8e7622...); closure.py check
+              --pre-merge -> AC1/AC2/TC1 NOT RUN, CLOSURE BLOCKED: 3 problem(s)."
+   Owner   None recorded.
+
+4a. Gate 2 bug pass, codex exec (trial)
+   Host    Codex, non-interactive `codex exec`, sandbox workspace-write (5c62690 subject).
+   Who     Codex wrote the file; "committed by the coordinator because the Codex sandbox
+           cannot write the worktree's git directory under the main checkout's .git"
+           (5c62690 body). Does not count for AC7 under owner default (d).
+   Commit  5c62690, reviewed 3f5274a..3cc8f1a. Verdict PASS, no findings.
+   Status commands  Not observed. The 5c62690 file shows no brief, jira_fetch or
+           closure.py line. Sandbox problems recorded: "The default pytest temporary
+           directory failed fixture setup with Windows access denied."
+   Preserved?  No. 97f7f75 rewrote the same path (17+/20-); the exec text survives only in
+           git history (git show 5c62690:evidence/cc-151/gate2-cold.txt). run-slice.md says
+           "Preserve earlier evidence before reruns and link both runs."
+
+4b. Gate 2 bug pass, interactive Codex (trial)
+   Host    Codex, interactive session started by the owner (caller's account; the record
+           does not name the session type; no Claude trailer on the commit).
+   Commit  97f7f75, still reviewing 3f5274a..3cc8f1a. Verdict PASS, Findings None.
+   Status commands  Not observed in gate2-cold.txt (cold pass: code only).
+   Sandbox "The first pytest run hit WinError 5 accessing its sandbox temporary directory.
+           Rerun with the repository interpreter and a writable temporary directory".
+
+4c. Gate 2 invariants pass, interactive Codex (trial)
+   Host    Codex: "Reviewer verification  Codex, Gate 2 invariants pass, 2026-11-28."
+           Earlier attempt, kept in the same file: "CC-151 | Gate 2 invariants | Codex,
+           fresh session".
+   Commit  a22218b, range 3f5274a..97f7f75. Verdict "Not yet. Pre-merge closure exits 1.
+           AC1, AC2 and TC1 still have status NOT RUN and no reviewer". Rows supported, but
+           the PASS statuses and reviewer were never recorded on the trial branch.
+   Status commands  Both appear, after a retry:
+             "Both status commands initially stopped at uv cache initialization (WinError 5).
+              Rerunning with cache access produced the live results below."
+             "$ uv run python scripts/jira_fetch.py issue CC-151 --md ... Story | In Progress
+              | epic CC-142 | exit 0"
+             "$ uv run python scripts/closure.py check evidence/closure/CC-151.toml
+              --pre-merge ... CLOSURE BLOCKED: 3 problem(s) exit 1"
+           and the brief: "$ uv run python scripts/brief.py gate2 CC-151 --base 3f5274a".
+           The earlier attempt: jira_fetch "Jira unreachable ... [WinError 10061] ... exit 1";
+           it then used "Offline Jira source: ...scratchpad/cc151-jira-status.txt ...
+           captured by the coordinator (Claude Code)"; its pytest hit 855 errors
+           (PermissionError on pytest-of-johnh) and 4 timing failures, exit 1.
+   Owner   "The owner specified the existing cold pass and gate2.txt." "The owner requested
+           an evidence-only commit." "Rerunning with cache access" implies an escalation the
+           owner granted; the record does not say who approved it.
+
+5. Redo on main (merged branch, PR #155)
+   Owner amendment (closure file [[amendment]] AC1-AC2-TC1-ctx; Jira 19:47): the fix lands
+   in .claude/hooks/ctx.py on main because gate2.py exists only on the unmerged CC-146
+   branch. Criteria unchanged; the trial is "kept as history".
+   Implement b4c085b, Gate 1 bd296f1: Claude Code (Claude trailer on these commits).
+   Gate 2 bug pass gate2-cold-main.txt: "Written 2026-11-28 by the gate2-cold agent, running
+     on Fable 5.2 (claude-fable-5-2)" -- Claude Code.
+   Gate 2 invariants gate2-main.txt: "Written 2026-11-28 by a fresh general-purpose
+     subagent (Claude Opus 5.5, claude-opus-5-5), no caller history" -- Claude Code.
+     Status commands appear: "0. Status (from the two status commands only)",
+     "$ uv run python scripts/jira_fetch.py issue CC-151 --md ... exit=0",
+     "$ uv run python scripts/closure.py check evidence/closure/CC-151.toml --pre-merge ...
+     CLOSURE BLOCKED: 3 problem(s) exit=1".
+   gate1-main.txt and gate2-cold-main.txt show no jira_fetch or closure.py line.
+   The closure rows that passed (AC1, AC2, TC1 PASS at 6fb58ce) cite only the *-main.txt
+   runs, all in Claude Code. No gate of the merged change ran in a second host.
+
+6. Merge
+   Owner merged PR #155 (d0a293c). Jira 20:02: "Merged in PR #155 (d0a293c)." No
+   post-merge E2E owed.
+
+== Status or plan files ==
+
+$ git diff --name-status 3f5274a fix/cc-151-gate2-first-row
+  M .claude/hooks/gate2.py
+  M api/tests/test_gate2_hook.py
+  A evidence/cc-151/gate1.txt
+  A evidence/cc-151/gate2-cold.txt
+  A evidence/cc-151/gate2.txt
+  A evidence/cc-151/preflight.txt
+  A evidence/closure/CC-151.toml
+$ git diff --name-status 8a12c8f d0a293c
+  M .claude/hooks/ctx.py, M api/tests/test_context_hook.py, A evidence/closure/CC-151.toml,
+  A evidence/cc-151/{gate1,gate1-main,gate2-cold,gate2-cold-main,gate2-fixes-main,
+  gate2-main,gate2,preflight}.txt
+No PLAN, status or notes file on either branch; nothing outside evidence/ but the hook and
+its test. check_invariants.py "status or plan files" ok (gate2.txt, --base 3f5274a and
+--base origin/main). Outside git: the coordinator's offline capture
+cc151-jira-status.txt in its scratchpad (a status capture, not in the repo) and the
+uncommitted .venv/gate2-invariants-pytest.log in the cc-151 worktree.
+
+== Every point the owner was needed ==
+
+ 1. Approval of the criteria at pre-flight (5bcef7c).                 [one of the three]
+ 2. Owner decisions in chat: line-start case, PR target and draft.    [one of the three]
+ 3. Starting the interactive Codex sessions by hand, after codex exec could not run the
+    gates fully (no network, no git write).                            [beyond the three]
+ 4. Choosing the records for the Codex invariants pass ("The owner specified the existing
+    cold pass and gate2.txt") and asking for an evidence-only commit.  [beyond the three]
+ 5. Granting cache access for uv after WinError 5 ("Rerunning with cache access"); who
+    approved it is not recorded.                                       [beyond, inferred]
+ 6. Committing for the sandbox: 5c62690 by the coordinator; 97f7f75 and a22218b with no
+    agent trailer (who ran git commit is not recorded).                [beyond, partial]
+ 7. The amendment to redo the ticket on main in ctx.py.                [owner decision]
+ 8. Asking agents to post the Jira comments ("at the owner's request"). [beyond, minor]
+ 9. Merge of PR #155.                                                   [one of the three]
+
+== Verdict ==
+
+AC8 FAIL. The merged change (PR #155) had pre-flight-derived criteria, implement and every
+gate in Claude Code; Gate 2 in Codex ran only on the trial branch, which was never merged,
+and its invariants pass ended "Not yet" with the rows still NOT RUN. Gate 1 never left Claude
+Code. The two status commands are not in the record at every handoff (absent for implement,
+both Gate 2 bug passes and Gate 1 on main; paraphrased in trial Gate 1). No status or plan
+file was created (that part holds), but the owner was needed beyond the three points: to
+start the Codex sessions, to steer and unblock their sandbox, and to commit for them.

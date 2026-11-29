@@ -1,47 +1,94 @@
 {
   "autoCompactEnabled": false,
   "autoMemoryEnabled": false,
+  "permissions": {
+    "allow": [
+      "Bash(uv sync --frozen)",
+      "Bash(uv run pytest *)",
+      "Bash(uv run ruff *)",
+      "Bash(uv run mypy *)",
+      "Bash(uv run python scripts/brief.py *)",
+      "Bash(uv run python scripts/jira_fetch.py *)",
+      "Bash(uv run python scripts/closure.py *)",
+      "Bash(uv run python scripts/check_budgets.py *)",
+      "Bash(uv run python scripts/check_invariants.py *)",
+      "Bash(uv run python scripts/generate_client.py --check)",
+      "Bash(uv run python scripts/verify_golden.py *)",
+      "Bash(uv run python scripts/eval_retrieval.py *)",
+      "Bash(uv run python scripts/score_synthetic.py)",
+      "Bash(uv run python scripts/verify_golden_places.py *)",
+      "Bash(uv run python scripts/run_demo.py --repeat 3)",
+      "Bash(uv run python scripts/run_grid.py --repeat 3)",
+      "Bash(uv run python scripts/metric_compare.py compare *)",
+      "Bash(npm --prefix web ci)",
+      "Bash(npm --prefix web test)",
+      "Bash(npm --prefix web run typecheck)",
+      "Bash(npm --prefix web run build)",
+      "Bash(git status *)",
+      "Bash(git diff origin/main...HEAD)",
+      "Bash(git diff --stat origin/main...HEAD)",
+      "Bash(git log --oneline origin/main..HEAD)",
+      "Bash(git show --stat HEAD)",
+      "Bash(git rev-parse *)",
+      "Bash(git ls-files *)",
+      "Bash(git merge-base *)",
+      "PowerShell(uv sync --frozen)",
+      "PowerShell(uv run pytest *)",
+      "PowerShell(uv run ruff *)",
+      "PowerShell(uv run mypy *)",
+      "PowerShell(uv run python scripts/brief.py *)",
+      "PowerShell(uv run python scripts/jira_fetch.py *)",
+      "PowerShell(uv run python scripts/closure.py *)",
+      "PowerShell(uv run python scripts/check_budgets.py *)",
+      "PowerShell(uv run python scripts/check_invariants.py *)",
+      "PowerShell(uv run python scripts/generate_client.py --check)",
+      "PowerShell(uv run python scripts/verify_golden.py *)",
+      "PowerShell(uv run python scripts/eval_retrieval.py *)",
+      "PowerShell(uv run python scripts/score_synthetic.py)",
+      "PowerShell(uv run python scripts/verify_golden_places.py *)",
+      "PowerShell(uv run python scripts/run_demo.py --repeat 3)",
+      "PowerShell(uv run python scripts/run_grid.py --repeat 3)",
+      "PowerShell(uv run python scripts/metric_compare.py compare *)",
+      "PowerShell(npm --prefix web ci)",
+      "PowerShell(npm --prefix web test)",
+      "PowerShell(npm --prefix web run typecheck)",
+      "PowerShell(npm --prefix web run build)",
+      "PowerShell(git status *)",
+      "PowerShell(git diff origin/main...HEAD)",
+      "PowerShell(git diff --stat origin/main...HEAD)",
+      "PowerShell(git log --oneline origin/main..HEAD)",
+      "PowerShell(git show --stat HEAD)",
+      "PowerShell(git rev-parse *)",
+      "PowerShell(git ls-files *)",
+      "PowerShell(git merge-base *)"
+    ],
+    "deny": [
+      "mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue",
+      "mcp__claude_ai_Atlassian_Rovo__addTeamworkGraphContext",
+      "mcp__claude_ai_Atlassian_Rovo__addWorklogToJiraIssue",
+      "mcp__claude_ai_Atlassian_Rovo__createIssueLink",
+      "mcp__claude_ai_Atlassian_Rovo__createJiraIssue",
+      "mcp__claude_ai_Atlassian_Rovo__editJiraIssue",
+      "mcp__claude_ai_Atlassian_Rovo__transitionJiraIssue",
+      "mcp__plugin_atlassian_atlassian__addGraphContext",
+      "mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment",
+      "mcp__plugin_atlassian_atlassian__createJiraIssue",
+      "mcp__plugin_atlassian_atlassian__editJiraIssue",
+      "mcp__plugin_atlassian_atlassian__executeDestructive",
+      "mcp__plugin_atlassian_atlassian__executeWrite",
+      "mcp__plugin_atlassian_atlassian__transitionJiraIssue",
+      "mcp__GitKraken__issues_add_comment",
+      "mcp__GitKraken__issues_create"
+    ]
+  },
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$(git rev-parse --show-toplevel)/.claude/hooks/ctx.py\" session-start",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$(git rev-parse --show-toplevel)/.claude/hooks/ctx.py\" context-watch",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Agent|Task",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$(git rev-parse --show-toplevel)/.claude/hooks/ctx.py\" agent-gate || true",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$(git rev-parse --show-toplevel)/.claude/hooks/ctx.py\" context-watch",
+            "command": "python \"$(git rev-parse --show-toplevel)/.claude/hooks/gate2.py\" || true",
             "timeout": 10
           }
         ]

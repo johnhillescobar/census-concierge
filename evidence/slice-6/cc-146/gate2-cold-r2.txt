@@ -1,0 +1,367 @@
+GATE 2, PASS 1 (generic bugs), COLD REVIEW - re-run on the fix commits
+=====================================================================
+
+repo          C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+branch        feat/cc-146-short-lived-agents
+HEAD          6e342793b7d29009b5c49c38d7c8979bd5cdd1e3  (start and end of the review)
+review base   f8e83c6a0ef196ee90d91d410c702c19e9bd757f
+review head   6e342793b7d29009b5c49c38d7c8979bd5cdd1e3
+range         d23f2e5, 9dc8793, 763bd76, 6e34279 (4 commits)
+status        `git status --short` at start and at end:
+                ?? .claude/hooks/ctx.py
+              One untracked file, 435 bytes, not in the range, named by no settings entry.
+              Not reviewed. Nothing else changed in the tree during the review.
+reviewed      2026-11-28T03:21Z, git 2.52.0.windows.1, Python 3.12.12, Windows 11
+reviewer      gate2-cold agent on claude-fable-5-2
+
+VERDICT
+  Not yet. Two of the fixes do not hold when run: the new deny rules miss the short, bundled,
+  abbreviated and implied forms of every flag they name, and the committer-date rule turns
+  CC-104's ten exempt transcripts into ten counted ones at its next rebase. The doc line
+  budget was met by re-wrapping, not by cutting. Seven lower findings follow.
+
+WHAT WAS READ, AND WHEN
+  Before the findings were formed: CLAUDE.md, docs/playbooks/run-slice.md (section 4 and the
+  parts the diff touches), the adversarial matrix in docs/process-evidence.md, the diff
+  f8e83c6..6e34279 for every file except evidence/slice-6/cc-146/gate2-fixes.txt, and the full
+  text of scripts/closure.py, scripts/brief.py, .claude/settings.json, .claude/hooks/gate2.py
+  and the touched tests.
+  Not read: the slice plan, the ticket, the caller's explanation, and anything under
+  evidence/ for this ticket. One probe counted this ticket's Gate 2 transcripts through
+  closure.gate2_transcripts and printed the count only (2 before this file).
+  Disclosed: the four commit messages of the range were read (`git log --format=%B`) after
+  findings 1 to 5 and 7 to 10 had been formed from the code and the probes, and before this
+  file was written. They carry the author's intent. Finding 6 uses one message as its test
+  input, and finding 3 quotes one sentence; no finding was dropped or softened because of them.
+  Disclosed: this run's context was handed the owner's auto-memory index for the main checkout
+  (one line, about which model the gate2-cold agent runs on). It says nothing about the diff.
+  See finding 10.
+
+MACHINES RUN AT THE REVIEWED HEAD
+  uv run pytest api/tests/test_process.py api/tests/test_closure_gate.py
+      api/tests/test_brief.py api/tests/test_gate2_hook.py -q -p no:cacheprovider
+                                                   400 passed, 1 warning in 157.63s
+  uv run ruff check <the 6 changed .py files>      All checks passed!
+  uv run ruff format --check <the same>            6 files already formatted
+  uv run python scripts/check_invariants.py --base origin/main
+                                                   All invariants held. regex delta +0
+  uv run python scripts/check_budgets.py           All budgets met; doc lines 1816 <= 1820
+  The full `make check`, the eval and the demo belong to other phases and were not run here.
+
+ADVERSARIAL MATRIX (docs/process-evidence.md), each row tried
+  The four rows are retrieval probes. The diff touches no retrieval, ranking or api/src file,
+  so none applies as written. The nearest form of each was tried against this diff:
+  1 identical inputs ranked by noise    two routes to one file (evidence/cc-n/cc-n) counted
+                                        once: nothing. The new set in closure.py:289 holds.
+  2 a family returned by one member     a class of commands stood for by one spelling:
+                                        findings 2 and 5.
+  3 a change measured on the tuning     the committer-date test is fed only the dates CC-104
+    set alone                           has today: finding 1.
+  4 the claim checked against the       "skip the hook" checked by running git: finding 2.
+    number, not the intuition           "Lines cut elsewhere" checked by counting: finding 3.
+
+FINDINGS, most severe first
+---------------------------------------------------------------------
+
+1. HIGH - the deny rules do not stop what they name
+   .claude/settings.json:84-101; docs/playbooks/run-slice.md:181-183;
+   api/tests/test_process.py:537-549 (GIT_DENIED, "What an allowed git verb must never do
+   unprompted: write a file, read outside the repository, skip the pre-commit hook, stage an
+   ignored file").
+
+   Failure scenario. A delegated agent runs `git commit -n -m "..."`. It matches the allow
+   rule `Bash(git commit *)` (settings.json:35) and no deny rule, so the owner is not asked
+   and the pre-commit hook does not run. The same holds for staging an ignored file
+   (`git add -Af` puts .env in the index) and for reading a file outside the repository
+   (`git diff <any path on disk> /dev/null`: git treats a path outside the work tree as
+   --no-index without the flag). CLAUDE.md keeps the sealed eval set outside the repository
+   and says it is never read; this rule set was the part of the change that answers for that.
+
+   Reproduced, git half, in a scratch repository (git 2.52.0.windows.1). The hook is a
+   pre-commit script that prints REFUSED and exits 1; .env is in .gitignore:
+     git commit -m            -> exit 1   (hook refuses: the control)
+     git commit -n -m         -> exit 0
+     git commit --no-verif -m -> exit 0   (git accepts an unambiguous prefix of a long option)
+     git commit -anm          -> exit 0
+     git add .env             -> exit 1 ; staged:            (the control)
+     git add -Af              -> exit 0 ; staged: .env
+     git add -fA .            -> exit 0 ; staged: .env
+     git add --forc .env      -> exit 0 ; staged: .env
+     git add -vf .env         -> exit 0 ; staged: .env
+     git diff <outside>/held.txt /dev/null     -> prints "-OUTSIDE-THE-REPO-CONTENT"
+     git diff /dev/null ../outside/held.txt    -> prints "+OUTSIDE-THE-REPO-CONTENT"
+     git diff tracked.txt <outside>/held.txt   -> prints "+OUTSIDE-THE-REPO-CONTENT"
+     git commit --allow-empty -F <outside>/held.txt ; git log -1 --format=%B
+                                               -> OUTSIDE-THE-REPO-CONTENT
+   What did hold: `--outpu=FILE` is rejected by git for diff, log and show (exit 129, 128,
+   128, no file written), so the three --output rules have no abbreviation hole.
+
+   Matcher half: MODELLED, not run on the host. The host's own matcher needs a live session,
+   which this review may not start. The model is the documented rule syntax: `*` matches any
+   run of characters, a trailing " *" also matches the bare command, deny beats allow.
+   Applied to the committed file:
+     git commit --no-verify -m "x"       DENY   by Bash(git commit *--no-verify*)   control
+     git diff --no-index /a /b           DENY   by Bash(git diff *--no-index*)      control
+     git add -f .env                     DENY   by Bash(git add -f *)               control
+     git commit -n -m "x"                ALLOW  by Bash(git commit *)
+     git commit -anm "x"                 ALLOW  by Bash(git commit *)
+     git commit --no-verif -m "x"        ALLOW  by Bash(git commit *)
+     git add -Af                         ALLOW  by Bash(git add *)
+     git add -fA .                       ALLOW  by Bash(git add *)
+     git add -vf .env                    ALLOW  by Bash(git add *)
+     git add --forc .env                 ALLOW  by Bash(git add *)
+     git diff C:/.../sealed.jsonl /dev/null              ALLOW  by Bash(git diff *)
+     git commit --allow-empty -F C:/.../sealed.jsonl     ALLOW  by Bash(git commit *)
+   The PowerShell rules are the same nine patterns and have the same gaps.
+
+   Why HIGH and not lower: the allow entries predate this range, so the exposure is not new.
+   What is new is a rule set, a playbook paragraph and a test that say it is closed. The test
+   (test_process.py:658-661) compares the file with a constant copied from it; it cannot see
+   whether a rule matches anything. Not reproduced: whether a hook outside this repository
+   also guards the sealed path, and whether a leading `SKIP=<hook> git commit` matches the
+   allow rule.
+
+2. MEDIUM - a rebase now makes every exempt transcript count
+   scripts/closure.py:283-299 (`--format=%ct`, was `%at`), docstring 286-287;
+   api/tests/test_closure_gate.py:1332 and 1376-1382.
+
+   Failure scenario. cc-104/structured-geography is unmerged (106 commits ahead of its merge
+   base, behind origin/main, rebased five times already by its backup branches) and carries
+   ten Gate 2 transcripts added before the cap landed. At the base they are exempt whatever
+   happens, because a rebase keeps the author date; the base said so ("which a rebase keeps")
+   and its test was named for it. At the head, the next rebase gives all ten a committer date
+   after CAP_LANDED, and `closure.py check evidence/closure/CC-104.toml` fails with
+   "10 transcripts, over the cap of 4" on a ticket that ran no new review. A cherry-pick or an
+   amend of the adding commit does the same. The new test cannot see it: it commits the ten
+   files with CC104_COMMITTED = 2026-11-23, the branch's last rebase, which is before the cap.
+
+   Reproduced twice (clock 2026-11-28T03:14Z, CAP_LANDED 2026-11-27T03:00Z).
+   A. Synthetic repository, CC-104's ten names, author dates and committer date:
+        before the rebase         base rule counts 0, head rule counts 0   cap line: none
+        after `git rebase main`   base rule counts 0, head rule counts 10
+          cap line: gate 2: 10 transcripts, over the cap of 4 (...)
+   B. The real branch, in a scratch `git clone --shared` with a sparse checkout (the source
+      repository was only read), replayed on its own merge base so the tree is unchanged:
+        branch head 178c158, merged into origin/main: no
+        as the branch stands      base rule counts 0, head rule counts 0   cap line: none
+        replayed, tree unchanged = True
+        after the replay          base rule counts 0, head rule counts 10
+          cap line: gate 2: 10 transcripts, over the cap of 4 (...)
+   On this checkout's own history the two rules agree today (only cc-146 has counted
+   transcripts, 2 under either rule), so nothing is red yet.
+
+   It fails closed, which is why it is not HIGH: the cost is a false block and an owner
+   amendment, not a silent pass. The author date it replaced can be set by an allowed command
+   (`git commit --date`), so going back is not the answer either; a rule that reads neither
+   date (the exempt paths named, or ancestry of a pinned commit) would survive both.
+
+3. MEDIUM - the doc line budget was met by re-wrapping, and the commit calls it a cut
+   docs/playbooks/run-slice.md (sections 2 to 6 and "Delegating the phases"); budgets.toml
+   doc_lines = 1820; CLAUDE.md "Never raise a budget. If a change does not fit, say so and ask."
+
+   Failure scenario. The budget counts lines so that the playbook stays short enough to hold
+   in context. This range adds 127 words to the file and the count goes down by 3. The next
+   change that does not fit can do the same again; the instrument keeps reading green while
+   the text it protects grows. Commit d23f2e5 reports it as "Lines cut elsewhere: docs
+   1816 <= 1820, budget untouched".
+
+   Measured, base against head of the one file:
+     f8e83c6   196 lines  2038 words  13340 chars
+     6e34279   193 lines  2165 words  14062 chars     (origin/main: 182 lines, 1827 words)
+     words removed 25, words added 152. Every removed run was replaced by a longer one
+     (`evidence/slice-<N>/gate1.txt` -> `evidence/slice-<N>/cc-N/gate1.txt`, and so on);
+     no sentence was cut.
+     prose lines wider than 100 columns: 14 of 90 at the base, 33 of 86 at the head.
+   Per section: the re-wrap alone saves 10 lines (Gate 1 -1, Gate 2 -4, section 5 -1,
+   E2E -2, the delegation paragraph -2); the additions cost 7 (three table rows, the Denied
+   paragraph and its blank line). Net -3, which is the 196 -> 193 above. The other
+   prescriptive file in the range, AGENTS.md, replaces one line with one. So the total at the
+   base was 1819, and the same additions at the base's wrapping come to 1826, 6 over 1820.
+
+   The number in budgets.toml did not move and check_invariants passes; that check reads the
+   ceiling, not the unit. Whether a wider wrap is an acceptable way to fit is the owner's
+   decision under the rule quoted above. It was not put to the owner as one.
+
+4. MEDIUM - the guard that vets the allow-list accepts commands that push, close or run
+   anything, and one of them is a regression
+   api/tests/test_process.py:583-600 (narrow), 631-655 (the refusal list).
+
+   Failure scenario. Someone adds `uv run python3 scripts/jira_transition.py *` or
+   `uv run git push *` to the playbook's Allowed list and to settings.json.
+   test_no_listed_command_can_push_close_discard_or_run_anything_at_all is the only check that
+   reads what the entries can do, and it passes. `uv run <program>` runs any program on PATH;
+   narrow() inspects the script only when the third word is exactly `python`.
+
+   Reproduced by calling narrow() at the head, next to the base's assertions as one predicate
+   (True means the entry would be let in):
+     command                                              head   base
+     uv run python3 scripts/jira_transition.py *          True   False   <- regression
+     uv run python.exe scripts/jira_transition.py *       True   False   <- regression
+     uv run --frozen python scripts/jira_transition.py *  True   False   <- regression
+     uv run git push *                                    True   True
+     uv run git reset *                                   True   True
+     uv run bash *                                        True   True
+     uv run python3 *                                     True   True
+     uv run --with requests python *                      True   True
+     npm --prefix web exec *                              True   True
+     npm --prefix web install *                           True   True
+     npm --prefix web run *                               True   True
+   The base refused any entry containing "jira_transition.py"; the head looks for it only in
+   the word after `uv run python`. The refusal list at 631-652 has `uv tool run *`,
+   `uv run python *` and `npm --prefix web *` but none of the rows above. No entry of this
+   kind is in settings.json today, so nothing is exposed now. The docstring's "never one that
+   ... rewrites or reaches the network" is also more than the predicate checks: the current
+   list passes with `uv sync --frozen`, `uv run ruff *` and the demo run in it.
+
+5. LOW - the wrong-shape fix stops one key short
+   scripts/brief.py:129 (`covered = {sha, (manifest or {}).get("approved_sha256")}`), in
+   approved_by_owner, the function this range changed so that "a list would not even hash"
+   could not raise (line 134).
+
+   Failure scenario. The record has `approved_sha256 = ["<sha>"]`, the same slip the new test
+   covers for an [[approval]] row's criteria_sha256. The implement brief dies with a Python
+   traceback: no STOP line, no reason, no Blocked comment on the ticket. The phase does not
+   start, so it fails closed.
+
+   Reproduced with Jira faked at every call (the probe replaces _api with a function that
+   raises):
+     approval = 5                 -> exit 1; comments 1; STOP lines 1     (control, covered)
+     criteria_sha256 = [sha]      -> exit 1; comments 1; STOP lines 1     (control, covered)
+     approved_sha256 = [sha]      -> TRACEBACK TypeError: unhashable type: 'list'
+                                     [brief.py:129 in approved_by_owner]; comments 0
+     approved_sha256 = {sha=..}   -> TRACEBACK TypeError: unhashable type: 'dict'
+                                     [brief.py:129 in approved_by_owner]; comments 0
+       (same manifest, gate1 phase) -> exit 1; comments 0; STOP lines 2
+   Outside the range, same path, same kind (scripts/brief.py:106, compare): a manifest with
+   `amendment = 5` or `amendment = true` and criteria that moved raises
+   "TypeError: 'int' object is not iterable" on every phase but preflight. Reproduced; the
+   range did not touch that line.
+
+6. LOW - a commit message that names a denied flag is itself denied
+   .claude/settings.json:84-91 and 93-100 (the `*--no-verify*` and `*--output*` patterns).
+
+   Failure scenario. An agent writes a commit whose message explains these rules. The
+   pattern matches the flag anywhere in the command, message included, and a deny cannot be
+   approved at the prompt. MODELLED, same model and same limit as finding 1:
+     commit d23f2e5, the one that added the rules, as `git commit -m <its own message>`
+                                                    DENY by Bash(git commit *--no-verify*)
+     git commit -m "docs: say why --no-verify is denied"   DENY by Bash(git commit *--no-verify*)
+     git log -S--output -- .claude/settings.json            DENY by Bash(git log *--output*)
+     git log --grep=--output                                DENY by Bash(git log *--output*)
+     git show --output-indicator-new=+ HEAD                 DENY by Bash(git show *--output*)
+     git commit -m "docs: say why the hook must run"        not denied   (control)
+
+7. LOW - the Blocked comment is no longer bounded by the criteria, and a comment in the
+   base's format is posted again
+   scripts/brief.py:140-150; module docstring 12-13 still says "once per criteria text".
+
+   Failure scenario. The marker now carries a hash of the reason text. (a) A ticket that
+   already holds a Blocked comment written by the base gets the same block posted a second
+   time on the first run after this lands. (b) An agent that edits the record between
+   retries posts one comment per edit, where the base posted one per criteria text.
+   Reproduced, Jira faked:
+     same block, base-format comment present  -> exit 1; comments 2
+       run again                              -> exit 1; comments 2
+     six runs, six different approved_ids, criteria text unchanged -> exit 1; comments 6
+   (b) is the stated intent of the change; it is listed because the bound is now the number
+   of distinct reason strings, some of which come from the record the agent can edit.
+
+8. LOW - the file-name rule counts files that are not transcripts and still misses
+   transcripts
+   scripts/closure.py:270-280; docstring 284-285 "whatever else the name says".
+
+   Failure scenario. (a) A stray `gate2-cold.txt.orig` or `gate2.txt.bak` left by a merge tool
+   is untracked, so it counts, and a ticket at four transcripts fails the cap. (b) A Gate 2
+   re-run saved as `gate2-cold-on-the-fixes.txt`, a natural name for a re-run on the fix
+   commit, is exempt because the name holds "fixes"; so is any name that does not start with
+   "gate". Reproduced by calling is_gate2_name:
+     gate2.txt True | gate-2-r3.md True | GATE_2.txt True | gate1-e2e.txt False   (controls)
+     gate2-cold.txt.orig True | gate2.txt.bak True | gate2-probe.py True | gate20-notes.txt True
+     gate2-cold-on-the-fixes.txt False | gate2-cold-r3-after-fixes.txt False
+     review-gate2-r3.txt False | cc-146-gate2-cold-r3.txt False | gate-two.txt False
+   The "fixes" and prefix rules predate the range; the any-extension half is new.
+
+9. LOW - the pull request template and the capture helper still name the old path
+   .github/pull_request_template.md:17 (`# transcript: evidence/slice-<N>/e2e-pre.txt`);
+   Makefile:46 and scripts/e2e_capture.py:243 (`evidence/slice-<N>/<ticket>-e2e-<phase>.txt`).
+
+   Failure scenario. The playbook now puts every transcript in evidence/slice-<N>/cc-N/, and
+   the new test (test_process.py:694-700) holds the playbook to it. The template a pull
+   request is written from, and the helper `make e2e` runs, still put the E2E transcript in
+   the slice folder. Found by `git grep`; neither file is in the range.
+
+10. LOW - two of the three new host rows record a setting or a placeholder, not a run
+    docs/playbooks/run-slice.md:150-152; api/tests/test_process.py:687-691.
+
+    (a) `owner prompts (AC7)` reads "not yet run" in all three cells, and the test passes on
+    any non-empty cell, so it cannot tell a result from a placeholder. The label names a
+    criterion number of a ticket the playbook does not name.
+    (b) `memory setting | off in project settings (autoMemoryEnabled: false)` has no "in a
+    delegated run, not yet run" beside it, as the compaction cell does. Observed, not
+    reproduced as a defect: this delegated run was handed the auto-memory index. The session
+    that launched it belongs to the main checkout, whose .claude/settings.json has neither
+    key (main and origin/main: 0 of the 2 keys; this branch: 2 of 2), so the observation
+    shows only that the setting is unproven in a delegated run until this lands. Both keys
+    do exist in the installed CLI (2.1.332), read from settings.
+
+NOTHING FOUND
+  api/tests/test_gate2_hook.py:193       the dropped argument: the hook's main() reads no argv.
+  AGENTS.md:21                           agrees with the playbook's pipeline table.
+  scripts/closure.py:288-289             the nested-folder set: one file is counted once.
+  scripts/closure.py:488-489             key presence, not truthiness: 0, False and "" keep
+                                         the row in scope and none raises the cap.
+  scripts/brief.py:130-137               `approval` as a number, a string or one table stops
+                                         with a reason.
+  The three --output rules               no abbreviation of --output is accepted by git.
+  jira_fetch._comments                   reads the newest 100, so the marker is found.
+
+BLOCKERS
+  None that stopped a check. One limit: the host's permission matcher could not be exercised
+  without a live session, so the matcher half of findings 1 and 6 is a model of the documented
+  syntax and is labelled so. The git half of finding 1 is real output.
+
+HELPER SCRIPTS (scratchpad, outside the repository; no product or test file was changed)
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_git.sh
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_guard.py
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_message.py
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_rebase.py
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_brief.py
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\b42d247c-4eef-4f8a-993d-d18103ec02f1\scratchpad\probe_counts.py
+  The scratchpad does not survive a reboot. Each finding above carries the commands and the
+  output needed to run it again without them.
+
+=====================================================================
+ADDENDUM - written after the findings above, which it does not change
+=====================================================================
+Read only now, with the findings already on disk: evidence/slice-6/cc-146/gate2-cold.txt
+(the first cold pass, findings section) and the fix list at the top of
+evidence/slice-6/cc-146/gate2-fixes.txt. Not read: the ticket, the slice plan, gate1.txt,
+gate2.txt, the mutation transcripts. Its only purpose is to say which findings are new.
+
+  1  Partly recorded already. The fix list says: "Not covered (outside the owner's list):
+     git commit -n, combined short flags (git add -Af)", and that host matching cannot be
+     tested from an agent. So `-n`, `-anm`, `-Af`, `-fA` and `-vf` are a known limit of a list
+     the owner set, and for those the cold HIGH is the reviewer's rating without that context.
+     Not recorded anywhere read: the abbreviated long options (`--no-verif`, `--forc`), the
+     read outside the repository with no flag at all (`git diff <path> /dev/null`), and
+     `git commit -F <outside path>`. The first pass's own item for the outside read named
+     only the `--no-index` spelling, which is what the rule now matches. The playbook's
+     "Denied" paragraph states the purpose and does not carry the fix list's "Not covered".
+  2  New. It is the fix for the first pass's item on the author date. The fix list's survey
+     ("CC-104's branch commits them at 2026-11-23T19:10-06:00") is the branch as it stands;
+     the next rebase is the case it does not cover. The first pass's item on a moved path or
+     a shallow clone is the same failure by another route.
+  3  New.
+  4  The `uv run <program>` and `npm --prefix web exec|install|run *` rows were not in the
+     first pass's list of accepted commands; the jira_transition rows are new with narrow().
+  5  The first pass's wrong-shape item was fixed for [[approval]]; approved_sha256 is new.
+  6  New.
+  7  (a) new. (b) is the other side of the first pass's item that a second, different block
+     was never posted.
+  8  (b) repeats the first pass's "-fixes" name; the fix list keeps "less fixes/mutations" as
+     a default. (a) is new with the any-extension rule.
+  9  The remainder of the first pass's item on the playbook's transcript path.
+  10 New.
+
+This file is the ticket's third counted Gate 2 transcript (gate2-cold.txt, gate2.txt, this
+one). The invariants pass of this round makes four, which is the cap.

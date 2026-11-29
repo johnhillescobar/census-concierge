@@ -1,0 +1,155 @@
+CC-146 AC7: brief, delegation and status commands in each host
+
+Repo     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+Branch   feat/cc-146-short-lived-agents
+HEAD     dc3d2b1 (at the start of this record)
+Date     2026-11-28, runs between 20:27 and 20:33 -0600
+Written  by a fresh general-purpose subagent in Claude Code (Claude Opus 5.5), delegated by
+         the coordinator through the Agent tool (not fork). Nothing committed.
+Read     CLAUDE.md and docs/playbooks/run-slice.md (this worktree); .claude/settings.json
+         (this branch); origin/main:.claude/settings.json; the main checkout's
+         .claude/settings.json; the CC-151 Codex transcripts (5c62690:evidence/cc-151/
+         gate2-cold.txt, fix/cc-151-gate2-first-row:evidence/cc-151/{gate2-cold,gate2}.txt);
+         CC-151's Jira comments (jira_fetch.py issue CC-151 --md --comments 100);
+         evidence/slice-6/cc-146/preflight.txt lines 67-70 (HOSTS).
+
+AC7 as written: "In each of Claude Code, Cursor and Codex: load the brief, delegate a fresh
+agent, run the two status commands, and record any owner prompt or compaction and whether the
+host's own memory feature is switched off. A host where this cannot be run is recorded as
+unverified. Command: `uv run python scripts/brief.py preflight CC-N` in each host. Owner
+default (d): runs in Cursor and Codex count only if interactive, otherwise the host is
+recorded unverified."
+
+== Claude Code (this run) ==
+
+Host      claude 2.1.332. This agent is a fresh general-purpose subagent started by the
+          coordinator's Agent tool; it was handed the task prompt, not the coordinator's
+          history.
+
+$ unset VIRTUAL_ENV; uv run python scripts/brief.py preflight CC-146
+exit 0. Whole output (16 lines):
+  CC-146 preflight brief. Status comes from these two commands, never from chat or memory:
+    uv run python scripts/jira_fetch.py issue CC-146 --md
+    uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  From them state: the approved criteria and decisions, the commit tested, which evidence
+  is stale or missing, and the next permitted step. Then read AGENTS.md and
+  docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+  Run every technical claim in the ticket against the thing it names before any code.
+  Facts and their commands go to evidence/slice-6/cc-146/preflight.txt; decisions go to a
+  Jira comment, each tagged owner or default. Ask one question batch, each with a default.
+  Record in evidence/closure/CC-146.toml the approved criteria and one NOT RUN row per
+  criterion, each naming the command that proves it.
+    approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "TC1",
+                    "TC2", "TC3"]
+    approved_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f"
+  Only after the owner approves them, add the row the implement brief needs:
+  [[approval]] with date, owner and criteria_sha256.
+(It did not STOP although pre-flight is done; one wrapped line above is split for width.)
+
+$ uv run python scripts/jira_fetch.py issue CC-146 --md
+exit 0. Header:
+  ## CC-146 — Short-lived agents, loop limits and the three-host check
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+exit 1. 12 lines "BLOCKED  <id>: NOT RUN blocks closure" (AC1-AC9, TC1-TC3), then:
+  CLOSURE BLOCKED: 12 problem(s)
+
+Owner prompts  Not observable from inside the subagent: it cannot see the owner's screen.
+          What it can observe: no command was refused and none waited on an approval; every
+          call returned on its own (including codex features list and the Cursor CLI).
+Compaction  None observed in this agent's context.
+Memory    This branch's .claude/settings.json: "autoCompactEnabled": false,
+          "autoMemoryEnabled": false. origin/main (d0a293c) has the same two keys, false.
+          But the session was started from the main checkout, at ab4c27d, 42 commits behind
+          origin/main; its .claude/settings.json has neither key (grep: no match). This
+          agent's own system context was handed a user auto-memory index (a MEMORY.md block
+          from the user's ~/.claude/projects/.../memory/MEMORY.md, one entry), and the
+          CLAUDE.md it was handed was the main checkout's older copy, not this worktree's.
+          So in this delegated run the memory feature was ON: the setting is not proven in
+          a delegated run. It holds only for a session started where the setting is
+          present (this worktree, or a main checkout updated to origin/main).
+
+== Codex ==
+
+Host      codex-cli 0.172.0.
+Runs      From CC-151 only. 5c62690: `codex exec`, workspace-write (non-interactive: does not
+          count under default (d)). 97f7f75 (cold bug review) and a22218b (invariants
+          review): interactive sessions started by the owner (caller's account; the records
+          say "Codex", "Codex, fresh session"; the commits have no agent trailer).
+Brief     Loaded in the interactive invariants session only:
+            "$ uv run python scripts/brief.py gate2 CC-151 --base 3f5274a ... exit 0".
+          Its first attempt (kept in gate2.txt) failed: "Jira unreachable ... [WinError
+          10061] ... exit 1", then used the coordinator's offline capture. Not shown in
+          5c62690 or 97f7f75. No `brief.py preflight` run in Codex.
+Status commands  Interactive invariants session: both, after a retry ("Both status commands
+          initially stopped at uv cache initialization (WinError 5). Rerunning with cache
+          access produced the live results below."): jira_fetch exit 0, closure.py
+          "CLOSURE BLOCKED: 3 problem(s) exit 1". Not in either bug-pass record.
+Fresh agent  A fresh session ("Codex, fresh session"), not a delegated subagent; no record
+          of Codex delegating to a subagent.
+Sandbox   Could not write the worktree's git dir (5c62690 body: "the Codex sandbox cannot
+          write the worktree's git directory under the main checkout's .git"); no network
+          under the exec/first runs (WinError 10061 to Jira); pytest temp dir denied
+          ("Windows access denied", WinError 5 on pytest-of-johnh; 855 errors in the first
+          invariants pytest); uv cache denied (WinError 5).
+Owner prompts  Not recorded as prompts. Recorded owner steps: "The owner specified the
+          existing cold pass and gate2.txt", "The owner requested an evidence-only commit";
+          "Rerunning with cache access" implies an approved escalation, approver unrecorded.
+Compaction  First invariants attempt: "No compaction occurred." Otherwise not recorded.
+Memory    $ codex features list   ->  memories                stable  false
+          (also multi_agent deprecated true; multi_agent_v2 stable false). Matches pre-flight.
+          The list was run twice here: once whole, once filtered for these lines.
+
+== Cursor ==
+
+Host      cursor-agent 2026.11.22-e9042b2 at C:\Users\johnh\AppData\Local\cursor-agent
+          (agent.cmd). `agent status`: exit 0, logged in (account not recorded here).
+Tried once, print mode, normal approvals, no --force/--yolo/--trust:
+  $ agent.cmd -p --output-format text \
+      --workspace "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146" \
+      "Run these three shell commands from the workspace root, one at a time, and print
+       each command's exit code and its first 15 lines of output. Do not edit any file.
+       1) uv run python scripts/brief.py preflight CC-146  2) uv run python
+       scripts/jira_fetch.py issue CC-146 --md  3) uv run python scripts/closure.py check
+       evidence/closure/CC-146.toml --pre-merge"
+  (under `timeout 240`; returned after 16 s, exit 1)
+  Output:
+    Workspace Trust Required
+    Cursor Agent can execute code and access files in this directory.
+    Do you trust the contents of this directory?
+      C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+    To proceed, you can either:
+      - Run 'agent' interactively to decide
+      - Pass --trust, --yolo, or -f if you trust this directory
+Result    UNVERIFIED: the worktree is not trusted, so nothing ran. Trust is the owner's
+          step 0 (run-slice.md: `agent --trust`, then `agent status`); a print-mode run
+          would not count under default (d) anyway.
+Memory    Not found from the CLI: `agent --help` has no memory option; ~/.cursor/
+          cli-config.json has no memory key (keys seen: permissions, model, privacyCache,
+          approvalMode, sandbox, attribution, ...). UNVERIFIED.
+Note      ~/.cursor/cli-config.json has "approvalMode": "unrestricted" and sandbox mode
+          "disabled". Once the workspace is trusted, a Cursor run may not prompt at all, so
+          "normal approval" in Cursor needs checking before an interactive run counts.
+
+== Table ==
+
+host        | brief loaded              | fresh agent delegated        | status commands
+Claude Code | yes, preflight, exit 0    | yes, general-purpose subagent | both run: exit 0; exit 1
+Codex       | gate2 brief, interactive  | fresh session, not subagent  | both, interactive retry
+Cursor      | unverified (trust)        | unverified                   | unverified
+
+host        | owner prompts                 | compaction            | memory feature off
+Claude Code | none observed (no refusal)    | not observed          | no: MEMORY.md was loaded
+Codex       | not recorded; owner steered   | not observed (1 stated) | yes: memories = false
+Cursor      | unverified                    | unverified            | unverified, no CLI key
+
+AC7 verdict: PASS only in the form AC7 allows. Claude Code was run (brief, delegated fresh
+agent, both status commands) but shows the memory feature on in this delegated run; Codex
+counts only through the owner's interactive CC-151 sessions, which loaded the gate2 brief,
+not `brief.py preflight`, and used a fresh session, not a delegated agent; Cursor is recorded
+unverified (workspace trust required). If AC7 requires `brief.py preflight` and a delegated
+agent in Codex, Codex is unverified too, and AC7 still passes as "run or unverified".

@@ -1,0 +1,70 @@
+CC-146 pre-flight, 2026-11-26. Branch cc-146/short-lived-agents (worktree .worktrees/cc-146), HEAD 117d08b =
+origin/main (merge of PR #153, CC-145). No code written. Status commands: jira_fetch.py issue CC-146 --md exit 0
+(To Do, no comments); closure.py check evidence/closure/CC-146.toml --pre-merge exit 1 (no closure file yet).
+CC-145 is In Progress in Jira; its post-merge evidence is on evidence/cc-145-post-merge (e1981f6, not merged).
+Criteria fingerprint: eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f
+IDs: AC1-AC9, TC1-TC3 (brief.py preflight CC-146, exit 0).
+Not already a ticket: JQL parent=CC-142 or text gate2/compaction/ctx.py: no duplicate. CC-147 AC3 strengthens
+CC-146 AC3 and expects "an approval row". CC-142 lists CC-147 before CC-146; CC-146 states only the CC-145
+dependency, and the owner said to start CC-146.
+
+BASELINE on 117d08b
+  pytest api/tests/test_process.py test_closure_gate.py test_context_hook.py -q    286 passed
+  check_budgets.py --structural-only   all met; doc lines 1805/1820 (AC9 already passes; 15 lines of headroom)
+  check_invariants.py --base origin/main   all held; re.* 55 (delta 0)
+  gh run list --branch main   check: success at 117d08b
+  make: not on PATH on this machine, so TC3 runs as the Makefile recipe lines. Full recipe NOT RUN in pre-flight.
+
+CLAIMS THAT DO NOT HOLD
+C1  AC6 "its three entries in .claude/settings.json": FALSE, there are four: SessionStart session-start,
+    UserPromptSubmit context-watch, PostToolUse context-watch, PreToolUse agent-gate.
+    agent-gate was added by e323eaa (2026-11-25 20:29), after CC-146 was filed (2026-11-24 20:59), refined in
+    0d98d90, a6c07a0, c78da4a, merged by PR #151. It denies a Gate 2 bug pass that does not go to the gate2-cold
+    agent, and a cold review that would run on the calling session's model. e323eaa's message gives the reason:
+    CC-144's gates ran on the authoring model; outside reviews then found 13 more defects. Deleting "the hook" as
+    written removes that enforcement. Also affected: .claude/agents/gate2-cold.md (description names the hook's
+    fallback), scripts/brief.py:29 (comment).
+C2  api/tests/test_context_hook.py also holds tests that are not about the hook: :131 auto-compaction and
+    auto-memory off (CC-145 AC5), :353 the gate2-cold agent file, :365 and :372 the Gate 2 brief routing.
+    Deleting the file drops them unless they move.
+C3  evidence/closure/CC-145.toml AC5 names ctx.py and test_context_hook.py in `command` and `affects`. A
+    non-closed readiness check of CC-145 after that deletion reports a missing path (closure.py _row_problems).
+    closed=True skips `affects`. So CC-145 should be Done before CC-146 merges.
+C4  AC4 "the cap": no number in the ticket, CC-142, the playbook, CLAUDE.md, closure.py or brief.py
+    (git grep). The playbook's only limit is "Re-run Gate 2 once ... then stop" (section 5). brief.py writes up to
+    two files per round (gate2-cold[-rN].txt, gate2[-rN].txt). Off-name transcripts exist (cc-144 has 15 gate2*
+    files, including outside reviews and fix records; cc-145 has 7).
+C5  AC3 "pre-flight approval row": no such row exists in closure.py. CC-145 added approved_ids/approved_sha256,
+    which the preflight agent writes itself. TC1 already passes on 117d08b: `brief.py implement CC-146` printed
+    "STOP no criteria were approved at pre-flight" and exited 1. brief.py posts nothing to Jira; only
+    jira_transition.py writes comments (_add_comment, :100).
+C6  AC1 conflicts with text on main: playbook :19 and :57-61 ("interactive session only", "the diff has to stay in
+    the session that writes it") and scripts/brief.py:184 ("Implement in this interactive session only"). The
+    playbook also says "A subagent idle for 600s is killed: hours-long runs go in the main session, in the
+    background", against "the session the owner starts only coordinates".
+
+CLAIMS THAT HOLD
+H1  TC2: CC-104 has exactly ten Gate 2 transcripts (gate2*.txt under evidence/slice-6/cc-104/), on branch
+    cc-104/structured-geography only, not on main; first added 2026-11-11 to 2026-11-22. CC-104 is In Progress,
+    so any later Gate 2 on it counts against the cap.
+H2  "Written after the cap lands" can be decided from git: the CI `check` job uses fetch-depth: 0.
+H3  AC2: .claude/settings.json has no `permissions` block today.
+H4  AC1-AC6 commands name existing test files / scripts.
+
+DOC FACTS (a claude-code-guide subagent fetched code.claude.com/docs/en/permissions.md, sub-agents.md,
+settings-reference.md; quotes are its report, not re-fetched here; installed Claude Code 2.1.332)
+  deny accepts exact mcp__<server>__<tool> and globs; allow globs only after mcp__<server>__; MCP rules with
+  parentheses are skipped. "Deny rules block in every mode, including bypassPermissions." Project allow rules
+  apply only after workspace trust. "Bash(cmd *)" needs every part of a compound command allowed; whether Bash
+  rules cover the PowerShell tool is not documented, so PowerShell(...) rules are needed too. An Agent call's
+  `model` beats the agent file's `model`; deny "Agent(model:*)" would block every override, the fallback included.
+  So AC2's allow list must be narrow (no "uv run *", which would allow any command).
+  Jira write paths seen in this session's tool list: mcp__claude_ai_Atlassian_Rovo__* (add comment, add worklog,
+  create/edit/transition issue, create link, add graph context), mcp__plugin_atlassian_atlassian__* (comment,
+  create, edit, transition, executeWrite, executeDestructive, addGraphContext), and mcp__GitKraken__issues_*
+  (add comment, create). A project deny also binds the owner's own coordinating session.
+
+HOSTS (AC7; nothing delegated yet)
+  claude 2.1.332: project settings have autoCompactEnabled false and autoMemoryEnabled false.
+  codex-cli 0.172.0: `codex login status` logged in; `codex features list`: memories = false.
+  cursor-agent: installed, `agent status` logged in; its memory setting not found from the CLI: UNVERIFIED.
