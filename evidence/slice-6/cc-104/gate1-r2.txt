@@ -1,0 +1,1644 @@
+CC-104 Gate 1 resume, 2026-11-29
+Branch feat/cc-104-resume. Base 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc.
+Frozen geography implementation abc60fbdc9dc5c09ff991d19efa68914b02abf6b. Entry tree clean.
+Test-only strengthening at 64986b71a4317b87c65fbfdc4b1d175947f9e98b. No change to api/src.
+All refreshed row commands and baseline run at that detached test commit (.worktrees/cc104-gate1-rows).
+Individual mutations ran serially in .worktrees/cc-104-resume, applying a single temporary source change
+per command, restoring and checking the original bytes before proceeding. No model or Census network
+is used by these scripted cases. Live E2E is outside this phase.
+
+Printed gate1 brief and ran both status commands. jira_fetch.py issue CC-104 --md returned In Progress.
+Owner approval on 2026-11-29 covers AC1-AC11 and TC1-TC14, fingerprint
+a811798490bf546c5cb892853bd26393962891ada440f01df4ae48c82ea9b39d. Existing dated amendments apply:
+measure the frozen long_tail/trap/core plus fixed-intent fixtures; report the named expected misses;
+the November 24 t10 decision does not authorize a change to data or code. Starting closure check
+reported 23 stale rows since d72434a and AC11/TC14 FAIL. Next permitted step was Gate 1.
+
+Adversarial matrix: byte-identical retrieval twins, iteration-only families, tuning-set ranking and
+synthetic retrieval are slice-0 retrieval probes. No retrieval ranking, corpus or embedding file differs
+between this branch and main. This phase exercised execution isolation, state provenance, missing/malformed
+reports, wildcard/compare/repair, service failure, request and vintage cache boundaries,
+rendered vs fetched URL, wrong-level scoring, and negative/positive controls.
+
+Gate 1 verdict: FAIL. Four defects (original prose reaches deterministic inputs; an unsupported report
+level bypasses repair; a numeric-parent question accepts an inferred state without given; and a
+state named for one comparison leg silently disambiguates another). The closure rows record the
+specific overlaps. AC11 and TC14 remain open for the requisite E2E evidence.
+
+Historical mutation evidence. git diff d72434a c69d448 -- api/src is empty. The api/tests differences
+in that range are workflow/infrastructure tests from main, not geography tests. Existing raw transcripts
+are used only for unchanged behavior. Every new/edited test function body in the resume implementation
+was run under a fresh isolated mutant, including tests whose edits only changed a scripted-model fixture.
+The helper-only fixture edits are additionally exercised by the deterministic checks, trace and
+execution-isolation tests. The two mismatches below are stale hashes in the old index. Git records just one
+introducing commit per file and the raw evidence has identical bytes at d72434a and the tested head.
+Use the actual SHA values below to identify those two original transcripts.
+
+gate1-ac3-gate2-fixes.txt 89f1dc083b59f58c5e6919622257361150e3e2ce84f11d8bd87c437e76cb5794 matches
+gate1-ac3.txt a2f29b2f07f0288f2d594af1ee126aed3bfc0daa560aa7ed8e7cd7fa3a96a9e7 matches
+gate1-ac7-ac10.txt 991eee6835725bcf2dcda4d9f1df1491fa47a893c7fa71673c73bd1930d28f34 MISMATCH
+gate1-c3-fixes.txt bc152592990151d510f5ba84746d0b1c6caf0ddf22a303b2fb57b9632df7baf8 matches
+gate1-c3-gate2-fixes.txt fcd2d5a451fafc227ae1fbe6d10708bfc5c7ee845e882bb9fb90a31da5e41058 matches
+gate1-c3-r2-fixes.txt a894d0cda2055ce154700d386b1668f731df429bcd72018900a92bcafbb014f2 matches
+gate1-c3.txt bee4a0010b26f269a47d9102a7798ca3641d6c6a396c5bec70778e1824820e21 matches
+gate1-dominance.txt d021c40b4d01e959909341edf9b59c8dcad1f88669f25854692778fe5a95d8bd matches
+gate1-e2e-single-parent.txt 496159c6af770868b14addafda2a208796d450dc86b24462683ac73e91bd8043 matches
+gate1-final-fixes.txt c2516b7f44eae21629693fea4f511f6096c7a5acae6c8e97eeb80a9b86527311 matches
+gate1-gate2-final-fixes.txt 285dacf506728f006c730b915e1326fa0c858add069284a8977cd30aa6895e20 MISMATCH
+gate1-gate2-fixes.txt 688986f3f9e5508943c08550e799bf5e0c1fb269984ce1c02d438d7c244c6d71 matches
+gate1-given.txt 9bc7693acc035a820b0612d498b040bdb305cf3270684f4c092d4601bcb2ec36 matches
+gate1-rebase-fixes.txt 9b0665534cc13b719e1cdd5aa800669e6aec6d25d35c8cb669e8b604e8a325c7 matches
+gate1-rebase-r2-fixes.txt 717befd7efbd2390a5590f27e7e64d1831237ce9db903a8bed04d4f4943b3b43 matches
+gate1-rerun-fixes.txt bc8e93dc2472a3c0f56f1324c2ec3f4b0132835d4323b6d126e01a0df7020cfd matches
+gate1-timeprod-gate2-fixes.txt a58b4668de0548b6603ab9aaa80fd7099d49ae7f0ca33db0548b52a346762d22 matches
+gate1-timeprod.txt c71f2e65d959a4f12186589a43038add36e745aa207884f911f0a56be72518ec matches
+gate1.txt fe4f39264364f4b256b5e60212a5c18e51e8c83b549c8adff704a3578a8fbb53 matches
+gate1-uniqueness.txt 162cefcfbabeb1b7105af7e8c2d079ce7c4507c869a9748c8a31617dfddd3de0 matches
+
+Git blob comparison (d72434a and final test head, bytes, CR count, LF count, SHA256, re-encoded CRLF SHA):
+gate1-ac7-ac10.txt
+d72434a 20152 0 349 991eee6835725bcf2dcda4d9f1df1491fa47a893c7fa71673c73bd1930d28f34 1e00be9ec3fa89d23ede9e5d83bbe144890088cbc1a9e2b10b3f373f0f98ce5c
+HEAD 20152 0 349 991eee6835725bcf2dcda4d9f1df1491fa47a893c7fa71673c73bd1930d28f34 1e00be9ec3fa89d23ede9e5d83bbe144890088cbc1a9e2b10b3f373f0f98ce5c
+b98d824 CC-104: Gate 1 mutation check of AC7-AC10
+
+gate1-gate2-final-fixes.txt
+d72434a 7119 0 137 285dacf506728f006c730b915e1326fa0c858add069284a8977cd30aa6895e20 70cc305adf1c5805ed90e8bf0ac6b6fcd65c3578a4e6809b73d582095a91cbcd
+HEAD 7119 0 137 285dacf506728f006c730b915e1326fa0c858add069284a8977cd30aa6895e20 70cc305adf1c5805ed90e8bf0ac6b6fcd65c3578a4e6809b73d582095a91cbcd
+aa31727 CC-104: Gate 1 mutation check of the Gate 2 fixes
+
+
+Mutation dispositions. 60 single-site experiments, the command and output for each below.
+2 changed the build default while the test explicitly supplies a fetch year. 47 removed the actual
+fetch-year behavior and failed. 7 exposed a real test gap: appended figures hid a stale message
+from an endswith assertion. The strengthened check at 64986b7 caught the same mutation (48).
+37 changed the reported level to the injected frame. Four of five parameter cases failed; the one
+survivor supplied exactly the legitimate level, giving an identical value. 57 instead lets the mere
+presence of a forged frame suppress the legitimate level, and all five cases failed. The restored
+baseline ran 53 distinct targeted functions, 70 parameter cases.
+53 distinct targeted tests
+......................................................................   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 1 warning in 4.24s
+
+
+
+Current deterministic closure verification. Duplicate commands are run once per identical invocation,
+and every row they support is listed. The shared Python 3.12 interpreter uses this checkout's api via
+PYTHONPATH. pytest cache is disabled. An initial TC4 invocation hit Windows temporary-directory
+permissions in three tmp_path fixtures. The complete invocation with ordinary temporary-directory
+permissions passed (raw output below).
+
+Independent scripted probes (complete Python used, run from the detached test head with python -P):
+import asyncio, json, os, pathlib, sys
+sys.path[:0]=[str(pathlib.Path.cwd()/p) for p in ("api","api/tests","scripts")]
+from test_geography_completeness import _frame, _run
+from test_level_fidelity import _flow, COUNTY_REPORT, HARRIS
+from run_demo import is_answered
+
+async def main():
+    from test_execution_isolation import execute, COUNTY, STATE
+    neutral=await execute("population of Harris County, Texas",COUNTY)
+    blank=await execute("",COUNTY)
+    state=await execute("population of Harris County, Texas",STATE)
+    print("TC2/TC3 fixed county intent under absent wording: response equal",neutral==blank,"rows",len(blank["rows"]),"changed intent changes URLs",state["urls"]!=neutral["urls"])
+    search=("search_tables", {"question":"population"})
+    build=("build_url", {"table_id":"B01003"})
+    fetch=("fetch_data", {})
+    single=[search,("resolve_geography",{"places":["Texas"],"level":"state"}),build,fetch]
+    pairs={"places":["Springfield, IL","Chicago, IL"],"level":"place"}
+    matrix=[
+        ("AC4/TC5 unsupported level", "Find population", {"content":'{"level":"unpublished level"}'}, single),
+        ("AC5 absent given and invented state", "Poverty in tract 12 in Cook County", _frame("tract",["Cook County, Illinois"],["tract"],county_named=True,states_named=[]), [search]),
+        ("AC9/TC12 inferred qualifier occurs on another entity", "Compare the population of Springfield with Chicago, Illinois", _frame("place",["Springfield","Chicago, IL"],parents=pairs["places"],states_named=["IL"]), [search,("resolve_geography",pairs),build,fetch]),
+        ("AC9/TC12 control with bare comparison parents", "Compare the population of Springfield with Chicago, Illinois", _frame("place", ["Springfield","Chicago, IL"],parents=["Springfield","Chicago, IL"],states_named=["IL"]),[search,("resolve_geography",pairs),build,fetch]),
+        ("AC6/TC6 correct state fetch + incidental county unit", "Population of Texas", _frame("state",["Texas"],parents=["Texas"],listing=True,unit="county",states_named=["TX"]),single),
+    ]
+    from src import ask
+    original_pin, original_incomplete=ask.pin_tool_args,ask.incomplete
+    received=[]
+    def pin(name,args,plan,question=""):
+        received.append((name, question=="Population of Texas"))
+        return original_pin(name,args,plan,question)
+    async def check(record,*args):
+        received.append(("completeness",record.question=="Population of Texas"))
+        return await original_incomplete(record,*args)
+    ask.pin_tool_args,ask.incomplete=pin,check
+    await _run("Population of Texas",_frame("state",["Texas"],states_named=["TX"]),steps=single)
+    ask.pin_tool_args,ask.incomplete=original_pin,original_incomplete
+    print("AC1 production call-boundary probe; raw input equals original user words",received)
+    for name, question, reply, steps in matrix:
+        a,record,f,c=await _run(question,reply,steps=steps)
+        print(name, "report",reply["content"], "turns",[s[0] for s in steps],sep="\n")
+        print("report calls",len(c),"tools",[v["tool"] for v in record.timings],"warnings",[(w.code,len(w.candidates)) for w in a.warnings],"row count",len(a.rows),"fetches",len(f),"URL levels",[str(u).split("for=")[-1].split("&")[0] for u in a.urls])
+    import test_level_fidelity as fidelity
+    fixtures=fidelity._tools
+    def tools_with_alternative(record):
+        tools=fixtures(record)
+        original=tools["search_tables"].search
+        tools["search_tables"].search=lambda q,k=10: ([*original(q,k),"B17001"][:k] if "population" in q.casefold() else original(q,k))
+        return tools
+    fidelity._tools=tools_with_alternative
+    r,a=await _flow([("resolve_geography",{"level":"tract","places":[HARRIS]}),("resolve_geography",{"level":"county","places":[HARRIS]})], {**COUNTY_REPORT, "level":"tract","unit":"tract"})
+    print("TC9 requested tract with corrected county: real _flow; is_answered(expect_table B01003, expect_geo_level tract)")
+    print("unserved",sorted(r.intent.unserved()),"url",a.urls,"warnings",[(w.code,len(w.candidates)) for w in a.warnings],"plan geographies",[g.for_spec for g in a.plan.geographies],"alternatives",[i.table_id for i in a.alternatives],"scored answered",is_answered({"expect_table":"B01003","expect_geo_level":"tract"},status_code=200,body=a.model_dump(mode="json")))
+asyncio.run(main())
+
+Raw probe output:
+TC2/TC3 fixed county intent under absent wording: response equal True rows 1 changed intent changes URLs True
+AC1 production call-boundary probe; raw input equals original user words [('completeness', True), ('search_tables', True), ('resolve_geography', True), ('build_url', True), ('fetch_data', True)]
+AC4/TC5 unsupported level
+report
+{"level":"unpublished level"}
+turns
+['search_tables', 'resolve_geography', 'build_url', 'fetch_data']
+report calls 1 tools ['search_tables', 'resolve_geography', 'build_url', 'fetch_data'] warnings [] row count 1 fetches 1 URL levels ['state:48']
+AC5 absent given and invented state
+report
+{"parents": [], "unit": "tract", "listing": false, "level": "tract", "named": ["Cook County, Illinois"], "numbered": ["tract"], "states_named": [], "county_named": true}
+turns
+['search_tables']
+report calls 1 tools ['search_tables'] warnings [] row count 0 fetches 0 URL levels []
+AC9/TC12 inferred qualifier occurs on another entity
+report
+{"parents": ["Springfield, IL", "Chicago, IL"], "unit": "place", "listing": false, "level": "place", "named": ["Springfield", "Chicago, IL"], "numbered": [], "states_named": ["IL"], "county_named": false}
+turns
+['search_tables', 'resolve_geography', 'build_url', 'fetch_data']
+report calls 1 tools ['search_tables', 'resolve_geography', 'build_url', 'fetch_data'] warnings [] row count 2 fetches 2 URL levels ['place:72000', 'place:1714000']
+AC9/TC12 control with bare comparison parents
+report
+{"parents": ["Springfield", "Chicago, IL"], "unit": "place", "listing": false, "level": "place", "named": ["Springfield", "Chicago, IL"], "numbered": [], "states_named": ["IL"], "county_named": false}
+turns
+['search_tables', 'resolve_geography', 'build_url', 'fetch_data']
+report calls 1 tools [] warnings [('ambiguous_place', 3), ('geography_level_unverified', 0)] row count 0 fetches 0 URL levels []
+AC6/TC6 correct state fetch + incidental county unit
+report
+{"parents": ["Texas"], "unit": "county", "listing": true, "level": "state", "named": ["Texas"], "numbered": [], "states_named": ["TX"], "county_named": false}
+turns
+['search_tables', 'resolve_geography', 'build_url', 'fetch_data']
+report calls 1 tools ['search_tables', 'resolve_geography', 'build_url', 'fetch_data'] warnings [] row count 1 fetches 1 URL levels ['state:48']
+TC9 requested tract with corrected county: real _flow; is_answered(expect_table B01003, expect_geo_level tract)
+unserved ['tract'] url ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=county:201&in=state:48'] warnings [('geography_level_mismatch', 0)] plan geographies ['county:201'] alternatives ['B17001'] scored answered False
+
+
+
+AC1, TC2, TC3  uv run pytest -q api/tests/test_execution_isolation.py api/tests/test_geography_intent.py
+........................................................................ [ 57%]
+......................................................                   [100%]
+============================== warnings summary ===============================
+api/tests/test_execution_isolation.py::test_a_fixed_intent_executes_identically_under_neutral_rewordings
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+126 passed, 1 warning in 4.28s
+
+exit 0
+
+AC2  uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 18 (base 55, delta -37)
+
+All invariants held.
+
+
+exit 0
+git grep -nE 'def (detect_level|split_comparison|find_state|place_token|wants_acs1|requested_years|question_years|year_span)\\b|\\b(WILDCARD|WITHIN|_HAS_YEAR|_LISTING|_BY_COUNTY|_nation)\\b|\\b_(wrong|listing)_' HEAD -- api/src
+exit 1 (1 means no match)
+
+AC3  uv run pytest -q api/tests/test_geography_report.py api/tests/test_level_fidelity.py api/tests/test_finish.py
+........................................................................ [ 39%]
+........................................................................ [ 78%]
+.......................................                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_report.py::test_a_place_the_user_abbreviated_or_misspelled_still_counts_as_named[Poverty rate by tract in NYC-tract-named0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+183 passed, 1 warning in 4.28s
+
+exit 0
+
+AC4  uv run pytest -q api/tests/test_finish.py api/tests/test_geography_intent.py api/tests/test_level_repair.py
+........................................................................ [ 42%]
+........................................................................ [ 85%]
+.........................                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_finish.py::test_finish_tools_retries_fetch_after_a_failed_but_non_none_attempt
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+169 passed, 1 warning in 3.69s
+
+exit 0
+
+AC5  uv run pytest -q api/tests/test_geography_completeness.py api/tests/test_geography_intent.py
+........................................................................ [ 30%]
+........................................................................ [ 60%]
+........................................................................ [ 90%]
+.......................                                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_completeness.py::test_a_question_is_answerable_exactly_when_it_carries_what_its_level_needs[Population by tract-tract-named0-numbered0-False-lacks0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+239 passed, 1 warning in 4.82s
+
+exit 0
+
+AC6, TC7  uv run pytest -q api/tests/test_finish.py api/tests/test_level_fidelity.py -k "stands_over_a_one_parent_report or still_repairs_what_the_loop_never or not_covered_by_the_loops_stated_state or resolved_with_every_parent or carries_stands or resolved_again_when_the_loop_stopped or every_county_parent_must_be_carried or successful_state_fetch_still_repairs or two_parent_report_still_overrides or repair_is_kept_when_the_loop_resolved_nothing"
+...........                                                              [100%]
+============================== warnings summary ===============================
+api/tests/test_finish.py::test_listing_that_kept_one_parent_is_resolved_with_every_parent
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+11 passed, 108 deselected, 1 warning in 1.77s
+
+exit 0
+
+AC7  uv run pytest -q api/tests/test_level_fidelity.py -k "refused_first_call or report_never_asked_for or really_asked_for or no_reported_level_a_refused or counts_as_unserved"
+.......                                                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_level_fidelity.py::test_a_refused_first_call_the_model_then_corrects_leaves_no_level_warning[congressional district]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 56 deselected, 1 warning in 1.65s
+
+exit 0
+
+AC8  uv run pytest -q api/tests/test_ask_loop.py api/tests/test_guards.py -k "other_years or report_years or no_release or another_reason or plan_only_never_the_question or report_year_never_replaces or names_the_other_product or fetched_product or agrees_with_the_build or acs1_fallback or default_product or thinned or left_out"
+...............                                                          [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_the_shipped_fetch_tool_takes_years_from_the_plan_only_never_the_question_or_the_report
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+15 passed, 181 deselected, 1 warning in 2.48s
+
+exit 0
+
+AC9  uv run pytest -q api/tests/test_geography_intent.py -k "user_did_not_write or report_says_the_user_wrote or unique_name_resolves or listing_parent_is_checked or each_comparison_leg or no_state_to_drop or reaches_the_resolver or never_moves or records_that_a_state or records_the_state_the_model or shown_to_the_user or listing_over_several or tracts_in_one_named or shipped_resolver"
+.......................                                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_intent.py::test_a_state_the_user_did_not_write_cannot_settle_a_shared_name[written0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+23 passed, 85 deselected, 1 warning in 2.11s
+
+exit 0
+
+AC10  uv run pytest -q api/tests/test_geography_completeness.py -k "no_place or nation or missing_one_place or either_attempt or repaired_table_discovery or matching_several_places or matching_exactly_one_place or candidate_of_an_ambiguous"
+..............                                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_completeness.py::test_a_question_with_no_place_and_no_level_is_refused_before_any_tool_runs
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+14 passed, 117 deselected, 1 warning in 2.61s
+
+exit 0
+
+TC1  uv run pytest -q api/tests/test_geography_intent.py -k "listing"
+................                                                         [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_intent.py::test_a_listing_is_executed_from_its_fields_with_no_listing_words_anywhere
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+16 passed, 92 deselected, 1 warning in 3.10s
+
+exit 0
+
+TC4  uv run pytest -q api/tests/test_ask_tools.py api/tests/test_ask_loop.py api/tests/test_geography_completeness.py
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 93%]
+.....................                                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_tools.py::test_different_questions_reach_different_tables
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+309 passed, 1 warning in 4.09s
+exit 0
+
+TC5  uv run pytest -q api/tests/test_finish.py api/tests/test_level_repair.py api/tests/test_geography_intent.py
+........................................................................ [ 42%]
+........................................................................ [ 85%]
+.........................                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_finish.py::test_finish_tools_retries_fetch_after_a_failed_but_non_none_attempt
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+169 passed, 1 warning in 5.23s
+
+exit 0
+
+TC6  uv run pytest -q api/tests/test_finish.py::test_a_level_the_loop_stated_and_got_stands_over_a_one_parent_report
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_finish.py::test_a_level_the_loop_stated_and_got_stands_over_a_one_parent_report
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.67s
+
+exit 0
+
+TC8  uv run pytest -q api/tests/test_level_fidelity.py -k "refused_first_call or report_never_asked_for"
+....                                                                     [100%]
+============================== warnings summary ===============================
+api/tests/test_level_fidelity.py::test_a_refused_first_call_the_model_then_corrects_leaves_no_level_warning[congressional district]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 59 deselected, 1 warning in 3.10s
+
+exit 0
+
+TC9  uv run pytest -q api/tests/test_level_fidelity.py -k "really_asked_for or no_reported_level_a_refused"
+..                                                                       [100%]
+============================== warnings summary ===============================
+api/tests/test_level_fidelity.py::test_a_level_the_user_really_asked_for_stays_unmet_after_an_unrelated_success
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2 passed, 61 deselected, 1 warning in 2.86s
+
+exit 0
+
+TC10  uv run pytest -q api/tests/test_ask_loop.py api/tests/test_guards.py -k "other_years or report_years or no_release or another_reason or plan_only_never_the_question or report_year_never_replaces"
+........                                                                 [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_the_shipped_fetch_tool_takes_years_from_the_plan_only_never_the_question_or_the_report
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+8 passed, 188 deselected, 1 warning in 3.31s
+
+exit 0
+
+TC11  uv run pytest -q api/tests/test_guards.py -k "names_the_other_product or fetched_product or agrees_with_the_build or acs1_fallback or default_product or thinned or left_out"
+.........                                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_guards.py::test_a_thinned_series_names_the_years_it_left_out
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 107 deselected, 1 warning in 2.72s
+
+exit 0
+
+TC12  uv run pytest -q api/tests/test_geography_intent.py -k "user_did_not_write or report_says_the_user_wrote or unique_name_resolves or each_comparison_leg or reaches_the_resolver or never_moves or shown_to_the_user or records_the_state_the_model"
+..............                                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_intent.py::test_a_state_the_user_did_not_write_cannot_settle_a_shared_name[written0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+14 passed, 94 deselected, 1 warning in 2.90s
+
+exit 0
+
+TC13  uv run pytest -q api/tests/test_geography_completeness.py -k "no_place or nation or missing_one_place or either_attempt or repaired_table_discovery"
+...........                                                              [100%]
+============================== warnings summary ===============================
+api/tests/test_geography_completeness.py::test_a_question_with_no_place_and_no_level_is_refused_before_any_tool_runs
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+11 passed, 120 deselected, 1 warning in 2.71s
+
+exit 0
+
+Individual product mutations and isolated pytest output
+
+Mutation 1: Omit response margins
+api/src/ask.py
+- moe=moe_rows(rows)
++ moe=[]
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   IndexError: list index out of range
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:131: IndexError: list index out of range
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+1 failed, 1 warning in 1.28s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 2: Ignore the build year and always use latest
+api/src/tools.py
+- year = vintage if vintage is not None else self.latest_vintage(dataset)
++ year = self.latest_vintage(dataset)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_in_year_uses_that_vintage_not_latest
+BAD
+.                                                                        [100%]
+1 passed, 1 warning in 1.19s
+exit 0; restored SHA256 2528c3beb6ba54dc81791940fd6f2c578392ff03e5a887d676a38848ff77c8e0
+
+Mutation 3: Omit the universe guard
+api/src/guards.py
+-         universe_mismatch,
+
++ 
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_universe_mismatch_finishes_with_a_url
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert False
+     +  where False = any(<generator object test_universe_mismatch_finishes_with_a_url.<locals>.<genexpr> at 0x0000029419615970>)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:333: assert False
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_mismatch_finishes_with_a_url
+1 failed, 1 warning in 1.22s
+exit 1; restored SHA256 5676e75e04419256edc827be8a89bb6212aa9b6c556a52add63adc16f1edbe74
+
+Mutation 4: Suppress retained URLs when the fetch returned no rows
+api/src/fetch.py
+- return {"urls": [str(CensusURL(url)) for url in urls if url], **years}
++ return {"urls": [str(CensusURL(url)) for url in urls if url and record.rows], **years}
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_failed_fetch_still_returns_the_built_url
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert []
+     +  where [] = AskResponse(answer='The fetch failed.', urls=[], requested_years=[2024], attempted_years=[2024], succeeded_years=[], f...state': '48', 'county': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).urls
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:726: AssertionError: assert []
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_failed_fetch_still_returns_the_built_url
+1 failed, 1 warning in 1.35s
+exit 1; restored SHA256 927563c2bf75a1be9b919564755dc6fe659997c2ebdd8985c109e9b3cdb941ad
+
+Mutation 5: Omit comparison repair for consecutive single-place calls
+api/src/finish.py
+- (len(queries) >= 2 and not status.get("compare"))
++ False
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_sequential_single_place_calls_are_repaired_by_finish_tools
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ['place:19000', 'place:40516'] == ['place:48050...'place:19000']
+      
+      At index 0 diff: 'place:19000' != 'place:4805000'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1006: AssertionError: assert ['place:19000', 'place:40516'] == ['place:48050...'place:19000']
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_sequential_single_place_calls_are_repaired_by_finish_tools
+1 failed, 1 warning in 2.19s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 6: Treat a qualified refinement as another comparison leg
+api/src/geo.py
+- return [*queries[:-1], query]
++ return [*queries, query]
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_refining_an_ambiguous_single_place_is_not_mistaken_for_a_comparison
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ['place:70000...'place:75344'] == ['place:72000']
+      
+      At index 0 diff: 'place:70000' != 'place:72000'
+      Left contains 2 more items, first extra item: 'place:72000'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1066: AssertionError: assert ['place:70000...'place:75344'] == ['place:72000']
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refining_an_ambiguous_single_place_is_not_mistaken_for_a_comparison
+1 failed, 1 warning in 2.71s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 7: Keep the raw tool failure after successful recovery
+api/src/ask.py
+- if record.rows and failed:
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_answer_is_not_left_as_a_raw_tool_failure_after_recovery
+BAD
+.                                                                        [100%]
+1 passed, 1 warning in 2.98s
+exit 0; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 8: Replace raw tool failures even when recovery fetched no rows
+api/src/ask.py
+- if record.rows and failed:
++ if failed:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_answer_stays_a_visible_failure_when_recovery_also_fails
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'Recovered  d...nd URL below.' == 'build_url failed twice'
+      
+      - build_url failed twice
+      + Recovered  data after a retry; see the table and URL below.
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1176: AssertionError: assert 'Recovered  d...nd URL below.' == 'build_url failed twice'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_answer_stays_a_visible_failure_when_recovery_also_fails
+1 failed, 1 warning in 1.75s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 9: Use pool universe even when the requested vintage supplies its own
+api/src/ask.py
+- selected_universe = record.universe or str(selected.get("universe") or "")
++ selected_universe = str(selected.get("universe") or "")
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_universe_comes_from_the_requested_vintage
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'Total population' == 'Total population (2019)'
+      
+      - Total population (2019)
+      ?                 -------
+      + Total population
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1486: AssertionError: assert 'Total population' == 'Total population (2019)'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_comes_from_the_requested_vintage
+1 failed, 1 warning in 3.34s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 10: Suppress retained URLs when the fetch returned no rows
+api/src/fetch.py
+- return {"urls": [str(CensusURL(url)) for url in urls if url], **years}
++ return {"urls": [str(CensusURL(url)) for url in urls if url and record.rows], **years}
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_fetch_with_no_rows_still_returns_the_url
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert []
+     +  where [] = AskResponse(answer='No rows.', urls=[], requested_years=[2024], attempted_years=[2024], succeeded_years=[], failed_yea...state': '48', 'county': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).urls
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1519: AssertionError: assert []
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_fetch_with_no_rows_still_returns_the_url
+1 failed, 1 warning in 1.42s
+exit 1; restored SHA256 927563c2bf75a1be9b919564755dc6fe659997c2ebdd8985c109e9b3cdb941ad
+
+Mutation 11: Permit a further turn after two repeated tool failures
+api/src/ask.py
+- if not ok and record.consecutive_failures[name] >= 2:
++ if not ok and record.consecutive_failures[name] >= 3:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_aborted_loop_still_returns_every_contract_field
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   IndexError: pop from empty list
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1546: IndexError: pop from empty list
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_aborted_loop_still_returns_every_contract_field
+1 failed, 1 warning in 1.57s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 12: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_failing_split_call_never_fails_the_request
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ('could not be verified' in 'done')
+     +  where 'done' = AskResponse(answer='done', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], failed_years=[], omitt...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1599: AssertionError: assert ('could not be verified' in 'done')
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_failing_split_call_never_fails_the_request
+1 failed, 1 warning in 1.58s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 13: Suppress the report/build year warning
+api/src/guards.py
+-         year_mismatch,
+
++ 
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_a_report_year_never_replaces_the_year_the_loop_built
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'year_mismatch' in []
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1910: AssertionError: assert 'year_mismatch' in []
+E   AssertionError: assert 'year_mismatch' in []
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1910: AssertionError: assert 'year_mismatch' in []
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_report_year_never_replaces_the_year_the_loop_built[None]
+FAILED api/tests/test_ask_loop.py::test_a_report_year_never_replaces_the_year_the_loop_built[model_years1]
+2 failed, 1 warning in 1.37s
+exit 1; restored SHA256 5676e75e04419256edc827be8a89bb6212aa9b6c556a52add63adc16f1edbe74
+
+Mutation 14: Omit the computed total while retaining geocoded source rows
+api/src/guards.py
+- return warnings, combine_additive(rows)[1], extra, compared
++ return warnings, [], extra, compared
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_responses.py::test_ask_keeps_calculated_totals_separate_from_geocoded_rows
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   ValueError: not enough values to unpack (expected 1, got 0)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_responses.py:334: ValueError: not enough values to unpack (expected 1, got 0)
+E   ValueError: not enough values to unpack (expected 1, got 0)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_responses.py:334: ValueError: not enough values to unpack (expected 1, got 0)
+E   ValueError: not enough values to unpack (expected 1, got 0)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_responses.py:334: ValueError: not enough values to unpack (expected 1, got 0)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_responses.py::test_ask_keeps_calculated_totals_separate_from_geocoded_rows[none]
+FAILED api/tests/test_ask_responses.py::test_ask_keeps_calculated_totals_separate_from_geocoded_rows[after-fetch]
+FAILED api/tests/test_ask_responses.py::test_ask_keeps_calculated_totals_separate_from_geocoded_rows[before-fetch]
+3 failed, 1 warning in 3.52s
+exit 1; restored SHA256 5676e75e04419256edc827be8a89bb6212aa9b6c556a52add63adc16f1edbe74
+
+Mutation 15: Disable same-request NAME cache
+api/src/geo_list.py
+- @lru_cache(maxsize=8)
++ @lru_cache(maxsize=0)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [{'name': '2'}] == [{'name': '1'}]
+      
+      At index 0 diff: {'name': '2'} != {'name': '1'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_tools.py:1829: AssertionError: assert [{'name': '2'}] == [{'name': '1'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+1 failed, 1 warning in 1.35s
+exit 1; restored SHA256 042ea152f1d379fa65d4353756ee3e45f388ab921832929d362fc0d6fbee0240
+
+Mutation 16: Collapse vintages in the NAME cache
+api/src/geo_list.py
+- return listing(level, tuple(sorted(parts.items())), dataset, vintage)
++ return listing(level, tuple(sorted(parts.items())), dataset, 2024)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [{'name': '1'}] == [{'name': '2'}]
+      
+      At index 0 diff: {'name': '1'} != {'name': '2'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_tools.py:1829: AssertionError: assert [{'name': '1'}] == [{'name': '2'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+1 failed, 1 warning in 2.05s
+exit 1; restored SHA256 042ea152f1d379fa65d4353756ee3e45f388ab921832929d362fc0d6fbee0240
+
+Mutation 17: Omit the comparison-too-large warning
+api/src/guards.py
+- warnings.append(big)
++ pass
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_comparison_work.py::test_a_listing_too_large_to_pair_still_returns_its_rows_url_and_margins
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ('comparison_too_large' in [])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_comparison_work.py:253: AssertionError: assert ('comparison_too_large' in [])
+=========================== short test summary info ===========================
+FAILED api/tests/test_comparison_work.py::test_a_listing_too_large_to_pair_still_returns_its_rows_url_and_margins
+1 failed, 1 warning in 1.55s
+exit 1; restored SHA256 5676e75e04419256edc827be8a89bb6212aa9b6c556a52add63adc16f1edbe74
+
+Mutation 18: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_comparison_that_names_no_place_ends_with_a_message_and_no_national_fetch
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ('could not be verified' in 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.')
+     +  where 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.' = AskResponse(answer='Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.'...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:305: AssertionError: assert ('could not be verified' in 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.')
+E   AssertionError: assert ('could not be verified' in 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.')
+     +  where 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.' = AskResponse(answer='Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.'...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:305: AssertionError: assert ('could not be verified' in 'Nothing was fetched because no place was resolved. Name the place, with its state, and ask again.')
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_comparison_that_names_no_place_ends_with_a_message_and_no_national_fetch[report0]
+FAILED api/tests/test_geography_completeness.py::test_a_comparison_that_names_no_place_ends_with_a_message_and_no_national_fetch[report1]
+2 failed, 1 warning in 1.95s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 19: Omit missing-geography warning after attempted URL/fetch
+api/src/finish.py
+- if tried and not getattr(record, "geographies", None):
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_either_attempt_with_no_place_is_told_no_place_was_resolved
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert False
+     +  where False = <built-in method startswith of str object at 0x0000024AB7429860>('Nothing was fetched because no place was resolved')
+     +    where <built-in method startswith of str object at 0x0000024AB7429860> = 'done'.startswith
+     +      where 'done' = AskResponse(answer='done', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], failed_years=[], omitt...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:318: AssertionError: assert False
+E   AssertionError: assert False
+     +  where False = <built-in method startswith of str object at 0x0000024AB7429860>('Nothing was fetched because no place was resolved')
+     +    where <built-in method startswith of str object at 0x0000024AB7429860> = 'done'.startswith
+     +      where 'done' = AskResponse(answer='done', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], failed_years=[], omitt...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:318: AssertionError: assert False
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_either_attempt_with_no_place_is_told_no_place_was_resolved[build]
+FAILED api/tests/test_geography_completeness.py::test_either_attempt_with_no_place_is_told_no_place_was_resolved[fetch]
+2 failed, 1 warning in 3.43s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 20: Drop explicit national geography support
+api/src/geo.py
+- if for_level == "us":
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_the_nation_is_fetched_only_when_the_model_states_it
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert (0 == 1)
+     +  where 0 = len([])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:326: assert (0 == 1)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_the_nation_is_fetched_only_when_the_model_states_it
+1 failed, 1 warning in 1.39s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 21: Skip NAME ambiguity check before search
+api/src/finish.py
+- return await _check_names(record, geo, intent, named)
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_an_ambiguous_name_is_resolved_once_and_the_repair_does_not_guess_again
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ([{'tool': 'se..., 'ok': True}] == []
+      
+      Left contains 3 more items, first extra item: {'tool': 'search_tables', 'ms': 39.6, 'ok': True}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:350: AssertionError: assert ([{'tool': 'se..., 'ok': True}] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_an_ambiguous_name_is_resolved_once_and_the_repair_does_not_guess_again
+1 failed, 1 warning in 2.58s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 22: Skip NAME ambiguity check before search
+api/src/finish.py
+- return await _check_names(record, geo, intent, named)
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_place_name_matching_several_places_is_refused_with_its_candidates
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ([{'tool': 'se... 'ok': False}] == []
+      
+      Left contains 5 more items, first extra item: {'tool': 'search_tables', 'ms': 25.0, 'ok': True}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:371: AssertionError: assert ([{'tool': 'se... 'ok': False}] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_place_name_matching_several_places_is_refused_with_its_candidates
+1 failed, 1 warning in 1.75s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 23: Accept missing state provenance immediately
+api/src/geo_level.py
+- if self.states_named is None and any(
++ if False and any(
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_unavailable_state_provenance_is_repaired_before_search
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:390: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:390: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_unavailable_state_provenance_is_repaired_before_search[inferred]
+FAILED api/tests/test_geography_completeness.py::test_unavailable_state_provenance_is_repaired_before_search[explicit]
+2 failed, 1 warning in 2.17s
+exit 1; restored SHA256 f908db3027326e576266ec55211a21d5f1bd054f94a450bd522afe0d166e01e4
+
+Mutation 24: Fail open after an unavailable Census NAME check
+api/src/finish.py
+- return "The Census geography listing could not be checked. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_unreachable_name_listing_stops_before_table_search
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ([] == []
+      
+      Use -v to get more diff and [{'tool': 'se..., 'ok': True}] == []
+      
+      Left contains one more item: {'tool': 'search_tables', 'ms': 21.8, 'ok': True}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:406: AssertionError: assert ([] == []
+E   AssertionError: assert ([] == []
+      
+      Use -v to get more diff and [{'tool': 'se..., 'ok': True}] == []
+      
+      Left contains one more item: {'tool': 'search_tables', 'ms': 1.3, 'ok': True}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:406: AssertionError: assert ([] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_unreachable_name_listing_stops_before_table_search[listing]
+FAILED api/tests/test_geography_completeness.py::test_unreachable_name_listing_stops_before_table_search[geo_table]
+2 failed, 1 warning in 1.63s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 25: Remove the second report attempt
+api/src/finish.py
+- for _ in range(2):
++ for _ in range(1):
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_repaired_table_discovery_report_allows_search
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'The geograph...se try again.' == 'done'
+      
+      - done
+      + The geography of this request could not be verified. Please try again.
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:463: AssertionError: assert 'The geograph...se try again.' == 'done'
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_repaired_table_discovery_report_allows_search
+1 failed, 1 warning in 2.59s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 26: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_no_verdict_from_the_model_stops_before_search
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ('could not be verified' in 'done')
+     +  where 'done' = AskResponse(answer='done', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], failed_years=[], omitt...quested_years=[], geographies=[], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).answer
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:552: AssertionError: assert ('could not be verified' in 'done')
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_no_verdict_from_the_model_stops_before_search
+1 failed, 1 warning in 1.74s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 27: Remove the second report attempt
+api/src/finish.py
+- for _ in range(2):
++ for _ in range(1):
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_split_call_that_raises_anything_never_fails_the_request
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert ([1] == [1, 1]
+      
+      Right contains one more item: 1
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:565: assert ([1] == [1, 1]
+E   assert ([1] == [1, 1]
+      
+      Right contains one more item: 1
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:565: assert ([1] == [1, 1]
+E   assert ([1] == [1, 1]
+      
+      Right contains one more item: 1
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:565: assert ([1] == [1, 1]
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_split_call_that_raises_anything_never_fails_the_request[failure0]
+FAILED api/tests/test_geography_completeness.py::test_a_split_call_that_raises_anything_never_fails_the_request[failure1]
+FAILED api/tests/test_geography_completeness.py::test_a_split_call_that_raises_anything_never_fails_the_request[failure2]
+3 failed, 1 warning in 2.18s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 28: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_split_task_that_raised_returns_a_retry_message
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:577: assert (None)
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:577: assert (None)
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:577: assert (None)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_split_task_that_raised_returns_a_retry_message[failure0]
+FAILED api/tests/test_geography_completeness.py::test_a_split_task_that_raised_returns_a_retry_message[failure1]
+FAILED api/tests/test_geography_completeness.py::test_a_split_task_that_raised_returns_a_retry_message[failure2]
+3 failed, 1 warning in 1.31s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 29: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_an_expired_report_returns_before_any_search_or_fetch
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   asyncio.exceptions.CancelledError
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\tasks.py:520: asyncio.exceptions.CancelledError
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_an_expired_report_returns_before_any_search_or_fetch
+1 failed, 1 warning in 5.15s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 30: Allow tools after missing/invalid/timed-out evidence
+api/src/finish.py
+- return "The geography of this request could not be verified. Please try again."
++ return None
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_without_a_usable_report_only_a_pinned_plan_skips_the_check
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:604: assert (None)
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:604: assert (None)
+E   assert (None)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:604: assert (None)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_without_a_usable_report_only_a_pinned_plan_skips_the_check[None]
+FAILED api/tests/test_geography_completeness.py::test_without_a_usable_report_only_a_pinned_plan_skips_the_check[report1]
+FAILED api/tests/test_geography_completeness.py::test_without_a_usable_report_only_a_pinned_plan_skips_the_check[report2]
+3 failed, 1 warning in 1.18s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 31: Exclude declared parents from the named-places report
+api/src/finish.py
+- named=[*(named if isinstance(named, list) else []), *names]
++ named=[*(named if isinstance(named, list) else [])]
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_parents_the_model_lists_count_as_named_places
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert []
+     +  where [] = ExecutionRecord(pool=[], built_table='', built_pool=[], geography=None, geographies=[], url=None, table_id='', univers...w_overlapping_acs5=False, override=None, table_facts=None, published_vintages=None, retained_urls=[], retained_legs=[]).timings
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:649: AssertionError: assert []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_parents_the_model_lists_count_as_named_places
+1 failed, 1 warning in 1.51s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 32: Require a supplied state for every multi-parent listing
+api/src/geo.py
+-             args = (level, parent_level, dataset, year, entries)
++             if len(owners) > 1 and any("," not in owner for owner in owners):
+                return _fail("qualify the parents", wildcard=True)
+            args = (level, parent_level, dataset, year, entries)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_intent.py::test_a_shared_name_among_county_parents_returns_candidates_until_qualified
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (False)
+     +  where False = ResolveGeographyResult(specs=[], wildcard=True, legal=False, detail='qualify the parents', nested=True, compare=False, compare_count=0, inferred=False, refused=False, wider=False, ambiguous=False, state_supplied=False).ambiguous
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_intent.py:240: AssertionError: assert (False)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_intent.py::test_a_shared_name_among_county_parents_returns_candidates_until_qualified
+1 failed, 1 warning in 1.47s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 33: Require a supplied state for every multi-parent listing
+api/src/geo.py
+-             args = (level, parent_level, dataset, year, entries)
++             if len(owners) > 1 and any("," not in owner for owner in owners):
+                return _fail("qualify the parents", wildcard=True)
+            args = (level, parent_level, dataset, year, entries)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_intent.py::test_a_bare_state_name_among_several_parents_is_not_a_parent_with_its_state
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (False)
+     +  where False = ResolveGeographyResult(specs=[], wildcard=True, legal=False, detail='qualify the parents', nested=True, compare=False, compare_count=0, inferred=False, refused=False, wider=False, ambiguous=False, state_supplied=False).ambiguous
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_intent.py:471: AssertionError: assert (False)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_intent.py::test_a_bare_state_name_among_several_parents_is_not_a_parent_with_its_state
+1 failed, 1 warning in 2.52s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 34: Require a supplied state for every multi-parent listing
+api/src/geo.py
+-             args = (level, parent_level, dataset, year, entries)
++             if len(owners) > 1 and any("," not in owner for owner in owners):
+                return _fail("qualify the parents", wildcard=True)
+            args = (level, parent_level, dataset, year, entries)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_intent.py::test_unique_listing_parents_can_each_be_named_without_a_state
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (False)
+     +  where False = ResolveGeographyResult(specs=[], wildcard=True, legal=False, detail='qualify the parents', nested=True, compare=False, compare_count=0, inferred=False, refused=False, wider=False, ambiguous=False, state_supplied=False).compare
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_intent.py:824: AssertionError: assert (False)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_intent.py::test_unique_listing_parents_can_each_be_named_without_a_state
+1 failed, 1 warning in 1.82s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 35: Dispatch the first model turn before checking the report
+api/src/ask.py
+- if not turn_no and (
++ if turn_no == 1 and (
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_report.py::test_a_delayed_verdict_is_applied_before_search
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ([{'tool': 'se..., 'ok': True}] == []
+      
+      Left contains one more item: {'tool': 'search_tables', 'ms': 23.9, 'ok': True}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:128: AssertionError: assert ([{'tool': 'se..., 'ok': True}] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_delayed_verdict_is_applied_before_search
+1 failed, 1 warning in 1.93s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 36: Cancel a slow report before the permitted deadline
+api/src/finish.py
+- found = await asyncio.wait_for(split, SPLIT_WAIT_SECONDS)
+
++ found = await asyncio.wait_for(split, 0.01)
+
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_report.py::test_a_slow_split_call_is_not_cancelled_by_the_first_turn_wait
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == [['Ohio', 'Michigan']]
+      
+      Right contains one more item: ['Ohio', 'Michigan']
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:141: AssertionError: assert [] == [['Ohio', 'Michigan']]
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_slow_split_call_is_not_cancelled_by_the_first_turn_wait
+1 failed, 1 warning in 1.24s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 37: Allow untrusted frame to override the reported level
+api/src/finish.py
+- level=found.get("level"),
++ level=found.get("frame"),
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report
+BAD
+.FFFF                                                                    [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: ['tract'] != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: 5 != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: {'level': 'county'} != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[sent1]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[5]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[None]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[sent4]
+4 failed, 1 passed, 1 warning in 1.10s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 38: Exceed the six-second report deadline
+api/src/finish.py
+- SPLIT_WAIT_SECONDS = 6.0
++ SPLIT_WAIT_SECONDS = 9.0
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_report.py::test_the_report_has_a_bounded_deadline
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 9.0 <= 6
+     +  where 9.0 = finish.SPLIT_WAIT_SECONDS
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:289: assert 9.0 <= 6
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_the_report_has_a_bounded_deadline
+1 failed, 1 warning in 0.93s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 39: Drop the loop's requested level after a successful call
+api/src/geo_level.py
+- intent.levels = [*intent.levels[: legs - 1], *stated] if legs else stated
++ intent.levels = []
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_a_loop_whose_model_states_the_level_raises_no_level_warning
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == ['county']
+      
+      Right contains one more item: 'county'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:292: AssertionError: assert [] == ['county']
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_a_loop_whose_model_states_the_level_raises_no_level_warning
+1 failed, 1 warning in 1.12s
+exit 1; restored SHA256 f908db3027326e576266ec55211a21d5f1bd054f94a450bd522afe0d166e01e4
+
+Mutation 40: Forget an explicit execution refusal
+api/src/geo_level.py
+- "refused": bool(get("refused", False)),
++ "refused": False,
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_a_refused_level_stands_and_is_not_re_guessed_from_the_question
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert ({'legal': False, 'detail': "unknown geography level 'congressional district'; published here: state, county, place, tract, zip code tabulation area", 'nested': True, 'compare': False, ...} is not None and False is True)
+     +  where {'legal': False, 'detail': "unknown geography level 'congressional district'; published here: state, county, place, tract, zip code tabulation area", 'nested': True, 'compare': False, ...} = ExecutionRecord(pool=[{'table_id': 'B01003', 'title': 'Total Population', 'universe': 'Total population', 'members': [...w_overlapping_acs5=False, override=None, table_facts=None, published_vintages=None, retained_urls=[], retained_legs=[]).geo_status
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:324: assert ({'legal': False, 'detail': "unknown geography level 'congressional district'; published here: state, county, place, tract, zip code tabulation area", 'nested': True, 'compare': False, ...} is not None and False is True)
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_a_refused_level_stands_and_is_not_re_guessed_from_the_question
+1 failed, 1 warning in 1.34s
+exit 1; restored SHA256 f908db3027326e576266ec55211a21d5f1bd054f94a450bd522afe0d166e01e4
+
+Mutation 41: Turn a refinement into another leg
+api/src/geo.py
+- return [*queries[:-1], query]
++ return [*queries, query]
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_a_refinement_of_the_same_place_replaces_its_level_not_adds_a_leg
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == ['Springfield, Illinois']
+      
+      Right contains one more item: 'Springfield, Illinois'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:477: AssertionError: assert [] == ['Springfield, Illinois']
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_a_refinement_of_the_same_place_replaces_its_level_not_adds_a_leg
+1 failed, 1 warning in 1.48s
+exit 1; restored SHA256 fc702f21c2f3bfa797d48c8afce1197e4261ce53704ce276b009787c8ca4c716
+
+Mutation 42: Always redo a successful corrected state fetch
+api/src/finish.py
+- if stood and inside and intent.parent_level in {None, "state"}:
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_a_refused_call_the_report_never_asked_for_does_not_trigger_a_repair
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 3 == 2
+     +  where 3 = len([{'tool': 'resolve_geography', 'ms': 1.1, 'ok': True}, {'tool': 'resolve_geography', 'ms': 0.7, 'ok': True}, {'tool': 'resolve_geography', 'ms': 0.6, 'ok': True}])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:811: AssertionError: assert 3 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_a_refused_call_the_report_never_asked_for_does_not_trigger_a_repair
+1 failed, 1 warning in 1.43s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 43: Allow a state fetch to stand in for requested counties
+api/src/finish.py
+- served = bool(geos) and (asked is None or any(g.level == asked for g in geos))
++ served = bool(geos)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_a_successful_state_fetch_still_repairs_the_requested_county_listing
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ('state:48' == 'county:*'
+      
+      - county:*
+      + state:48)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:836: AssertionError: assert ('state:48' == 'county:*'
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_a_successful_state_fetch_still_repairs_the_requested_county_listing
+1 failed, 1 warning in 1.33s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 44: Drop unserved levels when the report states no level
+api/src/geo_level.py
+- else set(self.unmet)
++ else set()
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_level_fidelity.py::test_with_no_reported_level_a_refused_level_stays_flagged
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'geography_level_mismatch' in set()
+     +  where set() = _response_codes(AskResponse(answer='done\n\nB01003_001E: 4,838,303 (margin of error 123), Harris County, Texas (0500000US48201), acs5 ...state': '48', 'county': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False))
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_level_fidelity.py:848: AssertionError: assert 'geography_level_mismatch' in set()
+=========================== short test summary info ===========================
+FAILED api/tests/test_level_fidelity.py::test_with_no_reported_level_a_refused_level_stays_flagged
+1 failed, 1 warning in 1.97s
+exit 1; restored SHA256 f908db3027326e576266ec55211a21d5f1bd054f94a450bd522afe0d166e01e4
+
+Mutation 45: Hide the supplied wider-than-place tract boundary
+api/src/geo_within.py
+-         wider=True,
++         wider=False,
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_tracts_in_place.py::test_the_derived_url_reaches_the_user_at_tract_level_with_a_warning
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'geography_not_nested' in []
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_tracts_in_place.py:141: AssertionError: assert 'geography_not_nested' in []
+=========================== short test summary info ===========================
+FAILED api/tests/test_tracts_in_place.py::test_the_derived_url_reaches_the_user_at_tract_level_with_a_warning
+1 failed, 1 warning in 1.32s
+exit 1; restored SHA256 634f135829bc4af6571ed6fe16212a22add31f57d95aed70b211eb12e232b49a
+
+Mutation 46: Discard the original unserved tract level after lookup failure
+api/src/geo_level.py
+- (intent.unmet.discard if served else intent.unmet.add)(level)
++ intent.unmet.discard(level)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_tracts_in_place.py::test_a_county_listing_that_raises_leaves_the_tract_request_unserved_and_flagged
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert set() == {'tract'}
+      
+      Extra items in the right set:
+      'tract'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_tracts_in_place.py:252: AssertionError: assert set() == {'tract'}
+=========================== short test summary info ===========================
+FAILED api/tests/test_tracts_in_place.py::test_a_county_listing_that_raises_leaves_the_tract_request_unserved_and_flagged
+1 failed, 1 warning in 1.55s
+exit 1; restored SHA256 f908db3027326e576266ec55211a21d5f1bd054f94a450bd522afe0d166e01e4
+
+Mutation 47: Ignore fetch years explicitly supplied by the caller (mutant 2 addressed the build, not the fetch)
+api/src/fetch.py
+- requested = unique_years(list(years or []))
++ requested = []
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_in_year_uses_that_vintage_not_latest
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert '/data/2024/acs/acs5' == '/data/2022/acs/acs5'
+      
+      - /data/2022/acs/acs5
+      ?          ^
+      + /data/2024/acs/acs5
+      ?          ^
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:189: AssertionError: assert '/data/2024/acs/acs5' == '/data/2022/acs/acs5'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_in_year_uses_that_vintage_not_latest
+1 failed, 1 warning in 2.40s
+exit 1; restored SHA256 927563c2bf75a1be9b919564755dc6fe659997c2ebdd8985c109e9b3cdb941ad
+
+Mutation 48: Keep the raw tool failure after successful recovery
+api/src/ask.py
+- if record.rows and failed:
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_loop.py::test_answer_is_not_left_as_a_raw_tool_failure_after_recovery
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 'build_url failed twice' not in 'build_url f...l population'
+      
+      'build_url failed twice' is contained here:
+        build_url failed twice
+        
+        B01003_001E: 4,838,303 (margin of error 123), Harris County, Texas (0500000US48201), acs5 2024.
+        Universe: Total population
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_loop.py:1145: AssertionError: assert 'build_url failed twice' not in 'build_url f...l population'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_answer_is_not_left_as_a_raw_tool_failure_after_recovery
+1 failed, 1 warning in 1.55s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 49: TC7 remove same-state exception
+api/src/finish.py
+- if stood and inside and intent.parent_level in {None, "state"}:
++ if False:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_a_level_the_loop_stated_and_got_stands_over_a_one_parent_report
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ([{'parents': ...l': 'county'}] == []
+      
+      Left contains one more item: {'parents': ['Ohio'], 'parent_level': None, 'level': 'county'}
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:295: AssertionError: assert ([{'parents': ...l': 'county'}] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_a_level_the_loop_stated_and_got_stands_over_a_one_parent_report
+1 failed, 1 warning in 1.13s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 50: TC7 allow a two-parent request to stand
+api/src/finish.py
+- stood = len(parents) < 2 and served
++ stood = len(parents) < 3 and served
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_a_two_parent_report_still_overrides_the_loops_stated_level
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == [{'parents': ...l': 'county'}]
+      
+      Right contains one more item: {'parents': ['Ohio', 'Michigan'], 'parent_level': None, 'level': 'county'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:335: AssertionError: assert [] == [{'parents': ...l': 'county'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_a_two_parent_report_still_overrides_the_loops_stated_level
+1 failed, 1 warning in 1.24s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 51: TC7 ignore a county parent
+api/src/finish.py
+- if stood and inside and intent.parent_level in {None, "state"}:
++ if stood and inside:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_a_county_parent_or_another_state_is_not_covered_by_the_loops_stated_state
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == [{'parents': ...el': 'tract'}]
+      
+      Right contains one more item: {'parents': ['Dane County, WI'], 'parent_level': 'county', 'level': 'tract'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:317: AssertionError: assert [] == [{'parents': ...el': 'tract'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_a_county_parent_or_another_state_is_not_covered_by_the_loops_stated_state
+1 failed, 1 warning in 1.31s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 52: TC7 ignore a different state
+api/src/finish.py
+- if stood and inside and intent.parent_level in {None, "state"}:
++ if stood and intent.parent_level in {None, "state"}:
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_a_county_parent_or_another_state_is_not_covered_by_the_loops_stated_state
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == [{'parents': ...l': 'county'}]
+      
+      Right contains one more item: {'parents': ['Ohio'], 'parent_level': None, 'level': 'county'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:321: AssertionError: assert [] == [{'parents': ...l': 'county'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_a_county_parent_or_another_state_is_not_covered_by_the_loops_stated_state
+1 failed, 1 warning in 1.30s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 53: TC7 ignore an explicitly unmet requested level
+api/src/finish.py
+- and any(intent.levels) and not intent.unserved()
++ and any(intent.levels)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_a_one_parent_report_still_repairs_what_the_loop_never_stated_or_never_got
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: (['state'], {'county'})
+    assert [] == [{'parents': ...l': 'county'}]
+      
+      Right contains one more item: {'parents': ['Ohio'], 'parent_level': None, 'level': 'county'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:305: AssertionError: (['state'], {'county'})
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_a_one_parent_report_still_repairs_what_the_loop_never_stated_or_never_got
+1 failed, 1 warning in 0.94s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 54: TC7 suppress listing repair when the loop has no geography
+api/src/finish.py
+- if not (intent.parents and geo):
++ if not (intent.parents and geo and geos):
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_finish.py::test_an_unsupported_repair_is_kept_when_the_loop_resolved_nothing
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [] == [GeoSpec(leve...ounty': '*'})]
+      
+      Right contains one more item: GeoSpec(level='county', name='every county', geoid='', for_spec='county:*', in_spec='state:', dataset='acs5', vintage=0, codes={'county': '*'})
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_finish.py:365: AssertionError: assert [] == [GeoSpec(leve...ounty': '*'})]
+=========================== short test summary info ===========================
+FAILED api/tests/test_finish.py::test_an_unsupported_repair_is_kept_when_the_loop_resolved_nothing
+1 failed, 1 warning in 1.04s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 55: Reuse NAME cache across requests for the same API key
+api/src/geo_list.py
+- def request_name_listing(key: str)
++ @lru_cache(maxsize=8)
+def request_name_listing(key: str)
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert [{'name': '1'}] == [{'name': '3'}]
+      
+      At index 0 diff: {'name': '1'} != {'name': '3'}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_tools.py:1829: AssertionError: assert [{'name': '1'}] == [{'name': '3'}]
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_tools.py::test_name_listings_are_shared_only_within_a_request_and_vintage
+1 failed, 1 warning in 1.18s
+exit 1; restored SHA256 042ea152f1d379fa65d4353756ee3e45f388ab921832929d362fc0d6fbee0240
+
+Mutation 56: Recheck stronger table-discovery test after removing the retry
+api/src/finish.py
+- for _ in range(2):
++ for _ in range(1):
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_completeness.py::test_a_repaired_table_discovery_report_allows_search
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:463: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_repaired_table_discovery_report_allows_search
+1 failed, 1 warning in 1.23s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 57: A frame field suppresses the authoritative level: all five distinct parameter cases change
+api/src/finish.py
+- level=found.get("level"),
++ level=None if "frame" in found else found.get("level"),
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report
+GOOD
+FFFFF                                                                    [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+E   AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+      
+      Omitting 19 identical items, use -vv to show
+      Differing attributes:
+      ['level']
+      
+      Drill down into differing attribute level:
+        level: None != 'tract'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:262: AssertionError: assert GeoIntent(lev...ates_named=[]) == GeoIntent(lev...ates_named=[])
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[tract]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[sent1]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[5]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[None]
+FAILED api/tests/test_geography_report.py::test_a_frame_the_model_sends_is_never_the_report[sent4]
+5 failed, 1 warning in 1.67s
+exit 1; restored SHA256 2322a454f50a7c6e6fe1b80e462cb185b1b03787b93b38fd0ddc50b91ac9bf11
+
+Mutation 58: Fixed geography report must still produce fetched response rows
+api/src/ask.py
+- rows=rows,
+        combined_rows=
++ rows=[],
+        combined_rows=
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_execution_isolation.py::test_a_fixed_intent_executes_identically_under_neutral_rewordings
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert []
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_execution_isolation.py:91: assert []
+=========================== short test summary info ===========================
+FAILED api/tests/test_execution_isolation.py::test_a_fixed_intent_executes_identically_under_neutral_rewordings
+1 failed, 1 warning in 1.37s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 59: Clear selected table at fetch completion in the trace fixture
+api/src/ask.py
+-         record.rows = artifact.rows
++         record.table_id = ""
+        record.rows = artifact.rows
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_one.py::test_the_trace_shows_every_model_turn_and_tool_call_in_order
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert '' == 'B01003'
+      
+      - B01003
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_one.py:56: AssertionError: assert '' == 'B01003'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_one.py::test_the_trace_shows_every_model_turn_and_tool_call_in_order
+1 failed, 1 warning in 1.54s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Mutation 60: Omit the joined GEOID from the response summary
+api/src/ask.py
+- geoid=response_geoid(rows, fallback),
++ geoid="",
+$ python -m pytest -q -p no:cacheprovider --disable-warnings --tb=line api/tests/test_ask_one.py::test_the_summary_shows_the_answer_table_geoid_and_a_redacted_url
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 'geoid        : 0500000US48201' in '[model turn 1] says: -  | calls: search_tables({"question": "population of Harris County, Texas"})\n[model split] say...s : -\ntimings      : search_tables 70.5 ms ok; resolve_geography 2.2 ms ok; build_url 1.1 ms ok; fetch_data 1.8 ms ok'
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_ask_one.py:71: assert 'geoid        : 0500000US48201' in '[model turn 1] says: -  | calls: search_tables({"question": "population of Harris County, Texas"})\n[model split] say...s : -\ntimings      : search_tables 70.5 ms ok; resolve_geography 2.2 ms ok; build_url 1.1 ms ok; fetch_data 1.8 ms ok'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_one.py::test_the_summary_shows_the_answer_table_geoid_and_a_redacted_url
+1 failed, 1 warning in 1.27s
+exit 1; restored SHA256 f18a90e19fcec971e71960fa0a75a08a39fbb92662c6f74abb05ef406ed3dcd6
+
+Restored working tree: git diff --name-only -- api returned no paths. git diff abc60fb 64986b7 -- api/src returned no paths.
+AC1 FAIL Fixed-intent outputs held, but the call-boundary witness saw the original question in completeness and in dispatch argument preparation for resolve_geography, build_url and fetch_data.
+AC2 PASS All invariants held. Removed prose-reader and gate pattern search had no matches in api/src. Regex call sites fell from 55 to 18.
+AC3 FAIL The main loop and report share GeoIntent, but the two-place comparison lost the distinction between a written qualifier for Chicago and an inferred qualifier for Springfield. No state_inferred or ambiguous_place warning appeared.
+AC4 FAIL The report containing only an unpublished geography level was accepted after one report attempt. The ordinary loop fetched an unrelated state row before any bounded repair.
+AC5 FAIL For a numbered tract in Cook County, the report named Cook County, Illinois but states_named was empty and given absent. It passed completeness and ran table search after one attempt.
+AC6 PASS The real scripted loop kept a successful state fetch in one request when the split reported state as the requested level and county as an incidental listing unit. The requested-county test repaired the same state to county:* with two fetches. The repair-boundary mutations failed individually.
+AC7 PASS A corrected refusal produced no stale mismatch or extra repair. A genuinely unserved tract stayed flagged; the county plan and available B17001 table alternative stayed visible, and the scorer rejected the wrong-level answer.
+AC8 PASS Focused report-year/product disagreement, overlapping-vintage and loop/HTTP URL checks passed.
+AC9 FAIL The comparison named Springfield bare and Chicago with Illinois. When parents appended IL to both names, the global states_named list accepted the inference. Two places were fetched silently. Bare Springfield in parents produced three ambiguity candidates without a fetch.
+AC10 PASS The comparison and missing-place tests returned no national URL, rows or fetch; the explicit national request still fetched.
+TC1 PASS Structured listing requests used the declared child and parents without relying on a historical listing expression.
+TC2 PASS Fixed county intent under neutral wording and the empty string produced identical full responses, including one fetched row.
+TC3 PASS Changing only the structured level from county to state changed the URLs with identical wording.
+TC4 FAIL The ordinary modules passed, but the multi-place inferred qualifier suppressed ambiguity and the missing-given numbered-tract case ran table search. Both violate the boundary cases in this row.
+TC5 FAIL Missing reports stopped, but a fully unsupported split level did not enter bounded repair; the loop used an unrelated state and returned data.
+TC6 PASS For the correct state fetch plus a same-state county unit, run_ask produced one resolve, one fetch, one state:48 URL and one row with no warning.
+TC7 PASS Separate mutations removed the exception, accepted two parents, ignored a county parent, ignored a different state, dropped an unmet level, and suppressed repair without any loop geography. Each individual test failed. Another mutation ignored an explicitly requested county after a successful state fetch.
+TC8 PASS A refused execution level followed by the corrected call produced no stale level warning or extra repair.
+TC9 PASS A genuine unmet tract produced geography_level_mismatch with a county URL. The available B17001 candidate remained visible and the real scorer with expected tract returned False.
+TC10 PASS An invented report year did not replace the built year in the fetch or rendered URL, and the mismatch warning was present.
+TC11 PASS The built product stayed authoritative when the report disagreed, including the rendered URLs and applicable overlapping-vintage warning.
+TC12 FAIL An inferred Illinois qualifier silently selected Springfield when the separate Chicago leg explicitly named Illinois. The bare-parent control returned three ambiguity candidates and made no request.
+TC13 PASS Reports naming no geography produced no rows, URL or national request. The explicit national positive control fetched.
