@@ -148,18 +148,8 @@ async def test_a_malformed_parents_field_names_no_place_and_never_fails_the_requ
 ) -> None:
     reply = _reply("tract", [], ["tract"], parents=parents)
     response, record = await _ask("Poverty in tract 71 versus tract 305", reply)
-    assert STOPPED in response.answer  # nothing in a number, a string or an object is a place
+    assert "could not be verified" in response.answer and not response.urls
     assert record.timings == []
-
-
-@pytest.mark.parametrize("parents", [1, True, 2.5, "Kentucky", {"a": 1}])
-async def test_plan_split_reports_only_list_parents_as_named(parents: Any) -> None:
-    async def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> dict:
-        del messages, tools
-        return _reply("tract", [], ["tract"], parents=parents)
-
-    found = await plan_split("anything", complete)
-    assert found is not None and found.named == []
 
 
 # --- edges of the model's report: wrong types, empty, absent, adversarial ----------------------
@@ -204,7 +194,6 @@ async def test_a_tract_question_with_nothing_named_is_stopped_even_if_its_number
         ([], [], True),
         (["Ohio"], [], False),
         (["Dane County, Wisconsin"], [], False),
-        (["Ohio"], ["-"], False),  # a number with no word in it is not one the user wrote
     ],
 )
 async def test_an_empty_question_is_judged_on_the_report_alone(
@@ -214,16 +203,6 @@ async def test_an_empty_question_is_judged_on_the_report_alone(
     assert response.answer
     assert (STOPPED in response.answer) is stopped
     assert bool(record.timings) is not stopped
-
-
-JUNK = [5, None, True, 2.5, {"a": "Dane County, Wisconsin"}, ["Dane County, Wisconsin"]]
-
-
-async def test_entries_that_are_not_text_are_not_places_and_never_fail_the_request() -> None:
-    reply = _reply("tract", JUNK, [*TWO_TRACTS, *JUNK])
-    response, record = await _ask(TWO_TRACTS_QUESTION, reply)
-    assert STOPPED in response.answer
-    assert record.timings == []
 
 
 @pytest.mark.parametrize("level", [None])
@@ -408,7 +387,7 @@ async def test_a_question_that_asks_which_table_holds_something_is_not_refused(
     assert STOPPED not in response.answer
 
 
-@pytest.mark.parametrize("asks_for", ["data", None, 5, "tablesx"])
+@pytest.mark.parametrize("asks_for", ["data", None])
 async def test_anything_but_tables_is_a_question_for_data_and_is_still_refused(
     asks_for: Any,
 ) -> None:
@@ -416,13 +395,6 @@ async def test_anything_but_tables_is_a_question_for_data_and_is_still_refused(
     response, record = await _ask("Is the poverty rate in tract 71 above tract 305?", reply)
     assert STOPPED in response.answer
     assert record.timings == []
-
-
-@pytest.mark.parametrize("sent", ["tables", " Tables", 5, None, ["tables"]])
-async def test_plan_split_reports_asks_for_only_when_it_is_text(sent: Any) -> None:
-    found = await _split(_reply("tract", [], [], asks_for=sent))
-    assert found is not None
-    assert found.asks_for == (sent if isinstance(sent, str) else None)
 
 
 async def _ask_then_resolve(question: str, split_reply: dict[str, Any]) -> Any:

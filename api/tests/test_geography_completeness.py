@@ -266,7 +266,7 @@ async def test_a_question_that_names_no_years_runs_unless_the_report_says_it_spa
 
 async def test_a_report_with_no_parents_list_has_not_answered_the_place_question() -> None:
     assert (await _split(level="county")).answered_places is False
-    assert (await _split(parents="Ohio")).answered_places is False  # not a list
+    assert await _split(parents="Ohio") is None
     assert (await _split(parents=[])).answered_places is True
 
 
@@ -276,14 +276,6 @@ def test_the_report_gives_the_intent_its_trend_its_places_answer_and_the_states_
     assert intent.answered_places is True and intent.trend is True
     assert intent.states_named == ["OH", "Texas"]
     assert GeoIntent().states_named is None  # unknown until a report says otherwise
-
-
-async def test_only_a_true_flag_is_a_trend_and_only_a_list_of_strings_names_states() -> None:
-    sent = await _split(parents=["Ohio"], trend="yes", states_named=["OH", 5, "Ohio"])
-    assert sent.trend is False and sent.states_named == ["OH", "Ohio"]
-    bad = await _split(parents=["Ohio"], trend=True, states_named="OH")
-    assert bad.trend is True and bad.states_named is None
-    assert (await _split(parents=["Ohio"])).states_named is None  # unknown, never "none named"
 
 
 NO_PLACE_STEPS = [
@@ -518,6 +510,65 @@ async def test_a_report_may_use_a_published_level_outside_the_common_aliases() -
     assert calls == [1] and record.intent.level == level and record.timings
 
 
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        {"parents": {"name": "Ohio"}},
+        {"parents": ["Ohio", 5]},
+        {"parents": [" "]},
+        {"named": "Ohio"},
+        {"named": [None]},
+        {"numbered": "tract"},
+        {"numbered": None},
+        {"numbered": [True]},
+        {"numbered": ["-"]},
+        {"given": "state"},
+        {"given": None},
+        {"given": ["state", {}]},
+        {"given": ["invented"]},
+        {"states_named": "OH"},
+        {"states_named": None},
+        {"states_named": ["OH", 5]},
+        {"listing": "false"},
+        {"pointing": []},
+        {"county_named": 1},
+        {"trend": "yes"},
+        {"unit": []},
+        {"parent_level": {}},
+        {"asks_for": 1},
+        {"asks_for": "other"},
+        {"years": 2022},
+        {"years": [True, 2022]},
+        {"years": [1999, 2101]},
+        {"dataset": ["acs1"]},
+        {"dataset": "acs3"},
+    ],
+    ids=lambda fields: str(fields),
+)
+async def test_a_malformed_report_gets_one_repair_before_any_execution(malformed: dict) -> None:
+    base = json.loads(
+        _frame("tract", ["Dane County, Wisconsin"], ["tract"], given=["county"])["content"]
+    )
+    bad = {"content": json.dumps({**base, **malformed})}
+    steps = [
+        ("search_tables", {"question": "population"}),
+        ("resolve_geography", {"places": ["Ohio"], "level": "state"}),
+        ("build_url", {"table_id": "B01003"}),
+        ("fetch_data", {}),
+    ]
+    allowed = _frame("state", ["Ohio"])
+    for correction in (None, {"content": json.dumps(base)}, allowed):
+        response, record, fetched, calls = await _run(
+            "Population", bad, steps=steps, repaired_report=correction
+        )
+        assert len(calls) == 2
+        if correction is allowed:
+            assert len(fetched) == 1 and "for=state:39" in response.urls[0] and response.rows
+        else:
+            assert not record.timings and not fetched and not response.rows and not response.urls
+            assert ("state" if correction else "could not be verified") in response.answer
+
+
 async def test_a_multiplace_report_without_entity_provenance_needs_repair() -> None:
     attached = ["Springfield, IL", "Chicago, IL"]
     reply = _frame("place", [], parents=attached, states_named=["IL"])
@@ -551,10 +602,91 @@ async def test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_nam
     assert not record.timings and not fetched and not response.rows and not response.urls
 
 
+@pytest.mark.parametrize("listing", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("attached", [False, True])
+async def test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg(
+    listing: bool, reverse: bool, attached: bool
+) -> None:
+    name = "Cook County" if listing else "Springfield"
+    written = [name, name + ", IL"]
+    offered = [written[1] if attached else written[0], written[1]]
+    if reverse:
+        written.reverse()
+        offered.reverse()
+    level = "tract" if listing else "place"
+    report = _frame(
+        level,
+        written,
+        parents=offered,
+        states_named=["IL"],
+        listing=listing,
+        unit=level,
+        parent_level="county" if listing else None,
+    )
+    response, record, fetched, calls = await _run("Population in two areas", report)
+    warning = next(w for w in response.warnings if w.code == "ambiguous_place")
+    assert len(warning.candidates) > 1 and record.geo_status["state_supplied"] is attached
+    assert len(calls) == 1 and not record.timings and not fetched and not response.urls
+
+
+@pytest.mark.parametrize("listing", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+async def test_two_qualified_namesakes_require_two_distinct_execution_legs(
+    listing: bool, reverse: bool
+) -> None:
+    name, other = ("Cook County", "GA") if listing else ("Springfield", "MO")
+    written = [name + ", IL", name + ", " + other]
+    if reverse:
+        written.reverse()
+    level = "tract" if listing else "place"
+
+    def frame(legs: list[str]) -> dict:
+        return _frame(
+            level,
+            written,
+            parents=legs,
+            states_named=["IL", other],
+            listing=listing,
+            unit=level,
+            parent_level="county" if listing else None,
+        )
+
+    duplicates = [written[0]] * 2
+    args = {"parents": duplicates, "parent_level": "county"} if listing else {"places": duplicates}
+    steps = [
+        ("search_tables", {"question": "population"}),
+        ("resolve_geography", {"level": level, **args}),
+        ("build_url", {"table_id": "B01003"}),
+        ("fetch_data", {}),
+    ]
+    response, record, fetched, calls = await _run(
+        "Population", frame(duplicates), repaired_report=frame(written), steps=steps
+    )
+    assert len(calls) == 2 and not record.geo_status["state_supplied"]
+    assert len(set(fetched)) == len(fetched) == 2 and len(set(response.urls)) == 2
+    assert {g.codes["state"] for g in response.plan.geographies} == {
+        "17",
+        "13" if listing else "29",
+    }
+
+
 async def test_a_nation_the_model_states_is_not_a_missing_place() -> None:
     response, record, fetched = await _ask("Total population of the nation", _frame("us", []))
     assert STOPPED not in response.answer
     assert record.timings  # the loop ran
+
+
+@pytest.mark.parametrize("states", [("IL", "MO"), ("MO", "IL")])
+async def test_two_separate_resolve_calls_keep_distinct_namesakes(states: tuple[str, str]) -> None:
+    names = [f"Springfield, {state}" for state in states]
+    steps = [("search_tables", {"question": "population"})]
+    steps.extend(("resolve_geography", {"places": [name], "level": "place"}) for name in names)
+    response, _, fetched, _ = await _run(
+        "Population", _frame("place", names, states_named=list(states)), steps=steps
+    )
+    assert len(set(fetched)) == 2
+    assert {g.codes["state"] for g in response.plan.geographies} == {"17", "29"}
 
 
 async def test_a_report_that_names_a_level_but_no_place_is_a_listing_not_a_refusal() -> None:
@@ -782,7 +914,7 @@ async def test_the_split_report_always_carries_the_level_and_the_places_it_found
 
 @pytest.mark.parametrize(
     ("sent", "reported"),
-    [(True, True), (False, False), ("true", False), (1, False), (None, False), ([True], False)],
+    [(True, True), (False, False)],
 )
 async def test_a_county_is_named_only_when_the_model_says_true_and_nothing_else(
     sent: Any, reported: bool
@@ -808,45 +940,10 @@ async def test_a_multi_parent_listing_report_carries_parents_unit_and_frame() ->
     assert found.named == []  # the report supplied these as listing parents only
 
 
-@pytest.mark.parametrize("sent", ["false", "true", "yes", 1, 0, None, [True]])
-async def test_only_a_true_listing_flag_makes_the_places_a_listing(sent: Any) -> None:
-    found = await _split(parents=["Ohio", "Michigan"], unit="county", listing=sent, level="county")
-    assert found is not None
-    assert (found.parents, found.unit) == ([], None)  # a string is not the model saying yes
-    assert found.places == ["Ohio", "Michigan"]
-
-
 async def test_the_report_carries_the_dataset_and_years_the_model_stated() -> None:
     found = await _split(level="county", dataset="acs1", years=[2018, 2019, 2020])
     assert found is not None
     assert (found.dataset, found.years) == ("acs1", [2018, 2019, 2020])
-
-
-@pytest.mark.parametrize("dataset", ["ACS1", "1-year", "acs3", 1, True, None, ["acs1"]])
-async def test_a_dataset_that_is_not_a_published_product_name_is_not_reported(dataset: Any) -> None:
-    found = await _split(level="county", dataset=dataset)
-    assert found is not None and found.dataset is None
-
-
-@pytest.mark.parametrize(
-    ("sent", "kept"),
-    [
-        ([True, 2022, "2021", 2020.0, None, [2019], 2018], [2022, 2018]),
-        (
-            [10**30, -(10**7), 1999, 2101, 2000, 2100],
-            [2000, 2100],
-        ),  # a year the loop could never walk
-        ("2022", []),
-        (2022, []),
-        ({"2022": 1}, []),
-        (None, []),
-    ],
-)
-async def test_only_whole_numbers_count_as_the_years_the_model_stated(
-    sent: Any, kept: list[int]
-) -> None:
-    found = await _split(level="county", years=sent)
-    assert found is not None and found.years == kept
 
 
 async def test_one_parent_is_a_listing_and_still_a_frame() -> None:
@@ -855,13 +952,6 @@ async def test_one_parent_is_a_listing_and_still_a_frame() -> None:
     )
     assert found is not None and found.parents == ["Dane County, Wisconsin"]
     assert found.named == []  # an execution parent is not an independent user-named identifier
-
-
-async def test_places_of_the_wrong_type_are_ignored_not_iterated() -> None:
-    found = await _split(
-        unit="county", listing=False, level="county", named="Wisconsin", numbered=7
-    )
-    assert found == _shape(level="county")
 
 
 # --- a valid question is not refused: it still fetches, and its comparison carries the margins ---
@@ -1046,9 +1136,7 @@ async def test_a_question_that_asks_which_table_holds_something_may_point_at_a_p
 
 async def test_the_split_report_carries_pointing_as_a_flag_and_nothing_else() -> None:
     assert await _split(level="county", pointing=True) == _shape(level="county", pointing=True)
-    for sent in ("my county", 7, None, ["my county"]):
-        found = await _split(level="county", pointing=sent)
-        assert found is not None and found.pointing is False
+    assert await _split(level="county", pointing=False) == _shape(level="county")
 
 
 # --- the intent the split report fills: what each field carries, and when ----------------------
@@ -1083,14 +1171,11 @@ async def test_places_are_reported_for_a_comparison_and_parents_only_for_a_listi
 )
 async def test_a_listing_needs_parents_and_a_unit_it_can_split(sent: dict[str, Any]) -> None:
     found = await _split(listing=True, **sent)
-    assert found is not None
-    assert (found.places, found.parents, found.unit, found.parent_level) == ([], [], None, None)
-
-
-@pytest.mark.parametrize("level", [7, ["state"], {"a": 1}, None])
-async def test_a_parent_level_that_is_not_text_is_not_reported(level: Any) -> None:
-    found = await _split(parents=["Ohio"], unit="county", listing=True, parent_level=level)
-    assert found is not None and found.parents == ["Ohio"] and found.parent_level is None
+    if sent["parents"]:
+        assert found is None
+    else:
+        assert found is not None
+        assert (found.places, found.parents, found.unit, found.parent_level) == ([], [], None, None)
 
 
 async def test_the_report_incomplete_reads_stays_on_the_record_for_the_guards() -> None:

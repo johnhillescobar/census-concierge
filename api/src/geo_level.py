@@ -5,8 +5,9 @@ as unverified, never guessed quietly."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import Any
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field
 
 from src.census_url import CensusURL
 from src.contract import AskWarning, GeoSpec
@@ -83,8 +84,36 @@ def declared_levels(args: dict[str, Any]) -> list[str | None]:
     return [level_name(args.get("level"))] * legs
 
 
-@dataclass
-class GeoIntent:
+class _GeographyFields(BaseModel):
+    level: str | None = None
+    named: list[str] = []
+    numbered: list[str] = []
+    given: list[str] | None = None
+    asks_for: str | None = None
+    county_named: bool = False
+    pointing: bool = False
+    parents: list[str] = []
+    unit: str | None = None
+    parent_level: str | None = None
+    dataset: Literal["acs1", "acs5"] | None = None
+    years: list[Annotated[int, Field(ge=2000, le=2100)]] = []
+    trend: bool = False
+    states_named: list[str] | None = None
+
+    @staticmethod
+    def qualifiers(entry: str, names: list[str]) -> set[tuple[str, str] | None]:
+        return {
+            state_of(n) if "," in n else None for n in names if name_token(n) == name_token(entry)
+        }
+
+
+class SplitReport(_GeographyFields):
+    listing: bool = False
+    given: list[str] = []
+    states_named: list[str] = []
+
+
+class GeoIntent(_GeographyFields):
     """What the model asked for, in one place, from both of its reports. It holds requests, never
     results: what ran is `record.geographies`, what the lookup guessed is `geo_status["inferred"]`,
     and a value code supplies is never written here. The loop's own resolve_geography calls fill
@@ -92,26 +121,12 @@ class GeoIntent:
     resolved, so a repair resolve can reset it); the split call fills the second, read once by
     `adopt`."""
 
-    levels: list[str | None] = field(default_factory=list)  # one per leg the model stated, null too
-    legs: list[str] = field(default_factory=list)  # single-place legs resolved so far
-    unmet: set[str] = field(default_factory=set)  # stated, and not later served by a legal call
+    levels: list[str | None] = []  # one per leg the model stated, null too
+    legs: list[str] = []  # single-place legs resolved so far
+    unmet: set[str] = set()  # stated, and not later served by a legal call
     reported: bool = False
-    level: str | None = None
-    named: list[Any] = field(default_factory=list)
-    numbered: list[Any] = field(default_factory=list)
-    given: list[Any] | None = None
-    asks_for: str | None = None
-    county_named: bool = False
-    pointing: bool = False
-    places: list[str] = field(default_factory=list)
-    parents: list[str] = field(default_factory=list)
-    unit: str | None = None
-    parent_level: str | None = None
-    dataset: str | None = None  # acs1 or acs5, as the report stated it
-    years: list[int] = field(default_factory=list)  # end years the report stated
+    places: list[str] = []
     answered_places: bool = False  # the report answered the place question (it sent a parents list)
-    trend: bool = False  # the report says the question covers several years or a change
-    states_named: list[str] | None = None  # states the question itself writes; None = unknown
 
     @property
     def tables_only(self) -> bool:
@@ -125,8 +140,7 @@ class GeoIntent:
         if self.numbered and self.given is None:
             return False
         if self.states_named is None and any(
-            isinstance(name, str)
-            and ("," in name or not (state_of(name) or fips_state(name) or name.isdigit()))
+            "," in name or not (state_of(name) or fips_state(name) or name.isdigit())
             for name in [*self.named, *self.parents, *self.places]
         ):
             return False  # unknown provenance cannot establish an unqualified name
@@ -136,11 +150,9 @@ class GeoIntent:
         """States explicitly attached to this entity in the independent report."""
         places = self.parents or self.places
         names = self.named or (places if len(places) == 1 else [])
-        qualified = {
-            state_of(n)
-            for n in names
-            if isinstance(n, str) and "," in n and name_token(n) == name_token(entry)
-        }
+        qualified = self.qualifiers(entry, names)
+        if None in qualified:  # a bare occurrence still needs a cross-state NAME lookup
+            return []
         return [s for s in self.states_named or [] if state_of(s) in qualified]
 
     def unserved(self) -> set[str]:

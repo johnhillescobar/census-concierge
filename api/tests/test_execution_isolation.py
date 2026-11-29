@@ -42,7 +42,7 @@ FRAME = {
     "named": [],
     "numbered": [],
     "asks_for": "data",
-    "pointing": [],
+    "pointing": False,
 }
 
 NEUTRAL = [

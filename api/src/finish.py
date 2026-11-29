@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -12,7 +11,15 @@ from langchain_core.tools import BaseTool
 
 from src.contract import clauses_from_geoid
 from src.geo import ResolveGeographyTool
-from src.geo_level import LEVELS, GeoIntent, geo_status, intent_of, level_name, unanswered
+from src.geo_level import (
+    LEVELS,
+    GeoIntent,
+    SplitReport,
+    geo_status,
+    intent_of,
+    level_name,
+    unanswered,
+)
 from src.geo_list import fips_state, state_of
 
 Dispatch = Callable[..., Awaitable[str]]
@@ -54,7 +61,6 @@ _SPLIT_PARENTS = (
 )
 
 _SPLIT_UNITS = frozenset({"county", "tract", "block group", "zcta", "place"})
-_PRODUCTS = ("acs1", "acs5")  # a tuple: a model can send a list, and a set would need it hashable
 SPLIT_WAIT_SECONDS = 6.0  # the call normally finishes beside the loop; never delay an answer more
 
 
@@ -101,46 +107,41 @@ async def plan_split(
             [],
         )
         raw = str(turn.get("content") or "")
-        found = json.loads(raw[raw.index("{") : raw.rindex("}") + 1])
-        names, unit = found.get("parents"), str(found.get("unit") or "")
+        found = SplitReport.model_validate_json(raw, strict=True)
     except Exception:  # noqa: BLE001 - a failed repair must never fail the answer
         return None
-    named, numbered = found.get("named"), found.get("numbered")
-    names = names if isinstance(names, list) else []  # a model can send anything; use only lists
-    names = list(
-        {
-            n.strip().casefold(): n.strip() for n in names if isinstance(n, str) and n.strip()
-        }.values()
-    )
-    wants_rows = found.get("listing") is True  # a string or a number is not the model saying yes
-    listing = bool(names) and wants_rows and unit in _SPLIT_UNITS
-    named = named if isinstance(named, list) else []
-    if not named and len(names) > 1 and found.get("states_named") and any("," in n for n in names):
+    if any(not _unit(n) for n in found.numbered) or any(not n.strip() for n in found.parents):
         return None
-    up, years = found.get("parent_level"), found.get("years")
-    states = found.get("states_named")
-    return GeoIntent(
+    if any(level_name(n) not in {"state", "county", "tract"} for n in found.given or []):
+        return None
+    if found.asks_for is not None and found.asks_for.strip().casefold() not in {"tables", "data"}:
+        return None
+    if (
+        not found.named
+        and len(found.parents) > 1
+        and found.states_named
+        and any("," in n for n in found.parents)
+    ):
+        return None
+    if found.listing and found.parents and found.unit not in _SPLIT_UNITS:
+        return None
+    names = list({n.strip().casefold(): n.strip() for n in found.parents}.values())
+    # Every explicitly qualified namesake must survive the split into execution legs.
+    for leg in names:
+        written = found.qualifiers(leg, found.named)
+        if len(written) > 1 and None not in written and written != found.qualifiers(leg, names):
+            return None
+    listing = bool(names) and found.listing
+    return GeoIntent.model_construct(
+        **found.model_dump(
+            exclude_unset=True, exclude={"parents", "listing", "unit", "parent_level"}
+        ),
         reported=True,
-        dataset=found["dataset"] if found.get("dataset") in _PRODUCTS else None,
-        years=[y for y in years if type(y) is int and 2000 <= y <= 2100]
-        if isinstance(years, list)
-        else [],
-        level=found.get("level"),
-        named=named,
-        numbered=numbered if isinstance(numbered, list) else [],
-        given=found["given"] if isinstance(found.get("given"), list) else None,
-        asks_for=found.get("asks_for") if isinstance(found.get("asks_for"), str) else None,
-        county_named=found.get("county_named") is True,
-        pointing=found.get("pointing") is True,
-        places=names if names and not wants_rows else [],
+        places=[] if found.listing else names,
         parents=names if listing else [],
-        unit=unit if listing else None,
-        parent_level=up if listing and isinstance(up, str) else None,
-        answered_places=isinstance(found.get("parents"), list),
-        trend=found.get("trend") is True,
-        states_named=[x for x in states if isinstance(x, str)]
-        if isinstance(states, list)
-        else None,
+        unit=found.unit if listing else None,
+        parent_level=found.parent_level if listing else None,
+        answered_places="parents" in found.model_fields_set,
     )
 
 
@@ -171,6 +172,7 @@ async def split_beside(
             feedback = (
                 " Correct the previous report. Give a published level or null, each entity with"
                 " its own written qualifier, and the given parent levels for numbered units."
+                " Use arrays of strings for entities and levels, integer years, and boolean flags."
             )
         return None
 
@@ -308,7 +310,8 @@ async def _check_names(
     level = level_name(intent.parent_level if intent.parents else intent.level)
     if level not in {None, "county", "place"}:
         return None
-    for entity in dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED]):
+    entities = dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED])
+    for entity in sorted(entities, key=lambda n: "," in n):  # check an actually bare leg first
         state = state_of(entity)
         if state and (
             ("," not in entity and level not in {"county", "place"})

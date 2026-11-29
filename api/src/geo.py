@@ -57,8 +57,11 @@ def _unclear(
 
 def _compare_result(
     specs: list[GeoSpec], extra: list[GeoSpec], inferred: bool, supplied: bool
-) -> ResolveGeographyResult:
-    return ResolveGeographyResult(
+) -> Reply:
+    if len({(s.for_spec, s.in_spec) for s in specs}) != len(specs):
+        return _fail("comparison legs must resolve to distinct geographies")
+    summary = " vs ".join(spec.for_spec for spec in specs)
+    return f"{len(specs)} geographies: {summary}", ResolveGeographyResult(
         specs=specs + extra,
         wildcard=False,
         legal=True,
@@ -100,15 +103,10 @@ def nests_in(child: str, parent: str, entries: list[GeoLevel]) -> bool:
 
 
 def track_geo_query(queries: list[str], query: str) -> list[str]:
-    """Append `query` as a new comparison leg, or replace the last entry if
-    it only adds a state/qualifier to the SAME name ("Springfield" ->
-    "Springfield, Illinois") -- matched by the name before any comma, not a
-    bare substring (which would also, wrongly, match "New York" against
-    "New York City, NY", a different place)."""
-    if queries:
-        head = query.split(",", 1)[0].strip().casefold()
-        prior_head = queries[-1].split(",", 1)[0].strip().casefold()
-        if head == prior_head:
+    """Keep distinct named legs, replacing a repeated name when the model qualifies it."""
+    if queries and name_token(queries[-1]) == name_token(query):
+        old, new = state_of(queries[-1]), state_of(query)
+        if not (old and new and old != new):
             return [*queries[:-1], query]
     return [*queries, query]
 
@@ -121,11 +119,6 @@ def _stated(level: str | None, entries: list[GeoLevel]) -> tuple[str | None, Rep
     names = ", ".join(dict.fromkeys(entry.name for entry in entries))
     detail, refusal = _fail(f"unknown geography level {level!r}; published here: {names}")
     return None, (detail, refusal.model_copy(update={"refused": True}))
-
-
-def _only_state(entry: str) -> bool:
-    """The entry is the state itself ("New York"), not a place that lies in it ("New York, NY")."""
-    return "," not in entry
 
 
 def _spec(row: dict[str, str], dataset: str, year: int) -> GeoSpec:
@@ -210,7 +203,7 @@ class ResolveGeographyTool(BaseTool):
                 any(h.inferred for _d, h in picks),
                 any(h.state_supplied for _d, h in picks),
             )
-            return f"{len(specs)} wildcard geographies", _compare_result(specs, extra, flag, said)
+            return _compare_result(specs, extra, flag, said)
         if levels and (len(legs) < 2 or len(levels) != len(legs)):
             return _fail("levels pairs with two or more places, one entry each")
         if len(legs) >= 2:
@@ -229,11 +222,8 @@ class ResolveGeographyTool(BaseTool):
                 return _fail(f"a comparison needs every place; could not resolve {', '.join(lost)}")
             specs = [hit.specs[0] for hit in hits]
             extra = [row for hit in hits for row in hit.specs[1:]]
-            summary = " vs ".join(spec.for_spec for spec in specs)
             inferred, said = any(h.inferred for h in hits), any(h.state_supplied for h in hits)
-            return f"{len(specs)} geographies: {summary}", _compare_result(
-                specs, extra, inferred, said
-            )
+            return _compare_result(specs, extra, inferred, said)
         if not legs and level_name(level) != "us":
             return _fail(
                 "name the place in places (parents for a listing); level 'us' is the nation; "
@@ -267,7 +257,7 @@ class ResolveGeographyTool(BaseTool):
             state = state_of(owner) if "," in owner or parent == "state" else None
             if "," in owner and parent != "state":
                 state, dropped = self._written(owner, state)
-            if parent == "state" and (state is None or not _only_state(owner)):
+            if parent == "state" and (state is None or "," in owner):
                 return _fail(
                     f"{owner!r} is not a state; send parent_level for what it is",
                     wildcard=True,
@@ -352,7 +342,7 @@ class ResolveGeographyTool(BaseTool):
         if "," in entry and for_level not in {"state", ZCTA}:
             state, dropped = self._written(entry, state)
         if for_level is None:
-            for_level = "state" if state and _only_state(entry) else "place"
+            for_level = "state" if state and "," not in entry else "place"
         in_parts: dict[str, str] = {}
         if for_level != "state" and state is not None:
             if not nests_in(for_level, "state", entries):
