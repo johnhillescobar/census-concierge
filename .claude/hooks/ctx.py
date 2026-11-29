@@ -73,7 +73,8 @@ def session_start() -> None:
 
 
 def newest_rows(transcript: object) -> list[str]:
-    """The transcript's last TAIL bytes as rows, newest first; none if it cannot be read."""
+    """The rows that start in the transcript's last TAIL bytes, newest first (every row when the
+    file is at most TAIL + 1 bytes, since the read then starts at byte 0); none if unreadable."""
     if not transcript or not isinstance(transcript, str):
         return []
     try:
