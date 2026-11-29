@@ -113,12 +113,16 @@ reviewer = "no cold review read this row's evidence: it was written after the sp
 
 [[row]]
 id = "AC8"
-status = "FAIL"
+status = "PASS"
 command = 'uv run python scripts/jira_fetch.py issue CC-N --md; uv run python scripts/closure.py check evidence/closure/CC-N.toml --pre-merge (at each handoff)'
 expected = "one small ticket: pre-flight and implement in one host, gates in another, no status or plan file created, owner needed only at the three points"
-observed = "CC-151: pre-flight and implement in Claude Code and Gate 2 in Codex on fix/cc-151-gate2-first-row, no status or plan file created; but Gate 1 stayed in Claude Code, the merged change (PR #155) was gated in Claude Code only, the status commands are missing at several handoffs, and the owner was needed beyond the three points (starting the Codex sessions, choosing records, an evidence-only commit, the redo on main). Needs another trial or an owner amendment"
-evidence = [{ path = "evidence/slice-6/cc-146/ac8-trial.txt", sha256 = "fdf2dad25d52234c2221fe0d855fe04559eaf0138b59a58dc795b6f67bdc76e1" }]
-tested_head = "742bbd1d0eb89122001b5a3c5385210630c7411a"
+observed = "CC-152 (PR #157, docs/cc-152-rule-contradictions at da99912, cut from this branch at 9f0990e): pre-flight and implement in Claude Code; Gate 1, Gate 2 bug pass, invariants pass and the one re-run each a new codex exec session; both status commands at all 10 handoffs; .claude/PLAN.md untouched, no status file; owner needed at approval and one Gate 2 ruling batch, merge pending. Owner ruled PASS with caveats disclosed (chat 2026-11-29): Codex's sandbox could not commit in a worktree, so Claude Code committed its transcripts unedited; the trial's handoffs.txt and owner-rulings.txt copy ticket text into evidence/; one launch hung on open stdin, one append was UTF-16; 33cfdfa read by no cold review; one unexplained Codex session (21:52) not inspected. Codex-row doc change: none (owner, PR note only). The CC-151 trial (ac8-trial.txt) stays FAIL as recorded"
+evidence = [
+  { path = "evidence/slice-6/cc-146/ac8-trial-cc152.txt", sha256 = "53b2decd0363bdc568819a35db44d6b47da17ae8b66798b223ec6283a04a66b9" },
+  { path = "evidence/slice-6/cc-146/ac8-trial.txt", sha256 = "fdf2dad25d52234c2221fe0d855fe04559eaf0138b59a58dc795b6f67bdc76e1" },
+]
+tested_head = "9f0990e9ff6ff0cab98df2018d073baa400faeb7"
+reviewer = "the owner, in chat 2026-11-29, ruled the trial PASS with the caveats disclosed; the trial's own gates are CC-152's Codex transcripts on PR #157 (gate1.txt, gate2-cold.txt, gate2.txt, gate2-cold-r2.txt). No CC-146 cold review read this row: the Gate 2 cap of 4 is spent"
 affects = ["docs/playbooks/run-slice.md"]
 
 [[row]]
