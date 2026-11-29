@@ -54,11 +54,14 @@ reviewer = "pending the Gate 2 re-run on the fix commits"
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/jira_fetch.py whoami'
 expected = "run in Claude Code, Cursor and Codex; each host's Jira connector is signed in as the agent account or disconnected, and the playbook's host table records which"
-observed = "owner-reported 2026-11-29 (fixes.txt): Claude Code - the Atlassian Rovo connector and the re-authorized atlassian plugin both sign in as the agent account, their Jira write tools denied in .claude/settings.json; whoami in Claude Code printed the agent account (fix phase, exit 0). Codex - GitKraken's Jira integration not signed in; whoami printed the agent account. Cursor - whoami printed the agent account, exit 0, but the Atlassian plugin is enabled with a stored login whose account is not verified; the owner is disabling or re-authorizing it. The host table's Jira-connector row states these per host; its test now checks each host cell names an account or 'not verified' and the settings.json denials (mutations host-row-says-disconnected, connector-write-not-denied GOOD). NOT RUN until the Cursor connector is confirmed"
-evidence = [{ path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+observed = "2026-11-29 at 40d8e1e (ac4-hosts.txt): Claude Code - whoami printed the agent account, exit 0; Atlassian Rovo and the re-authorized atlassian plugin both read back as the agent account via their user-info tools; Jira write tools denied in .claude/settings.json. Codex (owner-reported) - GitKraken's Jira not signed in; whoami printed the agent account. Cursor (owner-reported) - Atlassian plugin disconnected (uninstalled, MCP server disabled, stored login removed, its tools denied); whoami printed the agent account, exit 0. Host table row records each host; test_process host tests 2 passed (mutations host-row-says-disconnected, connector-write-not-denied GOOD, fixes.txt)"
+evidence = [{ path = "evidence/cc-147/ac4-hosts.txt", sha256 = "f15402785bb6df2a22fbd3f69f1e6cc8bc29c4bf8bccaf5c1c56c687ccc6e3f2" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+tested_head = "40d8e1e14b228bda00152d7b79deb5eb7f806750"
+affects = ["docs/playbooks/run-slice.md", "scripts/jira_fetch.py"]
+reviewer = "pending the Gate 2 re-run on the fix commits"
 
 [[row]]
 id = "AC5"
@@ -78,9 +81,9 @@ id = "AC6"
 status = "PASS"
 command = 'uv run python scripts/check_budgets.py --structural-only'
 expected = "prescriptive doc lines at or under 1820; budgets.toml unchanged against origin/main"
-observed = "at c1a266c (fix phase): check_budgets.py exit 0, doc lines 1820 <= 1820 (run-slice.md's host-table row changed in place, no line added); git diff --quiet origin/main -- budgets.toml exit 0; full check_budgets.py 'All budgets met (2 excepted by the owner)'; check_invariants.py --base origin/main 'All invariants held', regex delta +0"
-evidence = [{ path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
-tested_head = "c1a266ce219b4deaa4e1e73caab0cbd0f8c7bedd"
+observed = "re-run at 40d8e1e after the Cursor host-table cell (ac4-hosts.txt): check_budgets --structural-only exit 0, doc lines 1820 <= 1820, budgets.toml unchanged, invariants held. Earlier at c1a266c (fix phase): check_budgets.py exit 0, doc lines 1820 <= 1820 (run-slice.md's host-table row changed in place, no line added); git diff --quiet origin/main -- budgets.toml exit 0; full check_budgets.py 'All budgets met (2 excepted by the owner)'; check_invariants.py --base origin/main 'All invariants held', regex delta +0"
+evidence = [{ path = "evidence/cc-147/ac4-hosts.txt", sha256 = "f15402785bb6df2a22fbd3f69f1e6cc8bc29c4bf8bccaf5c1c56c687ccc6e3f2" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+tested_head = "40d8e1e14b228bda00152d7b79deb5eb7f806750"
 affects = ["docs/playbooks/run-slice.md", "AGENTS.md", "CLAUDE.md", "budgets.toml"]
 reviewer = "pending the Gate 2 re-run on the fix commits"
 
