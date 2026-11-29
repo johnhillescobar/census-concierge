@@ -1,0 +1,58 @@
+ticket = "CC-151"
+required = ["AC1", "AC2", "TC1"]
+# Criteria printed by `scripts/brief.py preflight CC-151` at pre-flight 2026-11-28
+# (evidence/cc-151/preflight.txt). Approved by the owner in chat 2026-11-28, as written.
+# No post-merge E2E is owed: no api/src, evals/ or run-harness change.
+# History: the trial ran on fix/cc-151-gate2-first-row (cut from the unmerged CC-146 branch,
+# fixing .claude/hooks/gate2.py): evidence/cc-151/{preflight,gate1,gate2-cold,gate2}.txt.
+# This branch lands the same fix in .claude/hooks/ctx.py on main (amendment below); its runs
+# are the *-main.txt files.
+approved_ids = ["AC1", "AC2", "TC1"]
+approved_sha256 = "bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8"
+
+[[approval]]
+date = "2026-11-28"
+owner = "John Hill Escobar"
+criteria_sha256 = "bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8"
+
+[[amendment]]
+id = "AC1-AC2-TC1-ctx"
+date = "2026-11-28"
+owner = "John Hill Escobar"
+reason = "The fix lands in .claude/hooks/ctx.py (tests in api/tests/test_context_hook.py) on main, because .claude/hooks/gate2.py and api/tests/test_gate2_hook.py exist only on the unmerged CC-146 branch; on main the identical newest_rows is in ctx.py. Criteria unchanged; each row's command names the test file on main."
+destination = "CC-151"
+criteria_sha256 = "bc8e7622c00cd95dc704b2c3e7ae49e7f8642634653c065add888a066cc4bfb8"
+approved_ids = ["AC1", "AC2", "TC1"]
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_context_hook.py -q'
+expected = "a transcript shorter than TAIL keeps its first row; a transcript longer than TAIL still drops the partial row after the seek"
+observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
+evidence = [{ path = "evidence/cc-151/gate1.txt" }]
+tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
+new_tests = true
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_context_hook.py -q'
+expected = "a one-line transcript whose assistant message names the agent file's model makes a gate2-cold call without `model` be denied"
+observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
+evidence = [{ path = "evidence/cc-151/gate1.txt" }]
+tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
+new_tests = true
+
+[[row]]
+id = "TC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_context_hook.py -q (with the newest_rows fix reverted: the new tests fail)'
+expected = "the new AC1 and AC2 tests fail when the fix in .claude/hooks/ctx.py is reverted (mutation check)"
+observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
+evidence = [{ path = "evidence/cc-151/gate1.txt" }]
+tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
+new_tests = true
