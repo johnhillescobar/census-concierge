@@ -26,33 +26,39 @@ approved_ids = ["AC1", "AC2", "TC1"]
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_context_hook.py -q'
 expected = "a transcript shorter than TAIL keeps its first row; a transcript longer than TAIL still drops the partial row after the seek"
-observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
-evidence = [{ path = "evidence/cc-151/gate1.txt" }]
-tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+observed = "PASS at 6fb58ce: test_context_hook.py 70 passed (gate2-fixes-main.txt, gate2-main.txt); exactly-TAIL and TAIL+1 keep the first row, TAIL+2 and a window inside a row drop the cut row, a window on a row keeps it; Gate 1 at b4c085b (ctx.py since changed in its docstring only): mutations no-byte-before-window, first-row-always-kept, drop-decided-by-file-size GOOD"
+evidence = [{ path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }, { path = "evidence/cc-151/gate2-fixes-main.txt", sha256 = "4423e52705dc8171d902b9f6c938cc4503ce3a70b3bfb597f3f366565f67db57" }, { path = "evidence/cc-151/gate2-main.txt", sha256 = "6f094b4a21bd29617d2b68269789fa057cca791908ec125f98d38354974bc59f" }]
+tested_head = "6fb58ce27990d20140ea6188c22afe1f6495c0d9"
 affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
 new_tests = true
+mutation = { path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }
+reviewer = "Gate 2 at 6fb58ce: cold bug pass evidence/cc-151/gate2-cold-main.txt (gate2-cold agent on fable, at bd296f1: no blocker/major/minor, docstring nit F1 fixed in 6713064) and invariants pass evidence/cc-151/gate2-main.txt (supports PASS)"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_context_hook.py -q'
 expected = "a one-line transcript whose assistant message names the agent file's model makes a gate2-cold call without `model` be denied"
-observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
-evidence = [{ path = "evidence/cc-151/gate1.txt" }]
-tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+observed = "PASS at 6fb58ce: 70 passed; the one-line transcript (with and without trailing newline) reads claude-opus-5-5 and the gate2-cold call without model is denied; mutations revert-whole-fix and first-row-always-dropped fail both cases (gate1-main.txt)"
+evidence = [{ path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }, { path = "evidence/cc-151/gate2-fixes-main.txt", sha256 = "4423e52705dc8171d902b9f6c938cc4503ce3a70b3bfb597f3f366565f67db57" }, { path = "evidence/cc-151/gate2-main.txt", sha256 = "6f094b4a21bd29617d2b68269789fa057cca791908ec125f98d38354974bc59f" }]
+tested_head = "6fb58ce27990d20140ea6188c22afe1f6495c0d9"
 affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
 new_tests = true
+mutation = { path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }
+reviewer = "Gate 2 at 6fb58ce: cold bug pass evidence/cc-151/gate2-cold-main.txt (gate2-cold agent on fable, at bd296f1: no blocker/major/minor, docstring nit F1 fixed in 6713064) and invariants pass evidence/cc-151/gate2-main.txt (supports PASS)"
 
 [[row]]
 id = "TC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_context_hook.py -q (with the newest_rows fix reverted: the new tests fail)'
 expected = "the new AC1 and AC2 tests fail when the fix in .claude/hooks/ctx.py is reverted (mutation check)"
-observed = "not yet run on this branch (trial on fix/cc-151-gate2-first-row: evidence/cc-151/gate1.txt)"
-evidence = [{ path = "evidence/cc-151/gate1.txt" }]
-tested_head = "b4c085b7553fd46d9e289c4ec6aa6b0efac73dbb"
+observed = "PASS: newest_rows reverted to origin/main fails 5 of the 7 new cases; the other 2 (TAIL+2, window inside a row) cover drop behaviour main already had and fail under first-row-always-kept; all 5 mutations GOOD, restore 70 passed (gate1-main.txt at b4c085b; only the docstring changed before 6fb58ce)"
+evidence = [{ path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }, { path = "evidence/cc-151/gate2-main.txt", sha256 = "6f094b4a21bd29617d2b68269789fa057cca791908ec125f98d38354974bc59f" }]
+tested_head = "6fb58ce27990d20140ea6188c22afe1f6495c0d9"
 affects = [".claude/hooks/ctx.py", "api/tests/test_context_hook.py"]
 new_tests = true
+mutation = { path = "evidence/cc-151/gate1-main.txt", sha256 = "50180fa690965d52cfbeaa10bd60249a21628ffa7c67e1fa14238f3172505190" }
+reviewer = "Gate 2 at 6fb58ce: cold bug pass evidence/cc-151/gate2-cold-main.txt (gate2-cold agent on fable, at bd296f1: no blocker/major/minor, docstring nit F1 fixed in 6713064) and invariants pass evidence/cc-151/gate2-main.txt (supports PASS)"
