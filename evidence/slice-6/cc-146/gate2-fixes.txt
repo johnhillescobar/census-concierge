@@ -1,0 +1,331 @@
+CC-146 fix phase (run-slice.md section 5): Gate 2 fixes
+date: 2026-11-28T03:01Z
+branch: feat/cc-146-short-lived-agents; start HEAD f8e83c6; fix commits d23f2e5, 9dc8793, 763bd76; HEAD at checks 763bd76
+review base: origin/main 8a12c8f
+findings from: evidence/slice-6/cc-146/gate2-cold.txt, evidence/slice-6/cc-146/gate2.txt
+uncommitted at start and end: ?? .claude/hooks/ctx.py (local shim; not edited, committed or deleted)
+No Jira write was made. No closure row was changed. budgets.toml untouched.
+
+== Fix list ==
+1 owner AC2   settings.json deny rules (Bash+PowerShell): git commit *--no-verify*, git diff/log/show *--output*,
+              git diff *--no-index*, git add -f * / * -f / * -f * / *--force*; playbook 'Denied' line; guard test
+              narrow() accepts only named git verbs, npm --prefix web <fixed>, named scripts/*.py, uv run/sync;
+              refuses git clean/stash/rm/rebase/push/checkout/switch/worktree, scripts/*, scripts/*.py, ../, uv tool run.
+              Not covered (outside the owner's list): git commit -n, combined short flags (git add -Af).
+              Host matching of mid-pattern wildcards is not testable from an agent (pass 1 finding 1).
+2 owner AC7   host table rows: owner prompts (AC7), compaction, memory setting, from preflight.txt HOSTS only.
+3 default     transcript paths: evidence/slice-<N>/cc-N/{gate1,gate2,e2e-pre,e2e-post,<phase>}.txt
+4 default     closure.py: is_gate2_name = 'gate', separators, then '2', any extension, less fixes/mutations
+              (narrower than a literal gate*2* glob: that would count gate1-e2e-single-parent.txt and gate1-r2.txt,
+              and CC-104's branch holds the first); committer date (%ct); nested cc-n/cc-n read once;
+              an amendment with gate2_cap or criteria_sha256 present keeps its row whatever the value.
+              Survey: every tracked gate2 transcript outside cc-146 was committed before CAP_LANDED; CC-104's
+              branch commits them at 2026-11-23T19:10-06:00. CC-146 counts 2 (gate2-cold.txt, gate2.txt).
+5 default     brief.py: Blocked marker carries sha256(reason)[:12]; approval rows not a list, or a non-string
+              criteria_sha256, approve nothing -> STOP line, exit 1, one Blocked comment.
+6 default     test_cc_104s_... renamed test_ten_transcripts_committed_before_the_cap_landed_do_not_count;
+              test_gate2_hook.py drops the stale 'agent-gate' argument.
+7 default     C1: run-slice section 2 lists starting a long background run among coordinating; C2: AGENTS.md
+              'Every phase, implement included, uses a fresh context without caller history per the playbook.'
+
+== Mutation checks, first pass (at 9dc8793) ==
+-- mutation settings-drops-the-no-verify-deny: .claude/settings.json
+   '"Bash(git commit *--no-verify*)",' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_permission_file_denies_the_git_forms_that_write_or_skip_the_hook
+GOOD  exit=1  1 failed, 1 warning in 0.27s
+
+-- mutation playbook-drops-a-denied-form: docs/playbooks/run-slice.md
+   '`git diff *--no-index*`,' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_permission_file_denies_the_git_forms_that_write_or_skip_the_hook
+GOOD  exit=1  1 failed, 1 warning in 0.36s
+
+-- mutation guard-accepts-any-git-verb-but-four: api/tests/test_process.py
+   'words[1] in GIT_VERBS' -> 'words[1] not in {"push", "reset", "checkout", "restore"}'
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  7 failed, 10 passed, 1 warning in 0.48s
+
+-- mutation guard-accepts-a-script-wildcard: api/tests/test_process.py
+   'and not any(c in script for c in "*?[")' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+BAD  exit=0  17 passed, 1 warning in 0.10s
+
+-- mutation guard-accepts-any-uv-subcommand: api/tests/test_process.py
+   'return words[:2] in (["uv", "sync"], ["uv", "run"]) and "*" not in words[:3]' -> 'return words[0] == "uv" and "*" not in words[:2]'
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  1 failed, 16 passed, 1 warning in 0.33s
+
+-- mutation host-table-loses-the-memory-row: docs/playbooks/run-slice.md
+   '| memory setting |' -> '| memory |'
+$ uv run pytest -q api/tests/test_process.py::test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memory
+GOOD  exit=1  1 failed, 1 warning in 0.38s
+
+-- mutation gate-2-path-back-to-the-slice-folder: docs/playbooks/run-slice.md
+   '`evidence/slice-<N>/cc-N/gate2.txt`' -> '`evidence/slice-<N>/gate2.txt`'
+$ uv run pytest -q api/tests/test_process.py::test_every_transcript_path_the_playbook_names_is_in_the_tickets_folder
+GOOD  exit=1  1 failed, 1 warning in 0.30s
+
+-- mutation coordinator-wording-back-to-c1: docs/playbooks/run-slice.md
+   "The session the owner starts only coordinates: briefs out, verdicts back, decisions to the owner, and starting in the\nbackground a run too long for a subagent (an idle one is killed after 600s). Each phase, implementation included, runs\nin a fresh agent through the host's delegation tool (else a fresh session), with normal approval and sandbox controls.\nNever use headless implementation or blanket permission bypasses such as `agent --force` / `--yolo`. Host selection\nchanges adapters, never rules, budgets or owner duties." -> "The session the owner starts only coordinates: briefs out, verdicts back, decisions to the owner. Each phase,\nimplementation included, runs in a fresh agent through the host's delegation tool (else a fresh session), with\nnormal approval and sandbox controls. Never use headless implementation or blanket permission bypasses such as\n`agent --force` / `--yolo`. An idle subagent is killed after 600s, so the coordinator starts an hours-long run\nitself, in the background. Host selection changes adapters, never rules, budgets or owner duties."
+$ uv run pytest -q api/tests/test_process.py::test_starting_a_long_run_in_the_background_is_part_of_coordinating
+GOOD  exit=1  1 failed, 1 warning in 0.41s
+
+-- mutation agents-md-back-to-three-phases: AGENTS.md
+   'Every phase, implement included, uses a fresh context without caller history per the playbook.' -> 'Gate 1, Gate 2 and E2E use fresh contexts without caller history per the playbook.'
+$ uv run pytest -q api/tests/test_process.py::test_the_entry_point_runs_every_phase_implement_included_in_a_fresh_context
+GOOD  exit=1  1 failed, 1 warning in 0.38s
+
+-- mutation cap-reads-gate2-txt-only: scripts/closure.py
+   'and after.startswith("2")' -> 'and name.startswith("gate2") and name.endswith(".txt")'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_a_gate_2_transcript_of_any_extension_or_spelling_counts
+GOOD  exit=1  1 failed, 1 warning in 1.82s
+
+-- mutation cap-reads-gate-star-2-star: scripts/closure.py
+   'and after.startswith("2")' -> 'and "2" in name[4:]'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_fix_and_mutation_records_and_other_gates_do_not_count
+GOOD  exit=1  1 failed, 1 warning in 2.93s
+
+-- mutation cap-dates-by-author-date: scripts/closure.py
+   '"--format=%ct"' -> '"--format=%at"'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_the_committer_date_decides_and_the_instant_the_cap_landed_is_exempt
+GOOD  exit=1  1 failed, 1 warning in 3.54s
+
+-- mutation nested-folder-read-twice: scripts/closure.py
+   'paths = {p for folder in folders for p in folder.rglob("*")}' -> 'paths = [p for folder in folders for p in folder.rglob("*")]'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_a_ticket_folder_inside_one_of_its_own_name_is_read_once
+GOOD  exit=1  1 failed, 1 warning in 2.72s
+
+-- mutation falsy-cap-amends-the-row-out: scripts/closure.py
+   'not any(k in a for k in keeps)' -> 'not any(a.get(k) for k in keeps)'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_raising_the_cap_does_not_amend_a_row_out_of_scope
+GOOD  exit=1  3 failed, 1 passed, 1 warning in 1.49s
+
+-- mutation cap-exemption-dropped (renamed test still bites): scripts/closure.py
+   'if not added or min(added) > CAP_LANDED.timestamp():' -> 'if True:'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_ten_transcripts_committed_before_the_cap_landed_do_not_count
+GOOD  exit=1  1 failed, 1 warning in 9.33s
+
+-- mutation blocked-marker-without-the-reason: scripts/brief.py
+   ', reason {reason}."' -> '."'
+$ uv run pytest -q api/tests/test_brief.py::test_a_different_block_on_the_same_criteria_posts_its_own_comment
+GOOD  exit=1  1 failed, 1 warning in 0.37s
+
+-- mutation approval-not-a-list-iterated: scripts/brief.py
+   'return isinstance(rows, list) and any(' -> 'return any('
+$ uv run pytest -q api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback
+GOOD  exit=1  1 failed, 1 passed, 1 warning in 0.37s
+
+-- mutation approval-fingerprint-type-unchecked: scripts/brief.py
+   'and isinstance(a.get("criteria_sha256"), str)  # a list would not even hash' -> ''
+$ uv run pytest -q api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback
+GOOD  exit=1  1 failed, 1 passed, 1 warning in 0.42s
+
+-- mutation hook-allows (test without the stale argument still bites): .claude/hooks/gate2.py
+   '"permissionDecision": "deny",' -> '"permissionDecision": "allow",'
+$ uv run pytest -q api/tests/test_gate2_hook.py::test_the_hook_command_denies_on_stdout_and_exits_zero
+GOOD  exit=1  1 failed, 1 warning in 0.35s
+
+$ git status --short (after every restore)
+?? .claude/hooks/ctx.py
+
+The BAD above (guard-accepts-a-script-wildcard): scripts/* was refused by the .py check anyway.
+Fixed in 763bd76 by adding 'uv run python scripts/*.py *' to the refused list; one mutation
+(guard-accepts-a-parent-directory-script) added. Second pass, at 763bd76:
+
+== Mutation checks, second pass (at 763bd76): each reverts one behaviour, runs only its test, restores by git checkout ==
+-- mutation settings-drops-the-no-verify-deny: .claude/settings.json
+   '"Bash(git commit *--no-verify*)",' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_permission_file_denies_the_git_forms_that_write_or_skip_the_hook
+GOOD  exit=1  1 failed, 1 warning in 0.24s
+
+-- mutation playbook-drops-a-denied-form: docs/playbooks/run-slice.md
+   '`git diff *--no-index*`,' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_permission_file_denies_the_git_forms_that_write_or_skip_the_hook
+GOOD  exit=1  1 failed, 1 warning in 0.35s
+
+-- mutation guard-accepts-any-git-verb-but-four: api/tests/test_process.py
+   'words[1] in GIT_VERBS' -> 'words[1] not in {"push", "reset", "checkout", "restore"}'
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  7 failed, 11 passed, 1 warning in 0.43s
+
+-- mutation guard-accepts-a-script-wildcard: api/tests/test_process.py
+   'and not any(c in script for c in "*?[")' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  1 failed, 17 passed, 1 warning in 0.44s
+
+-- mutation guard-accepts-a-parent-directory-script: api/tests/test_process.py
+   'and ".." not in script' -> ''
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  1 failed, 17 passed, 1 warning in 0.34s
+
+-- mutation guard-accepts-any-uv-subcommand: api/tests/test_process.py
+   'return words[:2] in (["uv", "sync"], ["uv", "run"]) and "*" not in words[:3]' -> 'return words[0] == "uv" and "*" not in words[:2]'
+$ uv run pytest -q api/tests/test_process.py::test_the_guard_refuses_a_command_that_could_discard_or_run_anything
+GOOD  exit=1  1 failed, 17 passed, 1 warning in 0.33s
+
+-- mutation host-table-loses-the-memory-row: docs/playbooks/run-slice.md
+   '| memory setting |' -> '| memory |'
+$ uv run pytest -q api/tests/test_process.py::test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memory
+GOOD  exit=1  1 failed, 1 warning in 0.39s
+
+-- mutation gate-2-path-back-to-the-slice-folder: docs/playbooks/run-slice.md
+   '`evidence/slice-<N>/cc-N/gate2.txt`' -> '`evidence/slice-<N>/gate2.txt`'
+$ uv run pytest -q api/tests/test_process.py::test_every_transcript_path_the_playbook_names_is_in_the_tickets_folder
+GOOD  exit=1  1 failed, 1 warning in 0.34s
+
+-- mutation coordinator-wording-back-to-c1: docs/playbooks/run-slice.md
+   "The session the owner starts only coordinates: briefs out, verdicts back, decisions to the owner, and starting in the\nbackground a run too long for a subagent (an idle one is killed after 600s). Each phase, implementation included, runs\nin a fresh agent through the host's delegation tool (else a fresh session), with normal approval and sandbox controls.\nNever use headless implementation or blanket permission bypasses such as `agent --force` / `--yolo`. Host selection\nchanges adapters, never rules, budgets or owner duties." -> "The session the owner starts only coordinates: briefs out, verdicts back, decisions to the owner. Each phase,\nimplementation included, runs in a fresh agent through the host's delegation tool (else a fresh session), with\nnormal approval and sandbox controls. Never use headless implementation or blanket permission bypasses such as\n`agent --force` / `--yolo`. An idle subagent is killed after 600s, so the coordinator starts an hours-long run\nitself, in the background. Host selection changes adapters, never rules, budgets or owner duties."
+$ uv run pytest -q api/tests/test_process.py::test_starting_a_long_run_in_the_background_is_part_of_coordinating
+GOOD  exit=1  1 failed, 1 warning in 0.35s
+
+-- mutation agents-md-back-to-three-phases: AGENTS.md
+   'Every phase, implement included, uses a fresh context without caller history per the playbook.' -> 'Gate 1, Gate 2 and E2E use fresh contexts without caller history per the playbook.'
+$ uv run pytest -q api/tests/test_process.py::test_the_entry_point_runs_every_phase_implement_included_in_a_fresh_context
+GOOD  exit=1  1 failed, 1 warning in 0.30s
+
+-- mutation cap-reads-gate2-txt-only: scripts/closure.py
+   'and after.startswith("2")' -> 'and name.startswith("gate2") and name.endswith(".txt")'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_a_gate_2_transcript_of_any_extension_or_spelling_counts
+GOOD  exit=1  1 failed, 1 warning in 2.94s
+
+-- mutation cap-reads-gate-star-2-star: scripts/closure.py
+   'and after.startswith("2")' -> 'and "2" in name[4:]'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_fix_and_mutation_records_and_other_gates_do_not_count
+GOOD  exit=1  1 failed, 1 warning in 4.24s
+
+-- mutation cap-dates-by-author-date: scripts/closure.py
+   '"--format=%ct"' -> '"--format=%at"'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_the_committer_date_decides_and_the_instant_the_cap_landed_is_exempt
+GOOD  exit=1  1 failed, 1 warning in 4.65s
+
+-- mutation nested-folder-read-twice: scripts/closure.py
+   'paths = {p for folder in folders for p in folder.rglob("*")}' -> 'paths = [p for folder in folders for p in folder.rglob("*")]'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_a_ticket_folder_inside_one_of_its_own_name_is_read_once
+GOOD  exit=1  1 failed, 1 warning in 4.65s
+
+-- mutation falsy-cap-amends-the-row-out: scripts/closure.py
+   'not any(k in a for k in keeps)' -> 'not any(a.get(k) for k in keeps)'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_raising_the_cap_does_not_amend_a_row_out_of_scope
+GOOD  exit=1  3 failed, 1 passed, 1 warning in 1.43s
+
+-- mutation cap-exemption-dropped (renamed test still bites): scripts/closure.py
+   'if not added or min(added) > CAP_LANDED.timestamp():' -> 'if True:'
+$ uv run pytest -q api/tests/test_closure_gate.py::test_ten_transcripts_committed_before_the_cap_landed_do_not_count
+GOOD  exit=1  1 failed, 1 warning in 10.71s
+
+-- mutation blocked-marker-without-the-reason: scripts/brief.py
+   ', reason {reason}."' -> '."'
+$ uv run pytest -q api/tests/test_brief.py::test_a_different_block_on_the_same_criteria_posts_its_own_comment
+GOOD  exit=1  1 failed, 1 warning in 0.31s
+
+-- mutation approval-not-a-list-iterated: scripts/brief.py
+   'return isinstance(rows, list) and any(' -> 'return any('
+$ uv run pytest -q api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback
+GOOD  exit=1  1 failed, 1 passed, 1 warning in 0.31s
+
+-- mutation approval-fingerprint-type-unchecked: scripts/brief.py
+   'and isinstance(a.get("criteria_sha256"), str)  # a list would not even hash' -> ''
+$ uv run pytest -q api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback
+GOOD  exit=1  1 failed, 1 passed, 1 warning in 0.52s
+
+-- mutation hook-allows (test without the stale argument still bites): .claude/hooks/gate2.py
+   '"permissionDecision": "deny",' -> '"permissionDecision": "allow",'
+$ uv run pytest -q api/tests/test_gate2_hook.py::test_the_hook_command_denies_on_stdout_and_exits_zero
+GOOD  exit=1  1 failed, 1 warning in 0.35s
+
+$ git status --short (after every restore)
+?? .claude/hooks/ctx.py
+
+== Final checks (at 763bd76) ==
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+319 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1816 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  AC5: NOT RUN blocks closure
+  BLOCKED  AC6: NOT RUN blocks closure
+  BLOCKED  AC7: NOT RUN blocks closure
+  BLOCKED  AC8: NOT RUN blocks closure
+  BLOCKED  AC9: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 12 problem(s)
+exit=1
+
+$ uv run pytest -q -m "not integration"
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2361 passed, 34 skipped, 8 xfailed, 1 warning in 377.86s (0:06:17)
+exit=0

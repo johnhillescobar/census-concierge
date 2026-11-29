@@ -1,0 +1,214 @@
+GATE 2, PASS 2 (project invariants), RE-RUN on the fix commits - CC-146
+=====================================================================
+
+repo          C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+branch        feat/cc-146-short-lived-agents
+HEAD          68660c5f20ed91c46709238401d7b4c42f26ac9d (start and end; adds only gate2-cold-r2.txt)
+review range  f8e83c6..6e34279 (d23f2e5, 9dc8793, 763bd76, 6e34279)
+origin/main   8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9
+status        `git status --short` at start and end: ?? .claude/hooks/ctx.py (local shim; not read,
+              edited, committed or deleted)
+reviewed      2026-11-28, Windows 11, Python 3.12 (uv), reviewer: invariants-pass agent (opus)
+procedure     docs/playbooks/review-pr.md in full; fix record checked against the Jira comment of
+              2026-11-27; every file in check_budgets.DOC_PATTERNS read for contradictions.
+bug pass      evidence/slice-6/cc-146/gate2-cold-r2.txt (68660c5, gate2-cold on fable). Not
+              repeated here; its findings are cited by number as "cold N".
+earlier round evidence/slice-6/cc-146/gate2.txt (invariants), gate2-cold.txt (bugs);
+              fix record evidence/slice-6/cc-146/gate2-fixes.txt.
+No Jira write. No product, test, budget or closure file edited. This is the ticket's fourth
+counted Gate 2 transcript, at the cap of 4.
+
+== Machines (review-pr.md, "First: run the machines"), at 68660c5 ==
+$ uv run python scripts/check_budgets.py
+  ok    doc lines                 1816 <= 1820
+  (every other row ok; p95 latency 20.197 and selector_at_1 0.425 excepted by the owner:
+   CC-140, CC-149)
+All budgets met (2 excepted by the owner).
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  (21 checks ok, including budget increases, protocol weakened, ticket-named tests,
+   new exemptions, metric records rewritten)
+  info  api/src regex call sites: 55 (base 55, delta +0)
+All invariants held.
+exit=0
+
+$ uv run ruff check .                 All checks passed!            exit=0
+$ uv run ruff format --check .        319 files already formatted   exit=0
+$ uv run mypy api/src                 Success: no issues found in 30 source files  exit=0
+$ uv run pytest -q -m "not integration"
+2361 passed, 34 skipped, 8 xfailed, 1 warning in 258.84s (0:04:18)
+exit=0
+
+Every machine exited 0; the review continues.
+
+== State ==
+$ uv run python scripts/jira_fetch.py issue CC-146 --md      exit=0
+  Status In Progress. Newest comment (2026-11-27T20:35-06:00) records owner decisions: AC2 deny
+  rules for --no-verify, --output, --no-index, add -f/--force and a tighter guard test; AC7 three
+  host-table rows with the same lines cut elsewhere, budget not raised; AC8 on CC-151;
+  C4-C6 to CC-152. Defaults: cc-N transcript folder; cap counts gate*2* of any extension (not
+  fixes/mutations), committer date, nested folder once, falsy gate2_cap refused; a different
+  block posts its own comment; malformed [[approval]] stops cleanly; test rename; stale
+  agent-gate argument dropped; C1, C2 fixed.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  BLOCKED  AC1..AC9, TC1..TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 12 problem(s)
+exit=1
+  (Expected at this phase: rows stay NOT RUN until a reviewer is named. No cap line printed.)
+
+Cap count at HEAD, closure.gate2_transcripts(root, "CC-146", git):
+  ['evidence/slice-6/cc-146/gate2-cold-r2.txt', 'evidence/slice-6/cc-146/gate2-cold.txt',
+   'evidence/slice-6/cc-146/gate2.txt']   -> 3; this file makes 4 = GATE2_CAP. A further Gate 2
+  transcript on this ticket needs an owner [[amendment]] with gate2_cap.
+
+== The claim ==
+Process ticket; no user-facing Census capability. What an owner can do now: start a session that
+only coordinates, delegate each phase to a fresh agent with a pre-approved, narrower command list,
+have implement refuse to start without an owner [[approval]] row, and have closure fail a ticket
+past 4 Gate 2 transcripts. No E2E owed (no api/src, evals/ or run-harness file; closure.py).
+
+== Scope ==
+Range: 10 files (settings.json, AGENTS.md, run-slice.md, brief.py, closure.py, four test files,
+gate2-fixes.txt). Every change maps to a fix-list item and the 2026-11-27 decisions. Nothing
+"while we were in there". Branch total vs origin/main: 17 files.
+
+== Silent-wrong-answer review ==
+Not applicable: no response path, URL, MOE, GEOID, universe, CensusURL or model-data path in the
+range ("key attached only via CensusURL" ok, regex delta +0).
+
+== Shape ==
+No tool, route, Pydantic model or graph node. Shape unchanged; docs/ARCHITECTURE.md owes nothing.
+One new function, closure.is_gate2_name (two callers: gate2_transcripts and its test) - fine.
+
+== Tests ==
+Behaviour tests, no assertion on LLM prose. Process-doc tests assert presence of rules in the
+playbook (AC1/AC2/AC5 are literally "the playbook says"), the pattern accepted at the earlier
+round. The renamed test test_ten_transcripts_committed_before_the_cap_landed_do_not_count is not
+ticket-named; `grep "def test_.*cc_?[0-9]"` over api/tests finds none. The Jira fake in
+test_brief.py is stateful (no constant fake). Mutation record: 20 GOOD at 763bd76, the one BAD of
+the first pass fixed and re-checked (gate2-fixes.txt).
+
+== Fix record against the owner decisions (Jira, 2026-11-27) ==
+1 owner AC2   HOLDS as decided: settings.json:84-101 deny git commit *--no-verify*, git
+              diff/log/show *--output*, git diff *--no-index*, git add -f / --force forms, in Bash
+              and PowerShell; playbook run-slice.md:181-183 lists them; guard test tightened.
+              Beyond the owner's list, cold 1 shows -n, bundled short flags, abbreviated long
+              options and `git diff <outside path> /dev/null` pass the allow rules, and cold 4
+              shows the guard regressed on `uv run python3|python.exe|--frozen python`. The
+              playbook's sentence "(they write files, read outside the repository, skip the hook
+              or stage ignored files)" (run-slice.md:181) claims a closure the rules do not
+              give; the fix record's "Not covered" line did not reach the playbook.
+              Owner decision needed: accept the stated limit in the playbook, or widen.
+2 owner AC7   HOLDS IN LETTER, INTENT FOR THE OWNER: three rows at run-slice.md:150-152, budget
+              untouched (1816 <= 1820). The decision said "cut the same lines elsewhere"; cold 3
+              measures that the lines were recovered by re-wrapping (words +127, no sentence
+              cut; 33 of 86 prose lines now over 100 columns). CLAUDE.md: "If a change does not
+              fit, say so and ask." Not put to the owner as a re-wrap.
+              The rows hold no AC7 result yet ("not yet run" x3 in owner prompts), so AC7
+              remains unrun.
+3 default     HOLDS: run-slice.md:70, :86, :101, :104, :162 all name evidence/slice-<N>/cc-N/,
+              the folder closure.py counts; earlier C3 resolved inside DOC_PATTERNS. Outside
+              DOC_PATTERNS, .github/pull_request_template.md:17, Makefile:46 and
+              scripts/e2e_capture.py:243 still name the slice folder (cold 9).
+4 default     DOES NOT HOLD against an OWNER decision. The owner decided (2026-11-26) "CC-104's
+              ten are exempt; a new CC-104 review needs an amendment". The default chosen here,
+              committer date (closure.py:295 `--format=%ct`), makes those ten count at
+              CC-104's next rebase with no new review (cold 2, reproduced on the real branch:
+              0 -> 10, "over the cap of 4"). A default may not override an owner decision
+              (run-slice.md:139-140, tag decisions owner/default). Fails closed, so not
+              silent; it needs the owner. Also a deviation from the written default:
+              is_gate2_name (closure.py:270-280) is narrower than "gate*2*" (gate-final-2.txt
+              does not count); the fix record gives the reason (gate1-r2.txt,
+              gate1-e2e-single-parent.txt) but the Jira default still reads gate*2*. The
+              playbook's summary "`gate2*`, `gate-2*`, any extension" (run-slice.md:93) is a
+              third spelling: the code also counts gate_2, "gate 2" and gate.2.
+              Nested folder read once and falsy gate2_cap refused: hold (closure.py:289, :488-489).
+5 default     HOLDS for [[approval]] (brief.py:130-137); the same shape slip in approved_sha256
+              still tracebacks (brief.py:129; cold 5). Fails closed.
+6 default     HOLDS: rename done; test_gate2_hook.py:193 drops the argument; gate2.py main()
+              reads no argv.
+7 default     C1 HOLDS (run-slice.md:59-63 one sentence). C2 HOLDS for AGENTS.md:21, but
+              produces contradiction N1 below, and the delegation table still has a "gate
+              phase" row only (run-slice.md:148), no row for pre-flight or implement.
+
+== DOC_PATTERNS contradiction read ==
+Read: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00, 10, 20, 30, 40
+(*.mdc), .cursor/commands/{review-pr,run-slice}.md, .claude/skills/{review-pr,run-slice}/SKILL.md,
+.agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/{review-pr,run-slice}.md,
+docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md (21 files, 1816 lines).
+
+New with this range:
+N1. run-slice.md:59-60 (the coordinating session starts "in the background a run too long for a
+    subagent") and :101 (that run's stdout is redirected to evidence/slice-<N>/cc-N/e2e-pre.txt)
+    against run-slice.md:161-162 ("The subagent writes evidence/slice-<N>/cc-N/<phase>.txt; the
+    caller does not edit it afterward") and AGENTS.md:21 ("Every phase ... uses a fresh context
+    without caller history"). The E2E transcript of a long run is written by the coordinator's
+    process, not a fresh agent. Say that a run the coordinator starts writes its transcript
+    directly and a fresh agent reads only its aggregates, or name the exception at :162.
+N2. run-slice.md:93 "`gate2*`, `gate-2*`, any extension" against the Jira default "gate*2*" and
+    against closure.is_gate2_name (closure.py:270-280: gate, any of "-_ .", then 2). Three
+    spellings of one rule; the code is the truth. (Doc vs code vs ticket; see fix item 4.)
+N3. run-slice.md:181 "(they ... read outside the repository, skip the hook or stage ignored
+    files)" against CLAUDE.md "Never read the sealed eval set (owner-held, outside the repo)"
+    taken with the allow list at run-slice.md:192-193 (`git diff *`, `git commit *`, `git add
+    *`), which admits the forms in cold 1. The playbook states a protection the allow list does
+    not provide.
+
+Still present from the earlier round:
+C2 residual. run-slice.md:148 the delegation table covers "gate phase" only, while :19 and :60-61
+    say implement runs in a fresh agent too. A gap rather than a flat contradiction.
+C4. CLAUDE.md:115 and run-slice.md:78 "/code-review (Claude Code)" and
+    .claude/skills/review-pr/SKILL.md:11 "For generic bug-hunting use /code-review" against
+    run-slice.md:148 "Gate 2's bug pass: the gate2-cold agent". Owner: CC-152.
+C5. .cursor/rules/00-guardrails.mdc:71-72 "Do not carry ticket state ... in a file under
+    evidence/" against run-slice.md:49-50 and :55 (approval row and matrix in
+    evidence/closure/<KEY>.toml). Owner: CC-152.
+C6. .cursor/rules/30-evals-and-tests.mdc:16-17 (selector @1 is the pick "after rerank over that
+    pool", the raw top-10) against docs/retrieval.md:54 (rerank over the top-30 POOL_DEPTH pool).
+    Owner: CC-152.
+Checked and not counted: CLAUDE.md:117 "evidence/slice-<N>/" is the parent of the cc-N folder,
+not a conflict; run-slice.md:23-24 and :92 (one re-run, then stop, still fix) agree with the cap
+of 4; .cursor/rules/00-guardrails.mdc:30 agrees with the handoff rule; the adapters
+(.claude/.agents skills, .cursor/commands) point to the playbooks and state nothing new.
+
+== Findings, most severe first ==
+1. BLOCKS READINESS. AC7 and AC8 are still NOT RUN with no evidence, and every row is NOT RUN
+   (closure.py check --pre-merge exit 1, 12 problems). The new host rows
+   (docs/playbooks/run-slice.md:150-152) read "not yet run" in all AC7 cells. AC8 is to run on
+   CC-151 (owner).
+2. MEDIUM, owner decision broken by a default. scripts/closure.py:295 (`--format=%ct`) and
+   docstring :285-287: the committer date makes CC-104's ten exempt transcripts count at its next
+   rebase (cold 2, reproduced 0 -> 10), against the owner's 2026-11-26 decision that they are
+   exempt. Fails closed. api/tests/test_closure_gate.py:1332 pins CC104_COMMITTED to today's
+   committer date, so no test sees it. Needs the owner: neither date survives both a rebase and
+   `git commit --date`; naming the exempt paths or a pinned ancestor would.
+3. MEDIUM, owner's AC2 decision met; the playbook overclaims it. docs/playbooks/run-slice.md:181
+   says the denied forms stop reads outside the repository and hook skips; .claude/settings.json
+   :35 etc. still admit `git commit -n`, `git add -Af`, abbreviated long options and
+   `git diff <outside path> /dev/null` (cold 1). The fix record's "Not covered" line is not in the
+   playbook. Either state the limit there or have the owner widen the list. Guard regression on
+   `uv run python3 scripts/jira_transition.py *` (cold 4, api/tests/test_process.py:583-600).
+4. MEDIUM, owner to rule. The AC7 decision "cut the same lines elsewhere" was met by re-wrapping
+   docs/playbooks/run-slice.md (cold 3: same additions at the base wrapping total 1826 > 1820).
+   CLAUDE.md requires saying so and asking; the commit message (d23f2e5) calls it a cut.
+5. LOW. Contradiction N1: coordinator-written E2E transcript (docs/playbooks/run-slice.md:59-60,
+   :101) against "the subagent writes ... the caller does not edit it" (:161-162) and AGENTS.md:21.
+6. LOW. Contradiction N2: three spellings of the cap's file rule (docs/playbooks/run-slice.md:93,
+   Jira default gate*2*, scripts/closure.py:270-280). The deviation from the written default is
+   reasoned in gate2-fixes.txt but not recorded on the ticket.
+7. LOW. Delegation table has no pre-flight/implement row (docs/playbooks/run-slice.md:148).
+8. NIT. Pre-existing C4, C5, C6, owned by CC-152.
+Other cold-pass items (5 approved_sha256 traceback, 6 commit messages naming a denied flag,
+7 Blocked-comment bound, 8 file-name edge cases, 9 template/helper paths, 10 placeholder rows)
+are not re-derived here; none is a silent-wrong-answer finding.
+
+== Verdict ==
+Not yet. The single most important reason: AC7 and AC8 are unrun with no evidence, so no row can
+be PASS and closure exits 1. Before those rows are set PASS, the owner must rule on finding 2
+(a default, the committer date, now contradicts the owner's CC-104 exemption) and on findings 3
+and 4 (state the deny-list limit in the playbook; accept or reject a re-wrap as the AC7 cut).
+No silent-wrong-answer finding: no response path is touched. The Gate 2 cap for CC-146 is now
+reached (4 of 4); any further Gate 2 transcript needs an owner [[amendment]] with gate2_cap.
+End of transcript.

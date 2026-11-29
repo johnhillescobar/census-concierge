@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -408,11 +410,11 @@ def test_a_manifest_in_the_tree_with_a_bad_status_fails_the_invariants(
 ) -> None:
     (tmp_path / "evidence" / "closure").mkdir(parents=True)
     manifest_file = tmp_path / "evidence" / "closure" / "CC-1.toml"
-    manifest_file.write_text('[[row]]\nid = "AC1"\nstatus = "mostly"\n')
+    manifest_file.write_text('[[row]]\nid = "AC1"\nstatus = "mostly"\ncommand = "pytest"\n')
     monkeypatch.setattr(ci, "ROOT", tmp_path)
     monkeypatch.setattr(ci, "EVIDENCE", tmp_path / "evidence")
     assert ci.check_closure_manifests()
-    manifest_file.write_text('[[row]]\nid = "AC1"\nstatus = "NOT RUN"\n')
+    manifest_file.write_text('[[row]]\nid = "AC1"\nstatus = "NOT RUN"\ncommand = "pytest"\n')
     assert ci.check_closure_manifests() == []
 
 
@@ -431,7 +433,6 @@ def loosened(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, edit: tuple[str, s
     [
         ("min_families = 30", "min_families = 20"),
         ("confidence = 0.95", "confidence = 0.90"),
-        ("max_regression = 0.02", "max_regression = 0.05"),
         ("repeat = 3", "repeat = 1"),
         ("seed = 20261109", "seed = 7"),
         ('case_rule = "all_repeats"', 'case_rule = "any_repeat"'),
@@ -453,7 +454,87 @@ def test_tightening_the_frozen_protocol_is_allowed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     assert loosened(monkeypatch, tmp_path, ("min_families = 30", "min_families = 40")) == []
-    assert loosened(monkeypatch, tmp_path, ("max_regression = 0.02", "max_regression = 0.01")) == []
+    assert loosened(monkeypatch, tmp_path, ("resamples = 10000", "resamples = 20000")) == []
+
+
+def protocol_text() -> str:
+    return (ROOT / ci.PROTOCOL).read_text(encoding="utf-8")
+
+
+def rule_line(key: str) -> tuple[str, Any]:
+    """A [rule] parameter's line in the committed protocol, and its value."""
+    line = next(text for text in protocol_text().splitlines() if text.startswith(f"{key} = "))
+    return line, tomllib.loads(line)[key]
+
+
+def guarded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, base: str, now: str) -> list[Any]:
+    (tmp_path / "evals").mkdir(exist_ok=True)
+    (tmp_path / ci.PROTOCOL).write_text(now, encoding="utf-8")
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(ci, "_text_at", lambda ref, rel: base)
+    return ci.check_protocol_not_weakened("origin/main")
+
+
+def test_every_rule_parameter_in_the_committed_protocol_is_guarded() -> None:
+    rule = tomllib.loads(protocol_text())["rule"]
+    assert set(rule) == ci.RULE_GUARDED
+    assert {key for key, value in rule.items() if isinstance(value, int | float)} - {
+        key for key in rule if isinstance(rule[key], bool)
+    } == set(ci.RULE_NOT_HIGHER)
+
+
+@pytest.mark.parametrize("key", ci.RULE_NOT_HIGHER)
+def test_raising_a_rule_tolerance_fails_and_lowering_it_is_allowed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str
+) -> None:
+    line, value = rule_line(key)
+    found = loosened(monkeypatch, tmp_path, (line, f"{key} = {value + 1}"))
+    assert [v.where for v in found] == [f"{ci.PROTOCOL} [rule] {key}"]
+    assert loosened(monkeypatch, tmp_path, (line, f"{key} = {value / 2}")) == []
+    assert loosened(monkeypatch, tmp_path, (line, f"{key} = {value}")) == []
+
+
+@pytest.mark.parametrize("key", ci.RULE_NOT_HIGHER)
+def test_a_rule_number_that_is_removed_or_not_a_number_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str
+) -> None:
+    line, _value = rule_line(key)
+    assert loosened(monkeypatch, tmp_path, (line, ""))
+    assert loosened(monkeypatch, tmp_path, (line, f'{key} = "none"'))
+    assert loosened(monkeypatch, tmp_path, (line, f"{key} = true"))
+    for wild in ("nan", "inf"):  # a tolerance nothing can exceed switches its row off
+        found = loosened(monkeypatch, tmp_path, (line, f"{key} = {wild}"))
+        assert [v.where for v in found] == [f"{ci.PROTOCOL} [rule] {key}"], wild
+
+
+def test_a_rule_parameter_the_guard_does_not_know_is_a_violation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = protocol_text()
+    added = text.replace("[rule]\n", "[rule]\nskip_rows = 2\n")
+    assert added != text
+    found = guarded(monkeypatch, tmp_path, added, added)  # even when main already carries it
+    assert [v.where for v in found] == [f"{ci.PROTOCOL} [rule] skip_rows"]
+
+
+def test_a_rule_number_main_does_not_have_yet_is_the_owners_to_ratify(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = protocol_text()
+    without = text[: text.index("\n[rule]\n")] + "\n[rule]\n"
+    found = guarded(monkeypatch, tmp_path, without, text)
+    flagged = {v.where.rsplit(" ", 1)[1] for v in found}
+    assert flagged == ci.RULE_GUARDED  # every number, the switch and the report-only list
+    assert guarded(monkeypatch, tmp_path, text, text) == []  # once main has it: nothing to say
+
+
+def test_a_reference_may_leave_the_report_only_list_and_never_join_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    line, value = rule_line("report_only")
+    assert value == ["A", "A0"]
+    assert loosened(monkeypatch, tmp_path, (line, 'report_only = ["A", "A0", "L"]'))
+    assert loosened(monkeypatch, tmp_path, (line, 'report_only = ["A"]')) == []
 
 
 def test_a_tested_head_that_is_not_a_commit_blocks(repo: Path) -> None:
@@ -499,52 +580,43 @@ def test_a_registered_reference_cannot_be_edited_and_a_new_one_may_be_added(
     assert records(monkeypatch, tmp_path, {REFS: (before, refs_json(L=reference_l("r2.json")))})
 
 
-def promoted(
-    run: str,
-    verdict: str = "PASS",
-    head: str = "h3",
-    sha: str = "s3",
-    refs: tuple[str, ...] = ("A", "L"),
-) -> str:
-    # `head` is the head that produced the run; the checkout's own head is deliberately another
-    row = {"run": run, "verdict": verdict, "run_head": head, "head": "c" * 40, "run_sha256": sha}
-    return json.dumps({**row, "refs": list(refs)}) + chr(10)
+def promoted(run: str, verdict: str = "PASS", refs: tuple[str, ...] = ("L",)) -> str:
+    """A ledger line as `promote` appends it."""
+    files = [{"run": run, "run_sha256": "s3", "run_head": "h3"}]
+    return json.dumps({"runs": files, "verdict": verdict, "refs": list(refs)}) + chr(10)
 
 
-def test_l_moves_only_with_a_pass_record_that_names_the_same_run_file_and_head(
+def test_a_change_to_l_outside_the_owners_own_commit_is_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     before = refs_json(A={"head": "1"}, L=reference_l("r2.json"))
     moved = refs_json(A={"head": "1"}, L=reference_l("r3.json", "h3", "s3"))
-    old_ledger = promoted("r2.json", head="h2", sha="s2")
+    old_ledger = promoted("r2.json")
 
-    def moves(ledger_now: str, refs_now: str = moved) -> list[Any]:
+    def change(refs_now: str, ledger_now: str = "") -> list[Any]:
         files = {REFS: (before, refs_now), LEDGER: (old_ledger, old_ledger + ledger_now)}
         return records(monkeypatch, tmp_path, files)
 
-    assert moves(promoted("r3.json")) == []
-    assert moves("")  # a hand edit: nothing in the ledger says promote ran
-    assert moves(promoted("r3.json", "FAIL"))  # the run did not pass
-    assert moves(promoted("other.json"))  # a PASS, but for a different run
-    assert moves(promoted("r3.json", head="other"))  # a different head
-    assert moves(promoted("r3.json", sha="other"))  # a different file
-    assert moves(promoted("r3.json", refs=("A",)))  # not judged against the L it replaces
-    assert moves(promoted("r3.json", refs=("B",)))  # a compare against some other reference
-    assert moves(promoted("r3.json", refs=("L",)))  # not judged against A
-    spelled = promoted("r3.json").replace('"refs": ["A", "L"]', '"refs": "AL"')
-    assert spelled != promoted("r3.json") and moves(spelled)  # a string is not a list of refs
-    assert records(monkeypatch, tmp_path, {REFS: (before, refs_json(A={"head": "1"}))})  # removed
+    assert change(before) == []
+    assert change(before, promoted("r3.json")) == []  # a recorded compare alone moves nothing
+    assert change(moved)  # a hand edit
+    assert change(moved, promoted("r3.json"))  # and what `promote` wrote after a recorded pass
+    assert change(refs_json(A={"head": "1"}))  # removed
+    for bad in ("null", "5", "[]", '{"run": "r2.json"}'):
+        assert change('{"A": {"head": "1"}, "L": ' + bad + "}"), bad
+    found = change(moved)
+    assert [v.where for v in found] == [REFS] and "owner" in found[0].message
 
 
-@pytest.mark.parametrize("bad", ["null", "5", '{"verdict": "PASS"}', '{"run": "r3.json"}', "[]"])
-def test_an_l_that_is_not_a_complete_entry_cannot_slip_past_a_bare_ledger_line(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, bad: str
+def test_seeding_l_is_the_owners_own_commit_too(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    before = refs_json(L=reference_l("r2.json"))
-    now_refs = '{"L": ' + bad + "}"
-    ledger = promoted("r2.json", head="h2", sha="s2") + json.dumps({"verdict": "PASS"}) + chr(10)
-    old = promoted("r2.json", head="h2", sha="s2")
-    assert records(monkeypatch, tmp_path, {REFS: (before, now_refs), LEDGER: (old, ledger)})
+    anchors = refs_json(A={"head": "1"})
+    seeded = refs_json(A={"head": "1"}, L=reference_l("r.json"))
+    assert records(monkeypatch, tmp_path, {REFS: (anchors, seeded)})
+    assert records(monkeypatch, tmp_path, {REFS: (None, seeded)})  # a store new at the base
+    assert records(monkeypatch, tmp_path, {REFS: (None, anchors)}) == []
+    assert records(monkeypatch, tmp_path, {REFS: (seeded, seeded)}) == []  # landed: no change
 
 
 def test_a_base_ledger_with_windows_line_endings_still_prefixes_the_current_one(
@@ -754,6 +826,23 @@ def test_a_pass_cannot_rest_on_evidence_that_is_not_pinned(repo: Path) -> None:
     assert blocked(repo, manifest(repo, open_row), readiness=False) == []
 
 
+@pytest.mark.parametrize("status", ["PASS", "NOT RUN", "FAIL", "UNKNOWN"])
+@pytest.mark.parametrize("readiness", [True, False])
+def test_a_row_that_names_no_command_is_rejected(repo: Path, status: str, readiness: bool) -> None:
+    for unnamed in ("", "   ", None):
+        body = manifest(repo, row(repo, status=status, command=unnamed))
+        found = blocked(repo, body, readiness=readiness)
+        assert found.count("AC1: missing command") == 1
+    named = blocked(repo, manifest(repo, row(repo, status=status)), readiness=readiness)
+    assert not any("missing command" in line for line in named)
+
+
+def test_a_row_the_owner_removed_from_scope_needs_no_command(repo: Path) -> None:
+    amendment = {"id": "AC1", "date": "2026-11-25", "owner": "o", "reason": "r", "destination": "d"}
+    removed = {"id": "AC1", "status": "AMENDED"}
+    assert blocked(repo, manifest(repo, removed, amendment=[amendment])) == []
+
+
 def test_a_manifest_must_declare_which_ids_it_covers(repo: Path) -> None:
     body = manifest(repo, row(repo), row(repo, "TC1"))
     del body["required"]
@@ -807,12 +896,605 @@ def test_done_is_still_gated_whatever_the_comment(monkeypatch: pytest.MonkeyPatc
     assert jt.main() == 0 and gated == ["CC-9"]
 
 
-def test_the_records_guard_checks_a_store_that_is_new_at_the_base(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+# --- a post-merge run is owed by what was merged, read from the diff ----------------------------
+
+# what a merged change may touch, and whether it then owes a post-merge run
+OWES = {
+    "api/src/geo.py": True,
+    "evals/golden_questions.toml": True,
+    "evals/metric_protocol.toml": True,
+    "scripts/run_demo.py": True,
+    "scripts/run_grid.py": True,
+    "scripts/metric_compare.py": True,
+    "scripts/budget_log.py": True,  # metric_compare imports it, and run_demo imports that
+    "scripts/build_index.py": True,
+    "data/synthetic_questions.json": True,
+    "Makefile": True,
+    "uv.lock": True,
+    "api/pyproject.toml": True,
+    "web/index.html": True,  # `make demo` builds it and run_demo checks the served page
+    "web/src/App.tsx": True,
+    "api/tests/test_geo.py": False,
+    "scripts/jira_fetch.py": False,
+    "scripts/closure.py": False,
+    "docs/ARCHITECTURE.md": False,
+    "evidence/slice-6/notes.txt": False,
+    "api/src_notes.md": False,  # beside api/src, not in it
+    "Makefile.bak": False,
+    "database/notes.md": False,  # beside data/, not in it
+}
+
+
+def ticket(number: int) -> str:
+    return f"evidence/closure/CC-{number}.toml"
+
+
+def merge(
+    repo: Path, branch: str, files: dict[str, str], moves: dict[str, str] | None = None
+) -> str:
+    """Commit `files` (and `moves`, old path to new) on a branch and merge it into main with a
+    merge commit, as a pull request lands. Returns the branch tip: the head a row was tested at."""
+    git(repo, "checkout", "-q", "-b", branch)
+    for old, new in (moves or {}).items():
+        (repo / new).parent.mkdir(parents=True, exist_ok=True)
+        git(repo, "mv", old, new)
+    tip = commit(repo, branch, files)
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", f"Merge {branch}", branch)
+    return tip
+
+
+def commit(repo: Path, message: str, files: dict[str, str]) -> str:
+    for rel, text in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return sha(repo)
+
+
+@pytest.fixture(scope="module")
+def landed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    """One history, built once and only read by its tests (git is slow to start here). Each key is
+    the head a row would have been tested at: the tip of a merged branch, or a commit on main."""
+    repo = make_repo(tmp_path_factory.mktemp("landed"))
+    heads: dict[str, Any] = {"repo": repo}
+    heads["docs"] = merge(repo, "docs", {"docs/playbook.md": "rule\n", ticket(1): "m\n"})
+    both = {"docs/more.md": "x\n", "api/src/ask.py": "code\n", ticket(2): "m\n"}
+    heads["feature"] = merge(repo, "feature", both)
+    heads["paths"] = merge(repo, "paths", {**dict.fromkeys(OWES, "x\n"), ticket(3): "m\n"})
+    heads["code"] = merge(repo, "code", {"api/src/other.py": "code\n"})  # no manifest in it
+    heads["evidence"] = merge(repo, "evidence", {ticket(4): "m\n", "evidence/gate1.txt": "ok\n"})
+    moved = {"api/src/other.py": "api/lib/other.py"}  # a module leaves the product tree
+    heads["moved"] = merge(repo, "moved", {ticket(5): "m\n"}, moved)
+    heads["straight"] = commit(repo, "straight onto main", {"evals/golden.toml": "q\n"})
+    heads["on top"] = commit(repo, "an unrelated commit on top", {"notes.txt": "later\n"})
+    heads["later"] = merge(repo, "later", {"docs/later.md": "x\n"})
+    # a branch of two commits that lands as a fast-forward: no merge commit marks where it began
+    git(repo, "checkout", "-q", "-b", "series")
+    commit(repo, "the product change", {"api/src/series.py": "code\n"})
+    heads["series"] = commit(repo, "its evidence", {"evidence/series.txt": "ok\n"})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--ff-only", "series")
+    heads["last"] = merge(repo, "last", {"docs/last.md": "x\n"})
+    heads["note"] = commit(repo, "a note straight onto main", {"docs/note.md": "x\n"})
+    git(repo, "checkout", "-q", "-b", "unmerged")
+    heads["unmerged"] = commit(repo, "unmerged docs", {"docs/unmerged.md": "x\n"})
+    git(repo, "checkout", "-q", "main")
+    return heads
+
+
+def closing(
+    landed: dict[str, Any], tested: str, manifest_path: str | None, **kwargs: Any
+) -> list[str]:
+    """What blocks a closure that records no post-merge run. `tested` is a key of `landed`, or a
+    hash spelled some other way."""
+    repo = landed["repo"]
+    head = landed.get(tested, tested)
+    body = manifest(repo, row(repo, tested_head=head, affects=["gate1.txt"]))
+    del body["post_merge"]
+    kwargs.setdefault("base", "main")
+    return closure.problems(body, repo, path=manifest_path, **kwargs)
+
+
+def test_a_ticket_that_merged_no_product_eval_or_harness_file_closes_without_a_post_merge_run(
+    landed: dict[str, Any],
 ) -> None:
-    keep = {"run": "r.json", "head": "h", "run_sha256": "s"}
-    with_l = refs_json(A={"head": "1"}, L=keep)
-    assert records(monkeypatch, tmp_path, {REFS: (None, with_l)})  # L with no PASS record
-    assert records(monkeypatch, tmp_path, {REFS: (None, refs_json(A={"head": "1"}))}) == []
-    ledger = promoted("r.json", head="h", sha="s")
-    assert records(monkeypatch, tmp_path, {REFS: (None, with_l), LEDGER: (None, ledger)}) == []
+    assert closing(landed, "docs", ticket(1)) == []
+    assert closing(landed, "note", None) == []  # and one committed straight onto main
+
+
+def test_a_ticket_whose_merge_touched_api_src_still_owes_its_post_merge_run(
+    landed: dict[str, Any],
+) -> None:
+    found = closing(landed, "feature", ticket(2))  # its row covers gate1.txt: the diff decides
+    assert len(found) == 1 and "post_merge" in found[0] and "api/src/ask.py" in found[0]
+    assert closing(landed, "feature", None) == found  # the tested head alone finds the merge
+    assert closing(landed, "feature", ticket(2), done=False) == []  # before the merge: not yet
+
+
+def test_what_owes_a_post_merge_run_is_the_product_the_evals_and_the_run_harness(
+    landed: dict[str, Any],
+) -> None:
+    repo = landed["repo"]
+    owed = closure.merged_e2e_paths(repo, ticket(3), [landed["paths"]], "main", closure._git)
+    assert owed == sorted(rel for rel, owes in OWES.items() if owes)
+    assert closure.merged_e2e_paths(repo, ticket(1), [landed["docs"]], "main", closure._git) == []
+
+
+def test_code_merged_in_one_pull_request_is_seen_when_the_manifest_lands_in_another(
+    landed: dict[str, Any],
+) -> None:
+    assert any("api/src/other.py" in line for line in closing(landed, "code", ticket(4)))
+    # a row tested later, on the evidence branch, names only the evidence merge: a pull request
+    # with neither the manifest nor a tested head is not seen, which the docstring owns up to
+    assert closing(landed, "evidence", ticket(4)) == []
+
+
+def test_a_file_moved_out_of_the_product_tree_owes_the_run(landed: dict[str, Any]) -> None:
+    found = closing(landed, "moved", ticket(5))
+    assert len(found) == 1 and "api/src/other.py" in found[0]  # the path it left, not only the new
+
+
+def test_a_change_committed_straight_onto_the_base_is_read_with_the_series_it_landed_in(
+    landed: dict[str, Any],
+) -> None:
+    at_the_tip = closing(landed, "straight", None, base=landed["straight"])
+    assert any("evals/golden.toml" in line for line in at_the_tip)
+    assert any("evals/golden.toml" in line for line in closing(landed, "straight", None))
+    # the commit on top of it landed in the same series, and a merge came after: neither hides it
+    assert any("evals/golden.toml" in line for line in closing(landed, "on top", None))
+
+
+def test_a_branch_that_landed_as_a_fast_forward_is_read_whole(landed: dict[str, Any]) -> None:
+    found = closing(landed, "series", None)  # tested at its last commit, which is evidence only
+    assert len(found) == 1 and "api/src/series.py" in found[0]
+
+
+def test_a_tested_head_spelled_short_or_in_capitals_is_the_same_commit(
+    landed: dict[str, Any],
+) -> None:
+    # a commit made straight onto main and followed by a merge: read as another commit, it
+    # would be taken for that merge, which changed docs only
+    head = landed["on top"]
+    full = closing(landed, head, None)
+    assert full and "evals/golden.toml" in full[0]
+    for spelled in (head[:10], head.upper(), head[:8].upper()):
+        assert closing(landed, spelled, None) == full, spelled
+    assert closing(landed, landed["feature"][:12].upper(), None) == closing(landed, "feature", None)
+
+
+def test_work_that_is_not_on_the_base_cannot_close_without_a_run(landed: dict[str, Any]) -> None:
+    found = closing(landed, "unmerged", ticket(1))
+    assert len(found) == 1 and "not on main" in found[0]
+
+
+def test_a_merge_git_cannot_diff_owes_the_run(landed: dict[str, Any]) -> None:
+    def no_diff(root: Path, *args: str) -> Any:
+        if args[0] == "diff" and "--no-renames" in args:  # what a landed commit changed
+            return subprocess.CompletedProcess(args, 128, "", "bad object")
+        return closure._git(root, *args)
+
+    found = closing(landed, "docs", ticket(1), git=no_diff)
+    assert len(found) == 1 and "E2E is required" in found[0]
+
+    def no_parents(root: Path, *args: str) -> Any:
+        if args[:2] == ("rev-list", "--parents"):  # what it landed on
+            return subprocess.CompletedProcess(args, 128, "", "bad object")
+        return closure._git(root, *args)
+
+    found = closing(landed, "docs", ticket(1), git=no_parents)
+    assert len(found) == 1 and "E2E is required" in found[0]
+
+
+def test_a_half_recorded_post_merge_run_is_not_waved_through(landed: dict[str, Any]) -> None:
+    repo = landed["repo"]
+    body = manifest(repo, row(repo, tested_head=landed["docs"], affects=["gate1.txt"]))
+    body["post_merge"] = {"e2e": pinned(repo)}  # a run with no head: recorded wrongly, not absent
+    found = closure.problems(body, repo, base="main", path=ticket(1))
+    assert any("post_merge" in line for line in found)
+
+
+def test_check_file_names_the_manifest_whose_merges_are_diffed(landed: dict[str, Any]) -> None:
+    repo = landed["repo"]
+    digest = hashlib.sha256((repo / "gate1.txt").read_bytes()).hexdigest()
+    lines = [
+        'required = ["AC1"]',
+        "[[row]]",
+        'id = "AC1"',
+        'status = "PASS"',
+        'command = "pytest"',
+        'expected = "passes"',
+        'observed = "passed"',
+        'reviewer = "gate2.txt"',
+        'affects = ["gate1.txt"]',
+        f'tested_head = "{landed["evidence"]}"',  # a head whose own merge is evidence only, so
+        f'evidence = [{{path = "gate1.txt", sha256 = "{digest}"}}]',  # the manifest alone decides
+    ]
+    for number, owed in ((1, False), (2, True)):
+        (repo / ticket(number)).write_text("\n".join(lines) + "\n")
+        found = closure.check_file(repo / ticket(number), root=repo, base="main")
+        assert bool(found) is owed, number
+        assert all("api/src/ask.py" in line for line in found)
+
+
+@pytest.mark.parametrize(
+    ("branch", "key"),
+    [
+        ("feat/cc-145-one-source", "CC-145"),
+        ("fix/one-source-CC-145", "CC-145"),
+        ("evidence/cc145-post-merge", "CC-145"),
+        ("docs/slice-6_cc_32_notes", "CC-32"),
+        ("chore/cc-07-x", "CC-7"),
+    ],
+)
+def test_a_conventional_branch_names_its_ticket_wherever_the_key_sits(
+    branch: str, key: str
+) -> None:
+    assert closure.branch_ticket(branch) == (key, "")
+
+
+@pytest.mark.parametrize(
+    "branch",
+    [
+        "cc-145/one-source",  # no conventional type
+        "feature/cc-145-x",  # not a conventional type
+        "feat/one-source",  # no ticket
+        "feat/cc-145-and-cc-146",  # two tickets
+        "feat",  # nothing after the type
+        "chore/launch-inspect-ask",
+    ],
+)
+def test_any_other_branch_names_no_ticket_and_says_why(branch: str) -> None:
+    key, why = closure.branch_ticket(branch)
+    assert key is None and branch in why
+
+
+def test_the_readiness_check_requires_every_id_approved_at_pre_flight(tmp_path: Path) -> None:
+    manifest = {
+        "required": ["AC1"],
+        "approved_ids": ["AC1", "AC2", "TC1"],
+        "row": [],
+    }
+    found = closure.problems(manifest, tmp_path, readiness=True, done=False)
+    assert "AC2: absent from the manifest" in found and "TC1: absent from the manifest" in found
+
+
+def test_an_amendment_that_reapproves_criteria_text_does_not_excuse_a_row() -> None:
+    amendment = {
+        "id": "AC3",
+        "date": "2026-11-26",
+        "owner": "owner",
+        "reason": "added",
+        "destination": "this ticket",
+        "criteria_sha256": "0" * 64,
+    }
+    manifest = {"amendment": [amendment], "row": [{"id": "AC3", "status": "AMENDED"}]}
+    found = closure.problems(manifest, ROOT, readiness=False)
+    assert "AC3: AMENDED without an [[amendment]] for it" in found
+
+
+FIXTURES = ROOT / "api" / "tests" / "fixtures" / "gate_wording"
+REAL = sorted(FIXTURES.glob("*.json"))
+
+
+def reword_first_criterion(node: Any) -> bool:
+    """Change one word in the first text that starts a criterion line, in place."""
+    if isinstance(node, dict):
+        if node.get("type") == "text" and closure.required_ids(str(node.get("text"))):
+            node["text"] = str(node["text"]) + " (reworded)"
+            return True
+        return any(reword_first_criterion(child) for child in node.get("content") or [])
+    return False
+
+
+@pytest.mark.parametrize("path", REAL, ids=lambda p: p.stem)
+def test_every_criterion_of_a_real_jira_description_is_fingerprinted(path: Path) -> None:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    ids = closure.required_ids(closure.adf_text(doc))
+    assert ids and len(closure.criteria_blocks(doc)) == len(ids)
+    assert closure.criteria_fingerprint(doc) != hashlib.sha256(b"").hexdigest()
+
+
+@pytest.mark.parametrize("path", REAL, ids=lambda p: p.stem)
+def test_rewording_a_criterion_of_a_real_jira_description_moves_its_fingerprint(path: Path) -> None:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    before = closure.criteria_fingerprint(doc)
+    assert reword_first_criterion(doc)
+    assert closure.criteria_fingerprint(doc) != before
+
+
+def lines_doc(*paragraphs: str) -> dict[str, Any]:
+    """Paragraphs as Jira stores them: lines in one paragraph joined by hard breaks."""
+    content = []
+    for paragraph in paragraphs:
+        parts: list[dict[str, Any]] = []
+        for i, line in enumerate(paragraph.split("|")):
+            parts += [{"type": "hardBreak"}] if i else []
+            parts.append({"type": "text", "text": line})
+        content.append({"type": "paragraph", "content": parts})
+    return {"type": "doc", "content": content}
+
+
+def test_a_lead_in_line_belongs_to_no_criterion_and_each_id_starts_its_own() -> None:
+    doc = lines_doc("Acceptance criteria|AC1. One.|more of one|AC2. Two.", "Decisions|We chose.")
+    assert closure.criteria_blocks(doc) == ["AC1. One. more of one", "AC2. Two."]
+
+
+def test_a_text_kept_in_an_attribute_is_part_of_a_criterion() -> None:
+    def with_date(stamp: str) -> dict[str, Any]:
+        date_node = {"type": "date", "attrs": {"timestamp": stamp}}
+        text = {"type": "text", "text": "AC1. Ships by "}
+        return {"type": "doc", "content": [{"type": "paragraph", "content": [text, date_node]}]}
+
+    one, two = with_date("1764115200000"), with_date("1764201600000")
+    assert closure.criteria_blocks(one) == ["AC1. Ships by 2025-11-26"]
+    assert closure.criteria_fingerprint(one) != closure.criteria_fingerprint(two)
+
+
+def pass_row(repo: Path, tested: str, affects: list[str]) -> dict[str, Any]:
+    """A PASS row pinned to gate1.txt as it is on disk (bytes, not text: Windows writes CRLF)."""
+    pinned = hashlib.sha256((repo / "gate1.txt").read_bytes()).hexdigest()
+    return {
+        "id": "AC1",
+        "status": "PASS",
+        "command": "pytest",
+        "expected": "x",
+        "observed": "x",
+        "reviewer": "x",
+        "tested_head": tested,
+        "affects": affects,
+        "evidence": [{"path": "gate1.txt", "sha256": pinned}],
+    }
+
+
+def test_a_closed_record_is_not_stale_against_later_code_and_an_open_one_is(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    tested = git(repo, "rev-parse", "HEAD")
+    (repo / "src" / "code.py").write_text("two\n")
+    git(repo, "commit", "-q", "-am", "later work")
+    manifest = {"required": ["AC1"], "row": [pass_row(repo, tested, ["src/code.py"])]}
+    later = closure.problems(manifest, repo, done=False)
+    assert any("stale" in p for p in later)
+    assert closure.problems(manifest, repo, done=False, closed=True) == []
+
+
+def test_a_closed_record_still_needs_its_evidence_intact(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    tested = git(repo, "rev-parse", "HEAD")
+    manifest = {"required": ["AC1"], "row": [pass_row(repo, tested, ["src/code.py"])]}
+    assert closure.problems(manifest, repo, done=False, closed=True) == []
+    (repo / "gate1.txt").write_text("rewritten\n")
+    assert any(
+        "changed since" in p for p in closure.problems(manifest, repo, done=False, closed=True)
+    )
+
+
+def test_an_id_added_by_owner_reapproval_needs_its_row_to_close(tmp_path: Path) -> None:
+    reapproval = {
+        "id": "AC2",
+        "date": "2026-11-26",
+        "owner": "owner",
+        "reason": "added",
+        "destination": "this ticket",
+        "criteria_sha256": "0" * 64,
+        "approved_ids": ["AC1", "AC2"],
+    }
+    manifest = {"required": ["AC1"], "approved_ids": ["AC1"], "amendment": [reapproval], "row": []}
+    assert "AC2: absent from the manifest" in closure.problems(manifest, tmp_path, done=False)
+
+
+def test_a_reapproval_without_its_ids_is_incomplete() -> None:
+    reapproval = {
+        "id": "AC2",
+        "date": "2026-11-26",
+        "owner": "o",
+        "reason": "r",
+        "destination": "d",
+    }
+    assert "approved_ids" in closure.amendment_problems({**reapproval, "criteria_sha256": "0" * 64})
+    assert closure.amendment_problems(reapproval) == []  # a scope removal needs no id list
+
+
+@pytest.mark.parametrize(("flags", "closed"), [([], False), (["--closed"], True)])
+def test_the_closed_flag_on_the_command_line_reaches_the_check(
+    monkeypatch: pytest.MonkeyPatch, flags: list[str], closed: bool
+) -> None:
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(closure, "check_file", lambda path, **kwargs: seen.update(kwargs) or [])
+    monkeypatch.setattr(sys, "argv", ["closure.py", "check", "CC-9.toml", *flags])
+    assert closure.main() == 0
+    assert seen.get("closed") is closed
+
+
+@pytest.mark.parametrize("branch", ["feat/cc-²", "feat/cc¹²-x"])
+def test_a_superscript_digit_is_no_ticket_number(branch: str) -> None:
+    key, why = closure.branch_ticket(branch)
+    assert key is None and "exactly one ticket" in why
+
+
+# --------------------------------------------------------------------------
+# The Gate 2 transcript cap
+
+
+CC104_TEN = {  # CC-104's transcripts and the author dates git gives them on its branch
+    "gate2.txt": "2026-11-11T07:23:40-06:00",
+    "gate2-r2.txt": "2026-11-11T07:42:23-06:00",
+    "gate2-c3.txt": "2026-11-11T09:27:51-06:00",
+    "gate2-c3-r2.txt": "2026-11-11T09:41:47-06:00",
+    "gate2-ac3.txt": "2026-11-12T09:25:46-06:00",
+    "gate2-timeprod.txt": "2026-11-12T10:25:11-06:00",
+    "gate2-rebase.txt": "2026-11-21T20:14:33-06:00",
+    "gate2-rebase-r2.txt": "2026-11-21T20:47:25-06:00",
+    "gate2-final.txt": "2026-11-22T16:46:30-06:00",
+    "gate2-final-r2.txt": "2026-11-22T17:27:09-06:00",
+}
+CC104_COMMITTED = "2026-11-23T19:10:31-06:00"  # its last rebase: the latest committer date there
+LATE = "2026-12-01T12:00:00+00:00"
+EARLY = "2026-11-01T00:00:00+00:00"
+FOUR = ["gate2-cold.txt", "gate2.txt", "gate2-cold-r2.txt", "gate2-r2.txt"]
+
+
+def transcripts(
+    repo: Path,
+    names: list[str],
+    authored: str | None = LATE,
+    folder: str = "evidence/slice-9/cc-9",
+    committed: str = LATE,
+) -> None:
+    """Write each transcript and, unless `authored` is None, commit it with that author date."""
+    for name in names:
+        (repo / folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / folder / name).write_text(f"{name}\n")
+    if authored is None:
+        return
+    git(repo, "add", "evidence")
+    env = {**os.environ, "GIT_AUTHOR_DATE": authored, "GIT_COMMITTER_DATE": committed}
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "gate 2"], cwd=repo, env=env, check=True, capture_output=True
+    )
+
+
+def counted(repo: Path) -> list[str]:
+    return closure.gate2_transcripts(repo, "CC-9", closure._git)
+
+
+def cap_lines(repo: Path, **extra: Any) -> list[str]:
+    body = manifest(repo, row(repo, status="NOT RUN"), ticket="CC-9", **extra)
+    found = closure.problems(body, repo, base="main", done=False)
+    return [line for line in found if line.startswith("gate 2:")]
+
+
+def test_one_transcript_over_the_cap_fails_the_closure_check(fresh: Path) -> None:
+    transcripts(fresh, FOUR)
+    assert cap_lines(fresh) == []
+    transcripts(fresh, ["gate2-r3.txt"])
+    lines = cap_lines(fresh)
+    assert len(lines) == 1 and "5 transcripts, over the cap of 4" in lines[0]
+
+
+@pytest.mark.parametrize("committed", [CC104_COMMITTED, LATE])  # as it stands; after a rebase
+def test_ten_transcripts_written_before_the_cap_landed_do_not_count_even_after_a_rebase(
+    fresh: Path, committed: str
+) -> None:
+    for name, authored in CC104_TEN.items():
+        transcripts(fresh, [name], authored, committed=committed)
+    assert counted(fresh) == []
+    assert cap_lines(fresh) == []
+    transcripts(fresh, ["gate2-cold.txt", "gate2-after.txt"])
+    assert len(counted(fresh)) == 2
+
+
+def test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
+    landed = closure.CAP_LANDED.isoformat()
+    transcripts(fresh, ["gate2-at.txt"], landed, committed=landed)
+    transcripts(fresh, ["gate2-rebased.txt"], EARLY, committed=LATE)  # or `git commit --date`
+    transcripts(fresh, ["gate2-new.txt"], LATE, committed=EARLY)
+    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-new.txt"]
+
+
+def test_editing_an_old_transcript_does_not_make_it_new(fresh: Path) -> None:
+    transcripts(fresh, ["gate2.txt"], EARLY, committed=EARLY)
+    (fresh / "evidence/slice-9/cc-9/gate2.txt").write_text("edited later\n")
+    git(fresh, "commit", "-q", "-am", "edit")
+    assert counted(fresh) == []
+
+
+def test_an_uncommitted_transcript_counts(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"], authored=None)
+    assert len(cap_lines(fresh)) == 1
+
+
+def test_fix_and_mutation_records_backup_copies_and_other_gates_do_not_count(fresh: Path) -> None:
+    others = [
+        "gate2-fixes.txt",
+        "gate2-fixes-r2-mutations.txt",
+        "gate2-mutations.txt",
+        "gate1.txt",
+        "gate1-gate2-fixes.txt",
+        "gate2-r3-fixes.md",
+        "gate1-e2e-single-parent.txt",
+        "gate1-r2.txt",
+        "preflight.txt",
+        "gate2-cold.txt.orig",
+        "gate2.txt.bak",
+        "GATE2-R2.TXT.BAK",
+    ]
+    transcripts(fresh, FOUR + others)
+    assert len(counted(fresh)) == 4
+
+
+def test_a_gate_2_transcript_of_any_extension_or_spelling_counts(fresh: Path) -> None:
+    names = ["gate2-r3.md", "gate-2-r3.txt", "GATE_2.txt", "gate2-cold-r3.json"]
+    transcripts(fresh, names)
+    assert sorted(counted(fresh)) == sorted(f"evidence/slice-9/cc-9/{n}" for n in names)
+
+
+def test_a_ticket_folder_inside_one_of_its_own_name_is_read_once(fresh: Path) -> None:
+    transcripts(fresh, FOUR[:3], folder="evidence/cc-9/cc-9")
+    assert len(counted(fresh)) == 3
+
+
+def test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence(
+    fresh: Path,
+) -> None:
+    transcripts(fresh, FOUR[:2])
+    transcripts(fresh, ["gate2-codex-599a57d.txt"], folder="evidence/cc-9")
+    transcripts(fresh, ["outside/GATE2-owner-review.txt"])
+    transcripts(fresh, ["gate2-code-365adee.txt"], folder="evidence/slice-8/cc-9")
+    transcripts(fresh, FOUR, folder="evidence/slice-9/cc-90")  # another ticket's
+    assert len(counted(fresh)) == 5
+
+
+def test_a_transcript_git_cannot_date_counts(fresh: Path) -> None:
+    transcripts(fresh, ["gate2.txt"], EARLY)
+
+    def failing(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(list(args), 128, "1000000000\n", "no history")
+
+    assert len(closure.gate2_transcripts(fresh, "CC-9", failing)) == 1
+
+
+def allowance(cap: object, **change: Any) -> dict[str, Any]:
+    made = {
+        "id": "AC1",
+        "date": "2026-12-02",
+        "owner": "owner",
+        "reason": "one more round",
+        "destination": "CC-9",
+        "gate2_cap": cap,
+    }
+    return {**made, **change}
+
+
+def test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    assert cap_lines(fresh, amendment=[allowance(5)]) == []
+    for refused in ("5", True, 4, 1, None, 0, False, ""):
+        assert cap_lines(fresh, amendment=[allowance(refused)]), refused
+    for missing in ("id", "date", "owner", "reason", "destination"):
+        assert cap_lines(fresh, amendment=[allowance(5, **{missing: ""})]), missing
+    transcripts(fresh, ["gate2-cold-r3.txt"])
+    assert cap_lines(fresh, amendment=[allowance(5)])
+
+
+@pytest.mark.parametrize("cap", [6, 0, False, ""])
+def test_raising_the_cap_does_not_amend_a_row_out_of_scope(repo: Path, cap: object) -> None:
+    amended = row(repo, status="AMENDED")
+    found = blocked(repo, manifest(repo, amended, amendment=[allowance(cap)]))
+    assert any("AC1: AMENDED without" in line for line in found)
+
+
+def test_the_cap_follows_the_manifest_files_name_not_what_it_says(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    body = manifest(fresh, row(fresh, status="NOT RUN"), ticket="CC-90")
+    found = closure.problems(
+        body, fresh, base="main", done=False, path="evidence/closure/CC-9.toml"
+    )
+    assert any(line.startswith("gate 2:") for line in found)
+
+
+def test_a_record_only_checked_for_form_is_not_held_to_the_cap(fresh: Path) -> None:
+    transcripts(fresh, [*FOUR, "gate2-r3.txt"])
+    body = manifest(fresh, row(fresh, status="NOT RUN"), ticket="CC-9")
+    assert closure.problems(body, fresh, readiness=False) == []

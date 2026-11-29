@@ -1,0 +1,117 @@
+CC-152 pre-flight, 2026-11-28. Host: Claude Code, a delegated fresh general-purpose agent
+(the AC8 trial for CC-146: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex).
+No code written. No Jira write made. No [[approval]] row added (owner approval pending).
+
+== Start state
+worktree  .worktrees/cc-152
+branch    docs/cc-152-rule-contradictions, cut from origin/feat/cc-146-short-lived-agents
+HEAD      9f0990e9ff6ff0cab98df2018d073baa400faeb7
+git status --short: "?? .claude/hooks/ctx.py" (a local shim, untracked, out of scope)
+
+$ uv run python scripts/brief.py preflight CC-152                      -> exit 0
+  printed approved_ids = ["AC4"]
+          approved_sha256 = "a08f13f1882180a7e876d26c1f5401bda285c7115f46363c729e44a389add9b3"
+$ uv run python scripts/jira_fetch.py issue CC-152 --md                -> exit 0
+  Story, To Do, epic CC-142; AC1 (C4), AC2 (C5), AC3 (C6), AC4; "Final run. Not required".
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge -> exit 1
+  BLOCKED: malformed manifest (FileNotFoundError: evidence\closure\CC-152.toml) - no file yet.
+
+== Budget AC4 must respect
+$ uv run python scripts/check_budgets.py --structural-only             -> exit 0
+  ok    doc lines                 1820 <= 1820
+  Prescriptive docs (check_budgets.DOC_PATTERNS) are AT the ceiling: every fix must be net
+  zero lines or less across AGENTS.md, CLAUDE.md, .cursor/rules/*.mdc, the playbooks, the
+  skills and docs/{requirements,ask-path,retrieval}.md. budgets.toml may not be raised.
+
+== Ticket claims, as the CC-146 branch stands at 9f0990e
+
+Source claim: "CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6)"
+$ git merge-base --is-ancestor f8e83c6 HEAD -> 1 (not an ancestor)
+$ git branch -a --contains f8e83c6 -> backup/cc-146-pre-rebase, fix/cc-151-gate2-first-row
+$ git log --format='%h %s' -- evidence/slice-6/cc-146/gate2.txt -> 403b152 (same subject)
+  PARTLY HOLDS: the file exists and lists C4-C6 (gate2.txt:338-350); the commit SHA is the
+  pre-rebase one. On this branch the commit is 403b152.
+
+C4 / AC1 (bug-pass instruction) - HOLDS
+$ grep -n "code-review\|gate2-cold" CLAUDE.md docs/playbooks/run-slice.md .claude/skills/*/SKILL.md
+  CLAUDE.md:115            "(cold review: `/code-review` then `docs/playbooks/review-pr.md`)"
+  run-slice.md:79          "**generic bugs**: `/code-review` (Claude Code) or the same cold read..."
+  run-slice.md:153         delegation table: "Gate 2's bug pass: the `gate2-cold` agent"
+  Line moved: gate2.txt cites run-slice.md:156 for the table; it is now :153.
+  Also, not named in AC1: .claude/skills/review-pr/SKILL.md:11 "For generic bug-hunting use
+  `/code-review`" (in DOC_PATTERNS). The machines side with gate2-cold: scripts/brief.py:34
+  COLD = "gate2-cold" (the gate2 brief names gate2-cold.txt, :226/:230) and
+  .claude/hooks/gate2.py:3/:19 deny a Gate 2 subagent call not sent to gate2-cold.
+  .claude/agents/gate2-cold.md exists. The AC states the disagreement, not which side wins.
+
+C5 / AC2 (ticket state under evidence/) - HOLDS
+$ grep -n "ticket state" .cursor/rules/00-guardrails.mdc
+  00-guardrails.mdc:71-72  "Do not carry ticket state in the conversation or in a file under
+                            `evidence/`; read it with the two status commands..."
+  against run-slice.md:55  "`scripts/closure.py check evidence/closure/<KEY>.toml` enforces the
+                            matrix" and run-slice.md:48-50 (approval is an `[[approval]]` row;
+                            the brief says it goes in evidence/closure/CC-N.toml);
+  $ ls evidence/closure -> CC-125 ... CC-151.toml, e.g. CC-146.toml holds [[approval]],
+  [[amendment]] and PASS/FAIL rows. gate2.txt cites run-slice.md:49-50; now :48-50.
+
+C6 / AC3 (rerank pool) - HOLDS
+$ sed -n 16,17p .cursor/rules/30-evals-and-tests.mdc
+  :16 retriever @10 - "expected table in `search()`'s raw top-10 pool"   (true: RETRIEVER_DEPTH = 10)
+  :17 selector @1  - "generative pick correct after rerank over that pool" (top-10: wrong)
+$ git grep -n POOL_DEPTH
+  api/src/retrieval/rerank.py:34   POOL_DEPTH = 30
+  docs/retrieval.md:54             rerank over the top-30 pool (POOL_DEPTH, since CC-117)
+  docs/ask-path.md:15              POOL_DEPTH (30) for index.search; rerank.choose over it
+  scripts/eval_retrieval.py:113    search(question, max(k, POOL_DEPTH)) before choose()
+  Side findings (not in the ticket):
+  - scripts/eval_retrieval.py:31-32 comment "Retriever gate: containment in the pool the
+    selector sees (rerank uses POOL_DEPTH)" above RETRIEVER_DEPTH = 10: the gate measures the
+    top 10, the selector sees 30, so the comment is wrong too. It is code; scope says no code.
+  - docs/retrieval.md:28 "+ generative rerank of top 10 | 70% | 82%" is a historical ladder row
+    (CC-117 Gate 2 round 2 called it so); not a contradiction.
+  - AC3's command `git grep -n POOL_DEPTH` shows nothing about the .mdc unless the fix names
+    POOL_DEPTH in it.
+
+AC4 - baseline above: 1820 <= 1820, exit 0.
+
+AC1/AC2 command `uv run pytest api/tests/test_process.py -q` -> 90 passed at 9f0990e. No test in it
+checks C4 or C5 today, so it passes with the contradictions present: it proves the ACs only once
+new tests are added (each mutation-checked at Gate 1).
+
+== Criteria parsing (blocks a clean approval)
+$ uv run python -c "import closure; closure.required_ids(...)"  (scripts/ on sys.path)
+  'AC1 (C4). The bug-pass' -> []      'AC4. Prescriptive' -> ['AC4']
+  closure.required_ids accepts an id followed by `.`, `:`, `)`, a dash or line end; "AC1 (C4)."
+  is followed by " (", so AC1-AC3 are not criteria to the machines. The brief's approved_ids is
+  ["AC4"] and approved_sha256 fingerprints AC4's text alone: approving it as printed would leave
+  AC1-AC3 out of the approval and outside the description-drift check.
+
+== Not already a ticket
+$ uv run python scripts/jira_fetch.py epic CC-142 --list -> exit 0
+  CC-143..CC-152; no other ticket covers these three contradictions.
+
+== Question batch for the owner (each with a default)
+Q1 Criteria ids. Reword the Jira description so each id is followed by a period ("AC1. (C4) ...",
+   "AC2. (C5) ...", "AC3. (C6) ...") and re-run the preflight brief, which then prints all four ids
+   and a new approved_sha256 for the closure file?  Default: yes; the closure file's
+   approved_ids/approved_sha256 are replaced by the re-run's values before the [[approval]] row.
+Q2 C4 winner. Which bug pass does Claude Code run?  Default: the `gate2-cold` agent (brief.py and
+   the gate2 hook already enforce it); run-slice.md:79, CLAUDE.md:115 and review-pr SKILL.md:11
+   are reworded to name it, with /code-review or a cold fresh session for other hosts.
+Q3 C4 scope. Include .claude/skills/review-pr/SKILL.md:11, which AC1 does not name?  Default: yes,
+   same edit, no AC change (it is the same contradiction in a file AC1's rule covers).
+Q4 C5 resolution. Default: 00-guardrails.mdc:71-72 names evidence/closure/<KEY>.toml (matrix and
+   approval rows, read through closure.py) as the one sanctioned exception, in the same lines.
+Q5 C6 resolution. Default: 30-evals-and-tests.mdc:17 says the rerank reads the POOL_DEPTH (30)
+   pool, so AC3's `git grep -n POOL_DEPTH` shows the .mdc line.
+Q6 The eval_retrieval.py:31-32 comment (same error, but code). Default: out of scope (ticket says
+   no code change); noted here and in the Jira comment, no new ticket unless the owner asks.
+Q7 Tests for AC1/AC2 (and AC3). Default: add one test per contradiction to
+   api/tests/test_process.py that reads both sides and fails when they disagree (as CC-146's
+   process tests do), each mutation-checked at Gate 1.
+Q8 Budget. Default: every edit fits in its existing lines (net zero across DOC_PATTERNS); if one
+   cannot, stop and ask rather than cut unrelated text.
+
+Outward writes planned after the owner's answer (one batch): a Jira comment on CC-152 with these
+facts and decisions (tagged owner/default), the description reword if Q1 = yes (owner's edit or
+the owner's go-ahead), then the [[approval]] row in evidence/closure/CC-152.toml.

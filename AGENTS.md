@@ -2,8 +2,9 @@
 
 Read [CLAUDE.md](CLAUDE.md) before working. It is the shared project rulebook
 for Claude Code, Cursor, Codex and other hosts; its filename is historical.
-The shared execution plan remains [.claude/PLAN.md](.claude/PLAN.md). Do not
-create a separate host-specific plan or copy of the project rules.
+The plan is [.claude/PLAN.md](.claude/PLAN.md); what it may hold is the rule at its
+top. Do not create a host-specific plan or copy of the project rules. For ticket
+work print the phase brief, `uv run python scripts/brief.py <phase> CC-N`.
 
 Canonical workflows: [run-slice](docs/playbooks/run-slice.md),
 [review-pr](docs/playbooks/review-pr.md), and the
@@ -17,7 +18,7 @@ Canonical workflows: [run-slice](docs/playbooks/run-slice.md),
 | Tests, evals, scripts | [.cursor/rules/30-evals-and-tests.mdc](.cursor/rules/30-evals-and-tests.mdc) |
 | Census behavior | [.cursor/rules/40-census-domain.mdc](.cursor/rules/40-census-domain.mdc) |
 
-Gate 1, Gate 2 and E2E use fresh contexts without caller history per the playbook.
+Every phase, implement included, uses a fresh context (long runs: playbook section 2).
 Owner-only merges, budgets and waivers still apply. Never read sealed eval sets
 or E2E transcripts, regardless of host protections. Codex skills are in
 `.agents/skills/`; Claude skills and Cursor commands retain their existing paths.

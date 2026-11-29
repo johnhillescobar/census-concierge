@@ -1,0 +1,58 @@
+CC-152 Gate 2 cold bug pass, re-run
+Repo    C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152
+Branch  docs/cc-152-rule-contradictions
+HEAD    036b80347a4110abcb26def28bc25b7da26d9f41
+Base    9f0990e9ff6ff0cab98df2018d073baa400faeb7
+Head    036b80347a4110abcb26def28bc25b7da26d9f41
+
+git status --short (after the required handoff append, before scratch probes)
+ M evidence/cc-152/handoffs.txt
+?? .claude/hooks/ctx.py
+
+Reviewed git diff 9f0990e..036b803 -- . ':(exclude)evidence/**' (seven files).
+Handoff command exit codes in the requested order were 0 and 1. The closure
+check's output was redirected unread. Its exit code is separate from the findings.
+git diff --check on the same scoped range exited 0.
+uv run pytest api/tests/test_process.py -q -k 'every_rule_file_names or guardrail_on_ticket_state or selector_rule_names' --basetemp=.codex-tmp/pytest -p no:cacheprovider
+3 passed, 90 deselected. UV_CACHE_DIR=.codex-tmp/uv-cache.
+
+Verdict: three reproduced findings.
+
+1. Medium | .cursor/rules/00-guardrails.mdc:72 | The prescribed command hides the rows a reviewer needs.
+   The guardrail tells a fresh reviewer to read matrix, approval and amendment rows through
+   scripts/closure.py with the two status commands. The Jira command reads the ticket.
+   The closure check prints diagnostics and an aggregate verdict. A reviewer following
+   these instructions cannot tell which criterion was amended or where it was deferred.
+   Reproduction: copied scripts/closure.py into .codex-tmp/probe/scripts/. Created two
+   synthetic manifests, each with a required ID, an AMENDED row and a dated owner amendment.
+   AC1 was deferred to "backlog", TC2 to "later slice". Ran the copied closure.py check
+   with --pre-merge on each manifest. Both printed only CLOSURE OK and exited 0.
+   Distinguish checking the manifest from opening it for row-level review.
+
+2. Medium | api/tests/test_process.py:809 | The selector test passes when the eval uses ten candidates.
+   The test matches the declaration of POOL_DEPTH and the numeral in the rule. The scoring
+   path can revert to the retriever's depth without changing either. A correct table at
+   rank 20 then disappears from the selector's input while the documentation check passes.
+   Reproduction: in a scratch copy of scripts/eval_retrieval.py, replaced the reranked
+   search depth max(k, POOL_DEPTH) with RETRIEVER_DEPTH. Called load_retriever(True)
+   with TOP_K and an in-memory ordered index of T01 through T30. The fake selector picked
+   the requested T20 when present and the first candidate otherwise. Observed:
+     head:    candidates=30, expected=T20, picked=T20
+     scratch: candidates=10, expected=T20, picked=T01
+   Running the copied test_the_selector_rule_names_the_pool_the_rerank_reads against
+   that scratch tree still reported 1 passed. Checking the candidates passed to choose
+   would detect this change.
+
+3. Low | .github/pull_request_template.md:27 | The checklist offers the fresh-session option on every host.
+   In Claude Code a reviewer can follow the PR checklist by choosing a fresh general-purpose
+   subagent. Section 4 reserves that host's bug pass for gate2-cold, and the hook rejects
+   the general-purpose delegation. The host qualification matters at the point of sign-off.
+   Reproduction: read the checklist in a scratch copy, then piped this synthetic call into
+   a scratch copy of .claude/hooks/gate2.py:
+     {"tool_input":{"description":"Gate 2 cold bug pass","subagent_type":"general-purpose"}}
+   The hook returned permissionDecision "deny" and directed the caller to gate2-cold.
+   Qualify the two options by host as section 4 does.
+
+Adversarial matrix: the candidate-count probe above checks a numerical claim against
+observed behavior. The diff changes no embedding, table-family handling or ranking
+algorithm and reports no tuning-set improvement. Other generic bugs: nothing found.

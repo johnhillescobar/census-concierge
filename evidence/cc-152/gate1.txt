@@ -1,0 +1,520 @@
+CC-152 Gate 1 | rule-documentation regressions
+Fresh general-purpose tester in the CC-152 worktree.
+UV_CACHE_DIR=C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\uv-cache
+$ git branch --show-current
+docs/cc-152-rule-contradictions
+[exit 0]
+$ git rev-parse HEAD
+e3b6574af1b003c5b03ddddb57a6a83ac120171f
+[exit 0]
+$ git status --short
+?? .claude/hooks/ctx.py
+?? .codex-tmp/
+?? evidence/cc-152/handoffs.txt
+[exit 0]
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc api/tests/test_process.py
+[exit 0]
+
+GOOD | test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name on the tested HEAD
+$ uv run pytest api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 0.07s
+[exit 0]
+
+BAD | docs/playbooks/run-slice.md | restore the pre-implementation generic-bugs instruction in section 4 only.
+$ git diff -- docs/playbooks/run-slice.md
+diff --git a/docs/playbooks/run-slice.md b/docs/playbooks/run-slice.md
+index 0d11a55..0d1a34c 100644
+--- a/docs/playbooks/run-slice.md
++++ b/docs/playbooks/run-slice.md
+@@ -76,10 +76,10 @@ mutating: a restore by `git checkout` drops uncommitted work. Transcript to
+ Read the code with no knowledge of intent. Not a duplicate of Gate 1: a test from
+ the same mental model as the implementation cannot falsify that model. Two passes:
+ 
+-- **generic bugs**: the `gate2-cold` agent (Claude Code); in Codex and other hosts a
+-  fresh cold session (Codex: gpt-6.2-astra, reasoning high, fast mode) — code only, no
+-  implementation intent. Do not read the slice plan, implementation notes or the caller's
+-  explanation until this pass has recorded its findings. Shared project rules still apply.
++- **generic bugs**: `/code-review` (Claude Code) or the same cold read in a fresh
++  subagent/session in any host — code only, no implementation intent. Do not read
++  the slice plan, implementation notes or the caller's explanation until this
++  pass has recorded its findings. Shared project rules still apply.
+ - **project invariants**: `docs/playbooks/review-pr.md`. Run the machines first; a
+   non-zero exit ends the review.
+ 
+[exit 0]
+$ uv run pytest api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name _
+
+    def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name() -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import brief
+    
+        claude_code = cells(table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)[0])[1]
+        agent = backticked(claude_code.split("bug pass", 1)[1])[0]
+        assert agent == brief.COLD and (ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+        gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+        workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+        skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+        sites = {
+            "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+            "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+            "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        }
+        for site, text in sites.items():
+>           assert agent in backticked(text) and "/code-review" not in text, (site, text)
+E           AssertionError: ('run-slice.md section 4', "- **generic bugs**: `/code-review` (Claude Code) or the same cold read in a fresh subagent...tation notes or the caller's explanation until this pass has recorded its findings. Shared project rules still apply.")
+E           assert ('gate2-cold' in ['/code-review'])
+E            +  where ['/code-review'] = backticked("- **generic bugs**: `/code-review` (Claude Code) or the same cold read in a fresh subagent/session in any host — code...ntation notes or the caller's explanation until this pass has recorded its findings. Shared project rules still apply.")
+
+api\tests\test_process.py:781: AssertionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+1 failed, 1 warning in 0.24s
+[exit 1]
+Restore | docs/playbooks/run-slice.md restored byte-for-byte.
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc
+[exit 0]
+
+BAD | CLAUDE.md | restore the pre-implementation generic-bugs entry in Slice workflow.
+$ git diff -- CLAUDE.md
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 74b045e..182f718 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -112,7 +112,7 @@ Recommend an epic and ask before filing a ticket into one.
+ 
+ One pipeline per slice: **pre-flight** (run every technical claim before coding) ->
+ implement -> **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate
+-2** (cold review: the `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix ->
++2** (cold review: `/code-review` then `docs/playbooks/review-pr.md`) -> fix ->
+ **E2E** (`make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again**
+ against merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/`
+ and **Jira** before the next; a fresh context rebuilds from the two status commands
+[exit 0]
+$ uv run pytest api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name _
+
+    def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name() -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import brief
+    
+        claude_code = cells(table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)[0])[1]
+        agent = backticked(claude_code.split("bug pass", 1)[1])[0]
+        assert agent == brief.COLD and (ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+        gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+        workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+        skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+        sites = {
+            "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+            "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+            "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        }
+        for site, text in sites.items():
+>           assert agent in backticked(text) and "/code-review" not in text, (site, text)
+E           AssertionError: ('CLAUDE.md Slice workflow', ' `/code-review` then `docs/playbooks/review-pr.md`')
+E           assert ('gate2-cold' in ['/code-review', 'docs/playbooks/review-pr.md'])
+E            +  where ['/code-review', 'docs/playbooks/review-pr.md'] = backticked(' `/code-review` then `docs/playbooks/review-pr.md`')
+
+api\tests\test_process.py:781: AssertionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+1 failed, 1 warning in 0.28s
+[exit 1]
+Restore | CLAUDE.md restored byte-for-byte.
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc
+[exit 0]
+
+BAD | .claude/skills/review-pr/SKILL.md | restore the pre-implementation generic-bugs entry in the Claude review skill.
+$ git diff -- .claude/skills/review-pr/SKILL.md
+diff --git a/.claude/skills/review-pr/SKILL.md b/.claude/skills/review-pr/SKILL.md
+index 337ced6..64e2573 100644
+--- a/.claude/skills/review-pr/SKILL.md
++++ b/.claude/skills/review-pr/SKILL.md
+@@ -8,5 +8,5 @@ description: Review a pull request or the current branch against this project's
+ Read `CLAUDE.md` and **`docs/playbooks/review-pr.md`**, the canonical procedure.
+ Run its machine checks first; a non-zero exit stops the invariants review.
+ Preserve raw evidence and use the playbook's three-verdict format.
+-Gate 2's generic-bug pass is the `gate2-cold` agent; follow the two-pass
++For generic bug-hunting use `/code-review`. For Gate 2, follow the two-pass
+ ordering in `docs/playbooks/run-slice.md`; this skill is the invariants pass.
+[exit 0]
+$ uv run pytest api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name _
+
+    def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name() -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import brief
+    
+        claude_code = cells(table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)[0])[1]
+        agent = backticked(claude_code.split("bug pass", 1)[1])[0]
+        assert agent == brief.COLD and (ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+        gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+        workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+        skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+        sites = {
+            "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+            "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+            "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        }
+        for site, text in sites.items():
+>           assert agent in backticked(text) and "/code-review" not in text, (site, text)
+E           AssertionError: ('review-pr SKILL.md body', '# Review a PR Read `CLAUDE.md` and **`docs/playbooks/review-pr.md`**, the canonical proce...eview`. For Gate 2, follow the two-pass ordering in `docs/playbooks/run-slice.md`; this skill is the invariants pass.')
+E           assert ('gate2-cold' in ['CLAUDE.md', 'docs/playbooks/review-pr.md', '/code-review', 'docs/playbooks/run-slice.md'])
+E            +  where ['CLAUDE.md', 'docs/playbooks/review-pr.md', '/code-review', 'docs/playbooks/run-slice.md'] = backticked('# Review a PR Read `CLAUDE.md` and **`docs/playbooks/review-pr.md`**, the canonical procedure. Run its machine checks...review`. For Gate 2, follow the two-pass ordering in `docs/playbooks/run-slice.md`; this skill is the invariants pass.')
+
+api\tests\test_process.py:781: AssertionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name
+1 failed, 1 warning in 0.24s
+[exit 1]
+Restore | .claude/skills/review-pr/SKILL.md restored byte-for-byte.
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc
+[exit 0]
+
+GOOD | test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces on the tested HEAD
+$ uv run pytest api/tests/test_process.py::test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 0.09s
+[exit 0]
+
+BAD | .cursor/rules/00-guardrails.mdc | restore the pre-implementation ticket-state guardrail without the closure exception.
+$ git diff -- .cursor/rules/00-guardrails.mdc
+diff --git a/.cursor/rules/00-guardrails.mdc b/.cursor/rules/00-guardrails.mdc
+index a826432..ef1cbda 100644
+--- a/.cursor/rules/00-guardrails.mdc
++++ b/.cursor/rules/00-guardrails.mdc
+@@ -68,8 +68,8 @@ geography level; say so and ship no URL (`40-census-domain.mdc`, Geography).
+ - Do not introduce an abstraction before a second caller exists; inline it.
+ - Do not work ahead of the current slice in `.claude/PLAN.md`. If something belongs to a
+   later slice, say which one and stop.
+-- Do not carry ticket state in the conversation or under `evidence/`, except the matrix and approval rows
+-  of `evidence/closure/<KEY>.toml` read through `scripts/closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
++- Do not carry ticket state in the conversation or in a file under `evidence/`; read it with
++  the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
+ - Do not ship a new test without mutation-checking it: revert the behaviour it covers,
+   confirm the test fails, restore.
+ - Do not read the sealed eval set or tune against its misses (owner-held, outside the
+[exit 0]
+$ uv run pytest api/tests/test_process.py::test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces _
+
+    def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
+        enforced = [
+            token
+            for span in backticked(RUN_SLICE_MD.read_text("utf-8"))
+            for token in span.split()
+            if token.startswith("evidence/closure/")
+        ]
+        assert enforced == ["evidence/closure/<KEY>.toml"], enforced
+        rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+        guard = bullet(rule, "ticket state")
+>       assert enforced[0] in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+E       AssertionError: - Do not carry ticket state in the conversation or in a file under `evidence/`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
+E       assert ('evidence/closure/<KEY>.toml' in ['evidence/', 'scripts/brief.py', '.claude/PLAN.md'])
+E        +  where ['evidence/', 'scripts/brief.py', '.claude/PLAN.md'] = backticked('- Do not carry ticket state in the conversation or in a file under `evidence/`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).')
+
+api\tests\test_process.py:794: AssertionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces
+1 failed, 1 warning in 0.22s
+[exit 1]
+Restore | .cursor/rules/00-guardrails.mdc restored byte-for-byte.
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc
+[exit 0]
+
+GOOD | test_the_selector_rule_names_the_pool_the_rerank_reads on the tested HEAD
+$ uv run pytest api/tests/test_process.py::test_the_selector_rule_names_the_pool_the_rerank_reads -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_selector_rule_names_the_pool_the_rerank_reads
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 0.08s
+[exit 0]
+
+BAD | .cursor/rules/30-evals-and-tests.mdc | restore the pre-implementation selector wording that points to the retriever's top ten.
+$ git diff -- .cursor/rules/30-evals-and-tests.mdc
+diff --git a/.cursor/rules/30-evals-and-tests.mdc b/.cursor/rules/30-evals-and-tests.mdc
+index 5ba65f8..c68df5d 100644
+--- a/.cursor/rules/30-evals-and-tests.mdc
++++ b/.cursor/rules/30-evals-and-tests.mdc
+@@ -14,7 +14,7 @@ globs: api/tests/**,evals/**,scripts/**
+ Slice 0 gates three numbers from `make eval`:
+ 
+ - **retriever `@10`** — expected table in `search()`'s raw top-10 pool (long_tail).
+-- **selector `@1`** — generative pick correct after rerank over the `POOL_DEPTH` (30) pool (long_tail).
++- **selector `@1`** — generative pick correct after rerank over that pool (long_tail).
+ - **`synthetic_alignment`** — mean cosine from each generated question to its
+   table's semantic document (600-question sample). Catches off-topic generation;
+   rank-1 `synthetic_self_retrieval` (~45%) is diagnostic only.
+[exit 0]
+$ uv run pytest api/tests/test_process.py::test_the_selector_rule_names_the_pool_the_rerank_reads -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_the_selector_rule_names_the_pool_the_rerank_reads ____________
+
+    def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
+        rerank = (ROOT / "api" / "src" / "retrieval" / "rerank.py").read_text("utf-8")
+        depth = re.findall(r"^POOL_DEPTH = (\d+)$", rerank, re.MULTILINE)
+        assert len(depth) == 1, depth
+        rule = (ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc").read_text("utf-8")
+        selector = bullet(rule, "**selector `@1`**")
+>       assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector
+E       AssertionError: - **selector `@1`** — generative pick correct after rerank over that pool (long_tail).
+E       assert '`POOL_DEPTH` (30)' in '- **selector `@1`** — generative pick correct after rerank over that pool (long_tail).'
+
+api\tests\test_process.py:803: AssertionError
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_selector_rule_names_the_pool_the_rerank_reads
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_the_selector_rule_names_the_pool_the_rerank_reads
+1 failed, 1 warning in 0.19s
+[exit 1]
+Restore | .cursor/rules/30-evals-and-tests.mdc restored byte-for-byte.
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc
+[exit 0]
+
+Restored HEAD | full process-test module
+$ uv run pytest api/tests/test_process.py -q --basetemp=.codex-tmp/pytest -p no:cacheprovider
+..................................EEEE.................................. [ 77%]
+.....................                                                    [100%]Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Scripts\pytest.exe\__main__.py", line 10, in <module>
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\config\__init__.py", line 253, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\config\__init__.py", line 229, in _main
+    ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 167, in _multicall
+    raise exception
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\main.py", line 377, in pytest_cmdline_main
+    return wrap_session(config, _main)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\main.py", line 365, in wrap_session
+    config.hook.pytest_sessionfinish(
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 167, in _multicall
+    raise exception
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\logging.py", line 888, in pytest_sessionfinish
+    return (yield)
+            ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\terminal.py", line 961, in pytest_sessionfinish
+    result = yield
+             ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\warnings.py", line 119, in pytest_sessionfinish
+    return (yield)
+            ^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pluggy\_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\tmpdir.py", line 337, in pytest_sessionfinish
+    cleanup_dead_symlinks(basetemp)
+  File "C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\_pytest\pathlib.py", line 354, in cleanup_dead_symlinks
+    for left_dir in root.iterdir():
+                    ^^^^^^^^^^^^^^
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\pathlib.py", line 1056, in iterdir
+    for name in os.listdir(self):
+                ^^^^^^^^^^^^^^^^
+PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\Dropbox\\Python\\census-concierge\\.worktrees\\cc-152\\.codex-tmp\\pytest'
+[exit 1]
+
+AC4 | structural budgets and unchanged budgets.toml
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+[exit 0]
+$ git diff --exit-code 9f0990e HEAD -- budgets.toml
+[exit 0]
+
+AC3 | selector pool corroboration across the documented rule, catalogs and code
+$ git grep -n POOL_DEPTH -- .cursor/rules/30-evals-and-tests.mdc docs/retrieval.md docs/ask-path.md scripts/eval_retrieval.py api/src/retrieval/rerank.py
+.cursor/rules/30-evals-and-tests.mdc:17:- **selector `@1`** — generative pick correct after rerank over the `POOL_DEPTH` (30) pool (long_tail).
+api/src/retrieval/rerank.py:34:POOL_DEPTH = 30
+docs/ask-path.md:15:| `search_tables` | `tools.py` | The app sets `POOL_DEPTH` (30) for `index.search` on the model's `topic` (the question if none). The tool filters by publication and uses `rerank.choose` over the full question, keeping the pick and up to nine other hits. An accepted URL retains the first pool containing its table for display and measure guards. The latest search governs permission to build another URL. |
+docs/retrieval.md:54:`search_tables` then calls `rerank.choose()` (Gemini) over the top-30 pool (`POOL_DEPTH`, since CC-117; the plain base table of a family ranks below its cross-tabs, often past 10).
+scripts/eval_retrieval.py:32:# Retriever gate: containment in the pool the selector sees (rerank uses POOL_DEPTH).
+scripts/eval_retrieval.py:81:    With `rerank`, an LLM picks one table out of the POOL_DEPTH pool and it is promoted
+scripts/eval_retrieval.py:104:        POOL_DEPTH,
+scripts/eval_retrieval.py:113:        ranked = search(question, max(k, POOL_DEPTH))
+scripts/eval_retrieval.py:213:        help="let an LLM pick one of the top POOL_DEPTH, as the ask loop will",
+[exit 0]
+
+Restored HEAD | full process-test module with workspace ACL inheritance
+pytest creates its Windows basetemp and each per-test directory with mode 0o700.
+The first complete-module run above hit WinError 5 on that directory.
+icacls .codex-tmp/pytest returned the following diagnostic:
+.codex-tmp/pytest: Successfully processed 0 files; Failed processing 1 files
+Access is denied.
+The local plugin below lets those scratch directories inherit the parent's Windows ACL.
+Plugin source (.codex-tmp/workspace_temp_acl.py):
+"""Keep workspace ACL inheritance for pytest's private Windows scratch paths."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+
+def pytest_configure(config):
+    if os.name != "nt":
+        return
+    root = (Path.cwd() / ".codex-tmp" / "pytest").resolve()
+    assert Path(config.option.basetemp).resolve() == root
+    original_mkdir = Path.mkdir
+
+    def mkdir(path, mode=0o777, parents=False, exist_ok=False):
+        if mode == 0o700 and path.resolve().is_relative_to(root):
+            mode = 0o777
+        return original_mkdir(path, mode=mode, parents=parents, exist_ok=exist_ok)
+
+    patch = pytest.MonkeyPatch()
+    patch.setattr(Path, "mkdir", mkdir)
+    config.add_cleanup(patch.undo)
+
+Prepended .codex-tmp to PYTHONPATH to load the plugin.
+The coordinator's attempted reset of the previous directory returned:
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\pytest: Access is denied.
+The original base is still present. Retry cwd: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\retry
+UV_CACHE_DIR=C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.codex-tmp\uv-cache
+$ uv run pytest C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_process.py -q --basetemp=.codex-tmp/pytest -p no:cacheprovider -p workspace_temp_acl
+..................................ssss.................................. [ 77%]
+.....................                                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+89 passed, 4 skipped, 1 warning in 2.72s
+[exit 0]
+
+Existing closure workflow tests | Bash probe from working_bash()
+PROBE=seen
+$ "C:\Program Files\Git\usr\bin\bash.EXE" -c "printf %s \"$PROBE\""
+      0 [main] bash (460) C:\Program Files\Git\usr\bin\bash.EXE: *** fatal error - CreateFileMapping S-1-5-21-1993980429-3281966186-2947175768-1001.1, Win32 error 5.  Terminating.
+[exit 256]
+
+Existing closure workflow tests | Bash probe from working_bash()
+PROBE=seen
+$ "C:\Program Files\Git\usr\bin\bash.EXE" -c "printf %s \"$PROBE\""
+      0 [main] bash (42408) C:\Program Files\Git\usr\bin\bash.EXE: *** fatal error - CreateFileMapping S-1-5-21-1993980429-3281966186-2947175768-1001.1, Win32 error 5.  Terminating.
+[exit 256]
+$ "C:/Program Files/Git/bin/bash.exe" -c "printf %s \"$PROBE\""
+      0 [main] bash (5516) C:\Program Files\Git\bin\..\usr\bin\bash.exe: *** fatal error - CreateFileMapping S-1-5-21-1993980429-3281966186-2947175768-1001.1, Win32 error 5.  Terminating.
+[exit 256]
+Retry with -rs to show all skip reasons, same cwd, plugin and cache as above.
+$ uv run pytest C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\api\tests\test_process.py -q -rs --basetemp=.codex-tmp/pytest -p no:cacheprovider -p workspace_temp_acl
+..................................ssss.................................. [ 77%]
+.....................                                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-152\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [4] ..\..\api\tests\test_process.py:460: no bash on this machine that passes the environment through
+89 passed, 4 skipped, 1 warning in 3.27s
+[exit 0]
+
+Restored HEAD | final tracked-file verification
+$ git rev-parse HEAD
+e3b6574af1b003c5b03ddddb57a6a83ac120171f
+[exit 0]
+$ git diff --exit-code HEAD -- docs/playbooks/run-slice.md CLAUDE.md .claude/skills/review-pr/SKILL.md .cursor/rules/00-guardrails.mdc .cursor/rules/30-evals-and-tests.mdc api/tests/test_process.py budgets.toml
+[exit 0]
+
+Gate 1 findings
+Three new tests passed individually. Five independently restored document regressions each produced one expected assertion failure. Every restoration matched the original bytes and every scoped git diff exited 0.
+The four probes in docs/process-evidence.md cover identical-vector ranking noise, iteration-only table families, measuring ranking on tuning data alone and predicted versus measured retrieval gains. The CC-152 diff changes instructions and process tests. It changes no retrieval ranking, family handling or measurement. No additional matrix test applies.
+On restored HEAD all three new tests ran in the full module. The suite reported 89 passed, 4 existing Bash-dependent cases skipped and 1 pytest-asyncio deprecation warning. The full-suite traceback, skip reasons and Bash diagnostics appear above.
+The selector rule and both catalogs agree with POOL_DEPTH = 30 and its use in eval_retrieval.py. All structural budgets passed, including 1820/1820 doc lines. budgets.toml matches the preflight base.
+The original scratch basetemp returned WinError 5. Its removal is pending. The retry used the documented scratch plugin and nested cwd.

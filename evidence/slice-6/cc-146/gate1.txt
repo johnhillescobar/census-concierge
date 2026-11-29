@@ -1,0 +1,610 @@
+CC-146 Gate 1 transcript
+date: 2026-11-27T15:28:37Z
+branch: feat/cc-146-short-lived-agents  HEAD at start: 5919fe1a64d8d197f9477400fd04d051ba9b3e3b  review base: origin/main 8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9
+uncommitted at start: ?? .claude/hooks/ctx.py ?? evidence/slice-6/cc-146/gate1.txt (.claude/hooks/ctx.py is another session's local stub, untracked, not part of this change)
+guard: every pytest run below uses -p nojira (scratchpad plugin: any non-GET request to an Atlassian host raises). No Jira write is made by this phase.
+
+== Status commands (from the brief) ==
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  AC5: NOT RUN blocks closure
+  BLOCKED  AC6: NOT RUN blocks closure
+  BLOCKED  AC7: NOT RUN blocks closure
+  BLOCKED  AC8: NOT RUN blocks closure
+  BLOCKED  AC9: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 12 problem(s)
+exit=1
+$ uv run python scripts/jira_fetch.py issue CC-146 --md  (summary: status line and criteria fingerprint checked by the brief)
+## CC-146 — Short-lived agents, loop limits and the three-host check
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+exit=0
+
+== Adversarial matrix (docs/process-evidence.md) ==
+All four rows are retrieval probes (embedding float noise, A-I families, tuning-set-only ranking, synthetic-question jump). CC-146 touches no api/src, retrieval or eval code, so none applies; the probes for this change are the AC/TC rows below and the mutation checks.
+
+== Row commands at 5919fe1 (before any Gate 1 change) ==
+$ uv run pytest api/tests/test_process.py -q -p nojira
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+45 passed, 1 warning in 7.63s
+exit=0
+$ uv run pytest api/tests/test_closure_gate.py -q -p nojira
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+198 passed, 1 warning in 199.45s (0:03:19)
+exit=0
+$ uv run pytest api/tests/test_brief.py -q -p nojira
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+73 passed, 1 warning in 37.39s
+exit=0
+$ uv run pytest api/tests/test_gate2_hook.py -q -p nojira
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+50 passed, 1 warning in 0.64s
+exit=0
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1819 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit=0
+
+== New test written in Gate 1 ==
+80c5046 test(scripts): api/tests/test_brief.py::test_another_phase_stopped_by_moved_criteria_posts_no_comment[gate1|gate2|final]
+Gap it closes: no 5919fe1 test failed when a blocked gate1/gate2/final brief posted a Blocked comment (the 'only implement posts' branch); test_no_other_phase_needs_the_approval_row_or_writes_to_jira only runs unblocked phases.
+
+== Mutation checks, one behaviour at a time ==
+Runner: for each mutation, the file is clean against HEAD (80c5046), one literal replacement is made, only the named tests run (pytest -q -p nojira), the file is restored with git checkout and confirmed clean.
+GOOD = the tests fail against the mutation; BAD = they pass. failed/errors are pytest's own counts.
+Covers every test added or first named in 5919fe1 (test_brief.py 8 tests, test_closure_gate.py 13, test_process.py 8, test_gate2_hook.py 1) and the Gate 1 test above.
+Not new, so not mutated: tests in test_gate2_hook.py that 5919fe1 only renamed from test_context_hook.py (ctx -> gate2); test_the_committed_settings_turn_auto_compaction_and_auto_memory_off moved there from test_context_hook.py and is mutated anyway.
+
+--- mutation implement-without-approval-starts: reverts the implement brief's need for an [[approval]] row
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_the_implement_brief_without_an_approval_row_exits_non_zero_and_prints_no_brief
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.39s
+    restored by git checkout: clean
+--- mutation no-approval-ever-counts: reverts a whole approval row approving the criteria
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_the_implement_brief_with_the_owners_approval_prints_and_posts_nothing api/tests/test_brief.py::test_an_owners_amendment_after_the_approval_lets_implement_start
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation approval-fields-unchecked: reverts the date/owner/criteria_sha256 completeness check on an approval row
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-date] api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-owner] api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[bad-date]
+GOOD  exit=1  failed=3  errors=0
+    pytest: 3 failed, 1 warning in 0.28s
+    restored by git checkout: clean
+--- mutation approval-date-not-iso: reverts the ISO-date check on an approval row
+    file: scripts/closure.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[bad-date]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.25s
+    restored by git checkout: clean
+--- mutation approval-any-criteria: reverts the approval naming these criteria (criteria_sha256 match)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-sha] api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[other-text]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 passed, 1 warning in 0.24s
+    restored by git checkout: clean
+--- mutation approval-one-table-accepted: reverts approval as an array of tables only ([approval] single table refused)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[one-table]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.53s
+    restored by git checkout: clean
+--- mutation approval-row-type-unchecked: reverts the isinstance(dict) check on each approval entry
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[a-string]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.31s
+    restored by git checkout: clean
+--- mutation blocked-comment-not-deduplicated: reverts reading the ticket's comments before posting (no duplicate)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_a_blocked_agent_posts_one_comment_however_often_it_retries
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.27s
+    restored by git checkout: clean
+--- mutation blocked-marker-without-criteria: reverts one Blocked comment per criteria text (fingerprint in the marker)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_criteria_that_moved_block_implement_with_their_own_comment
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation blocked-comment-without-reason: reverts the reasons in the Blocked comment
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_criteria_that_moved_block_implement_with_their_own_comment
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation approval-of-preflight-text-ignored: reverts an approval of the pre-flight criteria carrying over an owner amendment
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_owners_amendment_after_the_approval_lets_implement_start
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation every-phase-needs-approval: reverts the approval row being needed by implement only
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_no_other_phase_needs_the_approval_row_or_writes_to_jira
+GOOD  exit=1  failed=4  errors=0
+    pytest: 4 failed, 1 warning in 0.25s
+    restored by git checkout: clean
+--- mutation every-blocked-phase-posts: reverts only the implement brief posting a Blocked comment
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_another_phase_stopped_by_moved_criteria_posts_no_comment
+GOOD  exit=1  failed=3  errors=0
+    pytest: 3 failed, 1 warning in 0.26s
+    restored by git checkout: clean
+--- mutation closed-ticket-reaches-implement: reverts a closed ticket stopping before any Jira write
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_a_closed_ticket_gets_no_blocked_comment
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.24s
+    restored by git checkout: clean
+--- mutation cap-not-checked: reverts the closure check applying the Gate 2 cap
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_one_transcript_over_the_cap_fails_the_closure_check api/tests/test_closure_gate.py::test_an_uncommitted_transcript_counts api/tests/test_closure_gate.py::test_the_cap_follows_the_manifest_files_name_not_what_it_says
+GOOD  exit=1  failed=3  errors=0
+    pytest: 3 failed, 1 warning in 8.47s
+    restored by git checkout: clean
+--- mutation cap-is-five: reverts the cap of 4 transcripts
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_one_transcript_over_the_cap_fails_the_closure_check api/tests/test_process.py::test_the_playbook_states_the_cap_closure_enforces
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 warning in 7.12s
+    restored by git checkout: clean
+--- mutation no-exemption-before-cap: reverts exempting transcripts git added before the cap landed
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_cc_104s_ten_transcripts_from_before_the_cap_do_not_count api/tests/test_closure_gate.py::test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt api/tests/test_closure_gate.py::test_editing_an_old_transcript_does_not_make_it_new
+GOOD  exit=1  failed=3  errors=0
+    pytest: 3 failed, 1 warning in 22.86s
+    restored by git checkout: clean
+--- mutation committer-date-decides: reverts the author date (kept by a rebase) dating a transcript
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt api/tests/test_closure_gate.py::test_cc_104s_ten_transcripts_from_before_the_cap_do_not_count
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 warning in 19.81s
+    restored by git checkout: clean
+--- mutation instant-of-cap-counts: reverts a transcript added at the instant the cap landed being exempt
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 6.45s
+    restored by git checkout: clean
+--- mutation latest-commit-dates-transcript: reverts dating a transcript by the commit that added it, not its latest edit
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_editing_an_old_transcript_does_not_make_it_new
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 5.54s
+    restored by git checkout: clean
+--- mutation uncommitted-not-counted: reverts an uncommitted transcript counting
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_an_uncommitted_transcript_counts api/tests/test_closure_gate.py::test_a_transcript_git_cannot_date_counts
+GOOD  exit=1  failed=2  errors=0
+    pytest: 2 failed, 1 warning in 7.42s
+    restored by git checkout: clean
+--- mutation fix-and-mutation-records-count: reverts excluding fix and mutation records
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_fix_and_mutation_records_and_other_gates_do_not_count
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 4.75s
+    restored by git checkout: clean
+--- mutation any-extension-counts: reverts counting .txt transcripts only
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_fix_and_mutation_records_and_other_gates_do_not_count
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 4.85s
+    restored by git checkout: clean
+--- mutation top-level-ticket-folder-skipped: reverts counting evidence/<key>/ as well as evidence/*/<key>/
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 9.56s
+    restored by git checkout: clean
+--- mutation subfolders-skipped: reverts counting transcripts in subfolders (rglob)
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 7.85s
+    restored by git checkout: clean
+--- mutation case-sensitive-name: reverts matching GATE2 whatever its case
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 9.15s
+    restored by git checkout: clean
+--- mutation other-tickets-folder-counts: reverts counting only this ticket's folder (cc-9, not cc-90)
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_an_oddly_named_review_counts_wherever_the_ticket_keeps_its_evidence
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 9.94s
+    restored by git checkout: clean
+--- mutation git-failure-trusted: reverts a transcript git cannot date counting
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_a_transcript_git_cannot_date_counts
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 4.49s
+    restored by git checkout: clean
+--- mutation partial-amendment-raises-cap: reverts only a whole owner amendment raising the cap
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 13.50s
+    restored by git checkout: clean
+--- mutation cap-from-non-int: reverts gate2_cap being an integer (a string or bool does not count)
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_only_a_whole_owner_amendment_raises_the_cap_and_only_to_its_number
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 6.60s
+    restored by git checkout: clean
+--- mutation cap-amendment-removes-row: reverts a gate2_cap amendment keeping its row in scope
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_raising_the_cap_does_not_amend_a_row_out_of_scope
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 3.10s
+    restored by git checkout: clean
+--- mutation cap-key-from-manifest-text: reverts the cap following the manifest file's name, not its ticket field
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_the_cap_follows_the_manifest_files_name_not_what_it_says
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 3.59s
+    restored by git checkout: clean
+--- mutation cap-on-form-check: reverts the cap applying to readiness checks only, not the form check
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_a_record_only_checked_for_form_is_not_held_to_the_cap
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 5.44s
+    restored by git checkout: clean
+--- mutation auto-compaction-on: reverts auto compaction being off in the committed settings
+    file: .claude/settings.json
+    tests: api/tests/test_process.py::test_the_committed_settings_turn_auto_compaction_and_auto_memory_off
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation owner-session-implements: reverts the owner's session only coordinating
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_the_session_the_owner_starts_only_coordinates
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.21s
+    restored by git checkout: clean
+--- mutation bypass-ban-dropped: reverts the ban on headless runs and permission bypasses
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_the_session_the_owner_starts_only_coordinates
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.22s
+    restored by git checkout: clean
+--- mutation implement-brief-keeps-the-session: reverts the implement brief handing implementation to a fresh agent
+    file: scripts/brief.py
+    tests: api/tests/test_process.py::test_nothing_still_keeps_implementation_in_the_session_that_coordinates
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.18s
+    restored by git checkout: clean
+--- mutation allow-anything-uv: reverts the allow list being exactly the listed commands (extra wildcard)
+    file: .claude/settings.json
+    tests: api/tests/test_process.py::test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation powershell-entry-missing: reverts every listed command allowed in PowerShell too
+    file: .claude/settings.json
+    tests: api/tests/test_process.py::test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.16s
+    restored by git checkout: clean
+--- mutation listed-git-push: reverts no listed command pushing
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_no_listed_command_can_push_close_discard_or_run_anything_at_all
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.17s
+    restored by git checkout: clean
+--- mutation listed-any-uv-run: reverts no listed command with a wildcard program
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_no_listed_command_can_push_close_discard_or_run_anything_at_all
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.15s
+    restored by git checkout: clean
+--- mutation listed-jira-transition: reverts no listed command moving a Jira ticket
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_no_listed_command_can_push_close_discard_or_run_anything_at_all
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.20s
+    restored by git checkout: clean
+--- mutation jira-write-tool-allowed: reverts denying every Jira write tool of the connectors
+    file: .claude/settings.json
+    tests: api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.17s
+    restored by git checkout: clean
+--- mutation new-requirement-stays-in-ticket: reverts a new requirement or reversal becoming a new ticket
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_the_loop_limits_are_a_new_ticket_and_one_fix_cycle
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.21s
+    restored by git checkout: clean
+--- mutation two-fix-cycles: reverts a red final run getting one fix cycle
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_the_loop_limits_are_a_new_ticket_and_one_fix_cycle
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.16s
+    restored by git checkout: clean
+--- mutation playbook-cap-wrong: reverts the playbook stating the cap closure.py enforces
+    file: docs/playbooks/run-slice.md
+    tests: api/tests/test_process.py::test_the_playbook_states_the_cap_closure_enforces
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.27s
+    restored by git checkout: clean
+--- mutation context-hook-rewired: reverts deleting the session-start/context entries (only the gate hook left)
+    file: .claude/settings.json
+    tests: api/tests/test_gate2_hook.py::test_the_gate_is_the_only_hook_and_it_runs_before_agent_calls_only
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.19s
+    restored by git checkout: clean
+
+Note on approval-any-criteria above: 1 failed ([other-text]), 1 passed ([no-sha]). [no-sha] is held by two independent checks (approval_problems requires criteria_sha256, and the fingerprint must be in covered), so no single-line mutation reaches it. The two runs below split it:
+--- mutation approval-sha-unchecked-everywhere: reverts both guards against an approval row with no criteria_sha256 (the field check and the fingerprint match; [no-sha] is held by either alone)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-sha]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.23s
+    restored by git checkout: clean
+--- mutation approval-any-criteria-other-text-only: reverts the fingerprint match, [other-text] alone (the run above paired it with [no-sha], which the field check still holds)
+    file: scripts/brief.py
+    tests: api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[other-text]
+GOOD  exit=1  failed=1  errors=0
+    pytest: 1 failed, 1 warning in 0.24s
+    restored by git checkout: clean
+
+Note on latest-commit-dates-transcript: dropping --diff-filter=A alone is an equivalent mutant (min() still picks the adding commit), so the mutation reverting the behaviour (date = the latest commit touching the file) changes both the filter and min->max in one block.
+Note on approval-row-type-unchecked: the [a-string] case fails because approval_problems('owner approved') raises AttributeError (a str has no .get), not on its assertion; unmutated it passes (1 passed).
+
+Mutation total: 47 + 2 GOOD, 0 BAD
+
+Both notes, run rather than asserted:
+(1) The equivalent mutant, run on its own. It does not revert the behaviour (min() still dates the file by its adding commit), so BAD is the expected result and it is not one of the 49 reverting mutations above:
+--- mutation diff-filter-dropped-alone (expected equivalent): reverts only --diff-filter=A, min() kept
+    file: scripts/closure.py
+    tests: api/tests/test_closure_gate.py::test_editing_an_old_transcript_does_not_make_it_new
+BAD  exit=0  failed=0  errors=0
+    pytest: 1 passed, 1 warning in 3.69s
+    restored by git checkout: clean
+(2) approval-row-type-unchecked, re-run by hand (sed 'isinstance(a, dict)' -> 'True', test [a-string], then git checkout):
+    E       AttributeError: 'str' object has no attribute 'get'
+    scripts\closure.py:262: AttributeError
+    1 failed, 1 warning in 0.44s
+
+== Row commands at the Gate 1 head 80c5046d79ac501432c8edb822f8771df34bdd1f ==
+(pytest runs carry -p nojira; the summary lines are pytest's own)
+
+-- AC1, AC2, AC5: uv run pytest api/tests/test_process.py -q
+$ uv run pytest api/tests/test_process.py -q -p nojira
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+45 passed, 1 warning in 5.74s
+exit=0
+
+-- TC1 (and AC3's tests): uv run pytest api/tests/test_brief.py -q
+$ uv run pytest api/tests/test_brief.py -q -p nojira
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+76 passed, 1 warning in 17.82s
+exit=0
+
+-- AC4, TC2: uv run pytest api/tests/test_closure_gate.py -q
+$ uv run pytest api/tests/test_closure_gate.py -q -p nojira
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+198 passed, 1 warning in 208.76s (0:03:28)
+exit=0
+
+-- TC2 on real history: CC-104's transcripts on its branch, through the real closure.gate2_transcripts (scratchpad cc104.py, read-only git)
+$ uv run python C:/Users/johnh/AppData/Local/Temp/claude/5b8db11426f64676/b42d247c-4eef-4f8a-993d-d18103ec02f1/scratchpad/cc104.py . cc-104/structured-geography C:/Users/johnh/AppData/Local/Temp/claude/5b8db11426f64676/b42d247c-4eef-4f8a-993d-d18103ec02f1/scratchpad/cc104root
+branch cc-104/structured-geography @ 178c158
+gate2*.txt on the branch, less fix/mutation records: 10
+  evidence/slice-6/cc-104/gate2-ac3.txt  first added (author date): 2026-11-12T09:25:46-06:00
+  evidence/slice-6/cc-104/gate2-c3-r2.txt  first added (author date): 2026-11-11T09:41:47-06:00
+  evidence/slice-6/cc-104/gate2-c3.txt  first added (author date): 2026-11-11T09:27:51-06:00
+  evidence/slice-6/cc-104/gate2-final-r2.txt  first added (author date): 2026-11-22T17:27:09-06:00
+  evidence/slice-6/cc-104/gate2-final.txt  first added (author date): 2026-11-22T16:46:30-06:00
+  evidence/slice-6/cc-104/gate2-r2.txt  first added (author date): 2026-11-11T07:42:23-06:00
+  evidence/slice-6/cc-104/gate2-rebase-r2.txt  first added (author date): 2026-11-21T20:47:25-06:00
+  evidence/slice-6/cc-104/gate2-rebase.txt  first added (author date): 2026-11-21T20:14:33-06:00
+  evidence/slice-6/cc-104/gate2-timeprod.txt  first added (author date): 2026-11-12T10:25:11-06:00
+  evidence/slice-6/cc-104/gate2.txt  first added (author date): 2026-11-11T07:23:40-06:00
+counted against the cap (CAP_LANDED 2026-11-27T03:00:00+00:00): 0 []
+exit=0
+
+-- AC3: uv run python scripts/brief.py implement CC-146 (live ticket; run through scratchpad ac3.py so no Jira write is possible: the nojira guard is installed first)
+   as-is (the committed closure file, with its [[approval]] row):
+$ uv run python C:/Users/johnh/AppData/Local/Temp/claude/5b8db11426f64676/b42d247c-4eef-4f8a-993d-d18103ec02f1/scratchpad/ac3.py . as-is
+CC-146 implement brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-146 --md
+  uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+Hand to a fresh agent through the host's delegation tool, with normal approvals
+and no permission bypass. Implement against the approved criteria. End at one
+commit. Gate 1 and Gate 2 go to other fresh agents with their own briefs.
+exit=0
+exit=0
+   no-approval (the same, [[approval]] dropped from the loaded manifest; _add_comment replaced by a print):
+$ uv run python C:/Users/johnh/AppData/Local/Temp/claude/5b8db11426f64676/b42d247c-4eef-4f8a-993d-d18103ec02f1/scratchpad/ac3.py . no-approval
+  STOP  no [[approval]] row (date, owner, criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f") approves these criteria; only the owner approves
+CC-146: this phase may not start: no [[approval]] row (date, owner, criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f") approves these criteria; only the owner approves.
+  Blocked comment posted on CC-146
+WOULD POST on CC-146: Blocked: CC-146 implement brief, criteria eaa97b5177e0. no [[approval]] row (date, owner, criteria_sha256 = "eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f") approves these criteria; only the owner approves. Posted by scripts/brief.py.
+exit=1
+exit=1
+
+-- AC9: uv run python scripts/check_budgets.py --structural-only
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1819 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit=0
+
+-- AC6 and TC3: the Makefile's check recipe, line by line (no make on this machine)
+   AC6's command 'uv run pytest -q -m "not integration"' is the recipe's test line.
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+319 files already formatted
+exit=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+$ uv run pytest -q -m "not integration" -p nojira
+FAILED api/tests/test_rerank.py::test_a_stalled_call_is_abandoned_at_3_seconds_without_a_server_deadline
+FAILED api/tests/test_rerank.py::test_a_retriable_status_does_not_wait_out_a_backoff
+FAILED api/tests/test_rerank.py::test_a_stalled_rerank_keeps_related_tables_universe_and_margins
+FAILED api/tests/test_rerank.py::test_a_stalled_rerank_keeps_related_tables_universe_and_margins
+3 failed, 2327 passed, 34 skipped, 8 xfailed, 1 warning in 1141.57s (0:19:01)
+exit=1
+$ uv run python scripts/check_invariants.py --base origin/main
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+$ npm --prefix web ci && npm --prefix web test && npm --prefix web run typecheck
+added 258 packages, and audited 259 packages in 36s
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m112 passed[39m[22m[90m (112)[39m
+> typecheck
+> tsc --noEmit
+
+exit=0
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpbo_radaw\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpbo_radaw\schema.d.ts [78.2ms]
+packages/client is up to date.
+exit=0
+$ uv run python scripts/check_budgets.py
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+
+-- AC6 file facts
+$ git ls-files .claude/hooks api/tests/test_context_hook.py api/tests/test_gate2_hook.py
+.claude/hooks/gate2.py
+api/tests/test_gate2_hook.py
+exit=0
+$ uv run python -c import json; h=json.load(open('.claude/settings.json'))['hooks']; print({k: [x['command'] for g in v for x in g['hooks']] for k, v in h.items()})
+{'PreToolUse': ['python "$(git rev-parse --show-toplevel)/.claude/hooks/gate2.py" || true']}
+exit=0
+$ git grep -n -e context-watch -e session-start -e used_tokens -e ctx.py -- .claude scripts api docs Makefile AGENTS.md CLAUDE.md
+api/tests/test_gate2_hook.py:252:    # The session-start reminder and the context warnings are gone (CC-146 AC6, as amended).
+exit=0
+git status at end: ?? .claude/hooks/ctx.py ?? evidence/slice-6/cc-146/gate1.txt   HEAD at end: 80c5046d79ac501432c8edb822f8771df34bdd1f
+
+-- The 3 test_rerank.py failures in the full suite above
+Failure text (scratchpad full.txt): test_rerank.py:258 'assert 10.29520389996469 < 3.0' (elapsed wall-clock against WAIT_SECONDS) and test_rerank.py:194 'assert not True ... is_alive()'; the third a TimeoutError in asyncio. All three time a 3 s stall on the wall clock. The suite took 1141 s on a machine running other sessions' processes.
+$ git diff --stat origin/main HEAD -- api/src api/tests/test_rerank.py   (empty: CC-146 changes neither)
+exit=0
+$ uv run pytest api/tests/test_rerank.py -q -p nojira   (the same file alone, same HEAD)
+6 passed, 1 warning in 8.52s
+exit=0
+
+$ uv run pytest -q -m "not integration" -p nojira   (AC6/TC3 test line again, same HEAD 80c5046, nothing changed between the runs)
+2330 passed, 34 skipped, 8 xfailed, 1 warning in 477.67s (0:07:57)
+exit=0
+Two runs of the test line at 80c5046: run 1 3 failed (the three wall-clock rerank tests, 1141 s under load), run 2 0 failed (478 s). Both are recorded. test_rerank.py and api/src are identical to origin/main.
+
+== Rows: expected vs observed at 80c5046 ==
+AC1  expected: the playbook says the owner's session only coordinates, every phase (implementation included) runs in a fresh agent through the delegation tool, and bypasses stay banned
+     observed: test_process.py 45 passed; mutations owner-session-implements, bypass-ban-dropped, implement-brief-keeps-the-session GOOD        -> Gate 1 PASS
+AC2  expected: the playbook lists the commands; settings.json allows exactly those (Bash+PowerShell) and denies the connectors' Jira write tools
+     observed: 45 passed; mutations allow-anything-uv, powershell-entry-missing, listed-git-push, listed-any-uv-run, listed-jira-transition, jira-write-tool-allowed GOOD -> Gate 1 PASS
+AC3  expected: implement exits non-zero without a whole [[approval]] row for the live criteria; when blocked it posts one Blocked comment, never a duplicate
+     observed: live 'brief.py implement CC-146' (approval row present) printed the brief, exit 0, no write; same with the row dropped: STOP, exit 1, exactly one would-be Blocked comment (intercepted); the ticket's newest comment is still the 2026-11-26 pre-flight one (read-only jira_fetch). test_brief.py 76 passed; 14 brief mutations GOOD -> Gate 1 PASS
+AC4  expected: closure fails past 4 Gate 2 transcripts (gate2*.txt less fix/mutation records), counting only files git added after the cap landed, unless an owner amendment allows more
+     observed: test_closure_gate.py 198 passed; 19 closure mutations GOOD (cap, dating, folders, names, amendment) -> Gate 1 PASS
+AC5  expected: the playbook says a new requirement or reversal becomes a new ticket and a red final run gets one fix cycle
+     observed: 45 passed; mutations new-requirement-stays-in-ticket, two-fix-cycles, playbook-cap-wrong GOOD -> Gate 1 PASS
+AC6  expected (amended): the three context entries and their code and tests are deleted; the Gate 2 gate and its tests live in their own files
+     observed: git ls-files .claude/hooks = gate2.py only; settings hooks = PreToolUse -> gate2.py only; no context-watch/session-start/used_tokens/ctx.py reference outside one test comment; test_gate2_hook.py 50 passed; mutation context-hook-rewired GOOD; full test line run 1 3 failed (load-timed rerank tests outside this change), run 2 2330 passed -> Gate 1 PASS on run 2, run 1 recorded
+AC7  NOT RUN: a manual run in each of Claude Code, Cursor and Codex, not attempted in Gate 1 (owner-held, per the brief)
+AC8  NOT RUN: a manual cross-host run of one small ticket, not attempted in Gate 1 (owner-held, per the brief)
+AC9  expected: prescriptive docs at or under 1820 lines.  observed: doc lines 1819 <= 1820, All budgets met -> Gate 1 PASS
+TC1  expected: the implement brief for a ticket with no approval row exits non-zero
+     observed: test_the_implement_brief_without_an_approval_row_exits_non_zero_and_prints_no_brief passes; mutation implement-without-approval-starts GOOD; live no-approval run exit 1 -> Gate 1 PASS
+TC2  expected: one transcript over the cap fails the closure check; CC-104's existing ten do not
+     observed: test_one_transcript_over_the_cap_fails_the_closure_check and test_cc_104s_ten_... pass (mutations cap-not-checked, cap-is-five, no-exemption-before-cap GOOD); on real history CC-104's 10 transcripts on cc-104/structured-geography 178c158 count 0 -> Gate 1 PASS
+TC3  expected: make check passes with the hook and its test removed
+     observed: ruff check, ruff format --check, mypy, check_invariants --base origin/main, web ci/test/typecheck, generate_client --check, check_budgets all exit 0; the pytest line as in AC6 (run 1 3 failed, run 2 passed) -> Gate 1 PASS on run 2, run 1 recorded
+
+Closure rows: status stays NOT RUN for every row. closure.py refuses a PASS row without a reviewer (ROW_FIELDS, even in make check's form check), and the reviewer is Gate 2. Gate 1 adds observed, evidence (this file), tested_head 80c5046, affects and the mutation record to each verified row, unpinned; whoever sets PASS pins the sha256.
+
+== closure.py check after the row update ==
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  AC5: NOT RUN blocks closure
+  BLOCKED  AC6: NOT RUN blocks closure
+  BLOCKED  AC7: NOT RUN blocks closure
+  BLOCKED  AC8: NOT RUN blocks closure
+  BLOCKED  AC9: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 12 problem(s)
+exit=1
+$ uv run python scripts/check_invariants.py --base origin/main   (make check form-checks every closure file)
+
+All invariants held.
+
+exit=0
+
+Next permitted step: Gate 2 (scripts/brief.py gate2 CC-146). AC7 and AC8 stay owner-held manual runs.
+End of Gate 1 transcript. HEAD at end of runs: 80c5046d79ac501432c8edb822f8771df34bdd1f; this file and evidence/closure/CC-146.toml are committed after it.

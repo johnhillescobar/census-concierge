@@ -1,0 +1,466 @@
+Gate 2, pass 1 (generic bugs) - cold review
+===========================================
+
+Written 2026-11-28 by the gate2-cold agent, running on Fable 5.2 (claude-fable-5-2).
+Procedure: CLAUDE.md, then section 4 of docs/playbooks/run-slice.md.
+
+1. What was reviewed
+--------------------
+
+repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-151-main
+branch        fix/cc-151-ctx-first-row
+HEAD          bd296f1e268c2577674b103b16804141c21231f0
+review base   origin/main = 8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9 (also the merge base)
+review head   bd296f1e268c2577674b103b16804141c21231f0 (= HEAD)
+git status    --short printed nothing before the review; after it, only this file is new
+
+$ git log --oneline origin/main..HEAD
+bd296f1 evidence(CC-151): Gate 1 on main at b4c085b, 5 mutations of ctx.py newest_rows GOOD
+3fc4406 evidence(CC-151): trial record from fix/cc-151-gate2-first-row, closure file with the ctx.py amendment
+b4c085b fix(hooks): ctx.py newest_rows keeps a transcript's first row (CC-151)
+
+$ git diff --stat origin/main...HEAD
+ .claude/hooks/ctx.py           |   8 +-
+ api/tests/test_context_hook.py |  55 ++++
+ evidence/cc-151/gate1-main.txt | 559 +++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-151/gate1.txt      |  87 +++++++
+ evidence/cc-151/gate2-cold.txt |  23 ++
+ evidence/cc-151/gate2.txt      | 549 ++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-151/preflight.txt  |  88 +++++++
+ evidence/closure/CC-151.toml   |  58 +++++
+ 8 files changed, 1425 insertions(+), 2 deletions(-)
+
+Read: the two code files of the diff, whole, at the head; .claude/settings.json and
+.claude/agents/gate2-cold.md (what runs the hook); budgets.toml, .gitattributes and the
+`check` recipe of the Makefile (shared rules); the adversarial matrix in
+docs/process-evidence.md.
+
+Not read, before or after these findings were written: the six files under evidence/ in the
+diff, evidence/closure/CC-151.toml, .claude/PLAN.md, docs/slices.md, the ticket, and any
+explanation from the caller. The caller passed the repo path, base, head and this path only.
+
+The code change, .claude/hooks/ctx.py newest_rows (lines 75-90 at the head):
+
+-            handle.seek(max(0, handle.tell() - TAIL))
+-            return handle.read().decode("utf-8", "replace").split("\n")[:0:-1]
++            start = max(0, handle.tell() - TAIL - 1)
++            handle.seek(start)
++            rows = handle.read().decode("utf-8", "replace").split("\n")
++            return rows[:0:-1] if start else rows[::-1]
+
+Read cold, that is: the base always threw away the first piece of what it read, so a file
+of at most TAIL bytes lost its whole first row, and a window that began exactly on a row
+lost that row. The head reads one byte earlier and throws the first piece away only when
+the read did not start at byte 0. Its two callers are caller_model (the Gate 2 agent gate)
+and used_tokens (the context warning).
+
+2. Verdict
+----------
+
+No blocker, major or minor finding in the code diff. One nit (F1). One low observation about
+behaviour the diff does not change (P1), reproduced on base and head, not counted against
+this change. One assumption not checked because it needs a live session (U1).
+
+Severity scale used: blocker (wrong result a user or a gate would act on), major, minor,
+nit (wording or precision, no behaviour consequence that was reproduced as a regression).
+
+3. Findings, most severe first
+------------------------------
+
+Blocker   nothing.
+Major     nothing.
+Minor     nothing.
+
+F1  nit - reproduced (probe 8), not a regression
+    .claude/hooks/ctx.py:76 (docstring "The transcript's last TAIL bytes as rows"), :32
+    ("bytes of the transcript to scan"), against :84-88; pinned by
+    api/tests/test_context_hook.py:307-315, case [1-True].
+
+    The function reads TAIL+1 bytes, and what it does with a whole row that starts exactly
+    one byte before the last TAIL bytes depends on where the file begins:
+
+      r1 = an opus assistant row (the only row naming a model), r2 = a user row, TAIL = 160
+      file A = r1 \n r2 \n          161 bytes, start 0   r1 returned, caller_model opus
+      file B = x \n r1 \n r2 \n     163 bytes, start 2   r1 read whole, dropped, model None
+
+    In both files r1 sits at the same distance from the end and the same TAIL applies. The
+    docstring describes B (r1 is not inside the last TAIL bytes) and not A; the test at
+    :307-315 pins A. Failure scenario for B with the shipped TAIL: the newest main-thread
+    assistant row begins at exactly byte size-400001 and at least 400,000 bytes of rows that
+    name no model follow it; caller_model returns None, so an opus session's gate2-cold call
+    with no `model` goes through on the agent file's model, and used_tokens returns None.
+    One start offset in 400,001, and the base dropped that row as well (probe 7, row 6;
+    probe 12 found no input where the head returns fewer rows than the base). The inline
+    comment at :82-83 is accurate. Nothing to fix for correctness; the docstring could say
+    "rows that are whole in the last TAIL+1 bytes" if anyone wants the two to agree.
+
+P1  low - outside the diff, same on base 8a12c8f and head bd296f1 (probe 11)
+    .claude/hooks/ctx.py:87-88, :128-129, :161.
+
+    When the newest row alone is longer than TAIL, the read holds no newline before its last
+    one, rows[:0:-1] is [""], and both callers return None:
+      - agent_gate (:161): an opus session's gate2-cold call with no `model` is allowed;
+      - context_watch (:128-129): no warning on that call, and the marker is deleted, so the
+        next call at the same 10% step warns a second time (the module docstring says once
+        per step).
+    Scenario: a PostToolUse after a tool result of more than 400,000 bytes in one row (an
+    image or PDF read as base64 is the plausible one). It lasts until the next assistant row
+    is written. The diff neither causes nor widens it. Reported so it is not lost; whether it
+    belongs to this ticket is not this pass's call.
+
+U1  unreproduced - needs a live session, not attempted
+    caller_model reads "the newest main-thread assistant message". Whether Claude Code has
+    written the message that makes the Agent call to the transcript before PreToolUse fires
+    was not checked: that would mean driving or reading a live session. The diff inherits
+    this dependency and does not change it; if the row is not there yet, base and head both
+    read the previous assistant row (the head also when that row is the file's first), or
+    none in a new session.
+
+Tests in the diff (api/tests/test_context_hook.py:278-330)
+    nothing. Five functions, seven cases, all pass at the head. Every one fails on at least
+    one of ten single-behaviour mutants of newest_rows, and no mutant survives (probe 3).
+    They write with write_bytes, so Windows newline translation cannot move a byte count.
+    None is named after a ticket and none asserts on prose. Two cases, [2-False] and
+    test_a_window_that_starts_inside_a_row_drops_that_rows_rest, also pass on the base: they
+    pin what the change must keep (a cut row is not returned). The mutant "first row never
+    dropped" fails both, and "first row kept when the read starts at byte 1" and "two
+    bytes before the window" fail [2-False].
+
+    A cut row that slipped through would not have been read as a message in any case: no
+    proper suffix of an object row parses as JSON (probe 10, 0 of 467). The direction that
+    matters is the one the diff fixes, a whole row lost.
+
+4. Adversarial matrix (docs/process-evidence.md)
+------------------------------------------------
+
+All four rows are about retrieval ranking. None applies to a hook that reads the end of a
+file; each was considered:
+
+  Identical inputs ranked by float noise        does not apply: no embedding, no ranking
+  A family returned by one member               does not apply: no table lookup
+  A ranking change measured on the tuning set   does not apply: no metric is claimed
+  "Expect the largest jump" checked against     nearest analogue applied: each claim the diff
+  the number, not the intuition                 makes in a comment was run, not read (probes
+                                                1, 2c, 7), per "verify library behaviour,
+                                                never from memory" in the same file
+
+5. Probes
+---------
+
+Nothing ran against a live system. The hook and the test file were exported with
+`git archive bd296f1` into the reviewer's scratchpad; the base hook with
+`git show 8a12c8f:.claude/hooks/ctx.py`. sha1 of each exported file equals
+`git show <commit>:<path> | sha1sum`: head ctx.py 37aff766..., head test file
+4ee338dd..., base ctx.py 21e88093....
+Every transcript was a fake in a temporary folder, and TEMP/TMP pointed there for the
+subprocess runs so context-watch's marker never reached the real temp folder. The mutants
+were applied to the scratch copy only and it was restored (sha1 checked after). Probe
+scripts stayed in the scratchpad and are not in the repo; probe 1 is reproduced at the
+end because it is the spec the change was tested against.
+
+Interpreters: .venv Python 3.12.12 for pytest and the in-process probes; `python` on PATH,
+3.13.11, for the subprocess runs, because that is the word in the settings.json command.
+
+Probe 0 - the hook test file at the head, in the scratch export
+
+$ python -m pytest api/tests/test_context_hook.py -p no:cacheprovider -q
+70 passed, 1 warning in 0.45s
+
+$ ruff check .claude/hooks/ctx.py api/tests/test_context_hook.py
+All checks passed!
+$ ruff format --check .claude/hooks/ctx.py api/tests/test_context_hook.py
+2 files already formatted
+
+Probe 1 - newest_rows against a spec written before reading its tests
+
+For 11 corpora and every TAIL from 0 to size+3: (S1) the rows returned, oldest first, are a
+suffix of the file's whole lines, so no cut row is returned; (S2) every line that starts
+inside the last TAIL bytes is returned, and a file of at most TAIL bytes returns every line;
+(S3) no line that starts before byte size-TAIL-1 is returned. old_fail counts the same spec
+against the base body rebuilt from the diff's minus lines.
+
+empty file             size=   0 cases=   4 new_fail=  0 old_fail=  4
+one row, newline       size=  81 cases=  85 new_fail=  0 old_fail=  5
+one row, no newline    size=  80 cases=  84 new_fail=  0 old_fail=  4
+two rows               size= 164 cases= 168 new_fail=  0 old_fail=  6
+five rows              size= 350 cases= 354 new_fail=  0 old_fail=  9
+no trailing newline    size= 200 cases= 204 new_fail=  0 old_fail=  6
+blank rows             size= 137 cases= 141 new_fail=  0 old_fail=  9
+leading newline        size=  68 cases=  72 new_fail=  0 old_fail=  6
+crlf                   size= 136 cases= 140 new_fail=  0 old_fail=  6
+multibyte              size= 145 cases= 149 new_fail=  0 old_fail=  7
+only newlines          size=   3 cases=   7 new_fail=  0 old_fail=  7
+TOTAL cases=1408 new_fail=0 old_fail=69
+
+(The base's 4 on the empty file are the spec counting the one empty piece; nothing reads
+it. The probe can fail: see the probe 1 column under probe 3.)
+
+Probe 2 - the hook as the settings.json command runs it (subprocess, stdin JSON, Python 3.13.11)
+
+python: Python 3.13.11
+TAIL: 400000
+ok   2a one-row opus transcript (end='\n'), cold call with no model: deny -> exit 0, deny
+ok   2a same transcript, model=fable: allowed -> exit 0, stdout ''
+ok   2a one-row sonnet transcript (end='\n'), cold call with no model: allowed -> exit 0, stdout ''
+ok   2a same transcript, model=fable: deny -> exit 0, deny
+ok   2a one-row opus transcript (end=''), cold call with no model: deny -> exit 0, deny
+ok   2a same transcript, model=fable: allowed -> exit 0, stdout ''
+ok   2a one-row sonnet transcript (end=''), cold call with no model: allowed -> exit 0, stdout ''
+ok   2a same transcript, model=fable: deny -> exit 0, deny
+ok   2b one-row transcript at 81%: warns -> exit 0
+ok   2b second call at the same step: silent -> exit 0
+ok   2b marker written under the scratch TEMP only
+ok   2c size = TAIL-1 (399999): caller_model claude-opus-5-5 -> got claude-opus-5-5, rows 425, cut rows returned 0
+ok   2c size = TAIL+0 (400000): caller_model claude-opus-5-5 -> got claude-opus-5-5, rows 425, cut rows returned 0
+ok   2c size = TAIL+1 (400001): caller_model claude-opus-5-5 -> got claude-opus-5-5, rows 425, cut rows returned 0
+ok   2c size = TAIL+1: command decision deny -> exit 0, deny
+ok   2c size = TAIL+2 (400002): caller_model None -> got None, rows 424, cut rows returned 0
+ok   2c size = TAIL+2: command decision None -> exit 0, None
+ok   2c size = TAIL+3 (400003): caller_model None -> got None, rows 424, cut rows returned 0
+ok   5 read starting at every byte of a multi-byte older row: only the whole row returned -> 0 bad of 68
+ok   4 [pre-existing] newest row longer than TAIL: no rows, model unknown, count unknown -> rows [''], model None, tokens None
+ok   4 [pre-existing] ... so an opus session's cold call with no model goes through -> exit 0, stdout ''
+
+2c uses the shipped TAIL, not a patched one: the first row is the only row naming a model
+and filler rows of user text pad the file to the exact size. One line of that run is left
+out here: a "probe 6" that passed but could not have failed (it hoped a cut row's rest
+would parse as an opus message; probe 10 shows no such rest parses). It proves nothing and
+is not counted.
+
+Probe 3 - ten mutants of newest_rows in the scratch copy, whole test file run on each
+
+(Condensed from the run: each header also carries the line the mutant puts in, the
+per-mutant count lines are dropped, and the ten names under "oldest first" are counted
+instead of listed. The test names and the probe 1 figures are as printed.)
+
+[killed] window read without the byte before it        start = max(0, handle.tell() - TAIL)
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+      test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    probe 1: exit 1; new_fail=25
+[killed] two bytes before the window                   start = max(0, handle.tell() - TAIL - 2)
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False]
+    probe 1: exit 1; new_fail=10
+[killed] read never starts at byte 0                   start = max(1, handle.tell() - TAIL - 1)
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+      test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    probe 1: exit 1; new_fail=47
+[killed] first row always dropped                      return rows[:0:-1]
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+      test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    probe 1: exit 1; new_fail=44
+[killed] first row never dropped                       return rows[::-1]
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False]
+      test_a_window_that_starts_inside_a_row_drops_that_rows_rest
+      test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    probe 1: exit 1; new_fail=1337
+[killed] first row kept when the read starts at byte 1  return rows[:0:-1] if start > 1 else rows[::-1]
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[2-False]
+    probe 1: exit 1; new_fail=7
+[killed] first row dropped whenever the file is over TAIL  return rows[:0:-1] if handle.tell() > TAIL else rows[::-1]
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+    probe 1: exit 0; new_fail=0
+[killed] first row dropped only when it is not empty   return rows[:0:-1] if start and rows[0] else rows[::-1]
+      test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    probe 1: exit 1; new_fail=18
+[killed] rows returned oldest first                    return rows[1:] if start else rows
+      10 cases fail, 5 of them from the diff
+    probe 1: exit 1; new_fail=690
+[killed] pre-change body                               seek(max(0, tell() - TAIL)), first row always dropped
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[\n]
+      test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied[]
+      test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row
+      test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it[1-True]
+      test_a_window_that_starts_on_a_row_keeps_that_whole_row
+    probe 1: exit 1; new_fail=69
+restored: True | 70 passed, 1 warning in 0.38s
+survivors: 0 of 10
+
+The one mutant probe 1 does not see ("dropped whenever the file is over TAIL") differs from
+the head only when the file is exactly TAIL+1 bytes. The reviewer's spec left that case
+open; the diff's test [1-True] decides it. That is the case F1 is about.
+
+Probe 7 - base against head, (caller_model, used_tokens)
+
+  one-row transcript, TAIL 400000                         base=(None, None)  head=(claude-opus-5-5, 810002)
+  assistant row first, user row after, file = TAIL        base=(None, None)  head=(claude-opus-5-5, 810002)
+  same, file = TAIL+1                                     base=(None, None)  head=(claude-opus-5-5, 810002)
+  same, file = TAIL+2                                     base=(None, None)  head=(None, None)
+  window starts exactly on the assistant row              base=(None, None)  head=(claude-opus-5-5, 810002)
+  window starts one byte into the assistant row           base=(None, None)  head=(None, None)
+  older sonnet first row, newer opus row, whole file read base=(claude-opus-5-5, 810002)  head=(claude-opus-5-5, 810002)
+
+Probe 8 - a whole row that starts exactly at the read's first byte (F1)
+
+  prefix=''     size=161 TAIL=160 start=0 r1 returned=True caller_model=claude-opus-5-5
+  prefix='x\n'  size=163 TAIL=160 start=2 r1 returned=False caller_model=None
+
+Probe 9 - the file changes between the size read and the data read (head)
+
+A wrapper around open() appends a row, or truncates the file to 3 bytes, after the size is
+taken and before the read.
+
+  append   TAIL=400000 rows=4 first='{"message": {"model": "claude-sonnet-5-5' only_whole_rows=True error=None
+  append   TAIL=    30 rows=3 first='{"message": {"model": "claude-sonnet-5-5' only_whole_rows=True error=None
+  truncate TAIL=400000 rows=1 first=['{"m'] only_whole_rows=True error=None
+  truncate TAIL=    30 rows=0 first=[] only_whole_rows=True error=None
+
+No exception, and the appended row is read as the newest. (The 3-byte stub is the whole
+file after the truncation, not a cut row; it does not parse and is skipped.)
+
+Probe 10 - can the rest of a cut object row parse as JSON at all?
+
+  0 of 467 proper suffixes of 5 object rows parse as JSON
+
+Rows tried include a nested {"message": {"model": ...}}, the same text inside a string
+value, escaped quotes, a list, and an emoji cut at each of its bytes (decoded with
+"replace", as the hook does).
+
+Probe 11 - the newest row alone is longer than TAIL (P1), base and head
+
+base 8a12c8f: TAIL=400000
+  1 at 81%: warned=True
+  2 a 400094-byte row is appended: used_tokens=None caller_model=None warned=False marker_kept=False
+    cold call with no model from this opus session: allowed
+  3 next assistant row, still 81%: warned=True (a second warning in one 10% step)
+head bd296f1: TAIL=400000
+  1 at 81%: warned=True
+  2 a 400094-byte row is appended: used_tokens=None caller_model=None warned=False marker_kept=False
+    cold call with no model from this opus session: allowed
+  3 next assistant row, still 81%: warned=True (a second warning in one 10% step)
+
+Probe 12 - does the head ever return fewer rows than the base? (corpora of probe 1, every TAIL)
+
+head returns the same rows as base: 1332; more rows: 76; fewer or different: 0
+
+Also checked: no prose outside the two code files describes the tail read
+(`git grep -n -i "newest_rows\|last TAIL\|TAIL bytes" bd296f1 -- . ':!evidence'` finds 4
+lines in ctx.py and 2 in its test, nothing else), so the change leaves no stale claim
+elsewhere.
+
+6. Not done in this pass
+------------------------
+
+- `make check`, scripts/check_budgets.py and scripts/check_invariants.py: pass 2 runs the
+  machines (docs/playbooks/review-pr.md). Only the hook's own test file, ruff check and
+  ruff format --check were run here, in the scratch export.
+- `make eval`, `make demo`: the E2E phase.
+- Anything against a live Claude Code session or a real transcript (U1).
+- No product or test file was changed, nothing was committed or pushed, and nothing was
+  written outside this file and the reviewer's scratchpad.
+
+No runtime, credential or permission was missing.
+
+7. Probe 1
+----------
+
+The script as run, with three edits to keep this file short and ASCII: its docstring is
+dropped, the non-ASCII test strings are written as escapes, and the S2 message is
+shorter. This copy was extracted from this file and run again: the same twelve lines of
+output against the head, and new_fail=69 against the base's ctx.py.
+
+Run as `python probe_boundary.py <directory holding ctx.py>`.
+
+    from __future__ import annotations
+
+    import json
+    import os
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    sys.path.insert(0, sys.argv[1])
+    import ctx  # noqa: E402
+
+
+    def old_newest_rows(transcript: str, tail: int) -> list[str]:
+        with open(transcript, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - tail))
+            return handle.read().decode("utf-8", "replace").split("\n")[:0:-1]
+
+
+    def row(model: str, pad: str = "") -> str:
+        return json.dumps({"message": {"model": model, "usage": {"input_tokens": 1}, "t": pad}})
+
+
+    CORPORA: dict[str, bytes] = {
+        "empty file": b"",
+        "one row, newline": (row("claude-opus-5-5") + "\n").encode(),
+        "one row, no newline": row("claude-opus-5-5").encode(),
+        "two rows": (row("claude-sonnet-5-5") + "\n" + row("claude-opus-5-5") + "\n").encode(),
+        "five rows": "".join(row(f"m{i}", "x" * i) + "\n" for i in range(5)).encode(),
+        "no trailing newline": (row("a") + "\n" + row("b") + "\n" + row("c")).encode(),
+        "blank rows": ("\n" + row("a") + "\n\n\n" + row("b") + "\n").encode(),
+        "leading newline": ("\n" + row("a") + "\n").encode(),
+        "crlf": (row("a") + "\r\n" + row("b") + "\r\n").encode(),
+        "multibyte": "".join(
+            json.dumps({"message": {"model": m, "t": t}}, ensure_ascii=False) + "\n"
+            for m, t in (("a", "\u00e9\U0001f600\u00e9"), ("b", "\u65e5\u672c\u8a9e\u2028\x85"),
+                         ("c", "\U0001f600\U0001f600\U0001f600"))
+        ).encode("utf-8"),
+        "only newlines": b"\n\n\n",
+    }
+
+
+    def check(name: str, data: bytes, tmp: Path) -> tuple[int, int, int]:
+        path = tmp / "t.jsonl"
+        path.write_bytes(data)
+        size = len(data)
+        lines = data.split(b"\n")
+        starts = [0]
+        for line in lines[:-1]:
+            starts.append(starts[-1] + len(line) + 1)
+        whole = [line.decode("utf-8") for line in lines]
+        bad = old_bad = cases = 0
+        for tail in range(0, size + 4):
+            ctx.TAIL = tail
+            got = ctx.newest_rows(str(path))[::-1]  # oldest first
+            cases += 1
+            problems = []
+            k = len(whole) - len(got)
+            if k < 0 or got != whole[k:]:
+                problems.append(f"S1 not a suffix of whole lines: {got!r}")
+            else:
+                first_in_window = next(
+                    (i for i, s in enumerate(starts) if s >= max(0, size - tail)), len(whole)
+                )
+                if size <= tail:
+                    first_in_window = 0
+                if k > first_in_window:
+                    problems.append(f"S2 line {first_in_window} is inside the window and was dropped")
+                if got and starts[k] < max(0, size - tail - 1):
+                    problems.append(f"S3 line {k} starts at {starts[k]}, before the read")
+            if problems:
+                bad += 1
+                print(f"  FAIL {name!r} TAIL={tail} size={size}: {problems}")
+            old = old_newest_rows(str(path), tail)[::-1]
+            ko = len(whole) - len(old)
+            first_in_window = (
+                0
+                if size <= tail
+                else next((i for i, s in enumerate(starts) if s >= size - tail), len(whole))
+            )
+            if ko < 0 or old != whole[ko:] or ko > first_in_window:
+                old_bad += 1
+        return cases, bad, old_bad
+
+
+    def main() -> int:
+        total = total_bad = total_old = 0
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in CORPORA.items():
+                cases, bad, old_bad = check(name, data, Path(folder))
+                total += cases
+                total_bad += bad
+                total_old += old_bad
+                print(f"{name:22} size={len(data):4} cases={cases:4} new_fail={bad:3} old_fail={old_bad:3}")
+        print(f"TOTAL cases={total} new_fail={total_bad} old_fail={total_old}")
+        return 1 if total_bad else 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())

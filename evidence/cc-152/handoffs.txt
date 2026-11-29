@@ -1,0 +1,533 @@
+== Handoff: coordinator -> implement (phase 1 start)
+host  Claude Code (coordinator session)
+time  2026-11-28T21:45:34-06:00
+HEAD  defd1e9dd3cbc83a4f11f329f52a2ebda2686fe8
+git status --short:
+  ?? .claude/hooks/ctx.py
+  ?? evidence/cc-152/handoffs.txt
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  AC3: NOT RUN blocks closure
+    BLOCKED  AC4: NOT RUN blocks closure
+  CLOSURE BLOCKED: 4 problem(s)
+  -> exit 1
+
+
+== Handoff: implement -> Gate 1
+host  Codex (codex exec, Gate 1)
+time  2026-11-28T21:52:07.2700833-06:00
+HEAD  e3b6574af1b003c5b03ddddb57a6a83ac120171f
+uv run python scripts/jira_fetch.py issue CC-152 --md
+## CC-152 — Three contradictions among the rule files
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+- AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+
+- AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+
+- AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+
+Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as reworded ([[approval]] row added).
+- C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+- All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+- Codex may use network for the status commands (codex exec workspace-write with network_access).
+exit code  0
+uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+exit code  1
+== Handoff: Gate 1 -> Gate 2 bug pass
+host  Codex (codex exec, Gate 2 cold)
+time  2026-11-28T21:58:32.6823644-06:00
+HEAD  05dc414d201bdfc9c6e12584da3d65fb31f674f6
+uv run python scripts/jira_fetch.py issue CC-152 --md
+## CC-152 — Three contradictions among the rule files
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+- AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+
+- AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+
+- AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+
+Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as reworded ([[approval]] row added).
+- C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+- All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+- Codex may use network for the status commands (codex exec workspace-write with network_access).
+-> exit 0
+uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+-> exit 1
+
+== Handoff: Gate 2 bug pass -> Gate 2 invariants pass
+host  Codex (codex exec, Gate 2 invariants)
+time  2026-11-29T06:04:03.843740+00:00
+HEAD  dbc3d4bef46087bdc1b4541b0d4dae5c579f72da
+uv run python scripts/jira_fetch.py issue CC-152 --md
+## CC-152 — Three contradictions among the rule files
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+- AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+
+- AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+
+- AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+
+Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as reworded ([[approval]] row added).
+- C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+- All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+- Codex may use network for the status commands (codex exec workspace-write with network_access).
+-> exit 0
+uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+-> exit 1
+== Handoff: Gate 2 invariants pass -> fix (coordinator)
+host  Claude Code (coordinator session)
+time  2026-11-29T00:17:05-06:00
+HEAD  b3e4b3adfaa3ffcc48e03fc32c204ba6ec5b886f
+git status --short:
+  ?? .claude/hooks/ctx.py
+  ?? evidence/cc-152/codex-runs.txt
+  ?? evidence/cc-152/handoffs.txt
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  AC3: NOT RUN blocks closure
+    BLOCKED  AC4: NOT RUN blocks closure
+  CLOSURE BLOCKED: 4 problem(s)
+  -> exit 1
+
+== Handoff: fix -> owner ruling on Gate 2 findings (coordinator stops)
+host  Claude Code (coordinator session)
+time  2026-11-29T00:23:12-06:00
+HEAD  af261fc23c5fd1b03d736540caa5b9bea00295fe
+git status --short:
+  ?? .claude/hooks/ctx.py
+  ?? evidence/cc-152/codex-runs.txt
+  ?? evidence/cc-152/handoffs.txt
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  AC3: NOT RUN blocks closure
+    BLOCKED  AC4: NOT RUN blocks closure
+  CLOSURE BLOCKED: 4 problem(s)
+  -> exit 1
+
+== Handoff: owner ruling -> Q5 template fix (coordinator resumes)
+host  Claude Code (coordinator session)
+time  2026-11-29T10:14:40-06:00
+HEAD  667763e7d33831e56c45cfc600f9096cc6d38641
+git status --short:
+  ?? .claude/hooks/ctx.py
+  ?? evidence/cc-152/owner-rulings.txt
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  AC3: NOT RUN blocks closure
+    BLOCKED  AC4: NOT RUN blocks closure
+  CLOSURE BLOCKED: 4 problem(s)
+  -> exit 1
+
+== Handoff: fixes -> Gate 2 bug pass re-run
+host  Codex (codex exec, Gate 2 cold re-run)
+time  2026-11-29T10:17:30.8604200-06:00
+HEAD  036b80347a4110abcb26def28bc25b7da26d9f41
+uv run python scripts/jira_fetch.py issue CC-152 --md
+## CC-152 — Three contradictions among the rule files
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+- AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+
+- AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+
+- AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+
+Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+
+Owner decisions (chat, 2026-11-28):
+- Criteria approved as reworded ([[approval]] row added).
+- C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+- All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+- Codex may use network for the status commands (codex exec workspace-write with network_access).
+-> exit 0
+uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+-> exit 1
+== Handoff: Gate 2 cold re-run -> re-run fix agent
+host  Claude Code (coordinator session)
+time  2026-11-29T10:21:01-06:00
+HEAD  2bf141f3b8f8f2304e086cd5d269efc099a518b3
+git status --short:
+   M evidence/cc-152/handoffs.txt
+  ?? .claude/hooks/ctx.py
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure
+    BLOCKED  AC2: NOT RUN blocks closure
+    BLOCKED  AC3: NOT RUN blocks closure
+    BLOCKED  AC4: NOT RUN blocks closure
+  CLOSURE BLOCKED: 4 problem(s)
+  -> exit 1
+
+== Handoff: matrix filled -> PR (coordinator)
+host  Claude Code (coordinator session)
+time  2026-11-29T10:36:35-06:00
+HEAD  066631812cba1c466d07684e408a718b2426d3e5
+git status --short:
+  ?? .claude/hooks/ctx.py
+$ uv run python scripts/jira_fetch.py issue CC-152 --md
+  ## CC-152 — Three contradictions among the rule files
+  
+  - Type: Story
+  - Status: In Progress
+  - Epic: CC-142
+  
+  ### Description
+  
+  Why. CC-146's Gate 2 invariants pass (evidence/slice-6/cc-146/gate2.txt, f8e83c6) read every file in `check_budgets.DOC_PATTERNS` and found three contradictions that predate CC-146. A new requirement during a ticket becomes a new ticket, so they are here.
+  
+  Scope. The prescriptive rule files only. No code change.
+  
+  Acceptance criteria
+  
+  - AC1. (C4) The bug-pass instruction agrees across files: `docs/playbooks/run-slice.md` section 4 and `CLAUDE.md` name `/code-review`, the delegation table names the `gate2-cold` agent. Command: read the files; `uv run pytest api/tests/test_process.py -q`.
+  
+  - AC2. (C5) `.cursor/rules/00-guardrails.mdc` ("no ticket state in files under `evidence/`") agrees with the closure matrix and approval rows in `evidence/closure/`. Command: same.
+  
+  - AC3. (C6) `.cursor/rules/30-evals-and-tests.mdc` (rerank pool of 10) agrees with `docs/retrieval.md`, `docs/ask-path.md` and `scripts/eval_retrieval.py` (POOL_DEPTH 30). Command: `git grep -n POOL_DEPTH`.
+  
+  - AC4. Prescriptive docs stay at or under their budget. Command: `uv run python scripts/check_budgets.py --structural-only`.
+  
+  
+  Final run. Not required: no `api/src`, `evals/` or run-harness change.
+  
+  ### Last 1 comment(s), oldest first
+  
+  #### 2026-11-28T21:44:37.767-0600 — John Hill Escobar
+  
+  Pre-flight done (2026-11-28), branch docs/cc-152-rule-contradictions cut from the CC-146 branch at 9f0990e (this ticket is CC-146's AC8 trial: pre-flight and implement in Claude Code, Gate 1 and Gate 2 in Codex via codex exec). Not pushed. Posted by an agent at the owner's request. Record: evidence/cc-152/preflight.txt; criteria: evidence/closure/CC-152.toml (AC1-AC4, fingerprint 11aae11ba1d833a2b960a6a15783575684c133cd86642fe4de48bea995b17914). C4, C5, C6 all still hold; prescriptive docs are at 1820/1820.
+  
+  Corrections: the description wrote "AC1 (C4)." etc., which the scripts do not read as ids (only AC4 was seen); reworded to "AC1. (C4) ..." at the owner's request, meaning unchanged. The f8e83c6 citation is the pre-rebase copy of gate2.txt (403b152 on this branch). C4 has a fourth site: .claude/skills/review-pr/SKILL.md:11.
+  
+  Owner decisions (chat, 2026-11-28):
+  - Criteria approved as reworded ([[approval]] row added).
+  - C4: the gate2-cold agent wins in Claude Code; in Codex the bug pass is a fresh cold session on gpt-6.2-astra, reasoning high, fast mode.
+  - All pre-flight defaults accepted: review-pr SKILL.md:11 fixed in the same change; C5: 00-guardrails.mdc names evidence/closure/<KEY>.toml as the one allowed exception; C6: 30-evals-and-tests.mdc says the rerank reads the POOL_DEPTH (30) pool; the eval_retrieval.py:31-32 comment is out of scope (noted, no ticket); one mutation-checked test per contradiction in api/tests/test_process.py; every edit fits in its existing lines, and if one cannot, stop and ask.
+  - Codex may use network for the status commands (codex exec workspace-write with network_access).
+  -> exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-152.toml --pre-merge
+  CLOSURE OK
+  -> exit 0
+

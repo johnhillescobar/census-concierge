@@ -1,0 +1,391 @@
+CC-146 Gate 2, pass 2: project invariants (docs/playbooks/review-pr.md)
+date: 2026-11-27T16:58Z
+branch: feat/cc-146-short-lived-agents
+review base: origin/main 8a12c8f579d26c3b72e50bf6faa0d5af6e86e4d9 (= merge-base with HEAD)
+code under review: 99e8cfe. HEAD at run: c71a00e, which only adds evidence/slice-6/cc-146/gate2-cold.txt
+  ($ git diff --stat 99e8cfe c71a00e -> evidence/slice-6/cc-146/gate2-cold.txt | 344 +, 1 file)
+  and 80c5046 (Gate 1 tested head) -> 99e8cfe adds only evidence/closure/CC-146.toml and gate1.txt,
+  so the machines below, run at c71a00e, test the code Gate 1 tested.
+uncommitted at start: ?? .claude/hooks/ctx.py (another session's local shim; not part of this
+  change; not edited, committed or deleted)
+pass 1 (generic bugs) is evidence/slice-6/cc-146/gate2-cold.txt (gate2-cold, committed in c71a00e).
+  Not repeated here. Its findings are cited by number where they carry an invariant weight.
+No Jira write was made. No product, test, budget or closure file was edited.
+
+== Status commands (from the gate2 brief) ==
+$ uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  AC5: NOT RUN blocks closure
+  BLOCKED  AC6: NOT RUN blocks closure
+  BLOCKED  AC7: NOT RUN blocks closure
+  BLOCKED  AC8: NOT RUN blocks closure
+  BLOCKED  AC9: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 12 problem(s)
+exit=1
+$ uv run python scripts/jira_fetch.py issue CC-146 --md
+## CC-146 — Short-lived agents, loop limits and the three-host check
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. Long sessions are compacted and lose rules, and the loop limits in the playbook are wording that did not hold. This ticket depends on the one-source-of-truth ticket under this epic (CC-145).
+
+Scope. The playbook, `scripts/brief.py`, `scripts/closure.py`, `.claude/settings.json`, `.claude/hooks/ctx.py` and its test. No `api/src` change. Every criterion names the command that proves it.
+
+Acceptance criteria
+
+- AC1. The playbook says the session the owner starts only coordinates, and each phase runs in a fresh agent through the host's delegation tool. Implementation may be delegated; permission bypasses stay banned. Command: `uv run pytest api/tests/test_process.py -q`.
+
+- AC2. The playbook lists the commands a delegated agent needs. Claude Code's permission file allows them and denies the Jira connector's write tools. Command: `uv run pytest api/tests/test_process.py -q`.
+
+- AC3. The implement brief exits non-zero unless the closure file holds the pre-flight approval row. A blocked agent posts one Jira comment and exits non-zero. Command: `uv run python scripts/brief.py implement CC-N`.
+
+- AC4. The closure check fails when a ticket has more Gate 2 transcripts than the cap, counting only transcripts written after the cap lands, unless an owner amendment row allows more. Command: `uv run pytest api/tests/test_closure_gate.py -q`.
+
+- AC5. The playbook says a new requirement or reversal during a ticket becomes a new ticket, and a red final run gets one fix cycle. Command: `uv run pytest api/tests/test_process.py -q`.
+
+- AC6. The hook, its test and its three entries in `.claude/settings.json` are deleted. Command: `uv run pytest -q -m "not integration"`.
+
+- AC7. In each of Claude Code, Cursor and Codex: load the brief, delegate a fresh agent, run the two status commands, and record in the playbook's host table any owner prompt or compaction and whether the host's own memory feature is switched off. A host where this cannot be run is recorded as unverified. Command: `uv run python scripts/brief.py preflight CC-N` in each host.
+
+- AC8. One small ticket is run with pre-flight and implement in one host and the gates in another, with no status or plan file created and the owner needed only at the three points. Command: the two status commands at each handoff.
+
+- AC9. Prescriptive docs end at or under 1820 lines. Command: `uv run python scripts/check_budgets.py --structural-only`.
+
+
+Test cases
+
+- TC1. The implement brief for a ticket with no approval row exits non-zero.
+
+- TC2. A ticket with one Gate 2 transcript over the cap fails the closure check; CC-104's existing ten do not.
+
+- TC3. `make check` passes with the hook and its test removed.
+
+
+Final run. Not required: no `api/src`, `evals/` or run-harness change (acceptance-gate ticket CC-143, AC11).
+
+Decisions (owner, 2026-11-24)
+
+- Implementation may run in a delegated fresh agent, with no permission bypass.
+
+- A new requirement or reversal during a ticket becomes a new ticket.
+
+- AC7 also records whether each host's memory feature is off, added on the owner's instruction before pre-flight.
+
+### Last 1 comment(s), oldest first
+
+#### 2026-11-26T21:08:20.222-0600 — John Hill Escobar
+
+Pre-flight done (2026-11-26), branch feat/cc-146-short-lived-agents from main 117d08b, not pushed. Posted by an agent at the owner's request. Record: evidence/slice-6/cc-146/preflight.txt; approved criteria: evidence/closure/CC-146.toml (AC1-AC9, TC1-TC3; fingerprint eaa97b5177e0d334456f41d51e346263f8f173fb31f2353dbbc0c78c4651f60f).
+
+Corrections to the description: (1) AC6: .claude/settings.json has four hook entries, not three; the fourth, the Gate 2 gate, was added on 2026-11-25 (e323eaa), after this ticket was filed. (2) TC1 already passes on main: the implement brief exits 1 without approved criteria. (3) test_context_hook.py also holds tests unrelated to the hook. (4) CC-145.toml AC5 names the hook and its test, so CC-145 should be Done before this merges.
+
+Owner decisions (chat, 2026-11-26):
+- AC6 amended: keep the Gate 2 gate; delete the three context entries and their code; move the gate and its tests into their own files.
+- AC4 cap: 4 transcript files (2 rounds). Count every gate2*.txt except fix and mutation records. "Written after the cap lands" is judged by the git date each file was added. CC-104's ten are exempt; a new CC-104 review needs an amendment.
+- AC3: a new [[approval]] row (date, owner, criteria fingerprint) that implement requires. When blocked, brief.py posts one Blocked comment, never a duplicate (under the owner's account until CC-147).
+- Criteria approved as written apart from the above.
+
+Defaults (revertible): (a) the coordinating session may start a long final run itself in the background, because an idle subagent is killed after 600s; (b) "one fix cycle" applies to a red final run before merge; the post-merge rule (one confirmation run, then blocked) is unchanged; (c) AC2 denies the Jira write tools of both Atlassian connectors and GitKraken's issue writes, with narrow Bash and PowerShell allow rules (no "uv run *"); (d) AC7 runs in Cursor and Codex count only if interactive, otherwise the host is recorded unverified; (e) the AC8 ticket is chosen at that step; (f) fix and mutation records are files whose name contains "fixes" or "mutations", and an uncommitted file counts as new.
+exit=0
+
+From them: the ticket is In Progress; the approved criteria are AC1-AC9 and TC1-TC3, fingerprint
+eaa97b51...60f, with one [[approval]] row (2026-11-26, John Hill Escobar) and one owner amendment
+(AC6, keep the Gate 2 gate). Owner decisions: AC4 cap 4 transcripts, AC3 approval row and one
+Blocked comment. Commit tested by Gate 1: 80c5046. Every row is NOT RUN (Gate 1 left them so for
+the reviewer field). AC7 and AC8 carry no observed value and no evidence at all. The brief
+passed (criteria unchanged), so the next permitted step was this pass.
+
+== Machines (review-pr.md, "First: run the machines") ==
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1819 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+$ uv run ruff check .
+E501 Line too long (103 > 100)
+ --> .claude\hooks\ctx.py:2:101
+  |
+1 | # Local shim, never committed. Sessions started from main still call ctx.py; this branch deleted it.
+2 | # agent-gate goes to gate2.py so the Gate 2 model gate keeps working here; the other modes are retired.
+  |                                                                                                     ^^^
+3 | import runpy
+4 | import sys
+  |
+
+Found 1 error.
+exit=1
+$ uv run ruff format --check .
+319 files already formatted
+exit=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+$ uv run ruff check --extend-exclude .claude/hooks/ctx.py .
+All checks passed!
+exit=0
+$ git ls-files .claude/hooks/ctx.py; git check-ignore -v .claude/hooks/ctx.py
+exit=1
+$ git ls-files -z "*.py" | xargs -0 uv run ruff check
+All checks passed!
+exit=0
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 88%]
+.....................................................sssssssssss..s.ss.. [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+....................................................................     [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2330 passed, 34 skipped, 8 xfailed, 1 warning in 359.41s (0:05:59)
+exit=0
+(the pytest line above ran at c71a00e: same code as 99e8cfe and 80c5046)
+
+Machines verdict. check_budgets 0, check_invariants --base origin/main 0, ruff format 0, mypy 0,
+pytest 0. `uv run ruff check .` exits 1 on one file only: .claude/hooks/ctx.py, untracked,
+not ignored, not in the diff (git ls-files prints nothing for it). It is the local shim this
+review was told never to touch. On the tracked tree (`git ls-files *.py | xargs ruff check`, and
+`--extend-exclude .claude/hooks/ctx.py`) ruff exits 0. Gate 1 recorded ruff 0 at 80c5046 with
+the shim present, so the shim's text has changed since (another session's edit). The non-zero exit is the environment, not the change,
+so the review continues; in a clean checkout (CI) the line is 0. Recorded, not waved through:
+whoever runs make check in this worktree sees exit 1 until the shim goes.
+Budgets at the edge (no budget raised, check_invariants "budget increases" ok): doc lines
+1819 <= 1820, largest file 410 <= 410, web 3350 <= 3350. Two owner exceptions (p95, selector@1)
+are pre-existing and unrelated.
+
+== The claim ==
+No user-facing change: no api/src, web or evals file is touched (git diff --stat origin/main
+99e8cfe: 12 files, all under .claude/, api/tests/, docs/playbooks/, evidence/, scripts/). This is
+process scaffolding: the owner's session coordinates, every phase runs in a fresh agent, the
+implement brief needs an owner [[approval]] row, closure.py caps Gate 2 at 4 transcripts, the
+context hook is gone. No make demo / make eval is owed (CC-143 AC11, recorded in the closure
+file); none is claimed.
+
+== Scope ==
+12 files, under 15. All inside the ticket's named scope (playbook, brief.py, closure.py,
+settings.json, the hook and its test) plus tests and evidence. Nothing added "while in there".
+The rename ctx.py -> gate2.py and test_context_hook.py -> test_gate2_hook.py is the owner's AC6
+amendment. CC-145 (dependency) is Done in Jira, as the pre-flight comment required before merge.
+
+== Silent-wrong-answer review ==
+Not applicable: no response path is touched. No URL, MOE, GEOID, universe, CensusURL or model
+data path changes (no api/src in the diff; "key attached only via CensusURL" ok).
+
+== Shape ==
+No tool, route, Pydantic model or graph node added. docs/ARCHITECTURE.md names no hook or brief
+mechanism (grep ctx.py/context-watch: none), so it needs no change.
+
+== Tests ==
+- Ticket-named test. api/tests/test_closure_gate.py:1375
+  `test_cc_104s_ten_transcripts_from_before_the_cap_do_not_count` (and its data CC104_TEN at
+  :1320) names a ticket. CLAUDE.md "Do not: name a test after a ticket". check_invariants misses
+  it because check_test_naming (scripts/check_invariants.py:113-126) reads file names only; this
+  is the only function-level ticket-named test in api/tests. The behaviour it pins is
+  "transcripts git added before the cap landed do not count"; name it for that.
+- Wording assertions. test_process.py:552-603 assert on phrases in run-slice.md and, at :560,
+  on the absence of phrases in scripts/brief.py (a prompt agents read). For AC1/AC2/AC5, which
+  are literally "the playbook says", a presence check of the rule is the only possible test and
+  it follows the file's existing pattern (test_run_slice_playbook_states_the_handoff_rule). Not
+  a finding; noted because CLAUDE.md bans prompt-wording asserts and brief.py's text is a prompt.
+  test_the_playbook_states_the_cap_closure_enforces ties the prose to closure.GATE2_CAP, which is
+  the useful kind.
+- No constant fake: the Jira fake in test_brief.py is stateful (pass 1, section 7, agrees).
+- `sys.path.insert` at test_process.py:598 mutates process state inside a test (it repeats :414).
+  Nit.
+
+== AC/TC matrix against evidence/slice-6/cc-146/gate1.txt (substance) ==
+Every row is NOT RUN in the manifest and `closure.py check --pre-merge` exits 1 with 12
+problems. Gate 1 left them so on purpose (a PASS row needs a reviewer). Substance, per row:
+
+AC1 substance ok. test_process.py 45 passed; three mutations GOOD (gate1.txt:291-308). The
+    playbook says it (run-slice.md:59-63). But see contradiction C1: the same paragraph says the
+    coordinator also runs the hours-long run itself.
+AC2 substance ok as worded: the allow list equals the playbook list in both shells and the deny
+    list holds every Jira write tool of the three connectors (gate1.txt:309-344). Pass 1 finding
+    1 (MEDIUM) shows `git add *`, `git commit *`, `git diff *`, `git log *` admit unlisted
+    actions (--no-verify, --output=, --no-index, --date=). That matters to the invariants: a
+    pre-approved `git commit --no-verify` skips the budgets/invariants pre-commit hook, and
+    "raising a limit is a human commit" assumed an approval prompt on the commit. CI still runs
+    check_invariants --base, so it is a local hole. Owner decision, not a silent-wrong-answer.
+AC3 substance ok. Live brief at 80c5046 exit 0 with the row, exit 1 and one intercepted Blocked
+    comment without it (gate1.txt:446-468); 14 brief mutations GOOD. The live run's stderr says
+    "Blocked comment posted on CC-146" while the post was intercepted; the WOULD POST line below
+    it shows the truth. Cosmetic.
+AC4 substance partly. Tests + 19 mutations GOOD; the code does what its tests say. But the cap
+    counts only evidence/<key>/ and evidence/*/<key>/ (closure.py:275), while the playbook it
+    enforces directs Gate 2 transcripts to evidence/slice-<N>/gate2.txt (run-slice.md:90) and
+    every phase transcript to evidence/slice-<N>/<phase>.txt (:168-169). An agent that follows
+    the playbook rather than the brief is never counted (pass 1 finding 3, reproduced). See C3.
+    The fix is one line of prose (or the cap's folder list); without it AC4's "a ticket has
+    more Gate 2 transcripts than the cap" fails for the playbook's own path.
+AC5 substance ok (run-slice.md:100-101; mutations GOOD).
+AC6 substance ok. Only gate2.py tracked under .claude/hooks; settings hooks = PreToolUse ->
+    gate2.py; test line: Gate 1 run 1 had 3 wall-clock rerank failures under load, run 2 passed;
+    this pass's run at c71a00e: 2330 passed, 0 failed. Three runs, two green, the red one in an
+    untouched file on a load-timed assert. Acceptable. Note: evidence/closure/CC-145.toml:66
+    (a Done ticket) names api/tests/test_context_hook.py, which this branch deletes; its row is
+    historical and already stale, so no action, but its command no longer runs.
+AC7 NOT RUN, no evidence. Worse than unrun: the playbook has no host table that records owner
+    prompts, compaction or the memory setting. The only host table (run-slice.md:154-157) has
+    rows "gate phase" and "isolated checkout". AC7 needs a place to write its result, and the
+    prescriptive docs have one line of headroom (1819 <= 1820, AC9). Adding the AC7 record will
+    likely push AC9 over unless a line is cut elsewhere.
+AC8 NOT RUN, no evidence (a cross-host run of one small ticket).
+AC9 substance ok today (1819 <= 1820), but it is measured before AC7's doc change; re-run after.
+TC1 substance ok (mutation implement-without-approval-starts GOOD; live exit 1).
+TC2 substance ok, including the real-history check: CC-104's 10 transcripts on its branch count
+    0 (gate1.txt:429-444). CC-146's own count now: gate2-cold.txt, plus this gate2.txt = 2 of 4.
+TC3 substance ok at 80c5046 for every recipe line (web, client, budgets, invariants); test line
+    as AC6. Pass 1 finding 6: the test step takes 6-19 min here against "make check ... under
+    60s" in CLAUDE.md and the Makefile; the new cap tests add about 76 s. Not a TC3 failure (TC3
+    says "passes"), but the 60 s claim is false on this machine.
+
+== DOC_PATTERNS contradiction read ==
+Read whole: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00, 10, 20,
+30, 40 (*.mdc), .cursor/commands/review-pr.md, run-slice.md, .claude/skills/{review-pr,run-slice}
+/SKILL.md, .agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/review-pr.md,
+docs/playbooks/run-slice.md, docs/requirements.md, docs/ask-path.md, docs/retrieval.md,
+docs/slices.md (1819 lines; check_budgets.py:149-163).
+
+New or sharpened by this change:
+C1. run-slice.md:59 "The session the owner starts only coordinates" against run-slice.md:62-63
+    "the coordinator starts an hours-long run itself, in the background". Both new in this diff.
+    Either the coordinator only coordinates, or it also runs the final E2E. Say "only
+    coordinates, except that it starts an hours-long run in the background" or move the run.
+C2. AGENTS.md:21 "Gate 1, Gate 2 and E2E use fresh contexts without caller history" against
+    run-slice.md:59-60 (every phase, implementation included, in a fresh agent) and :62-63 (the
+    coordinator starts the hours-long run, i.e. E2E is not a fresh context). AGENTS.md is the
+    host-neutral entry point; after this change it still implies implementation stays in the
+    session and that E2E is delegated. The delegation table run-slice.md:156 likewise has a
+    "gate phase" row only, no row for pre-flight or implement.
+C3. run-slice.md:99 (closure.py caps Gate 2 transcripts) against run-slice.md:90 ("Transcript
+    to evidence/slice-<N>/gate2.txt") and :168-169 ("The subagent writes
+    evidence/slice-<N>/<phase>.txt"). The cap reads evidence/*/<key>/ only (closure.py:275), and
+    the brief uses evidence/slice-6/cc-146/; the playbook never names the ticket subfolder.
+    Same for Gate 1 at run-slice.md:71.
+
+Pre-existing (not introduced here; listed because the brief asks for each):
+C4. run-slice.md:79 "/code-review (Claude Code)" for the bug pass, and CLAUDE.md:114-115 "Gate 2
+    (cold review: /code-review then docs/playbooks/review-pr.md)", against run-slice.md:156
+    "Gate 2's bug pass: the gate2-cold agent" (and the gate2 brief, which requires gate2-cold).
+    Which one Claude Code runs is stated two ways.
+C5. .cursor/rules/00-guardrails.mdc:71-72 "Do not carry ticket state ... in a file under
+    evidence/" against run-slice.md:55 (the PASS/NOT RUN matrix lives in
+    evidence/closure/<KEY>.toml) and, new here, run-slice.md:49-50 (the owner's approval is a
+    row in that file). The closure file is evidently the sanctioned exception, but no rule says
+    so.
+C6. .cursor/rules/30-evals-and-tests.mdc:16-17 (retriever @10 is "search()'s raw top-10 pool";
+    selector @1 is the pick "after rerank over that pool") against docs/retrieval.md:54 and
+    docs/ask-path.md:15 (rerank runs over the POOL_DEPTH 30 pool; scripts/eval_retrieval.py:32
+    and :113 confirm the eval reranks over POOL_DEPTH).
+Checked and not counted: docs/ask-path.md:44-45 and :94-99 describe live keyword/word reading
+that CLAUDE.md forbids, but ask-path.md is a description of current behaviour and both it
+(:141, "CC-104 removes the word-reading paths") and docs/requirements.md:3-5 say the gap is
+ticket work. 00-guardrails.mdc:12-18 (read PLAN first, but defer it for the bug pass) qualifies
+itself. CLAUDE.md "ask for it" (geography) against "do not ask a blocking clarification" is
+reconciled in the same file. run-slice.md:23-24/:98 (one re-run) agrees with the cap of 4
+(two rounds) and with :101 / :115-119 (one fix cycle; post-merge confirmation run).
+
+== Findings, most severe first ==
+1. BLOCKS READINESS. AC7 and AC8 have no evidence; AC7 also has nowhere to be recorded: the
+   playbook's host table (docs/playbooks/run-slice.md:154-157) has no row for owner prompts,
+   compaction or memory, and the prescriptive docs have 1 line of headroom
+   (check_budgets doc lines 1819 <= 1820, AC9). evidence/closure/CC-146.toml:95-105.
+2. MEDIUM. The cap does not count the path the playbook prescribes (C3):
+   docs/playbooks/run-slice.md:90, :168-169 against scripts/closure.py:275. AC4's substance
+   depends on the fix. (pass 1 finding 3)
+3. MEDIUM. The allow list pre-approves `git commit *`, which admits `--no-verify` past the
+   budgets/invariants pre-commit hook, and `git diff *`/`git log *` with --output=/--no-index
+   (.claude/settings.json:27-35, :57-65; docs/playbooks/run-slice.md:195-196). Carries the
+   "never raise a budget / a human commit" invariant; CI's check_invariants --base is the
+   backstop. Owner decision. (pass 1 finding 1, not re-derived here)
+4. LOW. Contradiction C1/C2: "only coordinates" against "starts an hours-long run itself"
+   (docs/playbooks/run-slice.md:59, :62-63); AGENTS.md:21 still lists only Gate 1, Gate 2 and
+   E2E as fresh contexts.
+5. LOW. Ticket-named test the machine misses: api/tests/test_closure_gate.py:1375 (data at
+   :1320); scripts/check_invariants.py:113-126 checks file names only.
+6. LOW. `uv run ruff check .` exits 1 in this worktree on the untracked shim
+   .claude/hooks/ctx.py:2 (E501). Not in the change; 0 on the tracked tree. Any make check run
+   here before the shim is removed reports red.
+7. NIT. scripts/brief.py:141 and :144 call private helpers of other modules
+   (jira_fetch._comments, jira_transition._add_comment). A second caller now exists for each;
+   that is the point at which they earn a public name.
+8. NIT. Pre-existing contradictions C4, C5, C6 (above), outside this change.
+
+== Verdict ==
+Not yet. The single most important reason: AC7 and AC8 are unrun with no evidence, and AC7 has
+no slot in the playbook to record its result within the one line of doc budget left. Every other
+row has substantive Gate 1 evidence; before they can be set PASS, fix C3 (the cap and the
+playbook must name the same folder) and C1, and have the owner decide pass 1's finding 1. None of
+the findings is a silent-wrong-answer finding: no response path is touched.
+End of transcript.

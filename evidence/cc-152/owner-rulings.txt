@@ -1,0 +1,18 @@
+CC-152 owner rulings on the Gate 2 findings (owner point 2 of 3), relayed by the coordinator
+from chat, 2026-11-29. Tag: owner. Questions and defaults were in the coordinator's stop report
+at 667763e (findings: evidence/cc-152/gate2-cold.txt, evidence/cc-152/gate2.txt).
+
+Q1 (High, sandbox machine run): environment problem. Re-run the full make check recipe at the
+   final head outside the sandbox; the Postgres tests (DATABASE_URL unset) stay skipped.
+Q2 (Low, cold finding 3, selector caller coverage): out of scope. Noted in the PR. No code
+   change, no ticket.
+Q3 (Low, invariants finding 4, two older contradictions: CLAUDE.md:118 vs run-slice.md:129;
+   review-pr.md:67 vs run-slice.md:138): a note in the PR only. No ticket.
+Q4 (Gate 2 re-run): yes, once. A fresh Codex cold session, same command line with stdin from
+   /dev/null, on 9f0990e..<head after the template fix>, to evidence/cc-152/gate2-cold-r2.txt.
+   Whatever it finds is fixed in a fresh Claude Code fix agent; then Gate 2 stops. Any fix no
+   cold review read is disclosed.
+Q5 (C4 in .github/pull_request_template.md:27): fix it in CC-152, one line.
+
+Already fixed before the ruling, as trivial (no ruling needed): cold findings 1 and 2
+(8a4af3a, evidence/cc-152/gate2-fixes.txt).

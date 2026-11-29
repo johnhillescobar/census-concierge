@@ -1,0 +1,23 @@
+CC-151 Gate 2 generic-bugs pass
+
+Branch  fix/cc-151-gate2-first-row
+HEAD    3cc8f1a03d362e4f879c0684bef872b0b703fbb6
+Base    3f5274aefeb5952aab3d49d69ac8d4f002dc324f
+Head    3cc8f1a03d362e4f879c0684bef872b0b703fbb6
+
+$ git status --short
+?? .claude/hooks/ctx.py
+
+Reviewed the code diff in .claude/hooks/gate2.py and api/tests/test_gate2_hook.py.
+From byte zero the reader keeps the first row, including an unterminated single
+row. At a later offset the lookbehind byte preserves a row beginning at the
+window boundary and lets the reader discard the suffix of a cut row. Splitting
+on LF preserves embedded Unicode line separators and keeps the newest row first.
+
+The first pytest run hit WinError 5 accessing its sandbox temporary directory.
+Rerun with the repository interpreter and a writable temporary directory:
+  python -m pytest -q api/tests/test_gate2_hook.py --tb=short
+  57 passed, 1 pytest-asyncio deprecation warning.
+
+Verdict  PASS
+Findings  None.

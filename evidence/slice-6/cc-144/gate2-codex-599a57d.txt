@@ -1,0 +1,14 @@
+CC-144 | Independent Codex code review | 2026-11-25
+Reviewed git diff 365adee 599a57d -- scripts api/tests at HEAD 599a57d2f7eb5d725bac01a51827ce1a8fbe49bb.
+
+P1 | scripts/jira_gate_line.py:281 | The snapshot uses the search result's old key even when the direct GET returns an open issue outside project CC. In an offline replay, search listed CC-731 and the issue endpoint returned EXT-2. The manifest approved CC-731 and apply issued a PUT under that obsolete key. With a transport resolving the alias on write, EXT-2 was changed and apply exited 0. Compare the issue response's canonical key to the expected CC key when snapshotting and immediately before a write. Check it on read-back as well so a move during a write leaves a recovery record. Jira documents the read-side alias behavior at https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get .
+
+P2 | scripts/jira_gate_line.py:447 | Two absent history fields compare equal to two null v2 descriptions. The v3 description carried real paragraphs throughout the probe. With null from both v2 reads and a single changelog item containing only fieldId, apply reported one confirmed write, removed FAILED, and exited 0. Require actual text before issuing the PUT and require actual text on read-back and in the changelog before confirming it.
+
+Focused command (PowerShell, worktree root)
+& ../../.venv/Scripts/python.exe -m pytest -q api/tests/test_jira_gate_line.py --basetemp "$env:TEMP/cc144-codex-599a57d-review-2"
+139 passed, 1 pytest-asyncio deprecation warning. The first invocation hit a Windows fixture directory permission error before the successful rerun.
+
+Four additional offline scenarios called dry_run and apply via ../../.venv/Scripts/python.exe with isolated snapshot folders and injected Jira responses. An ordinary open issue was written once. A closed issue produced no manifest or write. The moved-key and missing-text scenarios reproduced the two findings. No live Jira requests.
+
+Verdict: Not yet.

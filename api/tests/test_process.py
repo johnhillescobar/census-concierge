@@ -18,9 +18,14 @@ say what to fix.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -266,9 +271,39 @@ def test_the_trio_pointers_resolve(name: str) -> None:
     assert playbook.is_file(), f"missing canonical playbook {playbook}"
     for pointer in (skill, command, codex_skill):
         assert pointer.is_file(), f"missing trio pointer {pointer}"
+        if name == "run-slice":  # these point at AGENTS.md and the brief; see the next test
+            continue
         assert f"docs/playbooks/{name}.md" in pointer.read_text(encoding="utf-8"), (
             f"{pointer} does not point at docs/playbooks/{name}.md"
         )
+
+
+RUN_SLICE_POINTER = (
+    "Read `AGENTS.md`. Print the brief, `uv run python scripts/brief.py <phase> CC-N`, "
+    "and follow it."
+)
+
+
+def pointer_body(path: Path) -> str:
+    """A host pointer without its frontmatter and title: the instruction itself."""
+    text = path.read_text(encoding="utf-8")
+    if text.startswith("---"):
+        text = text.split("---", 2)[2]
+    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("# ")]
+    return " ".join(" ".join(lines).split())
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        ".claude/skills/run-slice/SKILL.md",
+        ".cursor/commands/run-slice.md",
+        ".agents/skills/run-slice/SKILL.md",
+    ],
+)
+def test_a_run_slice_pointer_says_only_read_agents_print_the_brief_follow_it(rel: str) -> None:
+    assert pointer_body(ROOT / rel) == RUN_SLICE_POINTER
+    assert (ROOT / "AGENTS.md").is_file() and (ROOT / "scripts" / "brief.py").is_file()
 
 
 def test_run_slice_playbook_states_the_handoff_rule() -> None:
@@ -279,6 +314,11 @@ def test_run_slice_playbook_states_the_handoff_rule() -> None:
     assert "before the next" in body
     assert "reconstruct" in body
     assert "never from conversation" in body
+
+
+def test_the_committed_settings_turn_auto_compaction_and_auto_memory_off() -> None:
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))
+    assert settings["autoCompactEnabled"] is False and settings["autoMemoryEnabled"] is False
 
 
 def test_ci_invariants_job_fetches_full_history() -> None:
@@ -364,3 +404,411 @@ def test_section_stops_at_the_next_heading() -> None:
     assert "persist" in section(text, "## First")
     assert "persist" not in section(text, "## Second")
     assert "something else" not in section(text, "## First")
+
+
+PLAN_RULE = "Jira alone says whether a ticket is open or finished"
+POINTS_AT_PLAN_RULE = ("CLAUDE.md", "AGENTS.md", "docs/slices.md", "docs/playbooks/run-slice.md")
+
+
+def prescriptive_docs() -> dict[str, str]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_budgets
+
+    found = {p for pattern in check_budgets.DOC_PATTERNS for p in ROOT.glob(pattern) if p.is_file()}
+    return {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in found}
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_one_rule_file_and_no_other_states_what_plan_md_holds() -> None:
+    holders = [rel for rel, text in prescriptive_docs().items() if PLAN_RULE in flat(text)]
+    assert holders == [".claude/PLAN.md"]
+
+
+@pytest.mark.parametrize("rel", POINTS_AT_PLAN_RULE)
+def test_the_other_rule_files_point_at_that_rule(rel: str) -> None:
+    text = flat((ROOT / rel).read_text(encoding="utf-8"))
+    assert "the rule at its top" in text and ".claude/PLAN.md" in text
+
+
+def test_no_rule_file_asks_for_a_close_pointer_or_numbers_in_plan_md() -> None:
+    for rel, text in prescriptive_docs().items():
+        assert "close pointer" not in flat(text).lower(), rel
+
+
+def closure_step() -> dict[str, Any]:
+    workflow = yaml.safe_load(CHECK_YML.read_text(encoding="utf-8"))
+    steps = [s for s in workflow["jobs"]["check"]["steps"] if "closure.py" in str(s.get("run"))]
+    assert len(steps) == 1, "the check job must run the closure check once"
+    return steps[0]
+
+
+def working_bash() -> str:
+    """A bash that sees the environment it is given. From PowerShell the first `bash` on PATH
+    can be the WSL launcher, which does not pass variables through: that is no bash here."""
+    for candidate in (shutil.which("bash"), "C:/Program Files/Git/bin/bash.exe"):
+        if not candidate or not Path(candidate).exists():
+            continue
+        env = {**os.environ, "PROBE": "seen"}
+        probe = subprocess.run(
+            [candidate, "-c", 'printf %s "$PROBE"'], env=env, capture_output=True, text=True
+        )
+        if probe.returncode == 0 and probe.stdout == "seen":
+            return candidate
+    pytest.skip("no bash on this machine that passes the environment through")
+
+
+def run_closure_step(tmp_path: Path, branch: str, verdict: int) -> tuple[int, str]:
+    """Run the workflow step under bash -e with `uv` stubbed: the ticket call runs the real
+    closure.py, the check call is recorded and answers `verdict`."""
+    bash = working_bash()
+    python = Path(sys.executable).as_posix()
+    script = (ROOT / "scripts" / "closure.py").as_posix()
+    called = tmp_path / "called"
+    stub = tmp_path / "uv"
+    lines = [
+        "#!/bin/sh",
+        f'if [ "$4" = ticket ]; then exec "{python}" "{script}" ticket "$5"; fi',
+        f'echo "$@" >> "{called.as_posix()}"',
+        f"exit {verdict}",
+    ]
+    stub.write_text("\n".join(lines) + "\n", newline="\n")
+    stub.chmod(0o755)
+    env = {
+        **os.environ,
+        "BRANCH": branch,
+        "TIP": "abc1234",
+        "PATH": f"{tmp_path.as_posix()}{os.pathsep}{os.environ['PATH']}",
+    }
+    done = subprocess.run(
+        [bash, "-e", "-c", closure_step()["run"]], env=env, capture_output=True, text=True
+    )
+    return done.returncode, called.read_text().strip() if called.exists() else ""
+
+
+MANIFEST_CHECK = "run python scripts/closure.py check evidence/closure/CC-145.toml"
+
+
+def test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names(tmp_path: Path) -> None:
+    assert closure_step()["if"] == "github.event_name == 'pull_request'"
+    code, called = run_closure_step(tmp_path, "feat/cc-145-one-source", verdict=0)
+    assert (code, called) == (0, f"{MANIFEST_CHECK} --pre-merge --head abc1234")
+
+
+def test_ci_fails_when_the_closure_check_does(tmp_path: Path) -> None:
+    assert run_closure_step(tmp_path, "feat/cc-145-one-source", verdict=1)[0] != 0
+
+
+@pytest.mark.parametrize("branch", ["cc-145/one-source", "chore/launch-inspect-ask"])
+def test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check(
+    tmp_path: Path, branch: str
+) -> None:
+    code, called = run_closure_step(tmp_path, branch, verdict=0)
+    assert code != 0 and called == ""
+
+
+# --------------------------------------------------------------------------
+# Who runs each phase, what a delegated agent may run, and the loop limits
+
+SETTINGS = ROOT / ".claude" / "settings.json"
+JIRA_WRITE_TOOLS = {
+    "mcp__claude_ai_Atlassian_Rovo__": [
+        "addCommentToJiraIssue",
+        "addTeamworkGraphContext",
+        "addWorklogToJiraIssue",
+        "createIssueLink",
+        "createJiraIssue",
+        "editJiraIssue",
+        "transitionJiraIssue",
+    ],
+    "mcp__plugin_atlassian_atlassian__": [
+        "addGraphContext",
+        "addOrEditJiraIssueComment",
+        "createJiraIssue",
+        "editJiraIssue",
+        "executeDestructive",
+        "executeWrite",
+        "transitionJiraIssue",
+    ],
+    "mcp__GitKraken__": ["issues_add_comment", "issues_create"],
+}
+# Git verbs an agent may run unprompted. Only these take any argument: none of them writes a file
+# or reads one outside the repository, whatever follows. diff, log and show can do both
+# (--output, --no-index, a path outside the work tree), so they are allowed in fixed forms only.
+GIT_ANY_ARGUMENTS = {"status", "rev-parse", "ls-files", "merge-base"}
+GIT_FIXED_ONLY = {"diff", "log", "show"}
+UV_PROGRAMS = {"pytest", "ruff", "mypy"}
+NPM_FORMS = (["ci"], ["test"], ["run", "typecheck"], ["run", "build"])
+
+
+def playbook_section(heading: str) -> str:
+    return flat(section(RUN_SLICE_MD.read_text(encoding="utf-8"), heading)).lower()
+
+
+def permissions() -> dict[str, list[str]]:
+    return json.loads(SETTINGS.read_text("utf-8"))["permissions"]
+
+
+def commands_section() -> str:
+    return section(RUN_SLICE_MD.read_text(encoding="utf-8"), "### Commands a delegated agent needs")
+
+
+def listed_commands() -> list[str]:
+    return backticked(commands_section().split("Allowed:", 1)[1].split("Covered:", 1)[0])
+
+
+def narrow(command: str) -> bool:
+    """A command an agent may run unprompted: a named program or script, a git verb that only
+    reads, never one that stages, commits, pushes, discards or closes a ticket."""
+    words = command.split()
+    if "jira_transition" in command or not words:
+        return False
+    if words[0] == "git":
+        verb = words[1] if len(words) > 1 else ""
+        return verb in GIT_ANY_ARGUMENTS or (verb in GIT_FIXED_ONLY and "*" not in command)
+    if words[0] == "npm":
+        return words[1:3] == ["--prefix", "web"] and words[3:] in NPM_FORMS
+    if words[:2] == ["uv", "sync"]:
+        return words == ["uv", "sync", "--frozen"]
+    if words[:2] != ["uv", "run"] or len(words) < 3:
+        return False
+    if words[2] in UV_PROGRAMS:
+        return True
+    script = words[3] if words[2] == "python" and len(words) > 3 else ""
+    return (
+        script.startswith("scripts/")
+        and script.endswith(".py")
+        and not any(c in script for c in "*?[")
+        and ".." not in script
+    )
+
+
+def test_the_session_the_owner_starts_only_coordinates() -> None:
+    body = playbook_section("## 2. The coordinator, and implement")
+    for claim in ("only coordinates", "fresh agent", "delegation tool", "implementation included"):
+        assert claim in body, claim
+    for banned in ("never use headless", "permission bypasses", "--force", "--yolo"):
+        assert banned in body, banned
+
+
+def test_nothing_still_keeps_implementation_in_the_session_that_coordinates() -> None:
+    for path in (RUN_SLICE_MD, ROOT / "scripts" / "brief.py"):
+        text = flat(path.read_text(encoding="utf-8")).lower()
+        for old in ("interactive session only", "has to stay in the session that writes it"):
+            assert old not in text, f"{path.name}: {old}"
+
+
+def test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells() -> None:
+    commands = listed_commands()
+    assert len(commands) > 20 and len(set(commands)) == len(commands)
+    wanted = {f"{shell}({c})" for shell in ("Bash", "PowerShell") for c in commands}
+    allow = permissions()["allow"]
+    assert set(allow) == wanted and len(allow) == len(wanted)
+
+
+def test_no_listed_command_can_push_close_discard_or_run_anything_at_all() -> None:
+    for command in listed_commands():
+        assert narrow(command), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git clean *",
+        "git stash *",
+        "git rm *",
+        "git rebase *",
+        "git push *",
+        "git checkout *",
+        "git switch *",
+        "git worktree *",
+        "git *",
+        "uv run python scripts/*",
+        "uv run python scripts/*.py *",
+        "uv run python scripts/../anything.py *",
+        "uv run python scripts/jira_transition.py *",
+        "uv run python3 scripts/jira_transition.py *",
+        "uv run python.exe scripts/jira_transition.py *",
+        "uv run --frozen python scripts/jira_transition.py *",
+        "uv run python3 *",
+        "uv run python *",
+        "uv run --with requests python *",
+        "uv run git push *",
+        "uv run bash *",
+        "uv tool run *",
+        "uv sync *",
+        "uv *",
+        "npm --prefix web *",
+        "npm --prefix web exec *",
+        "npm --prefix web install *",
+        "npm --prefix web run *",
+        "npx *",
+        "git add *",
+        "git commit *",
+        "git diff *",
+        "git log *",
+        "git show *",
+        "git diff --stat *",
+        "git log --oneline *",
+    ],
+)
+def test_the_guard_refuses_a_command_that_could_discard_or_run_anything(command: str) -> None:
+    assert not narrow(command)
+
+
+def test_the_playbook_says_staging_and_committing_prompt_the_owner_and_what_is_not_covered() -> (
+    None
+):
+    body = flat(commands_section()).lower()
+    assert "`git add` and `git commit` included, prompts the owner" in body
+    assert "covered:" in body and "not covered:" in body
+    assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
+
+
+def test_the_permission_file_denies_every_jira_write_tool_of_the_connectors() -> None:
+    wanted = {server + tool for server, tools in JIRA_WRITE_TOOLS.items() for tool in tools}
+    assert set(permissions()["deny"]) == wanted
+
+
+def test_the_loop_limits_are_a_new_ticket_and_one_fix_cycle() -> None:
+    body = playbook_section("## 5. Fixes are new code")
+    assert "new requirement or reversal during a ticket becomes a new ticket" in body
+    assert "red final run gets one fix cycle" in body
+
+
+def test_the_playbook_states_the_cap_closure_enforces() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    body = playbook_section("## 5. Fixes are new code")
+    assert f"past {closure.GATE2_CAP} gate 2 transcripts" in body and "gate2_cap" in body
+
+
+HOST_TABLE = "| | Claude Code | Cursor | Codex / other hosts |"
+
+
+def test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memory() -> None:
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    for wanted in ("owner prompts", "compaction", "memory setting"):
+        assert wanted in rows, wanted
+        assert len(rows[wanted]) == 4 and all(rows[wanted]), rows[wanted]
+        assert not any("not yet run" in cell for cell in rows[wanted]), rows[wanted]
+
+
+def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
+    rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
+    first = rows[0].lower()
+    assert all(phase in first for phase in ("pre-flight", "implement", "gates")), first
+
+
+def test_every_transcript_path_the_playbook_names_is_where_its_writer_puts_it() -> None:
+    # gate transcripts go in the ticket's folder; an E2E transcript where `make e2e` writes it
+    paths = [
+        p for p in backticked(RUN_SLICE_MD.read_text("utf-8")) if p.startswith("evidence/slice-")
+    ]
+    e2e = [p for p in paths if "e2e" in p]
+    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
+    for path in set(paths) - set(e2e):
+        assert path.startswith("evidence/slice-<N>/cc-N/"), path
+    capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
+    assert (
+        'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
+    )
+    assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
+
+
+def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (
+    None
+):
+    body = playbook_section("## Delegating the phases")
+    assert "the subagent writes" in body and "a long run the coordinator starts writes" in body
+
+
+def test_the_cap_names_one_rule_for_which_files_count_the_one_closure_applies() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    body = section(RUN_SLICE_MD.read_text(encoding="utf-8"), "## 5. Fixes are new code")
+    assert "closure.is_gate2_name" in body and callable(closure.is_gate2_name)
+    assert not any(c.startswith("gate") and "*" in c for c in backticked(body)), body
+
+
+def test_the_playbook_keeps_its_prose_at_the_width_it_had() -> None:
+    # Lines are the doc budget's unit; a wider wrap would fit more text under the same count.
+    text = RUN_SLICE_MD.read_text("utf-8")
+    clearance = section(text, "## AC/TC clearance").splitlines()
+    for line in text.splitlines():
+        if len(line) > 100 and not line.startswith("|") and line not in clearance:
+            assert line.startswith("claim against the thing it names"), line
+
+
+def test_starting_a_long_run_in_the_background_is_part_of_coordinating() -> None:
+    first = playbook_section("## 2. The coordinator, and implement").split(". ", 1)[0]
+    assert "only coordinates" in first and "background" in first
+
+
+def test_the_entry_point_runs_every_phase_implement_included_in_a_fresh_context() -> None:
+    text = flat((ROOT / "AGENTS.md").read_text("utf-8")).lower()
+    sentence = next(s for s in text.split(". ") if "fresh context" in s)
+    assert "every phase" in sentence and "implement" in sentence
+
+
+def bullet(text: str, marker: str) -> str:
+    """The one top-level `- ` list item of `text` that contains `marker`, on one line."""
+    found = [flat(item) for item in re.split(r"\n(?=- )", text) if marker in item]
+    assert len(found) == 1, (marker, found)
+    return found[0]
+
+
+def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brief
+
+    claude_code = cells(table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)[0])[1]
+    agent = backticked(claude_code.split("bug pass", 1)[1])[0]
+    assert agent == brief.COLD and (ROOT / ".claude" / "agents" / f"{agent}.md").is_file()
+    gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+    workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+    skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8")
+    sites = {
+        "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+        "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+        "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        "PR template Gate 2 item": bullet(template, "Gate 2 run"),
+    }
+    for site, text in sites.items():
+        assert agent in backticked(text) and "/code-review" not in text, (site, text)
+    assert f"`{agent}` in Claude Code" in sites["PR template Gate 2 item"], sites
+
+
+def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    command = ["scripts/closure.py", "check"]
+    enforced = {
+        words[2]
+        for span in backticked(RUN_SLICE_MD.read_text("utf-8"))
+        if (words := span.split())[:2] == command and len(words) > 2
+    }
+    assert len(enforced) == 1, enforced
+    tables = set(re.findall(r"^\s+\[\[(\w+)\]\]", closure.__doc__ or "", re.MULTILINE))
+    assert "amendment" in tables and "approval" in tables, tables
+    rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    guard = bullet(rule, "ticket state")
+    path = enforced.pop()
+    assert path in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+    for table in tables:
+        assert re.search(rf"\b{table}s?\b", guard), (table, guard)
+
+
+def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
+    rerank = (ROOT / "api" / "src" / "retrieval" / "rerank.py").read_text("utf-8")
+    depth = re.findall(r"^POOL_DEPTH = (\d+)$", rerank, re.MULTILINE)
+    assert len(depth) == 1, depth
+    rule = (ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc").read_text("utf-8")
+    selector = bullet(rule, "**selector `@1`**")
+    assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector

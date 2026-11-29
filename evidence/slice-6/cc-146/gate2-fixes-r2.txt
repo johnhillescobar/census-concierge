@@ -1,0 +1,321 @@
+GATE 2 ROUND 2 FIXES - CC-146 (fix record; not a Gate 2 transcript, the name holds "fixes")
+=========================================================================================
+
+repo          C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146
+branch        feat/cc-146-short-lived-agents, rebased onto origin/main d0a293c (PR #155, CC-151)
+backup        local branch backup/cc-146-pre-rebase = 3f5274a (the pre-rebase head)
+findings      evidence/slice-6/cc-146/gate2-cold-r2.txt ("cold N"), gate2-r2.txt ("inv N")
+cap           4 of 4 Gate 2 transcripts used; no further Gate 2 round (owner: "fix and disclose")
+written       2026-11-28 by the coordinating Claude Code agent (Opus 5.5)
+untracked     .claude/hooks/ctx.py, a local shim, never committed
+
+No cold review has read anything in this file's range: dc3d2b1, 5436fef, 928c534, 742bbd1.
+Each fix below has a test, and each test a reverting mutation, run one at a time against only
+its covering tests, restored with `git checkout -- <files>` after each.
+
+== 0. The rebase ==
+
+`git rebase origin/main` applied all 12 commits with no conflict: git's rename detection carried
+main's CC-151 change to .claude/hooks/ctx.py into gate2.py, and its tests from
+api/tests/test_context_hook.py into api/tests/test_gate2_hook.py. The carried tests still named the
+deleted `ctx` module (3 call sites). dc3d2b1 renames them to `gate2`; after it,
+  git diff 9784754 HEAD -- api/tests/test_gate2_hook.py      -> empty (same as the port)
+  git diff fix/cc-151-gate2-first-row HEAD -- .claude/hooks/gate2.py
+                                     -> only main's newer newest_rows docstring (6713064)
+  uv run pytest api/tests/test_gate2_hook.py -q              -> 57 passed
+CC-151's tests pass; mutation first-row-dropped-again below.
+
+== 1. Fixes ==
+
+F1 owner, AC2 redo (cold 1, 4, 6; inv 3, N3) - 928c534
+   .claude/settings.json: `git add *` and `git commit *` removed from allow in Bash and PowerShell;
+   `git diff *`, `git log *`, `git show *` replaced by `git diff origin/main...HEAD`,
+   `git diff --stat origin/main...HEAD`, `git log --oneline origin/main..HEAD`,
+   `git show --stat HEAD`. The 18 git deny rules are dropped: no allow rule they could override is
+   left, and a deny cannot be approved, so they only refused commit messages naming a flag (cold 6).
+   The playbook's "Commands a delegated agent needs" says `git add` and `git commit` prompt the
+   owner, and states Covered / Not covered.
+   Probe of the four git verbs still allowed with `*` (status, ls-files, rev-parse, merge-base),
+   held.txt outside the repository:
+     git status <outside>/held.txt        fatal: ... is outside repository       (no content)
+     git ls-files <outside>/held.txt      fatal: ... is outside repository       (no content)
+     git rev-parse <outside>/held.txt     echoes the path string                 (no content)
+     git merge-base <outside> HEAD        fatal: Not a valid object name         (no content)
+     git status|ls-files --output=<f>     error: unknown option                  (no file)
+     git rev-parse --output=<f>           echoes the argument                    (no file)
+   Guard (api/tests/test_process.py narrow): refuses any command naming jira_transition again (the
+   base's rule), takes `uv run` only for pytest, ruff, mypy or `python scripts/<name>.py`, `npm`
+   only in its four fixed forms, `uv sync` only as `--frozen`, and diff/log/show only without `*`.
+   New refusal rows: uv run python3|python.exe|--frozen python scripts/jira_transition.py *,
+   uv run python3 *, uv run --with requests python *, uv run git push *, uv run bash *, uv sync *,
+   npm --prefix web exec|install|run *, git add *, git commit *, git diff|log|show *,
+   git diff --stat *, git log --oneline *.
+
+F2 owner, docs (cold 3, inv 4) - 928c534
+   run-slice.md rebuilt from main's wrapping. Prose lines over 100 columns: the four main already had
+   (the pre-flight criterion line and the three AC/TC clearance lines); every other prose line
+   <= 98, main's widest. New test test_the_playbook_keeps_its_prose_at_the_width_it_had.
+   At main's width the round-2 text came to 1835 lines; real text cut to reach 1820:
+     - "Not a numbered gate - it costs a `grep`." and "never by a review index" (Gate 1)
+     - the catalog list in section 4 (CLAUDE.md, Architecture, holds the same mapping)
+     - the drift-session date line "Added 2026-10-04 after ..."
+     - the sealed-set sentence (AGENTS.md and CLAUDE.md say it)
+     - the make-less paragraph cut from 8 lines to 4, the delegation paragraph from 9 to 7,
+       the brief paragraph from 3 to 2, section 2 from 6 to 5, the Covered paragraph to 4
+     - the cap's spelled-out file-name rule, now one reference to closure.is_gate2_name (F7)
+   uv run python scripts/check_budgets.py --structural-only  ->  doc lines 1820 <= 1820
+   budgets.toml is not in the diff.
+
+F3 default, cap date (cold 2, inv 2) - 5436fef
+   closure.gate2_transcripts reads `--format=%at` (author date), which a rebase keeps; docstring
+   says so and names back-dating with `git commit --date` as the limit. The CC-104 test is
+   parametrized over its committer date as it stands and one after the cap (a rebase); the date
+   test now has a rebased file (author early, committer late) exempt and a new one counted.
+
+F4 default, wrong-shape keys (cold 5) - 5436fef
+   brief.wrong_shapes: approved_ids, approved_sha256, approval and amendment of the wrong type, or an
+   approval/amendment list holding a non-table, each give a STOP reason; main checks it before
+   compare and approved_by_owner. Test over six shapes x {implement, gate1}: exit 1, the reason on
+   stderr, one Blocked comment for implement and none for gate1.
+
+F5 default, docstrings (cold 7) - 5436fef
+   Module docstring: one Blocked comment "per criteria text and reason, so a different block posts
+   its own"; report_blocked: "every comment is read first".
+
+F6 default, the 100-comment bug - 5436fef, test strengthened in 742bbd1
+   brief.all_comments pages with startAt until `total` (or an empty page); report_blocked reads it.
+   The test fake honours startAt, maxResults and orderBy=-created and returns at most 50 a page.
+
+F7 default, .bak/.orig and N2 (cold 8a, inv 6) - 5436fef, 928c534
+   is_gate2_name skips names ending .bak or .orig; its docstring spells the rule; the playbook
+   names closure.is_gate2_name instead of a second spelling. The Jira default "gate*2*" is
+   superseded by the code's rule (recorded in the ticket comment).
+
+F8 default, E2E paths (cold 9) - 928c534
+   The playbook names evidence/slice-<N>/cc-N-e2e-pre.txt and -post.txt, where
+   scripts/e2e_capture.py writes (`slice-{args.slice}`, `{ticket.lower()}-e2e-{args.phase}.txt`);
+   Makefile and e2e_capture.py untouched; .github/pull_request_template.md says the same path.
+
+F9 default, N1 and the delegation row (inv 5, 7, C2 residual) - 928c534
+   Delegation paragraph: "a long run the coordinator starts writes its own E2E transcript, read only
+   through aggregates. The caller edits neither afterward." AGENTS.md points to section 2 for long
+   runs. The table's first row is "every phase (pre-flight, implement, gates)".
+
+F10 default, host rows (cold 10) - 928c534
+   "owner prompts (AC7)" is "owner prompts"; every cell holds an observation from
+   evidence/slice-6/cc-146/ac7-hosts.txt or "unverified"; the test refuses "not yet run".
+
+Left: C4-C6 (CC-152). Cold 7b (one comment per distinct reason) is the stated intent.
+
+== 2. Mutations ==
+
+Run 1 at 928c534 (scratchpad mutate.py), 18 GOOD, 1 BAD:
+
+  GOOD  cap-dates-by-committer-again
+        files: scripts/closure.py
+        $ uv run pytest api/tests/test_closure_gate.py -k even_after_a_rebase or author_date_decides -q
+        exit 1: 2 failed, 1 passed, 201 deselected, 1 warning in 24.43s
+  GOOD  backup-copies-count
+        files: scripts/closure.py
+        $ uv run pytest api/tests/test_closure_gate.py -k backup_copies -q
+        exit 1: 1 failed, 203 deselected, 1 warning in 2.96s
+  GOOD  blocked-check-reads-newest-100-only
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k older_than_a_page -q
+        exit 1: 1 failed, 91 deselected, 1 warning in 0.21s
+  BAD   comments-read-one-page-only
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k older_than_a_page -q
+        exit 0: 1 passed, 91 deselected, 1 warning in 0.28s
+  GOOD  shape-check-dropped
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k wrong_shape -q
+        exit 1: 12 failed, 2 passed, 78 deselected, 1 warning in 0.58s
+  GOOD  approved-sha-shape-not-checked
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k wrong_shape and approved-sha -q
+        exit 1: 4 failed, 88 deselected, 1 warning in 0.29s
+  GOOD  amendment-entries-not-checked
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k wrong_shape and amendment-of-strings -q
+        exit 1: 2 failed, 90 deselected, 1 warning in 0.26s
+  GOOD  git-commit-allowed-again
+        files: .claude/settings.json, docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k allows_exactly or push_close or prompt_the_owner -q
+        exit 1: 2 failed, 1 passed, 87 deselected, 1 warning in 0.29s
+  GOOD  git-diff-wildcard-again
+        files: .claude/settings.json, docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k allows_exactly or push_close -q
+        exit 1: 1 failed, 1 passed, 88 deselected, 1 warning in 0.17s
+  GOOD  guard-reads-the-script-only-after-uv-run-python
+        files: api/tests/test_process.py
+        $ uv run pytest api/tests/test_process.py -k guard_refuses -q
+        exit 1: 8 failed, 28 passed, 54 deselected, 1 warning in 0.34s
+  GOOD  git-deny-rule-left-behind
+        files: .claude/settings.json
+        $ uv run pytest api/tests/test_process.py -k denies_every_jira -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.29s
+  GOOD  covered-paragraph-dropped
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k prompt_the_owner -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.24s
+  GOOD  host-cell-a-placeholder
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k row_per_host -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.19s
+  GOOD  delegation-row-gates-only
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k names_pre_flight -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.20s
+  GOOD  e2e-path-in-the-ticket-folder
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k where_its_writer_puts_it -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.19s
+  GOOD  coordinator-run-exception-dropped
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k named_exception -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.18s
+  GOOD  cap-rule-spelled-as-a-glob
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k one_rule_for_which_files -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.18s
+  GOOD  playbook-rewrapped-wide
+        files: docs/playbooks/run-slice.md
+        $ uv run pytest api/tests/test_process.py -k width_it_had -q
+        exit 1: 1 failed, 89 deselected, 1 warning in 0.21s
+  GOOD  first-row-dropped-again
+        files: .claude/hooks/gate2.py
+        $ uv run pytest api/tests/test_gate2_hook.py -k tail or one_line_transcript or window -q
+        exit 1: 4 failed, 3 passed, 50 deselected, 1 warning in 0.29s
+  git status --short after restore:
+  ?? .claude/hooks/ctx.py
+  ?? evidence/slice-6/cc-146/ac7-hosts.txt
+  ?? evidence/slice-6/cc-146/ac8-trial.txt
+
+  18 GOOD, 1 BAD
+
+The BAD one: the paging test's Blocked comment was the oldest, so the first page held it.
+742bbd1 puts two pages of comments before it and two after. Run 2 at 742bbd1, the two comment
+mutations against the strengthened test:
+
+  GOOD  blocked-check-reads-newest-100-only
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k pages_away_from_either_end -q
+        exit 1: 1 failed, 91 deselected, 1 warning in 0.20s
+  GOOD  comments-read-one-page-only
+        files: scripts/brief.py
+        $ uv run pytest api/tests/test_brief.py -k pages_away_from_either_end -q
+        exit 1: 1 failed, 91 deselected, 1 warning in 0.34s
+  2 GOOD, 0 BAD
+
+Total: 20 mutations, 20 GOOD after the fix to the test (the BAD of run 1 is kept above).
+Note: guard-reads-the-script-only-after-uv-run-python mutates the guard in the test file itself
+(back to the base's rule); its refusal rows are what catch it.
+
+== 3. make check recipe lines at 742bbd1 ==
+
+Run 1, the recipe lines in order (scratchpad check.sh):
+  HEAD 742bbd1d0eb89122001b5a3c5385210630c7411a  start 2026-11-29T02:40:38Z
+  $ uv run ruff check .
+  All checks passed!
+  exit=0
+  $ uv run ruff format --check .
+  319 files already formatted
+  exit=0
+  $ uv run mypy api/src
+  Success: no issues found in 30 source files
+  exit=0
+  $ uv run pytest -q -m not integration -p no:cacheprovider
+  ........................................................................ [ 88%]
+  .......................................................sssssssssss..s.ss [ 91%]
+  ........................................................................ [ 94%]
+  ........................................................................ [ 97%]
+  ......................................................................   [100%]
+  ============================== warnings summary ===============================
+  api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+
+  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  2404 passed, 34 skipped, 8 xfailed, 1 warning in 335.63s (0:05:35)
+  exit=0
+  $ uv run python scripts/check_invariants.py --base origin/main
+
+    info  api/src regex call sites: 55 (base 55, delta +0)
+
+  All invariants held.
+  exit=0
+  $ npm --prefix web ci
+  npm error path C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146\web\node_modules\@redocly\openapi-core
+  npm error errno -4082
+  npm error EBUSY: resource busy or locked, rmdir 'C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146\web\node_modules\@redocly\openapi-core'
+  npm error A complete log of this run can be found in: C:\Users\johnh\AppData\Local\npm-cache\_logs\2026-11-29T02_46_41_299Z-debug-0.log
+  exit=127
+  $ npm --prefix web test
+  > vitest run
+
+  'vitest' is not recognized as an internal or external command,
+  operable program or batch file.
+  exit=1
+  $ npm --prefix web run typecheck
+  > tsc --noEmit
+
+  'tsc' is not recognized as an internal or external command,
+  operable program or batch file.
+  exit=1
+  $ uv run python scripts/generate_client.py --check
+  openapi-typescript is not installed. Run: npm --prefix web ci
+  exit=1
+  $ uv run python scripts/check_budgets.py
+
+  BUDGETS
+
+    ok    api src LOC               5045 <= 5200
+    ok    api src files               30 <= 40
+    ok    largest file LOC           410 <= 410
+    ok    web src LOC               3350 <= 3350
+    ok    system prompt tokens      1095 <= 1200
+    ok    doc lines                 1820 <= 1820
+    ok    graph nodes                  0 <= 8
+    ok    agent tools                  4 <= 6
+    ok    api routes                   4 <= 10
+    ok    tool schemas                 8 <= 12
+    ok    domain models               11 <= 15
+    ok    direct dependencies          8 <= 25
+    excpt p95 latency (s)         20.197 <= 20
+          run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+          exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+    ok    retrieval_at_10            0.9 >= 0.9
+    excpt selector_at_1            0.425 >= 0.7
+          exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+    ok    answered_rate              0.7 >= 0.7
+    ok    synthetic_alignment      0.544 >= 0.5
+
+  All budgets met (2 excepted by the owner).
+  exit=0
+  HEAD 742bbd1d0eb89122001b5a3c5385210630c7411a  end 2026-11-29T02:46:56Z
+
+npm ci failed with EBUSY (a node_modules folder locked, Dropbox sync), so the three lines
+after it had no tools. Run 2 of the web lines and the client check, same HEAD 742bbd1:
+  $ npm --prefix web ci
+  To address all issues (including breaking changes), run:
+    npm audit fix --force
+
+  Run `npm audit` for details.
+  exit=0
+  $ npm --prefix web test
+   Test Files  9 passed (9)
+        Tests  112 passed (112)
+     Start at  20:47:26
+     Duration  14.03s (transform 1.19s, setup 8.76s, collect 9.62s, tests 10.13s, environment 36.84s, prepare 3.11s)
+  exit=0
+  $ npm --prefix web run typecheck
+
+  > typecheck
+  > tsc --noEmit
+  exit=0
+  $ uv run python scripts/generate_client.py --check
+  ✨ openapi-typescript 7.9.1
+  🚀 C:\Users\johnh\AppData\Local\Temp\tmpp_ub3bs5\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpp_ub3bs5\schema.d.ts [57.9ms]
+  packages/client is up to date.
+  exit=0
+
+Every check recipe line exits 0 at 742bbd1 (the web lines on their second run).

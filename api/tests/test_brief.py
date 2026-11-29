@@ -1,0 +1,700 @@
+"""The phase brief: it opens with the two status commands, and it refuses to start a phase on
+criteria that differ from the ones approved at pre-flight."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import brief  # noqa: E402
+import closure  # noqa: E402
+
+DESCRIPTION = "Why. Context.\nAC1. The thing works.\nAC2. It fails closed.\nTC1. A test.\nDecisions"
+
+
+def approved(text: object = DESCRIPTION, **extra: Any) -> dict[str, Any]:
+    return {
+        "approved_ids": closure.required_ids(closure.adf_text(text)),
+        "approved_sha256": closure.criteria_fingerprint(text),
+        **extra,
+    }
+
+
+def amendment(text: str) -> dict[str, Any]:
+    return {
+        "id": "AC3",
+        "date": "2026-11-26",
+        "owner": "owner",
+        "reason": "added on the owner's instruction",
+        "destination": "this ticket",
+        "criteria_sha256": closure.criteria_fingerprint(text),
+        "approved_ids": closure.required_ids(closure.adf_text(text)),
+    }
+
+
+def test_the_approved_criteria_pass() -> None:
+    assert brief.compare(approved(), DESCRIPTION, "gate2") == []
+
+
+def test_editing_a_paragraph_that_is_not_a_criterion_passes() -> None:
+    assert brief.compare(approved(), DESCRIPTION.replace("Context.", "More."), "gate1") == []
+
+
+def test_a_criterion_added_in_jira_without_an_amendment_fails() -> None:
+    live = DESCRIPTION + "\nAC3. A new one."
+    problems = brief.compare(approved(), live, "gate1")
+    assert any("AC3" in p and "not approved" in p for p in problems)
+
+
+def test_a_criterion_removed_in_jira_without_an_amendment_fails() -> None:
+    live = DESCRIPTION.replace("AC2. It fails closed.\n", "")
+    assert any("AC2" in p and "gone" in p for p in brief.compare(approved(), live, "gate1"))
+
+
+def test_a_criterion_reworded_with_its_id_unchanged_fails() -> None:
+    live = DESCRIPTION.replace("It fails closed.", "It fails open.")
+    assert closure.required_ids(live) == closure.required_ids(DESCRIPTION)
+    problems = brief.compare(approved(), live, "implement")
+    assert any("text changed" in p for p in problems)
+
+
+def test_an_amendment_naming_the_new_fingerprint_lets_the_change_through() -> None:
+    live = DESCRIPTION + "\nAC3. A new one."
+    assert brief.compare(approved(amendment=[amendment(live)]), live, "gate2") == []
+
+
+def test_a_reapproval_must_list_exactly_the_live_ids() -> None:
+    live = DESCRIPTION + "\nAC3. A new one."
+    short = {**amendment(live), "approved_ids": ["AC1", "AC2", "TC1"]}  # leaves out AC3
+    assert brief.compare(approved(amendment=[short]), live, "gate2") != []
+    missing = {k: v for k, v in amendment(live).items() if k != "approved_ids"}
+    assert brief.compare(approved(amendment=[missing]), live, "gate2") != []
+
+
+def test_an_amendment_for_other_text_does_not() -> None:
+    live = DESCRIPTION + "\nAC3. A new one."
+    stale = amendment(DESCRIPTION + "\nAC3. Something else.")
+    assert brief.compare(approved(amendment=[stale]), live, "gate2") != []
+
+
+def test_preflight_may_start_with_nothing_approved_and_no_later_phase_may() -> None:
+    assert brief.compare(None, DESCRIPTION, "preflight") == []
+    for phase in ("implement", "gate1", "gate2", "final"):
+        assert brief.compare(None, DESCRIPTION, phase) != [], phase
+
+
+@pytest.mark.parametrize("phase", brief.PHASES)
+def test_every_brief_opens_with_the_two_status_commands(phase: str) -> None:
+    text = brief.brief(phase, "CC-9", [], "evidence/slice-6/cc-9")
+    head = text.splitlines()[1:3]
+    assert [line.strip() for line in head] == brief.status_commands("CC-9")
+
+
+def test_the_status_commands_name_the_ticket_and_its_closure_file() -> None:
+    fetch, check = brief.status_commands("CC-9")
+    assert fetch.endswith("jira_fetch.py issue CC-9 --md")
+    assert "evidence/closure/CC-9.toml" in check and check.endswith("--pre-merge")
+
+
+def contradiction(text: str) -> bool:
+    return "list each contradiction" in " ".join(text.split())
+
+
+def test_the_gate_2_brief_asks_for_a_contradiction_read_when_a_rule_file_changes() -> None:
+    text = brief.brief("gate2", "CC-9", ["CLAUDE.md", "api/src/ask.py"], "e")
+    assert contradiction(text) and "CLAUDE.md" in text
+
+
+def test_the_gate_2_brief_omits_it_for_a_change_to_api_src_only() -> None:
+    assert not contradiction(brief.brief("gate2", "CC-9", ["api/src/ask.py"], "e"))
+
+
+def test_the_gate_2_brief_asks_for_it_when_git_cannot_list_the_change() -> None:
+    assert contradiction(brief.brief("gate2", "CC-9", None, "e"))
+
+
+@pytest.mark.parametrize("phase", ["preflight", "implement", "gate1", "final"])
+def test_no_other_phase_asks_for_the_contradiction_read(phase: str) -> None:
+    assert not contradiction(brief.brief(phase, "CC-9", ["CLAUDE.md"], "e"))
+
+
+def test_only_the_gate_2_brief_sends_the_bug_pass_to_the_cold_agent() -> None:
+    assert brief.COLD in brief.brief("gate2", "CC-9", [], "e")
+    for phase in ("preflight", "implement", "gate1", "final"):
+        assert brief.COLD not in brief.brief(phase, "CC-9", [], "e"), phase
+
+
+def test_the_main_command_stops_with_no_brief_when_the_criteria_moved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "evidence" / "closure").mkdir(parents=True)
+    manifest = tmp_path / "evidence" / "closure" / "CC-9.toml"
+    manifest.write_text(
+        'approved_ids = ["AC1", "AC2", "TC1"]\n'
+        f'approved_sha256 = "{closure.criteria_fingerprint(DESCRIPTION)}"\n',
+        encoding="utf-8",
+    )
+    live = {
+        "type": "doc",
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+            for line in (DESCRIPTION + "\nAC3. New.").splitlines()
+        ],
+    }
+    monkeypatch.setattr(brief, "ROOT", tmp_path)
+    monkeypatch.setattr(brief.jira_fetch, "load_env", lambda root=None: None)
+    monkeypatch.setattr(brief.jira_fetch, "_issue", lambda key: {"fields": {"description": live}})
+    monkeypatch.setattr(sys, "argv", ["brief.py", "gate1", "cc-9"])
+    assert brief.main() == 1
+    captured = capsys.readouterr()
+    assert "CC-9 gate1 brief" not in captured.out and "AC3" in captured.err
+
+
+def doc(text: str) -> dict[str, Any]:
+    paragraphs = [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+        for line in text.splitlines()
+    ]
+    return {"type": "doc", "content": paragraphs}
+
+
+def run_main(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fields: dict[str, Any],
+    manifest: str | None,
+    *argv: str,
+) -> int:
+    (tmp_path / "evidence" / "closure").mkdir(parents=True, exist_ok=True)
+    if manifest is not None:
+        (tmp_path / "evidence" / "closure" / "CC-9.toml").write_text(manifest, encoding="utf-8")
+    monkeypatch.setattr(brief, "ROOT", tmp_path)
+    monkeypatch.setattr(brief.jira_fetch, "load_env", lambda root=None: None)
+    monkeypatch.setattr(brief.jira_fetch, "_issue", lambda key: {"fields": fields})
+    monkeypatch.setattr(brief, "changed_files", lambda base: [])
+    monkeypatch.setattr(sys, "argv", ["brief.py", *argv])
+    return brief.main()
+
+
+DONE = {"name": "Done", "statusCategory": {"key": "done"}}
+OPEN = {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}
+
+
+def test_a_closed_ticket_stays_closed_and_its_record_is_read_as_it_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fields = {"status": DONE, "description": doc(DESCRIPTION)}
+    monkeypatch.setattr(brief, "record_on", lambda key, base: True)
+    assert run_main(tmp_path, monkeypatch, fields, None, "final", "CC-9", "--after-merge") == 1
+    out = capsys.readouterr().out
+    assert "brief." not in out and "no phase may start" in out and "stays closed" in out
+    assert "evidence/closure/CC-9.toml --closed" in out
+    assert "--pre-merge" not in out and "origin/main`)" in out  # run from a main checkout
+
+
+def test_a_closed_ticket_with_no_record_on_main_points_at_jira(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fields = {"status": DONE, "description": doc(DESCRIPTION)}
+    monkeypatch.setattr(brief, "record_on", lambda key, base: False)
+    assert run_main(tmp_path, monkeypatch, fields, None, "gate1", "CC-9") == 1
+    out = capsys.readouterr().out
+    assert "closure.py check" not in out and "close comment is the record" in out
+
+
+def test_a_closed_ticket_whose_base_git_cannot_read_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fields = {"status": DONE, "description": doc(DESCRIPTION)}
+    monkeypatch.setattr(brief, "record_on", lambda key, base: None)
+    assert run_main(tmp_path, monkeypatch, fields, None, "gate1", "CC-9") == 1
+    out = capsys.readouterr().out
+    assert "git cannot read origin/main" in out and "close comment is the record" not in out
+
+
+def git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.email", "t@example.com")
+    git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "docs" / "playbooks").mkdir(parents=True)
+    (tmp_path / "docs" / "playbooks" / "old.md").write_text("rule\n", encoding="utf-8")
+    (tmp_path / "evidence" / "closure").mkdir(parents=True)
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    monkeypatch.setattr(brief, "ROOT", tmp_path)
+    return tmp_path
+
+
+def test_whether_main_holds_the_record_and_when_git_cannot_say(repo: Path) -> None:
+    assert brief.record_on("CC-9", "main") is False
+    (repo / "evidence" / "closure" / "CC-9.toml").write_text("x = 1\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "record")
+    assert brief.record_on("CC-9", "main") is True
+    assert brief.record_on("CC-9", "no-such-ref") is None
+
+
+def test_a_non_ascii_path_in_the_change_is_read_whole(repo: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / "docs" / "playbooks" / "Área.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "accent")
+    assert brief.changed_files("main") == ["docs/playbooks/Área.md"]
+
+
+@pytest.mark.parametrize("taken", [set(), {"gate2.txt", "gate2-cold.txt"}, {"gate2-cold.txt"}])
+def test_a_rerun_brief_names_new_evidence_files_and_never_an_earlier_round(taken: set[str]) -> None:
+    text = " ".join(brief.brief("gate2", "CC-9", [], "e", existing=taken).split())
+    suffix = "" if not taken else "-r2"
+    assert f"e/gate2{suffix}.txt" in text and f"e/gate2-cold{suffix}.txt" in text
+    assert all(f"e/{name} " not in text and f"e/{name}." not in text for name in taken)
+
+
+def test_the_printed_brief_names_the_round_after_the_files_in_the_evidence_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "evidence" / "slice-9" / "cc-9"
+    folder.mkdir(parents=True)
+    (folder / "gate1.txt").write_bytes(b"round one\n")
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    manifest = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, manifest, "gate1", "CC-9") == 0
+    out = capsys.readouterr().out
+    assert "evidence/slice-9/cc-9/gate1-r2.txt" in out and "cc-9/gate1.txt" not in out
+
+
+def test_a_third_round_is_r3() -> None:
+    taken = {"gate1.txt", "gate1-r2.txt"}
+    assert "e/gate1-r3.txt" in brief.brief("gate1", "CC-9", [], "e", existing=taken)
+
+
+def test_a_rule_file_moved_out_of_the_rule_set_counts_as_a_rule_change(repo: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / "docs" / "archive").mkdir()
+    git(repo, "mv", "docs/playbooks/old.md", "docs/archive/old.md")
+    git(repo, "commit", "-q", "-m", "move")
+    changed = brief.changed_files("main")
+    assert changed is not None and "docs/playbooks/old.md" in changed
+    assert contradiction(brief.brief("gate2", "CC-9", changed, "e"))
+
+
+def test_a_path_with_a_space_is_one_path(repo: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / "docs" / "playbooks" / "two words.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "space")
+    assert brief.changed_files("main") == ["docs/playbooks/two words.md"]
+
+
+def table_row(first: str, second: str) -> dict[str, Any]:
+    cell = lambda text: {"type": "tableCell", "content": [para(text)]}  # noqa: E731
+    return {"type": "tableRow", "content": [cell(first), cell(second)]}
+
+
+def para(text: str) -> dict[str, Any]:
+    return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+
+def bullet(text: str, *subs: str) -> dict[str, Any]:
+    nested = [{"type": "bulletList", "content": [bullet(s) for s in subs]}] if subs else []
+    return {"type": "listItem", "content": [para(text), *nested]}
+
+
+SHAPES = {
+    "a table cell": lambda v: {
+        "type": "doc",
+        "content": [{"type": "table", "content": [table_row("AC1", f"p95 under {v} seconds")]}],
+    },
+    "a sub-bullet": lambda v: {
+        "type": "doc",
+        "content": [{"type": "bulletList", "content": [bullet("AC1. Latency", f"under {v}s")]}],
+    },
+    "a hard break": lambda v: {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "text", "text": "AC1. Latency"},
+                    {"type": "hardBreak"},
+                    {"type": "text", "text": f"under {v}s"},
+                ],
+            }
+        ],
+    },
+    "the paragraph under an id heading": lambda v: {
+        "type": "doc",
+        "content": [
+            {
+                "type": "heading",
+                "attrs": {"level": 3},
+                "content": [{"type": "text", "text": "AC1"}],
+            },
+            para(f"p95 under {v} seconds"),
+            {
+                "type": "heading",
+                "attrs": {"level": 3},
+                "content": [{"type": "text", "text": "Notes"}],
+            },
+            para("not a criterion"),
+        ],
+    },
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_rewording_any_part_of_a_criterion_moves_the_fingerprint(shape: str) -> None:
+    before, after = SHAPES[shape]("20"), SHAPES[shape]("200")
+    assert closure.required_ids(closure.adf_text(before)) == ["AC1"]
+    assert closure.criteria_fingerprint(before) != closure.criteria_fingerprint(after)
+    assert brief.compare(approved(before), before, "gate1") == []  # compare reads the document
+    assert brief.compare(approved(before), after, "gate1") != []
+
+
+def test_preflight_records_the_fingerprint_of_the_document_it_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    live = SHAPES["a table cell"]("20")
+    fields = {"status": OPEN, "description": live}
+    assert run_main(tmp_path, monkeypatch, fields, None, "preflight", "CC-9") == 0
+    out = capsys.readouterr().out
+    assert f'approved_sha256 = "{closure.criteria_fingerprint(live)}"' in out
+
+
+def test_a_paragraph_after_a_paragraph_criterion_is_not_part_of_it() -> None:
+    before = {"type": "doc", "content": [para("AC1. It works."), para("Decisions: one.")]}
+    after = {"type": "doc", "content": [para("AC1. It works."), para("Decisions: two.")]}
+    assert closure.criteria_fingerprint(before) == closure.criteria_fingerprint(after)
+
+
+def test_a_heading_section_ends_at_the_next_heading() -> None:
+    before, after = (
+        SHAPES["the paragraph under an id heading"]("20"),
+        SHAPES["the paragraph under an id heading"]("20"),
+    )
+    after["content"][3] = para("edited, still not a criterion")
+    assert closure.criteria_fingerprint(before) == closure.criteria_fingerprint(after)
+
+
+def test_a_plain_paragraph_description_keeps_its_line_fingerprint() -> None:
+    assert closure.criteria_fingerprint(doc(DESCRIPTION)) == closure.criteria_fingerprint(
+        DESCRIPTION
+    )
+
+
+@pytest.mark.parametrize("missing", ["date", "owner", "reason", "destination"])
+def test_an_incomplete_amendment_does_not_let_new_criteria_through(missing: str) -> None:
+    live = DESCRIPTION + "\nAC3. A new one."
+    row = amendment(live)
+    del row[missing]
+    assert brief.compare(approved(amendment=[row]), live, "gate2") != []
+
+
+def test_a_manifest_that_is_not_toml_stops_with_a_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, "approved_ids = [", "gate1", "CC-9") == 1
+    assert "cannot be read" in capsys.readouterr().err
+
+
+def test_after_merge_belongs_to_the_final_phase_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    with pytest.raises(SystemExit) as stopped:
+        run_main(tmp_path, monkeypatch, fields, None, "gate1", "CC-9", "--after-merge")
+    assert stopped.value.code == 2
+
+
+def test_an_open_ticket_is_judged_before_the_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    manifest = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, manifest, "gate1", "CC-9") == 0
+    out = capsys.readouterr().out
+    assert "CC-9 gate1 brief." in out and "CC-9.toml --pre-merge" in out
+
+
+def test_a_record_from_before_approval_stops_and_prints_what_to_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, 'ticket = "CC-9"\n', "gate1", "CC-9") == 1
+    out = capsys.readouterr().out
+    assert "brief." not in out
+    assert 'approved_ids = ["AC1", "AC2", "TC1"]' in out
+    assert f'approved_sha256 = "{closure.criteria_fingerprint(DESCRIPTION)}"' in out
+
+
+def test_the_same_criteria_in_a_different_order_fail_and_say_so() -> None:
+    live = "Why. Context.\nAC2. It fails closed.\nAC1. The thing works.\nTC1. A test.\nDecisions"
+    problems = brief.compare(approved(), live, "gate1")
+    assert any("different order" in p for p in problems)
+
+
+def test_the_fingerprint_ignores_how_a_criterion_is_spaced_and_nothing_else() -> None:
+    respaced = DESCRIPTION.replace("AC1. The thing works.", "AC1.  The thing\tworks.  ")
+    assert closure.criteria_fingerprint(respaced) == closure.criteria_fingerprint(DESCRIPTION)
+    assert brief.compare(approved(), respaced, "gate1") == []
+
+
+def test_the_change_is_read_from_git_and_an_unknown_base_is_not_an_empty_change() -> None:
+    assert brief.changed_files("HEAD") == []
+    assert brief.changed_files("no-such-ref-for-the-brief-test") is None
+
+
+def test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_counts() -> None:
+    import check_budgets
+
+    counted = {
+        p.relative_to(ROOT).as_posix()
+        for pattern in check_budgets.DOC_PATTERNS
+        for p in ROOT.glob(pattern)
+        if p.is_file()
+    }
+    assert {".cursor/rules/00-guardrails.mdc", ".claude/skills/run-slice/SKILL.md"} <= counted
+    assert all(check_budgets.is_prescriptive(rel) for rel in counted)
+    for rel in ("api/src/ask.py", "docs/ARCHITECTURE.md", ".claude/agents/gate2-cold.md"):
+        assert not check_budgets.is_prescriptive(rel), rel
+    # a `*` stops at a `/`, as the glob that counts the lines does
+    for rel in ("docs/playbooks/archive/old.md", ".claude/skills/a/b/SKILL.md", "x/AGENTS.md"):
+        assert not check_budgets.is_prescriptive(rel), rel
+    # a path that is only a pattern's leading directories is not one of its files
+    for rel in ("docs/playbooks", ".claude/skills/run-slice"):
+        assert not check_budgets.is_prescriptive(rel), rel
+
+
+# --------------------------------------------------------------------------
+# The owner's approval, and the one Blocked comment
+
+
+SHA = closure.criteria_fingerprint(DESCRIPTION)
+RECORDED = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{SHA}"\n'
+APPROVAL = {"date": "2026-11-26", "owner": "owner", "criteria_sha256": SHA}
+
+
+def approval_toml(**fields: str) -> str:
+    return "[[approval]]\n" + "".join(f'{k} = "{v}"\n' for k, v in fields.items())
+
+
+PAGE = 50  # Jira hands back at most a page of comments per call, whatever maxResults asks
+
+
+@pytest.fixture
+def comments(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Jira's comments on the ticket, oldest first, faked at the two calls that read and write
+    them: no test may reach the real ticket. A read honours startAt, maxResults and
+    orderBy=-created, one page at a time, as Jira does."""
+    posted: list[str] = []
+
+    def api(method: str, path: str, body: object = None) -> dict[str, Any]:
+        assert method == "GET" and "/comment?" in path, path
+        query = urllib.parse.parse_qs(path.split("?", 1)[1])
+        rows = [brief.jira_transition._comment_body(text) for text in posted]
+        if query.get("orderBy") == ["-created"]:
+            rows = rows[::-1]
+        start = int(query.get("startAt", ["0"])[0])
+        size = min(int(query.get("maxResults", ["50"])[0]), PAGE)
+        return {"comments": rows[start : start + size], "total": len(rows), "startAt": start}
+
+    monkeypatch.setattr(brief.jira_fetch, "_api", api)
+    monkeypatch.setattr(
+        brief.jira_transition, "_add_comment", lambda key, text: posted.append(text)
+    )
+    return posted
+
+
+def implement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest: str, live: str = DESCRIPTION
+) -> int:
+    fields = {"status": OPEN, "description": doc(live)}
+    return run_main(tmp_path, monkeypatch, fields, manifest, "implement", "CC-9")
+
+
+def test_the_implement_brief_without_an_approval_row_exits_non_zero_and_prints_no_brief(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert "implement brief." not in capsys.readouterr().out
+    assert len(comments) == 1 and comments[0].startswith("Blocked: CC-9 implement brief")
+
+
+def test_the_implement_brief_with_the_owners_approval_prints_and_posts_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED + approval_toml(**APPROVAL)) == 0
+    assert "CC-9 implement brief." in capsys.readouterr().out
+    assert comments == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "date"}),
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "owner"}),
+        approval_toml(**{k: v for k, v in APPROVAL.items() if k != "criteria_sha256"}),
+        approval_toml(**{**APPROVAL, "date": "today"}),
+        approval_toml(**{**APPROVAL, "criteria_sha256": "0" * 64}),
+        approval_toml(**APPROVAL).replace("[[approval]]", "[approval]"),
+        'approval = ["owner approved"]\n',
+    ],
+    ids=["no-date", "no-owner", "no-sha", "bad-date", "other-text", "one-table", "a-string"],
+)
+def test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], rows: str
+) -> None:
+    # a bare key must come before any [table] in TOML
+    manifest = rows + RECORDED if rows.startswith("approval =") else RECORDED + rows
+    assert implement(tmp_path, monkeypatch, manifest) == 1
+
+
+def test_a_blocked_agent_posts_one_comment_however_often_it_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    for _ in range(3):
+        assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert len(comments) == 1
+
+
+def test_criteria_that_moved_block_implement_with_their_own_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1  # first block: no approval
+    live = DESCRIPTION + "\nAC3. New."
+    manifest = RECORDED + approval_toml(**APPROVAL)
+    assert implement(tmp_path, monkeypatch, manifest, live) == 1  # then new criteria text
+    assert len(comments) == 2 and "AC3" in comments[1]
+
+
+def test_a_different_block_on_the_same_criteria_posts_its_own_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1  # first block: no approval
+    moved = RECORDED.replace('["AC1", "AC2", "TC1"]', '["AC2", "AC1", "TC1"]')
+    for _ in range(2):  # then the record is damaged with the criteria text unchanged
+        assert implement(tmp_path, monkeypatch, moved + approval_toml(**APPROVAL)) == 1
+    assert len(comments) == 2 and "different order" in comments[1]
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        "approval = 5\n" + RECORDED,
+        RECORDED + approval_toml(**APPROVAL).replace(f'"{SHA}"', f'["{SHA}"]'),
+    ],
+    ids=["a-number", "a-list-for-the-fingerprint"],
+)
+def test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    manifest: str,
+) -> None:
+    assert implement(tmp_path, monkeypatch, manifest) == 1
+    assert "STOP" in capsys.readouterr().err
+    assert len(comments) == 1
+
+
+def test_a_blocked_comment_pages_away_from_either_end_is_still_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    # pages of comments before it and after it: neither the first page nor the newest holds it
+    comments += [f"earlier comment {n}" for n in range(2 * PAGE)]
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    comments += [f"later comment {n}" for n in range(2 * PAGE)]
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert len(comments) == 1 + 4 * PAGE
+
+
+WRONG_SHAPES = {
+    "approved-sha-a-list": RECORDED.replace(f'"{SHA}"', f'["{SHA}"]'),
+    "approved-sha-a-table": RECORDED.replace(f'"{SHA}"', f'{{ sha = "{SHA}" }}'),
+    "approved-ids-a-string": RECORDED.replace('["AC1", "AC2", "TC1"]', '"AC1, AC2, TC1"'),
+    "amendment-a-number": "amendment = 5\n" + RECORDED,
+    "amendment-a-boolean": "amendment = true\n" + RECORDED,
+    "amendment-of-strings": 'amendment = ["owner said so"]\n' + RECORDED,
+}
+
+
+@pytest.mark.parametrize("manifest", WRONG_SHAPES.values(), ids=WRONG_SHAPES.keys())
+@pytest.mark.parametrize("phase", ["implement", "gate1"])
+def test_a_record_key_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    manifest: str,
+    phase: str,
+) -> None:
+    # criteria that moved, so an amendment would be read; the approval row is whole
+    fields = {"status": OPEN, "description": doc(DESCRIPTION + "\nAC3. New.")}
+    manifest += approval_toml(**APPROVAL)
+    assert run_main(tmp_path, monkeypatch, fields, manifest, phase, "CC-9") == 1
+    assert "closure record must be" in capsys.readouterr().err
+    assert len(comments) == (1 if phase == "implement" else 0)
+
+
+def test_an_owners_amendment_after_the_approval_lets_implement_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    live = DESCRIPTION + "\nAC3. New."
+    row = amendment(live)
+    listed = ", ".join(f'"{i}"' for i in row.pop("approved_ids"))
+    toml = "[[amendment]]\n" + "".join(f'{k} = "{v}"\n' for k, v in row.items())
+    manifest = RECORDED + approval_toml(**APPROVAL) + toml + f"approved_ids = [{listed}]\n"
+    assert implement(tmp_path, monkeypatch, manifest, live) == 0
+    assert comments == []
+
+
+@pytest.mark.parametrize("phase", ["preflight", "gate1", "gate2", "final"])
+def test_no_other_phase_needs_the_approval_row_or_writes_to_jira(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], phase: str
+) -> None:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, phase, "CC-9") == 0
+    assert comments == []
+
+
+@pytest.mark.parametrize("phase", ["gate1", "gate2", "final"])
+def test_another_phase_stopped_by_moved_criteria_posts_no_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str], phase: str
+) -> None:
+    # Only the implement brief reports a block on the ticket; a later phase stops in silence.
+    fields = {"status": OPEN, "description": doc(DESCRIPTION + "\nAC3. New.")}
+    manifest = RECORDED + approval_toml(**APPROVAL)
+    assert run_main(tmp_path, monkeypatch, fields, manifest, phase, "CC-9") == 1
+    assert comments == []
+
+
+def test_a_closed_ticket_gets_no_blocked_comment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    fields = {"status": DONE, "description": doc(DESCRIPTION)}
+    monkeypatch.setattr(brief, "record_on", lambda key, base: False)
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, "implement", "CC-9") == 1
+    assert comments == []

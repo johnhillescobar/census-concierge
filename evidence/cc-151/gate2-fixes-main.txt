@@ -1,0 +1,39 @@
+CC-151 Gate 2 fixes on main
+
+Branch  fix/cc-151-ctx-first-row
+HEAD    671306463f176317d0c65f7de2abe1ae13e19edf
+
+Finding F1 (nit, gate2-cold-main.txt): the newest_rows docstring said "last TAIL bytes"; the read
+starts one byte before the window and keeps every row from byte 0. Fix 6713064: docstring only.
+No behaviour change, so no new test and no mutation (run-slice.md 5: a one-line correction
+does not need a Gate 2 re-run). P1 (low, the newest row alone longer than TAIL reads as no row)
+is identical on origin/main and outside this diff: left as a follow-up, not fixed here.
+U1 (whether the calling message is in the transcript before PreToolUse) needs a live session; not part of the diff.
+
+$ git diff bd296f1 HEAD --stat -- .claude api
+ .claude/hooks/ctx.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+$ git diff bd296f1 HEAD -- .claude api
+diff --git a/.claude/hooks/ctx.py b/.claude/hooks/ctx.py
+index 800922b..5ca423c 100644
+--- a/.claude/hooks/ctx.py
++++ b/.claude/hooks/ctx.py
+@@ -73,7 +73,8 @@ def session_start() -> None:
+ 
+ 
+ def newest_rows(transcript: object) -> list[str]:
+-    """The transcript's last TAIL bytes as rows, newest first; none if it cannot be read."""
++    """The rows that start in the transcript's last TAIL bytes, newest first (every row when the
++    file is at most TAIL + 1 bytes, since the read then starts at byte 0); none if unreadable."""
+     if not transcript or not isinstance(transcript, str):
+         return []
+     try:
+
+$ uv run pytest api/tests/test_context_hook.py -q
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 1 warning in 0.48s
+
+$ git status --short
+?? evidence/cc-151/gate2-fixes-main.txt
