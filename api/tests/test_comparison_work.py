@@ -233,6 +233,7 @@ async def test_a_listing_too_large_to_pair_still_returns_its_rows_url_and_margin
         "listing": True,
         "level": "tract",
         "named": ["Dane County, Wisconsin"],
+        "states_named": ["WI"],
         "numbered": [],
     }
 

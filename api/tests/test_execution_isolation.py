@@ -35,6 +35,7 @@ STATE = [SEARCH, resolve(places=["Harris County, TX"], level="state"), BUILD, FE
 # user wrote it, so it is the one report that legitimately differs between two wordings.
 FRAME = {
     "parents": ["Harris County, TX"],
+    "states_named": ["TX"],
     "unit": "",
     "listing": False,
     "level": "county",

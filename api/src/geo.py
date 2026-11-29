@@ -188,12 +188,6 @@ class ResolveGeographyTool(BaseTool):
                 return _fail(
                     "a listing takes parents; send places in their own call", wildcard=True
                 )
-            by_name = level_name(parent_level) not in {None, "state", "us"}
-            if len(owners) > 1 and by_name and not all("," in o and state_of(o) for o in owners):
-                # each would search every state: name each parent with its state instead
-                return _fail(
-                    "name each parent with its state when there are several", wildcard=True
-                )
             args = (level, parent_level, dataset, year, entries)
             picks = await asyncio.gather(*(self._list(owner, *args) for owner in owners or [""]))
             if len(owners) < 2:

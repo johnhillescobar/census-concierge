@@ -39,7 +39,9 @@ async def _run() -> tuple[Any, str]:
     async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> Any:
         _ = messages
         if not openai_tools:  # the split call that runs beside the loop: one place, no split
-            return {"content": "{}", "tool_calls": []}
+            return {
+                "content": '{"named":["Harris County, TX"],"level":"county","states_named":["TX"]}'
+            }
         return queue.pop(0)
 
     lines: list[str] = []

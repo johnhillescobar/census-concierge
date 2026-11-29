@@ -234,10 +234,11 @@ async def test_a_listing_mixed_with_places_or_levels_is_refused_for_repair(
     assert hit.refused is False
 
 
-async def test_several_unplaced_county_parents_are_asked_for_with_their_states() -> None:
+async def test_a_shared_name_among_county_parents_returns_candidates_until_qualified() -> None:
     args = {"parent_level": "county", "level": "tract"}
     bare = await resolved(parents=["Wayne County", "Harris County"], **args)
-    assert bare.specs == [] and "with its state" in bare.detail
+    assert bare.ambiguous and not bare.compare
+    assert {g.in_spec for g in bare.specs} == {"state:26", "state:37"}
     placed = await resolved(parents=["Wayne County, MI", "Harris County, TX"], **args)
     assert placed.legal and placed.compare
 
@@ -465,9 +466,9 @@ async def test_a_place_name_with_punctuation_or_accents_still_gives_the_state(na
 
 
 async def test_a_bare_state_name_among_several_parents_is_not_a_parent_with_its_state() -> None:
-    args = {"parent_level": "place", "level": "tract"}
-    hit = await resolved(alike, parents=["Washington", "Kansas City, MO"], **args)
-    assert hit.specs == [] and "with its state" in hit.detail  # "Washington" was never qualified
+    args = {"parent_level": "county", "level": "tract"}
+    hit = await resolved(alike, parents=["Washington", "Washington County, OH"], **args)
+    assert hit.ambiguous and {g.in_spec for g in hit.specs} == {"state:39", "state:42"}
 
 
 async def test_tracts_in_a_place_written_with_its_state_take_the_largest_match() -> None:
@@ -807,6 +808,23 @@ async def test_a_listing_parent_that_matches_one_place_records_the_state_the_mod
     assert (
         unwritten.state_supplied and not written.state_supplied
     )  # one match settles it either way
+
+
+async def test_unique_listing_parents_can_each_be_named_without_a_state() -> None:
+    rows = [
+        _row("Dane County, Wisconsin", "55", "025", "100000"),
+        _row("DuPage County, Illinois", "17", "043", "200000"),
+    ]
+    hit = await resolved(
+        lambda *a, **kw: rows,
+        parents=["Dane County", "DuPage County"],
+        parent_level="county",
+        level="tract",
+    )
+    assert hit.compare and [g.in_spec for g in hit.specs] == [
+        "state:55 county:025",
+        "state:17 county:043",
+    ]
 
 
 async def test_a_listing_over_several_parents_records_that_a_state_was_supplied() -> None:

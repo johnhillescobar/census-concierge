@@ -11,7 +11,8 @@ from typing import Any
 from langchain_core.tools import BaseTool
 
 from src.contract import clauses_from_geoid
-from src.geo_level import GeoIntent, intent_of, level_name
+from src.geo import ResolveGeographyTool
+from src.geo_level import GeoIntent, geo_status, intent_of, level_name
 from src.geo_list import fips_state, state_of
 
 Dispatch = Callable[..., Awaitable[str]]
@@ -23,10 +24,9 @@ _SPLIT_PARENTS = (
     '"pointing": bool, "county_named": bool, "dataset": ..., "years": [...], "trend": bool, '
     '"states_named": [...]}. parents are the '
     "places the user names, one entry "
-    "each, whatever word connects them. Write a place smaller than a state as 'Name, State' "
-    "with the state from your "
-    "own knowledge (such as 'Lancaster County, Nebraska'), never as two entries; name a state "
-    "alone. unit is county, tract, block group, zcta or place: the kind of row the user wants. "
+    "each. Write 'Name, State' only when the user supplies that state for that place. "
+    "Keep an unqualified place bare. List a state requested on its own separately. "
+    "unit is county, tract, block group, zcta or place: the kind of row the user wants. "
     "listing is true when they want a row for every unit inside the parents, false when they want "
     "the parents themselves. parent_level is the level the parents are (county or place), null "
     "for states. level is the geography level the question asks about (state, county, place, "
@@ -56,7 +56,6 @@ _SPLIT_PARENTS = (
 _SPLIT_UNITS = frozenset({"county", "tract", "block group", "zcta", "place"})
 _PRODUCTS = ("acs1", "acs5")  # a tuple: a model can send a list, and a set would need it hashable
 SPLIT_WAIT_SECONDS = 6.0  # the call normally finishes beside the loop; never delay an answer more
-FRAME_WAIT_SECONDS = 3.0  # before the first tool runs; past it the question is treated as complete
 
 
 def degraded_answer(record: Any) -> str:
@@ -146,11 +145,15 @@ async def split_beside(
     question: str, complete: Complete | None, enabled: bool, latest: int | None = None
 ) -> AsyncIterator[asyncio.Task[GeoIntent | None] | None]:
     """Run plan_split beside the caller's work; always cancel and reap it on exit."""
-    task = (
-        asyncio.create_task(plan_split(question, complete, latest))
-        if enabled and complete
-        else None
-    )
+
+    async def report() -> GeoIntent | None:
+        for _ in range(2):  # retry one missing or malformed structured report
+            found = await plan_split(question, complete, latest)
+            if found and found.has_geography_report:
+                return found
+        return None
+
+    task = asyncio.create_task(report()) if enabled and complete else None
     try:
         yield task
     finally:
@@ -221,27 +224,18 @@ def _stop(record: Any, why: str, fix: str) -> str:
     return f"This question is incomplete and cannot be searched: {why}. {fix} and ask again."
 
 
-async def incomplete(record: Any, split: asyncio.Task[GeoIntent | None] | None) -> str | None:
-    """The answer to return at once when a question lacks what its geography level needs.
-
-    The model reports the level, the places and codes the question names, the levels of the places
-    it identifies only by a number inside another, whether a county is named, whether a phrase
-    points at a place, and whether it asks for tables (the split call, beside the loop). A place
-    name gives the state (the lookup finds it); a code with a digit must ground itself. Code
-    compares that with `_NEEDS` for the
-    kind of question asked: every tract needs the state, one tract by its number needs state and
-    county, and so on. It does not second-guess a name against the question's words: measured
-    live, that refused 38 of 60 valid questions that wrote a state as "Calif.", "Penn" or "tx". A
-    wrong report only lets a trap through, which is where the loop already was. Call it on the
-    first turn only, before any tool runs. It fails open on anything: no verdict, no model, or a
-    late report means the loop runs as usual.
-    """
+async def incomplete(
+    record: Any, split: asyncio.Task[GeoIntent | None] | None, geo: BaseTool | None = None
+) -> str | None:
+    """Check the structured request before table search. A plan with pinned places skips this."""
     if split is None:
         return None
     try:
-        found = await asyncio.wait_for(asyncio.shield(split), FRAME_WAIT_SECONDS)
-    except Exception:  # noqa: BLE001 - a failed check must never fail the answer
-        return None
+        found = await asyncio.wait_for(split, SPLIT_WAIT_SECONDS)
+    except Exception:  # noqa: BLE001 - report unavailability is a recoverable request failure
+        found = None
+    if found is None or not found.has_geography_report:
+        return "The geography of this request could not be verified. Please try again."
     intent = intent_of(record)
     intent.adopt(found)
     if intent.tables_only:
@@ -287,6 +281,8 @@ async def incomplete(record: Any, split: asyncio.Task[GeoIntent | None] | None) 
             intent.answered_places and not said
         ):  # no place and no level: nothing says what is wanted
             return _stop(record, "it names no place", "Name a state, county, city or other place,")
+        if isinstance(geo, ResolveGeographyTool):
+            return await _check_names(record, geo, intent, named)
         return None
     unit = level if level in units else next(iter(units), None)
     asked = f"a {level} identified by its number" if unit == level else f"every {level}"
@@ -300,6 +296,34 @@ async def incomplete(record: Any, split: asyncio.Task[GeoIntent | None] | None) 
         f"This question is incomplete and cannot be searched: {asked} needs "
         f"{_join(list(need))}, and it names {names}. Name the {_join(missing)} and ask again."
     )
+
+
+async def _check_names(
+    record: Any, geo: ResolveGeographyTool, intent: GeoIntent, named: list[str]
+) -> str | None:
+    """Use the all-geography ACS5 NAME listing before searching for tables."""
+    level = level_name(intent.parent_level if intent.parents else intent.level)
+    if level not in {None, "county", "place"}:
+        return None
+    written = {state_of(s) for s in intent.states_named or []}
+    for entity in dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED]):
+        state = state_of(entity)
+        if state and (
+            ("," not in entity and level not in {"county", "place"})
+            or ("," in entity and state in written)
+        ):
+            continue
+        try:
+            _, hit = await geo._arun(places=[entity], level=level, dataset="acs5")
+        except (OSError, ValueError, RuntimeError):
+            hit = None
+        if hit is None or not hit.legal:
+            return "The Census geography listing could not be checked. Please try again."
+        if hit.ambiguous:
+            record.geographies = hit.specs
+            record.geo_status = geo_status(hit.model_dump().get)
+            return unanswered(record)
+    return None
 
 
 async def _split_parents(
@@ -316,7 +340,9 @@ async def _split_parents(
     ]
     want = {s[1] for p in parents if (s := state_of(p))}  # the states the model says it lies in
     inside = want <= {g.codes.get("state") for g in geos}
-    stood = len(parents) < 2 and geos and any(intent.levels) and not intent.unserved()
+    asked = level_name(intent.level)
+    served = bool(geos) and (asked is None or any(g.level == asked for g in geos))
+    stood = len(parents) < 2 and served and any(intent.levels) and not intent.unserved()
     if stood and inside and intent.parent_level in {None, "state"}:
         return False  # the state the loop asked for and got stands over a lone report's listing
     shallow = intent.parent_level not in {None, "state"} and not all(

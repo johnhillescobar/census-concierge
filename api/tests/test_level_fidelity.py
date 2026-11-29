@@ -280,7 +280,10 @@ async def test_a_loop_whose_model_states_the_level_raises_no_level_warning() -> 
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:  # the beside-the-loop split call carries no tools and reads no queue
-            return {"content": "{}", "tool_calls": []}
+            return {
+                "content": '{"named":["Harris County, TX"],"states_named":["TX"],"level":"county"}',
+                "tool_calls": [],
+            }
         return queue.pop(0)
 
     response = await run_ask(
@@ -312,7 +315,7 @@ async def test_a_refused_level_stands_and_is_not_re_guessed_from_the_question() 
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:
-            return {"content": "{}", "tool_calls": []}
+            return {"content": '{"named":["Texas"],"states_named":["TX"]}', "tool_calls": []}
         return queue.pop(0) if queue else {"content": "done", "tool_calls": []}
 
     response = await run_ask(
@@ -421,7 +424,9 @@ async def test_a_real_override_run_builds_its_url_at_the_plans_level() -> None:
     assert "geography_level_mismatch" not in {w.code for w in response.warnings}
 
 
-async def _scripted_run(question: str, calls: list[tuple[str, dict[str, Any]]]) -> Any:
+async def _scripted_run(
+    question: str, calls: list[tuple[str, dict[str, Any]]], state: str = "Texas"
+) -> Any:
     record = ExecutionRecord()
     queue: list[dict[str, Any]] = [
         {"content": "", "tool_calls": [{"id": str(i), "name": n, "args": a}]}
@@ -431,7 +436,10 @@ async def _scripted_run(question: str, calls: list[tuple[str, dict[str, Any]]]) 
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:
-            return {"content": "{}", "tool_calls": []}
+            return {
+                "content": json.dumps({"named": [state], "states_named": [state]}),
+                "tool_calls": [],
+            }
         return queue.pop(0) if queue else {"content": "done", "tool_calls": []}
 
     response = await run_ask(question, complete=complete, tools=_tools(record), record=record)
@@ -464,6 +472,7 @@ async def test_a_refinement_of_the_same_place_replaces_its_level_not_adds_a_leg(
             ("resolve_geography", {"level": "place", "places": ["Springfield"]}),
             ("resolve_geography", {"level": "place", "places": ["Springfield, Illinois"]}),
         ],
+        state="Illinois",
     )
     assert record.intent.legs == ["Springfield, Illinois"]
     assert record.intent.levels == ["place"]
@@ -641,7 +650,10 @@ async def _flow(
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:
-            return {"content": json.dumps(report or {}), "tool_calls": []}
+            return {
+                "content": json.dumps(report or {"named": ["Texas"], "states_named": ["TX"]}),
+                "tool_calls": [],
+            }
         return queue.pop(0) if queue else {"content": "done", "tool_calls": []}
 
     response = await run_ask("population", complete=complete, tools=_tools(record), record=record)
@@ -758,7 +770,13 @@ async def test_a_wildcard_listing_for_several_parents_is_a_comparison_at_the_sta
 
 
 HARRIS = "Harris County, Texas"
-COUNTY_REPORT = {"parents": [HARRIS], "unit": "county", "listing": False, "level": "county"}
+COUNTY_REPORT = {
+    "states_named": ["TX"],
+    "parents": [HARRIS],
+    "unit": "county",
+    "listing": False,
+    "level": "county",
+}
 
 
 def _response_codes(response: Any) -> set[str]:
@@ -781,7 +799,7 @@ async def test_a_refused_first_call_the_model_then_corrects_leaves_no_level_warn
 
 
 async def test_a_refused_call_the_report_never_asked_for_does_not_trigger_a_repair() -> None:
-    report = {"parents": ["Texas"], "unit": "county", "listing": True, "level": "county"}
+    report = {"parents": ["Texas"], "unit": "county", "listing": True, "level": "state"}
     record, response = await _flow(
         [
             ("resolve_geography", {"level": "congressional district", "parents": ["Texas"]}),
@@ -810,7 +828,17 @@ async def test_a_level_the_user_really_asked_for_stays_unmet_after_an_unrelated_
     assert record.intent.unmet == {"tract"}
 
 
-async def test_with_no_report_a_refused_level_stays_flagged() -> None:
+async def test_a_successful_state_fetch_still_repairs_the_requested_county_listing() -> None:
+    report = {"parents": ["Texas"], "unit": "county", "listing": True, "level": "county"}
+    record, response = await _flow(
+        [("resolve_geography", {"level": "state", "places": ["Texas"]})], report
+    )
+    assert record.geography.for_spec == "county:*" and record.geography.in_spec == "state:48"
+    assert sum(t["tool"] == "fetch_data" for t in record.timings) == 2
+    assert any("for=county:*" in url for url in response.urls)
+
+
+async def test_with_no_reported_level_a_refused_level_stays_flagged() -> None:
     record, response = await _flow(
         [
             ("resolve_geography", {"level": "us", "places": [HARRIS]}),

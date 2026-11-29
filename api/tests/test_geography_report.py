@@ -1,4 +1,4 @@
-"""The model's geography report is validated, never trusted: fail open, first turn only.
+"""The model's geography report is validated before search on the first turn.
 
 Scripted model, so what is under test is the code that checks the report against geography.json
 and the question's own words, and the timing around the beside-the-loop split call.
@@ -41,6 +41,7 @@ def _reply(
         "level": level,
         "named": named or [],
         "numbered": numbered or [],
+        "states_named": [],
         "county_named": county_named,
         **more,
     }
@@ -117,19 +118,18 @@ async def test_a_state_the_user_wrote_as_a_code_in_the_question_counts() -> None
     assert STOPPED not in response.answer
 
 
-async def test_a_verdict_that_arrives_after_tools_ran_never_replaces_the_loops_answer(
+async def test_a_delayed_verdict_is_applied_before_search(
     monkeypatch: Any,
 ) -> None:
-    monkeypatch.setattr("src.finish.FRAME_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr("src.finish.SPLIT_WAIT_SECONDS", 1.0)
     question = "Is the poverty rate in tract 71 higher than tract 305?"
     reply = _reply("tract", [], ["tract 71", "tract 305"])  # would be a stop if it came in time
     response, record = await _ask(question, reply, split_delay=0.2, second_turn_delay=0.4)
-    assert any(item["tool"] == "search_tables" for item in record.timings)  # the loop's tools ran
-    assert STOPPED not in response.answer  # and a late report did not overwrite its answer
+    assert record.timings == [] and STOPPED in response.answer
 
 
 async def test_a_slow_split_call_is_not_cancelled_by_the_first_turn_wait(monkeypatch: Any) -> None:
-    monkeypatch.setattr("src.finish.FRAME_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr("src.finish.SPLIT_WAIT_SECONDS", 1.0)
     seen: list[Any] = []
 
     async def spy(dispatch: Any, tools: Any, record: Any, split: Any = None) -> None:
@@ -265,6 +265,7 @@ async def test_a_frame_the_model_sends_is_never_the_report(sent: Any) -> None:
         level="tract",
         named=["Dane County, Wisconsin"],
         numbered=["tract"],
+        states_named=[],
     )
 
 
@@ -284,8 +285,8 @@ async def test_a_model_that_answers_in_prose_without_a_tool_does_not_escape_the_
     assert record.timings == []
 
 
-def test_the_first_turn_waits_for_the_report_briefly_and_never_longer_than_the_tail() -> None:
-    assert 0 < finish.FRAME_WAIT_SECONDS <= finish.SPLIT_WAIT_SECONDS
+def test_the_report_has_a_bounded_deadline() -> None:
+    assert 0 < finish.SPLIT_WAIT_SECONDS <= 6
 
 
 # --- defects found in api/src: strict xfail, each passes the day the code is fixed -------------

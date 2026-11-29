@@ -34,7 +34,7 @@ from src.fetch import FetchDataResult, FetchDataTool, clear_series, series_from_
 from src.finish import degraded_answer, finish_tools, incomplete, split_beside, unanswered
 from src.geo import ResolveGeographyTool, track_geo_query
 from src.geo_level import GeoIntent, geo_status, note_intent
-from src.geo_list import list_census_names
+from src.geo_list import request_name_listing
 from src.guards import finish_aggregation, response_pool, selected_hit
 from src.prompts import system_prompt
 from src.retrieval.metadata import family_id
@@ -349,9 +349,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
     return {
         "search_tables": SearchTablesTool(search=search, describe=describe, published=is_published),
         "resolve_geography": ResolveGeographyTool(
-            list_geographies=lambda level, parts, dataset="acs5", vintage=2024: list_census_names(
-                level, parts, dataset=dataset, vintage=vintage, key=key
-            ),
+            list_geographies=request_name_listing(key),
             geo_table=metadata.geo_entries,
             latest_vintage=latest,
             states_named=lambda: record.intent.states_named,
@@ -410,7 +408,9 @@ async def run_ask(
         try:
             for turn_no in range(MAX_TURNS):
                 turn = await complete(messages, openai_tools)
-                if not turn_no and (stop := await incomplete(record, split)):
+                if not turn_no and (
+                    stop := await incomplete(record, split, tools.get("resolve_geography"))
+                ):
                     return assemble(stop, record)
                 answer = str(turn.get("content") or "")
                 if turn.get("model_failed"):

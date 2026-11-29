@@ -51,10 +51,8 @@ class ResolveGeographyInput(ToolInput):
         default=None,
         description=(
             "The places the question asks about themselves: one for a single place, 2+ for a "
-            "comparison. Each is 'Place, ST' or a state alone. In a comparison supply a missing "
-            "state from your own knowledge (e.g. 'Chicago' -> 'Chicago, IL'); a single place "
-            "whose state the question does not name is sent as written, without one, so the "
-            "lookup ranks its matches. A ZIP code is its 5 digits. One call resolves all of them."
+            "comparison. Use 'Place, ST' if the user names its state, otherwise the bare place. "
+            "A state alone takes its name or USPS code. A ZIP code takes its five digits."
         ),
     )
     parents: list[str] | None = Field(

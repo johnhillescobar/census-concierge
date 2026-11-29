@@ -1,0 +1,37 @@
+CC-104 implementation, 2026-11-29
+
+Branch feat/cc-104-resume. Clean starting HEAD c69d4486634d9635f11818b20ad686e75cfce90c.
+Review base 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc. Final sources are the ones committed with this record.
+
+The implement brief and both status commands ran. The 25 approved criteria are AC1–AC11 and TC1–TC14.
+At entry, 23 deterministic rows were stale against d72434a and the two historical E2E rows were red.
+
+Before table search the first turn waits for the structured report. A missing report or missing state
+provenance permits one model retry within the six-second wait. An expired or unavailable check gives
+a retry message. A shared name returns geographic candidates before table search, building or data
+fetch. Successful NAME listings are cached for the request. The resolver can ground multiple bare
+listing parents. A report explicitly requesting county output can repair a same-state fetch. A report
+requesting state output with an incidental county listing keeps the state fetch.
+
+The test edits extend the product cases and supply the geography reports in scripted-model fixtures
+for the existing API, response, trace and guard contracts. The old STATE.md and branch plan generated
+two invariant failures. Their historical versions remain available at the starting HEAD.
+
+Shared Python 3.12 interpreter, PYTHONPATH set to this worktree's api directory.
+python -m pytest -q -p no:cacheprovider api/tests/test_ask_loop.py api/tests/test_ask_one.py
+  api/tests/test_ask_responses.py api/tests/test_ask_tools.py api/tests/test_comparison_work.py
+  api/tests/test_execution_isolation.py api/tests/test_finish.py api/tests/test_geography_completeness.py
+  api/tests/test_geography_intent.py api/tests/test_geography_report.py api/tests/test_guards.py
+  api/tests/test_level_fidelity.py api/tests/test_level_repair.py api/tests/test_plan_override.py
+  api/tests/test_tracts_in_place.py
+808 passed, one pytest-asyncio deprecation warning, 98.18 seconds.
+
+The full offline suite on the intermediate fixtures gave 2,588 passed, 34 skipped and nine failures.
+The two ask_one failures, two multi-parent tests and five geography-report parameters all pass in the
+final focused run above. Gate 2 owes a fresh full offline run on the frozen candidate.
+
+ruff check api and ruff format --check api passed. mypy api/src passed, 30 source files.
+check_budgets.py passed, 5,160 API LOC, 410 largest-file LOC, 1,063 prompt tokens, 1,816 doc lines.
+check_invariants.py --base origin/main passed with 18 regex call sites, delta -37.
+npm --prefix web test passed all 112 tests. npm --prefix web run typecheck passed.
+generate_client.py --check passed. No new model, tool, warning code or budget change.

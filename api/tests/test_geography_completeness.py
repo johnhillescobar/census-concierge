@@ -49,6 +49,7 @@ def _frame(
         "level": level,
         "named": named,
         "numbered": numbered or [],
+        "states_named": [],
         "county_named": county_named,
         **more,
     }
@@ -62,16 +63,21 @@ async def _run(
     steps: list[tuple[str, dict[str, Any]]] | None = None,
     http_get: Any = None,
     listing: Any = None,
+    geo_table: Any = None,
     split_delay: float = 0.0,
     later_turn_delay: float = 0.0,
     split_error: Exception | None = None,
+    repaired_report: dict[str, Any] | None = None,
     record: ExecutionRecord | None = None,
     override: ResultPlan | None = None,
 ) -> tuple[Any, ExecutionRecord, list[str], list[int]]:
     """Scripted model: the split call gets `split_reply`; the loop calls `steps` in order."""
     record = record or ExecutionRecord()
     tools = _tools(record)
-    tools["resolve_geography"].geo_table = lambda dataset, year: [*ENTRIES, BLOCK_GROUP]
+    tools["resolve_geography"].states_named = lambda: record.intent.states_named
+    tools["resolve_geography"].geo_table = geo_table or (
+        lambda dataset, year: [*ENTRIES, BLOCK_GROUP]
+    )
     if listing is not None:
         tools["resolve_geography"].list_geographies = listing
     fetched: list[str] = []
@@ -90,7 +96,7 @@ async def _run(
             await asyncio.sleep(split_delay)
             if split_error is not None:
                 raise split_error
-            return split_reply
+            return repaired_report if repaired_report and len(split_calls) == 2 else split_reply
         turn = len(turns)
         turns.append(1)
         if turn and later_turn_delay:
@@ -284,7 +290,7 @@ NO_PLACE_STEPS = [
     ("build_url", {"table_id": "B25064"}),
     ("fetch_data", {}),
 ]
-EMPTY_REPORT = {"content": "{}", "tool_calls": []}  # a report that says nothing: the loop runs
+EMPTY_REPORT = {"content": "{}", "tool_calls": []}
 
 
 @pytest.mark.parametrize("report", [EMPTY_REPORT, {"content": "not json", "tool_calls": []}])
@@ -296,7 +302,7 @@ async def test_a_comparison_that_names_no_place_ends_with_a_message_and_no_natio
     )
     assert response.urls == [] and response.rows == []
     assert fetched == [] and record.geographies == [] and record.url is None
-    assert response.answer.startswith("Nothing was fetched because no place was resolved")
+    assert "could not be verified" in response.answer and record.timings == []
     assert "geography_level_mismatch" not in [w.code for w in response.warnings]
 
 
@@ -306,7 +312,7 @@ async def test_either_attempt_with_no_place_is_told_no_place_was_resolved(
 ) -> None:
     steps = [*NO_PLACE_STEPS[:2], attempt]
     response, record, fetched, _ = await _run(
-        "Median gross rent somewhere", EMPTY_REPORT, steps=steps
+        "Median gross rent somewhere", _frame("place", []), steps=steps
     )
     assert fetched == [] and response.urls == [] and record.url is None
     assert response.answer.startswith("Nothing was fetched because no place was resolved")
@@ -315,7 +321,7 @@ async def test_either_attempt_with_no_place_is_told_no_place_was_resolved(
 async def test_the_nation_is_fetched_only_when_the_model_states_it() -> None:
     steps = [*NO_PLACE_STEPS[:1], ("resolve_geography", {"level": "us", "places": []})]
     response, record, fetched, _ = await _run(
-        "Median gross rent of the nation", EMPTY_REPORT, steps=[*steps, *NO_PLACE_STEPS[2:]]
+        "Median gross rent of the nation", _frame("us", []), steps=[*steps, *NO_PLACE_STEPS[2:]]
     )
     assert len(fetched) == 1 and "for=us" in fetched[0]
     assert response.urls and not response.answer.startswith("Nothing was fetched")
@@ -341,8 +347,7 @@ async def test_an_ambiguous_name_is_resolved_once_and_the_repair_does_not_guess_
     reply = _frame("place", [], parents=["Springfield", "Texas"])
     response, record, fetched, _ = await _run("Springfield versus Texas", reply, steps=steps)
     assert record.geo_status["ambiguous"] is True and fetched == []
-    asked = [tick["tool"] for tick in record.timings]
-    assert asked.count("resolve_geography") == 1  # the repair never re-resolves an ambiguous name
+    assert record.timings == [] and response.alternatives == []
 
 
 async def test_a_place_name_matching_several_places_is_refused_with_its_candidates() -> None:
@@ -363,6 +368,43 @@ async def test_a_place_name_matching_several_places_is_refused_with_its_candidat
     assert not any(ch.isdigit() for ch in response.answer)
     warning = next(w for w in response.warnings if w.code == "ambiguous_place")
     assert len(warning.candidates) == 3
+    assert record.timings == [] and response.alternatives == []
+
+
+@pytest.mark.parametrize("written", [[], ["IL"]], ids=["inferred", "explicit"])
+async def test_unavailable_state_provenance_is_repaired_before_search(written: list[str]) -> None:
+    place = "Springfield, IL"
+    reply = _frame("place", [place], states_named=None)
+    steps = [
+        ("search_tables", {"question": "population"}),
+        ("resolve_geography", {"places": [place], "level": "place"}),
+        ("build_url", {"table_id": "B01003"}),
+        ("fetch_data", {}),
+    ]
+    result, record, fetched, calls = await _run(
+        "Find the population",
+        reply,
+        repaired_report=_frame("place", [place], states_named=written),
+        steps=steps,
+    )
+    assert len(calls) == 2
+    if written:
+        assert fetched and result.rows and record.geography.in_spec == "state:17"
+    else:
+        assert record.timings == [] and not fetched and not result.alternatives
+        assert len(next(w for w in result.warnings if w.code == "ambiguous_place").candidates) == 3
+
+
+@pytest.mark.parametrize("source", ["listing", "geo_table"])
+async def test_unreachable_name_listing_stops_before_table_search(source: str) -> None:
+    def down(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("Census is unavailable")
+
+    result, record, fetched, _ = await _run(
+        "Population", _frame("place", ["Springfield"]), **{source: down}
+    )
+    assert result.urls == [] and record.timings == [] and fetched == []
+    assert "listing could not be checked" in result.answer
 
 
 async def test_a_candidate_of_an_ambiguous_name_cannot_be_built_by_passing_its_for_spec() -> None:
@@ -410,10 +452,13 @@ async def test_a_name_matching_exactly_one_place_resolves_without_its_state() ->
     assert not response.answer.startswith("Nothing was fetched")
 
 
-async def test_a_which_table_answer_with_no_report_keeps_the_models_own_text() -> None:
+async def test_a_repaired_table_discovery_report_allows_search() -> None:
     steps = [("search_tables", {"question": "which table has median rent"})]
     response, record, fetched, _ = await _run(
-        "Which table has median rent?", EMPTY_REPORT, steps=steps
+        "Which table has median rent?",
+        EMPTY_REPORT,
+        steps=steps,
+        repaired_report=_frame(None, [], asks_for="tables"),
     )
     assert response.answer == "done"  # nothing was built or fetched, and nothing was attempted
     assert fetched == [] and response.urls == []
@@ -501,13 +546,13 @@ async def test_a_number_the_user_never_wrote_is_not_a_place_when_filed_under_nam
     assert record.timings == []
 
 
-async def test_no_verdict_from_the_model_means_the_loop_runs_as_usual() -> None:
+async def test_no_verdict_from_the_model_stops_before_search() -> None:
     garbled = {"content": "not json at all", "tool_calls": []}
-    _response, record, _fetched = await _ask("Poverty in tract 71 versus tract 305", garbled)
-    assert record.timings
+    response, record, fetched = await _ask("Poverty in tract 71 versus tract 305", garbled)
+    assert "could not be verified" in response.answer and not record.timings and not fetched
 
 
-# --- fail open: nothing the model does wrong refuses an answer ---------------------------------
+# --- report failure and bounded repair --------------------------------------------------------
 
 
 @pytest.mark.parametrize("failure", [RuntimeError("boom"), KeyError("missing"), TypeError("bad")])
@@ -517,24 +562,24 @@ async def test_a_split_call_that_raises_anything_never_fails_the_request(
     response, record, _fetched, calls = await _run(
         "Population by tract in Texas", _frame("tract", ["Texas"]), split_error=failure
     )
-    assert calls == [1] and record.timings  # the call was made, failed, and the loop ran on
-    assert STOPPED not in response.answer
+    assert calls == [1, 1] and record.timings == []
+    assert "could not be verified" in response.answer
 
 
 @pytest.mark.parametrize("failure", [OSError("down"), ValueError("bad"), RuntimeError("boom")])
-async def test_a_split_task_that_raised_means_the_loop_runs_as_usual(failure: Exception) -> None:
+async def test_a_split_task_that_raised_returns_a_retry_message(failure: Exception) -> None:
     async def broken() -> dict[str, Any] | None:
         raise failure
 
     record = ExecutionRecord(question="Population by tract")
-    assert await finish.incomplete(record, asyncio.ensure_future(broken())) is None
+    message = await finish.incomplete(record, asyncio.ensure_future(broken()))
+    assert message and "could not be verified" in message
     assert record.geo_status is None
 
 
-async def test_a_report_that_is_late_means_the_loop_runs_as_usual(
+async def test_an_expired_report_returns_before_any_search_or_fetch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(finish, "FRAME_WAIT_SECONDS", 0.05)
     monkeypatch.setattr(finish, "SPLIT_WAIT_SECONDS", 0.05)
     refs = [f"tract {code}" for code in _novel_codes(9, 2)]
     response, record, _fetched, _calls = await asyncio.wait_for(
@@ -545,16 +590,17 @@ async def test_a_report_that_is_late_means_the_loop_runs_as_usual(
         ),
         10.0,
     )
-    assert record.timings
-    assert STOPPED not in response.answer
+    assert record.timings == [] and response.urls == [] and not _fetched
+    assert "could not be verified" in response.answer
 
 
 @pytest.mark.parametrize("report", [None, GeoIntent(), GeoIntent(reported=True)])
-async def test_without_a_usable_report_nothing_is_stopped(report: Any) -> None:
+async def test_without_a_usable_report_only_a_pinned_plan_skips_the_check(report: Any) -> None:
     record = ExecutionRecord(question="Population by tract")
     done: asyncio.Future[GeoIntent | None] = asyncio.get_running_loop().create_future()
     done.set_result(report)
-    assert await finish.incomplete(record, done) is None
+    message = await finish.incomplete(record, done)
+    assert message and "could not be verified" in message
     assert await finish.incomplete(record, None) is None
     assert record.geo_status is None
 
@@ -593,6 +639,7 @@ async def test_parents_the_model_lists_count_as_named_places() -> None:
                 "level": "tract",
                 "named": [],
                 "numbered": [],
+                "states_named": ["WI"],
             }
         ),
         "tool_calls": [],

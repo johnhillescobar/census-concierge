@@ -19,12 +19,17 @@ from src.retrieval.metadata import GeoLevel
 from src.tools import BuildUrlTool, SearchTablesTool
 from test_ask_route import CONTRACT_FIELDS
 
+HARRIS_REPORT = {
+    "content": '{"named":["Harris County, Texas"],"states_named":["TX"],"level":"county"}',
+    "tool_calls": [],
+}
+
 
 def _split(
     parents: list[str], unit: str = "place", *, listing: bool = False, **frame: Any
 ) -> dict[str, Any]:
     """What the split call reports: the places the user names and the level they ask about."""
-    return {"parents": parents, "unit": unit, "listing": listing, **frame}
+    return {"parents": parents, "unit": unit, "listing": listing, "states_named": [], **frame}
 
 
 def _stopped(
@@ -89,6 +94,8 @@ async def test_scripted_loop_fills_url_rows_geoid_and_universe() -> None:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        if not openai_tools:
+            return HARRIS_REPORT
         names = {tool["function"]["name"] for tool in openai_tools}
         assert names == {"search_tables", "resolve_geography", "build_url", "fetch_data"}
         _ = messages
@@ -171,7 +178,7 @@ async def test_in_year_uses_that_vintage_not_latest() -> None:
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
         _ = messages
-        return queue.pop(0) if openai_tools else {"content": "", "tool_calls": []}
+        return queue.pop(0) if openai_tools else HARRIS_REPORT
 
     response = await run_ask(
         "population of Harris County, Texas in 2022",
@@ -319,7 +326,7 @@ async def test_universe_mismatch_finishes_with_a_url() -> None:
 
     response = await run_ask(
         "What share of households are Black families earning over $75k?",
-        complete=_stopped(calls=[_US]),
+        complete=_stopped(_split([], level="us"), calls=[_US]),
         tools=tools,
         record=record,
     )
@@ -710,6 +717,8 @@ async def test_failed_fetch_still_returns_the_built_url() -> None:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        if not openai_tools:
+            return HARRIS_REPORT
         _ = messages, openai_tools
         return queue.pop(0)
 
@@ -990,7 +999,7 @@ async def test_sequential_single_place_calls_are_repaired_by_finish_tools() -> N
     ) -> dict[str, Any]:
         _ = messages, openai_tools
         if not openai_tools:
-            return {"content": "", "tool_calls": []}
+            return {"content": '{"named":["Texas"],"states_named":["TX"]}', "tool_calls": []}
         return queue.pop(0)
 
     response = await run_ask(question, complete=complete, tools=tools, record=record)
@@ -1047,7 +1056,10 @@ async def test_refining_an_ambiguous_single_place_is_not_mistaken_for_a_comparis
     ) -> dict[str, Any]:
         _ = messages, openai_tools
         if not openai_tools:
-            return {"content": "", "tool_calls": []}
+            return {
+                "content": '{"named":["Springfield, IL"],"states_named":["IL"],"level":"place"}',
+                "tool_calls": [],
+            }
         return queue.pop(0)
 
     response = await run_ask(question, complete=complete, tools=tools, record=record)
@@ -1125,7 +1137,7 @@ async def test_answer_is_not_left_as_a_raw_tool_failure_after_recovery() -> None
     ) -> dict[str, Any]:
         _ = messages, openai_tools
         if not openai_tools:
-            return {"content": "", "tool_calls": []}
+            return HARRIS_REPORT
         return queue.pop(0)
 
     response = await run_ask(question, complete=complete, tools=tools, record=record)
@@ -1156,7 +1168,7 @@ async def test_answer_stays_a_visible_failure_when_recovery_also_fails() -> None
     ) -> dict[str, Any]:
         _ = messages, openai_tools
         if not openai_tools:
-            return {"content": "", "tool_calls": []}
+            return {"content": '{"level":"place"}', "tool_calls": []}
         return queue.pop(0)
 
     response = await run_ask(question, complete=complete, tools=tools, record=record)
@@ -1467,7 +1479,7 @@ async def test_universe_comes_from_the_requested_vintage() -> None:
     ) -> dict[str, Any]:
         _ = messages, openai_tools
         if not openai_tools:
-            return {"content": "", "tool_calls": []}
+            return HARRIS_REPORT
         return queue.pop(0)
 
     response = await run_ask("population", complete=complete, tools=tools, record=record)
@@ -1498,6 +1510,8 @@ async def test_fetch_with_no_rows_still_returns_the_url() -> None:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        if not openai_tools:
+            return HARRIS_REPORT
         _ = messages, openai_tools
         return queue.pop(0)
 
@@ -1526,6 +1540,8 @@ async def test_aborted_loop_still_returns_every_contract_field() -> None:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
+        if not openai_tools:
+            return HARRIS_REPORT
         _ = messages, openai_tools
         return queue.pop(0)
 
@@ -1580,7 +1596,7 @@ async def test_failing_split_call_never_fails_the_request(monkeypatch: Any) -> N
     monkeypatch.setattr("src.ask.finish_tools", spy)
     record = ExecutionRecord()
     response = await run_ask("anything", complete=complete, tools=_tools(record), record=record)
-    assert response.answer == "done" and seen == [None]  # nothing was attempted: the text stands
+    assert "could not be verified" in response.answer and seen == []
 
 
 async def test_split_task_is_cancelled_when_the_loop_raises() -> None:
@@ -1878,6 +1894,7 @@ async def test_a_report_year_never_replaces_the_year_the_loop_built(
         "named": [],
         "numbered": [],
         "given": ["state", "county"],
+        "states_named": ["TX"],
         "asks_for": "data",
         "years": [2021],
     }

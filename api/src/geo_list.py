@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from functools import lru_cache
 
 import httpx
 
@@ -147,6 +149,23 @@ MAX_CANDIDATES = 5  # candidates returned when a name matches several places
 def rank_matches(matches: list[dict[str, str]]) -> list[dict[str, str]]:
     """Place class, then population descending, then GEO_ID. Missing pop last."""
     return sorted(matches, key=_rank_key)
+
+
+def request_name_listing(key: str) -> Callable[..., list[dict[str, str]]]:
+    """Share successful NAME listings between the completeness check and this request's tools."""
+
+    @lru_cache(maxsize=8)
+    def listing(
+        level: str, parts: tuple[tuple[str, str], ...], dataset: str, vintage: int
+    ) -> list[dict[str, str]]:
+        return list_census_names(level, dict(parts), dataset=dataset, vintage=vintage, key=key)
+
+    def lookup(
+        level: str, parts: dict[str, str], *, dataset: str, vintage: int
+    ) -> list[dict[str, str]]:
+        return listing(level, tuple(sorted(parts.items())), dataset, vintage)
+
+    return lookup
 
 
 def list_census_names(

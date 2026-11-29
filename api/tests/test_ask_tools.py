@@ -23,7 +23,7 @@ from src.geo import (
     nests_in,
     rank_matches,
 )
-from src.geo_list import list_census_names, name_token, state_of
+from src.geo_list import list_census_names, name_token, request_name_listing, state_of
 from src.retrieval.metadata import GeoLevel, geo_entries, geo_levels
 from src.tools import (
     BuildUrlTool,
@@ -1807,3 +1807,26 @@ def test_geo_entries_keeps_every_county_row(
     entries = geo_entries("acs5", 2023)
     assert [entry.code for entry in entries] == ["050", "324"]
     assert geo_levels("acs5", 2023)["county"].code == "324"
+
+
+def test_name_listings_are_shared_only_within_a_request_and_vintage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    def listing(level: str, parts: dict[str, str], **kwargs: object) -> list[dict[str, str]]:
+        calls.append((level, parts, kwargs["vintage"]))
+        return [{"name": str(len(calls))}]
+
+    monkeypatch.setattr("src.geo_list.list_census_names", listing)
+    first = request_name_listing("local")
+    for lookup, vintage, expected in [
+        (first, 2024, "1"),
+        (first, 2024, "1"),
+        (first, 2021, "2"),
+        (request_name_listing("local"), 2024, "3"),
+    ]:
+        assert lookup("place", {"state": "*"}, dataset="acs5", vintage=vintage) == [
+            {"name": expected}
+        ]
+    assert len(calls) == 3

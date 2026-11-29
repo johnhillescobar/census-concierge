@@ -125,7 +125,10 @@ async def test_the_derived_url_reaches_the_user_at_tract_level_with_a_warning() 
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:
-            return {"content": "{}", "tool_calls": []}
+            return {
+                "content": '{"named":["Detroit"],"states_named":["MI"],"level":"tract"}',
+                "tool_calls": [],
+            }
         return queue.pop(0) if queue else {"content": "done", "tool_calls": []}
 
     response = await run_ask(
@@ -237,7 +240,10 @@ async def test_a_county_listing_that_raises_leaves_the_tract_request_unserved_an
     async def complete(messages: list[dict[str, Any]], tools_: list[dict[str, Any]]) -> Any:
         del messages
         if not tools_:
-            return {"content": "{}", "tool_calls": []}
+            return {
+                "content": '{"named":["Detroit"],"states_named":["MI"],"level":"tract"}',
+                "tool_calls": [],
+            }
         return queue.pop(0) if queue else {"content": "done", "tool_calls": []}
 
     response = await run_ask(

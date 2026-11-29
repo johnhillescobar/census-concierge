@@ -39,8 +39,7 @@ finished result; the end of the request never calls the model. For a listing the
 `{parents, unit, parent_level}`; for a direct request or comparison, `places`. `resolve_geography` re-runs
 with them when the loop's resolution is not one all-wildcard spec per parent at `unit`, or a comparison
 shows fewer legs than `places`. Nothing reported means nothing is resolved: finish never reads the question
-for a place or level. A failed call or repair never fails the answer and restores the loop's own
-resolution; the task is always cancelled when the request ends.
+for a place or level. A failed listing repair restores the loop's resolution. The report task is reaped at request end.
 `ExecutionRecord.intent` (`GeoIntent`, `geo_level.py`) is the one place the model's requests are kept: the loop's
 calls fill `levels`, `legs` and `unmet`, the split report fills the rest once (`adopt`). `legs` tracks single-place
 calls (a same-place refinement, "Springfield" then "Springfield, Illinois", replaces its entry); finish replays
@@ -93,7 +92,7 @@ comparison), `parents` (a listing: every `level` unit inside them) with `parent_
 / `levels`. Each entry is "Place, ST" or a state alone; its state is an exact lookup on the entry (`state_of`),
 its NAME token the part before the first comma. `level` `us` with no place is the nation; a null level and
 no place, a listing without `level`, or a non-state parent without `parent_level` is refused for repair.
-NAME listing ranks by place class, population, then GEO_ID. A name with no state is searched across states and resolves only if it matches exactly one place, whatever the populations; otherwise nothing is selected, built or fetched and `ambiguous_place` carries the candidates, with a message that the question needs more geographic detail (direct place, comparison leg and listing parent alike). A comparison resolves every place or none. A state attached to an entry counts only if the report's `states_named` lists it (unknown is not written): otherwise it is dropped, the bare name must then match exactly one place, and `state_supplied` is set. A token matches the NAME
+NAME listing ranks by place class, population, then GEO_ID. A name with no state is searched across states and resolves only if it matches exactly one place, whatever the populations; otherwise nothing is selected, built or fetched and `ambiguous_place` carries the candidates, with a message that the question needs more geographic detail (direct place, comparison leg and listing parent alike). A comparison resolves every place or none. The model leaves unqualified names bare. A state attached to an entry counts only if the report's `states_named` lists it. Otherwise it is dropped, the bare name must then match exactly one place, and `state_supplied` is set. A token matches the NAME
 head or that head plus a Census class, not an unrelated compound (`Queens` is not `Queens Gate CDP`) and
 is not retried as its last word. A place with a null level and no NAME hit falls back to the county listing,
 flagged inferred. Size never picks a place. A blank
@@ -115,7 +114,7 @@ with or without it written ("Los Angeles"): resolution finds it by NAME. For a u
 only the parents the question states (`given`) count, not ones the model supplied; a report without `given` keeps the name rule. An entry with a digit is a code and must
 ground itself (`state_of`, a GEOID); a number filed under `named` is not a place. The report is never matched
 against the question's words. Short of it, `run_ask` returns at once: `geography_unsupported`, a code-written answer, no
-search, fetch, URL or candidates. Any failure, a missing report or a late one fails open.
+search, fetch, URL or table candidates. Unqualified place and county names are checked against ACS5 NAME listings before table search. A shared name returns its geographic candidates. An unusable report gets one retry within the six-second first-turn wait. If verification expires or fails, the user can retry the request.
 
 The level is the model's statement, not a reading of the question
 ([CC-114](https://johnhillescobar.atlassian.net/browse/CC-114)). `resolve_geography.level` is required:

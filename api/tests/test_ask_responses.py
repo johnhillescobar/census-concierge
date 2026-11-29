@@ -42,6 +42,7 @@ def message(text: str) -> dict[str, Any]:
 def install_transport(
     monkeypatch: pytest.MonkeyPatch,
     reply: Callable[[dict[str, Any]], dict[str, Any] | httpx.Response],
+    reported_states: tuple[str, ...] = ("Texas",),
 ) -> list[dict[str, Any]]:
     requests: list[dict[str, Any]] = []
 
@@ -57,7 +58,8 @@ def install_transport(
                 return turn
             result.update(turn)
         else:
-            result.update(status="completed", output=[message('{"asks_for":"data"}')])
+            report = {"asks_for": "data", "named": reported_states, "states_named": reported_states}
+            result.update(status="completed", output=[message(json.dumps(report))])
         return httpx.Response(200, json=result)
 
     def client(**kwargs: Any) -> AsyncOpenAI:
@@ -317,7 +319,7 @@ def test_ask_keeps_calculated_totals_separate_from_geocoded_rows(
         else {"status": "completed", "output": [message("The fetch completed.")]}
     )
     replies = iter([*({"status": "completed", "output": items} for items in turns), final])
-    install_transport(monkeypatch, lambda _: next(replies))
+    install_transport(monkeypatch, lambda _: next(replies), ("Michigan", "Arizona"))
     monkeypatch.setattr(ask, "default_tools", tools)
 
     response = TestClient(app).post("/ask", json={"question": question})

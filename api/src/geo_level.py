@@ -10,6 +10,7 @@ from typing import Any
 
 from src.census_url import CensusURL
 from src.contract import AskWarning, GeoSpec
+from src.geo_list import fips_state, state_of
 from src.tools import ToolResult
 
 ZCTA = "zip code tabulation area"
@@ -116,6 +117,18 @@ class GeoIntent:
     def tables_only(self) -> bool:
         """The question asks which table holds something: no geography is wanted or flagged."""
         return str(self.asks_for or "").strip().casefold() == "tables"
+
+    @property
+    def has_geography_report(self) -> bool:
+        if self.tables_only:
+            return True
+        if self.states_named is None and any(
+            isinstance(name, str)
+            and ("," in name or not (state_of(name) or fips_state(name) or name.isdigit()))
+            for name in self.named
+        ):
+            return False  # unknown provenance cannot establish an unqualified name
+        return self.answered_places or bool(self.named or level_name(self.level))
 
     def unserved(self) -> set[str]:
         """Stated levels no legal call served that the question really asks about.

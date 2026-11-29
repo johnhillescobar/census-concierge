@@ -36,7 +36,7 @@ api/src/main.py              FastAPI; POST /ask + 3 conversation routes (CC-41);
 api/src/store.py             conversations in Postgres: create/load/append/purge, plus the Turn/Conversation response models
 api/src/loop.py              selector event loop factory (Windows, psycopg async)
 api/src/ask.py               hand-rolled loop with GPT-6.2 Sol (low effort) on the Responses API
-api/src/finish.py            fills required fields if the model stops early; re-resolves multi-parent listings (CC-103); refuses a question that lacks what its geography level needs (CC-102)
+api/src/finish.py            verifies the geography report and shared names before table search, then repairs unfinished plans and listings from the reported intent (CC-102/103/104)
 api/src/guards.py            warning codes; evaluated at assemble
 api/src/compare.py           comparisons[]
 api/src/vintages.py          ACS1 vs non-overlapping ACS5
