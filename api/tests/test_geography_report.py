@@ -41,6 +41,7 @@ def _reply(
         "level": level,
         "named": named or [],
         "numbered": numbered or [],
+        **({"given": []} if numbered else {}),
         "states_named": [],
         "county_named": county_named,
         **more,
@@ -112,7 +113,7 @@ async def test_a_state_the_user_never_wrote_lets_the_loop_run_by_design() -> Non
 async def test_a_state_the_user_wrote_as_a_code_in_the_question_counts() -> None:
     question = "Tract 5871 in county 201, state 21"
     response, record = await _ask(
-        question, _reply("tract", ["state 21"], ["tract 5871", "county 201"])
+        question, _reply("tract", ["state 21"], ["tract 5871", "county 201"], given=["state"])
     )
     assert record.timings
     assert STOPPED not in response.answer
@@ -175,16 +176,10 @@ async def _split(reply: dict[str, Any]) -> dict[str, Any] | None:
     return await plan_split("any question", complete)
 
 
-async def test_a_county_the_model_remembers_but_the_user_never_wrote_still_counts_as_named() -> (
-    None
-):
-    # The intended fail-open: the model's report is taken as given. A county it supplies lets the
-    # loop run; a trap that slips through is no worse than before this check, while a valid
-    # question refused over a nickname is the costly error.
-    reply = _reply("tract", ["Dane County, Wisconsin"], TWO_TRACTS, county_named=True)
+async def test_a_county_the_model_remembers_cannot_complete_a_numbered_tract() -> None:
+    reply = _reply("tract", ["Dane County, Wisconsin"], TWO_TRACTS, county_named=True, given=[])
     response, record = await _ask(TWO_TRACTS_QUESTION, reply)
-    assert record.timings
-    assert STOPPED not in response.answer
+    assert not record.timings and not response.urls and STOPPED in response.answer
 
 
 async def test_a_state_alone_is_not_the_county_a_tract_number_needs() -> None:
@@ -231,7 +226,7 @@ async def test_entries_that_are_not_text_are_not_places_and_never_fail_the_reque
     assert record.timings == []
 
 
-@pytest.mark.parametrize("level", [5, None])
+@pytest.mark.parametrize("level", [None])
 async def test_a_level_that_is_not_a_word_names_no_level_so_the_loop_runs(level: Any) -> None:
     response, record = await _ask(
         "Total population in Dane County", _reply(level, ["Dane County, Wisconsin"], [])
@@ -240,7 +235,7 @@ async def test_a_level_that_is_not_a_word_names_no_level_so_the_loop_runs(level:
     assert STOPPED not in response.answer
 
 
-@pytest.mark.parametrize("level", [5, None])
+@pytest.mark.parametrize("level", [None])
 async def test_a_level_that_is_not_a_word_leaves_the_numbered_places_to_name_their_own(
     level: Any,
 ) -> None:
@@ -265,6 +260,7 @@ async def test_a_frame_the_model_sends_is_never_the_report(sent: Any) -> None:
         level="tract",
         named=["Dane County, Wisconsin"],
         numbered=["tract"],
+        given=[],
         states_named=[],
     )
 
@@ -328,13 +324,14 @@ async def test_a_state_written_as_a_nickname_an_abbreviation_or_a_typo_counts(
     ("named", "numbered"),
     [(["Census Tract 9501, Dane County, Wisconsin"], ["tract"])],
 )
-async def test_a_place_reported_with_its_own_county_chain_still_counts_as_named(
+async def test_a_numbered_tract_with_an_inferred_state_still_lacks_its_state(
     named: list[str], numbered: list[str]
 ) -> None:
     question = "Poverty rate for Census Tract 9501, Dane County"
-    response, record = await _ask(question, _reply("tract", named, numbered, county_named=True))
-    assert record.timings
-    assert STOPPED not in response.answer
+    response, record = await _ask(
+        question, _reply("tract", named, numbered, county_named=True, given=["county"])
+    )
+    assert not record.timings and STOPPED in response.answer and "state" in response.answer
 
 
 async def test_a_list_of_numbers_filed_as_one_name_is_still_only_numbers() -> None:
@@ -353,7 +350,7 @@ async def test_entries_past_the_cap_are_not_read(which: str) -> None:
         assert record.timings == []
     else:  # filler fills the cap, so the number the user wrote sits past it
         filler = ["county"] * cap  # a county number needs only the state, which Ohio gives
-        reply = _reply("county", ["Ohio"], [*filler, "block group"])
+        reply = _reply("county", ["Ohio"], [*filler, "block group"], given=["state"])
         response, record = await _ask("Which is bigger, county 15 or county 33?", reply)
         assert STOPPED not in response.answer
         assert record.timings

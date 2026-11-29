@@ -1918,9 +1918,11 @@ async def test_the_split_call_is_told_the_latest_published_vintage(
     told: list[Any] = []
     real = ask.split_beside
 
-    def spy(question: str, complete: Any, enabled: bool, latest: Any = None) -> Any:
+    def spy(
+        question: str, complete: Any, enabled: bool, latest: Any = None, geo: Any = None
+    ) -> Any:
         told.append(latest)
-        return real(question, complete, enabled, latest)
+        return real(question, complete, enabled, latest, geo)
 
     monkeypatch.setattr(ask, "split_beside", spy)
     record = ExecutionRecord()

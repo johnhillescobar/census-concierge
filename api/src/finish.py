@@ -12,7 +12,7 @@ from langchain_core.tools import BaseTool
 
 from src.contract import clauses_from_geoid
 from src.geo import ResolveGeographyTool
-from src.geo_level import GeoIntent, geo_status, intent_of, level_name
+from src.geo_level import LEVELS, GeoIntent, geo_status, intent_of, level_name, unanswered
 from src.geo_list import fips_state, state_of
 
 Dispatch = Callable[..., Awaitable[str]]
@@ -33,8 +33,8 @@ _SPLIT_PARENTS = (
     "tract, block group, zcta, or us only when it asks about the whole nation), or null "
     "when it names no place or asks about none; a "
     "tract, block group or county "
-    "identified by number asks about that level. named lists each code that identifies a place "
-    "on its own, as the user wrote it ('FIPS 39049', 'GEOID 06037', a ZIP code); never replace a "
+    "identified by number asks about that level. named lists each entity as the user wrote it, "
+    "with its own written state qualifier. Include identifying codes verbatim; never replace a "
     "code with a name. given lists which of state, county and tract the question itself states, "
     "by name or code; one you supplied from your own knowledge is not given. numbered lists the "
     "level (tract, block group or county) of each place the question identifies only by a "
@@ -78,7 +78,7 @@ _SNAPSHOT = ("geographies", "geo_status", "geography", "url", "rows") + (
 
 
 async def plan_split(
-    question: str, complete: Complete | None, latest: int | None = None
+    question: str, complete: Complete | None, latest: int | None = None, feedback: str = ""
 ) -> GeoIntent | None:
     """Ask the model to split the question's parents; return its validated report or None.
 
@@ -93,7 +93,8 @@ async def plan_split(
                     "role": "system",
                     "content": _SPLIT_PARENTS.replace(
                         "{latest}", str(latest or "the latest published year")
-                    ),
+                    )
+                    + feedback,
                 },
                 {"role": "user", "content": question},
             ],
@@ -113,6 +114,9 @@ async def plan_split(
     )
     wants_rows = found.get("listing") is True  # a string or a number is not the model saying yes
     listing = bool(names) and wants_rows and unit in _SPLIT_UNITS
+    named = named if isinstance(named, list) else []
+    if not named and len(names) > 1 and found.get("states_named") and any("," in n for n in names):
+        return None
     up, years = found.get("parent_level"), found.get("years")
     states = found.get("states_named")
     return GeoIntent(
@@ -122,7 +126,7 @@ async def plan_split(
         if isinstance(years, list)
         else [],
         level=found.get("level"),
-        named=[*(named if isinstance(named, list) else []), *names],
+        named=named,
         numbered=numbered if isinstance(numbered, list) else [],
         given=found["given"] if isinstance(found.get("given"), list) else None,
         asks_for=found.get("asks_for") if isinstance(found.get("asks_for"), str) else None,
@@ -142,15 +146,32 @@ async def plan_split(
 
 @asynccontextmanager
 async def split_beside(
-    question: str, complete: Complete | None, enabled: bool, latest: int | None = None
+    question: str,
+    complete: Complete | None,
+    enabled: bool,
+    latest: int | None = None,
+    geo: BaseTool | None = None,
 ) -> AsyncIterator[asyncio.Task[GeoIntent | None] | None]:
     """Run plan_split beside the caller's work; always cancel and reap it on exit."""
 
     async def report() -> GeoIntent | None:
+        feedback = ""
         for _ in range(2):  # retry one missing or malformed structured report
-            found = await plan_split(question, complete, latest)
+            found = await plan_split(question, complete, latest, feedback)
             if found and found.has_geography_report:
-                return found
+                level = level_name(found.level)
+                if found.level is None or level in {*LEVELS.values(), "us"}:
+                    return found
+                if (
+                    level
+                    and isinstance(geo, ResolveGeographyTool)
+                    and await geo.publishes(level, found.dataset or "acs5")
+                ):
+                    return found
+            feedback = (
+                " Correct the previous report. Give a published level or null, each entity with"
+                " its own written qualifier, and the given parent levels for numbered units."
+            )
         return None
 
     task = asyncio.create_task(report()) if enabled and complete else None
@@ -199,25 +220,6 @@ def _join(parts: list[str]) -> str:
     return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
 
 
-def unanswered(record: Any) -> str | None:
-    """Why nothing was built, when the loop and the repair ended with no URL: never a silent end."""
-    if getattr(record, "url", None) or intent_of(record).tables_only:
-        return None
-    if (getattr(record, "geo_status", None) or {}).get("ambiguous"):
-        return (
-            "Nothing was fetched: the question needs more geographic detail, because a place "
-            "name matches several places. Name the state and ask again; the candidates are "
-            "listed with the warning."
-        )
-    tried = any(t.get("tool") in {"build_url", "fetch_data"} for t in record.timings)
-    if tried and not getattr(record, "geographies", None):  # a which-table answer has no URL
-        return (
-            "Nothing was fetched because no place was resolved. "
-            "Name the place, with its state, and ask again."
-        )
-    return None
-
-
 def _stop(record: Any, why: str, fix: str) -> str:
     """The answer for a question that cannot be searched: what is missing, and no URL."""
     record.geo_status = {"legal": False, "detail": why, "nested": True}
@@ -250,7 +252,9 @@ async def incomplete(
             "it asks about several years and names none",
             "Name the years, a start year and an end year,",
         )
-    reported = [n for n in intent.named if isinstance(n, str)][:MAX_REPORTED]
+    reported = [n for n in [*intent.named, *intent.parents, *intent.places] if isinstance(n, str)][
+        :MAX_REPORTED
+    ]
     units = [lv for n in intent.numbered if (lv := _unit(n)) in _ORDER][:MAX_REPORTED]
     level = level_name(intent.level) or next(iter(units), None)
     need = _NEEDS.get((level or "", False), ())
@@ -261,17 +265,16 @@ async def incomplete(
     # under named is not a place). The county and tract are what the model reports apart.
     words = [p for p in reported if any(c.isalpha() for c in p) and not any(c.isdigit() for c in p)]
     named = [p for p in reported if state_of(p) or fips_state(p) or p in words]
-    given = intent.given
-    if units and isinstance(given, list):  # a number needs parents the question itself states
-        have = {lv for g in given if (lv := level_name(g)) in _ORDER}
+    if units:  # a number needs parents the question itself states
+        have = {lv for g in intent.given or [] if (lv := level_name(g)) in _ORDER}
     else:
         have = {"state"} if named else set()
-    if intent.county_named or "county" in units:
+    if (not units and intent.county_named) or "county" in units:
         have.add("county")
     if "tract" in units:
         have.add("tract")
-    for part in reported:  # a GEOID in the report carries the hierarchy it encodes (parsing only)
-        coded = clauses_from_geoid(part)
+    for part in intent.named[:MAX_REPORTED]:  # only an identifying code the user named
+        coded = clauses_from_geoid(part) if isinstance(part, str) else None
         if coded:
             have |= {coded[0], *(clause.split(":")[0] for clause in coded[2].split("+") if clause)}
     missing = [part for part in need if part not in have]
@@ -305,12 +308,11 @@ async def _check_names(
     level = level_name(intent.parent_level if intent.parents else intent.level)
     if level not in {None, "county", "place"}:
         return None
-    written = {state_of(s) for s in intent.states_named or []}
     for entity in dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED]):
         state = state_of(entity)
         if state and (
             ("," not in entity and level not in {"county", "place"})
-            or ("," in entity and state in written)
+            or ("," in entity and state in {state_of(s) for s in intent.states_for(entity)})
         ):
             continue
         try:
@@ -390,7 +392,6 @@ async def finish_tools(
     Geography comes only from what the model reported (the loop's own calls and the split call);
     a question the model reported nothing for gets no guessed place.
     """
-    question = str(getattr(record, "question", "") or "")
     record.consecutive_failures.clear()
     geo = tools.get("resolve_geography")
     url = getattr(record, "url", None)
@@ -416,7 +417,7 @@ async def finish_tools(
     if not url or redo:
         search = tools.get("search_tables")
         if search is not None and not record.pool:
-            asked = {"question": question, "dataset": "acs1" if acs1 else "acs5"}
+            asked = {"question": "", "dataset": "acs1" if acs1 else "acs5"}
             await dispatch(search, {"id": "search_tables", "args": asked}, record)
         if geo is not None and not redone and not refused and (redo or not record.geographies):
             legs = places or queries

@@ -31,13 +31,13 @@ from src.contract import (
     take_chart,
 )
 from src.fetch import FetchDataResult, FetchDataTool, clear_series, series_from_record
-from src.finish import degraded_answer, finish_tools, incomplete, split_beside, unanswered
+from src.finish import degraded_answer, finish_tools, incomplete, split_beside
 from src.geo import ResolveGeographyTool, track_geo_query
-from src.geo_level import GeoIntent, geo_status, note_intent
+from src.geo_level import GeoIntent, geo_status, note_intent, unanswered
 from src.geo_list import request_name_listing
 from src.guards import finish_aggregation, response_pool, selected_hit
 from src.prompts import system_prompt
-from src.retrieval.metadata import family_id
+from src.retrieval.metadata import how_differs
 from src.tools import BuildUrlResult, BuildUrlTool, SearchTablesResult, SearchTablesTool
 from src.vintages import latest_vintages, moe_rows, stamp_provenance
 
@@ -139,54 +139,6 @@ def _allowed(record: ExecutionRecord) -> set[str]:
     return ids
 
 
-# A-I race/ethnicity iteration, optional Puerto Rico suffix. Not a PR-only table.
-_RACE = re.compile(r"^[BC]\d{5}[A-I](?:PR)?$")
-
-
-def _how_differs(
-    other_id: str,
-    selected_id: str,
-    *,
-    member_of: str = "",
-    other_universe: str = "",
-    selected_universe: str = "",
-    other_title: str = "",
-    selected_title: str = "",
-) -> str:
-    if not selected_id:
-        return "related table"
-    same = family_id(other_id) == family_id(selected_id)
-    if same and (_RACE.match(other_id) or _RACE.match(selected_id)):
-        return "race iteration"
-    if member_of and (
-        member_of == selected_id
-        or other_id == member_of
-        or family_id(member_of) == family_id(selected_id)
-        or same
-    ):
-        if _RACE.match(other_id):
-            return "race iteration"
-        letters = {other_id[:1], selected_id[:1]}
-        collapsed = letters == {"B", "C"} or (
-            other_id.startswith("C")
-            and member_of.startswith("B")
-            or other_id.startswith("B")
-            and member_of.startswith("C")
-        )
-        if collapsed:
-            return "collapsed table"
-    if selected_universe and other_universe and selected_universe != other_universe:
-        return "universe"
-    if (
-        other_title
-        and selected_title
-        and other_id[1:3] == selected_id[1:3]
-        and ("median" in other_title.casefold()) != ("median" in selected_title.casefold())
-    ):
-        return "distribution versus median"
-    return "related table"
-
-
 def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
     pool = response_pool(record)
     selected = selected_hit(pool, record.table_id)
@@ -207,7 +159,7 @@ def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
                     table_id=other,
                     title=title,
                     universe=universe,
-                    reason=_how_differs(
+                    reason=how_differs(
                         other,
                         record.table_id,
                         member_of=member_of,
@@ -252,7 +204,8 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
     try:
         if (provided := call.get("args", {})) is None:
             raise ValueError("Tool arguments must be a JSON object.")
-        args = pin_tool_args(name, provided, record.override, record.question)
+        query = record.question if name == "search_tables" else ""
+        args = pin_tool_args(name, provided, record.override, query)
         if name == "resolve_geography" and record.override and record.override.geographies:
             content, ok = "override geography", True
         else:
@@ -352,7 +305,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
             list_geographies=request_name_listing(key),
             geo_table=metadata.geo_entries,
             latest_vintage=latest,
-            states_named=lambda: record.intent.states_named,
+            states_named=record.intent.states_for,
         ),
         "build_url": BuildUrlTool(
             allowed_tables=lambda: _allowed(record),
@@ -388,7 +341,18 @@ async def run_ask(
     override: Any = None,
 ) -> AskResponse:
     record = record or ExecutionRecord()
-    record.question = record.question or question
+    # Only retrieval and response assembly receive the original wording.
+    original, record.question = record.question or question, ""
+
+    async def call_tool(tool: BaseTool, call: dict[str, Any], rec: ExecutionRecord) -> str:
+        if tool.name == "search_tables" and original and isinstance(call.get("args"), dict):
+            call = {**call, "args": {**call["args"], "question": original}}
+        return await dispatch(tool, call, rec)
+
+    def response(answer: str) -> AskResponse:
+        record.question = original
+        return assemble(answer, record)
+
     apply_override(record, override)
     tools = tools or default_tools(record)
     openai_tools = [convert_to_openai_tool(tool) for tool in tools.values()]
@@ -404,21 +368,23 @@ async def run_ask(
     answer = ""
     calls_used = 0
     given = bool(record.override and record.override.geographies)  # a plan that names the places
-    async with split_beside(question, complete, not given, acs5) as split:
+    async with split_beside(
+        question, complete, not given, acs5, tools.get("resolve_geography")
+    ) as split:
         try:
             for turn_no in range(MAX_TURNS):
                 turn = await complete(messages, openai_tools)
                 if not turn_no and (
                     stop := await incomplete(record, split, tools.get("resolve_geography"))
                 ):
-                    return assemble(stop, record)
+                    return response(stop)
                 answer = str(turn.get("content") or "")
                 if turn.get("model_failed"):
                     tool = tools.get("fetch_data")
                     attempted = record.fetch or record.consecutive_failures.get("fetch_data")
                     if record.url and not attempted and isinstance(tool, FetchDataTool):
                         await dispatch(tool.model_copy(update={"recovery": True}), {}, record)
-                    return assemble(answer, record)
+                    return response(answer)
                 if not (pending := list(turn.get("tool_calls") or [])):
                     break
                 # Replay provider items before the corresponding tool results with store=False.
@@ -430,7 +396,7 @@ async def run_ask(
                     if tool is None:
                         out = f"unknown tool {call['name']}"
                     else:
-                        out = await dispatch(tool, call, record)
+                        out = await call_tool(tool, call, record)
                         calls_used += 1
                     messages.append(
                         {"type": "function_call_output", "call_id": call["id"], "output": out}
@@ -440,10 +406,10 @@ async def run_ask(
                 break
         except RuntimeError as exc:
             answer = answer or str(exc)
-        await finish_tools(dispatch, tools, record, split)
+        await finish_tools(call_tool, tools, record, split)
     failed = re.match(r"^[a-z_]+ failed twice$", answer)  # a raw tool failure stays visible
     if record.rows and failed:
         answer = degraded_answer(record)
     elif not failed and "build_url" in tools:  # the Census path was available
         answer = unanswered(record) or answer
-    return assemble(answer, record)
+    return response(answer)

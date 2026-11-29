@@ -55,7 +55,7 @@ class GeoLevel:
 # `B19013A` (Black householder), `B06007PR` (Puerto Rico). Exactly five digits
 # then an optional A-I iteration letter and an optional PR suffix, so a real
 # table like `B18135` is never mistaken for one.
-_FAMILY = re.compile(r"^([BC]\d{5})[A-I]?(?:PR)?$")
+_FAMILY = re.compile(r"^([BC]\d{5})([A-I])?(?:PR)?$")
 
 
 # B00* unweighted sample counts, B98* imputation, B99* allocation rates. These
@@ -193,3 +193,46 @@ def geo_levels(dataset: str, year: int) -> dict[str, GeoLevel]:
     for level in geo_entries(dataset, year):
         result[level.name] = level
     return result
+
+
+def _race_iteration(table_id: str) -> bool:
+    match = _FAMILY.match(table_id)
+    return bool(match and match[2])
+
+
+def how_differs(
+    other_id: str,
+    selected_id: str,
+    *,
+    member_of: str = "",
+    other_universe: str = "",
+    selected_universe: str = "",
+    other_title: str = "",
+    selected_title: str = "",
+) -> str:
+    if not selected_id:
+        return "related table"
+    same = family_id(other_id) == family_id(selected_id)
+    if same and (_race_iteration(other_id) or _race_iteration(selected_id)):
+        return "race iteration"
+    if member_of and (
+        member_of == selected_id
+        or other_id == member_of
+        or family_id(member_of) == family_id(selected_id)
+        or same
+    ):
+        if _race_iteration(other_id):
+            return "race iteration"
+        prefixes = {"B", "C"}
+        if {other_id[:1], selected_id[:1]} == prefixes or {other_id[:1], member_of[:1]} == prefixes:
+            return "collapsed table"
+    if selected_universe and other_universe and selected_universe != other_universe:
+        return "universe"
+    if (
+        other_title
+        and selected_title
+        and other_id[1:3] == selected_id[1:3]
+        and ("median" in other_title.casefold()) != ("median" in selected_title.casefold())
+    ):
+        return "distribution versus median"
+    return "related table"

@@ -280,7 +280,7 @@ async def test_places_that_only_repeat_the_parents_are_redundant_not_a_second_re
 async def test_a_numbered_unit_the_model_writes_with_its_number_still_needs_its_parents() -> None:
     for written in (["tract 12"], ["Tract 12"], ["block group 4"]):
         level = "block group" if "block" in written[0] else "tract"
-        frame = _frame(level, ["Kentucky"], written)  # the state is named: the county is what lacks
+        frame = _frame(level, ["Kentucky"], written, given=["state"])
         response, record, fetched = await _ask("Poverty in tract 12 in Kentucky", frame)
         assert STOPPED in response.answer and record.timings == [] and fetched == []
 
@@ -448,12 +448,13 @@ async def test_a_tract_by_number_runs_when_the_question_states_its_parents() -> 
     assert record.timings
 
 
-async def test_a_report_without_given_keeps_the_lenient_rule_rather_than_refusing() -> None:
-    cook = ["Cook County, Illinois"]  # a model that sends no `given` at all must not fail closed
-    _response, record, _fetched = await _ask(
-        "Poverty in tract 12 in Cook County", _frame("tract", cook, ["tract"], county_named=True)
+async def test_a_numbered_tract_without_parent_provenance_stops_before_search() -> None:
+    cook = ["Cook County, Illinois"]
+    response, record, fetched = await _ask(
+        "Poverty in tract 12 in Cook County",
+        _frame("tract", cook, ["tract"], county_named=True, given=None),
     )
-    assert record.timings
+    assert not record.timings and not fetched and not response.urls
 
 
 @pytest.mark.parametrize("name", ["St. Louis", "Winston-Salem", "San José", "Coeur d'Alene"])
@@ -598,7 +599,7 @@ async def _resolve_with_states(
 ) -> ResolveGeographyResult:
     """The real resolver, with the independent report saying which states the user wrote."""
     tool = _geo_tool(listing) if listing else _geo_tool()
-    tool.states_named = lambda: written
+    tool.states_named = lambda entry: written
     message = await tool.ainvoke(
         {"type": "tool_call", "name": "resolve_geography", "args": args, "id": "c1"}
     )
@@ -691,7 +692,7 @@ async def test_the_report_reaches_the_resolver_through_the_loop() -> None:
     async def ask(report_states: list[str]) -> tuple[Any, list[str]]:
         record = ExecutionRecord(question="Population of Springfield, IL")
         tools = _tools(record)
-        tools["resolve_geography"].states_named = lambda: record.intent.states_named
+        tools["resolve_geography"].states_named = record.intent.states_for
         sent: list[str] = []
         census = tools["fetch_data"].http_get
         tools["fetch_data"].http_get = lambda url: (sent.append(url), census(url))[1]
@@ -754,9 +755,10 @@ def test_the_shipped_resolver_reads_the_states_the_report_says_the_question_wrot
     monkeypatch.setattr(availability, "load", lambda: {"datasets": {"acs5": {"2024": {}}}})
     record = ExecutionRecord(question="Population of Springfield, IL")
     states = ask.default_tools(record)["resolve_geography"].states_named
-    assert states() is None  # no report yet: unknown, never "none written"
+    assert states("Springfield, IL") == []
     record.intent.states_named = ["Illinois"]
-    assert states() == ["Illinois"]
+    record.intent.named = ["Springfield, Illinois", "Chicago"]
+    assert states("Springfield, IL") == ["Illinois"] and states("Chicago, IL") == []
 
 
 ORANGES = [
@@ -776,7 +778,7 @@ async def test_a_listing_over_several_parents_refuses_when_one_parent_is_unwritt
 
     async def listing(written: list[str]) -> ResolveGeographyResult:
         tool = _geo_tool(listing=counties)
-        tool.states_named = lambda: written
+        tool.states_named = lambda entry: written
         args = {
             "parents": ["Orange County, FL", "Wayne County, MI"],
             "parent_level": "county",
@@ -841,7 +843,7 @@ async def test_a_listing_over_several_parents_records_that_a_state_was_supplied(
 
     async def listing(written: list[str]) -> ResolveGeographyResult:
         tool = _geo_tool(listing=counties)
-        tool.states_named = lambda: written
+        tool.states_named = lambda entry: written
         args = {
             "parents": ["Cook County, IL", "Wayne County, MI"],
             "parent_level": "county",
@@ -868,7 +870,7 @@ async def test_a_listing_parent_whose_state_the_user_did_not_write_is_unclear() 
 
     async def listing(parent: str, written: list[str]) -> ResolveGeographyResult:
         tool = _geo_tool(listing=counties)
-        tool.states_named = lambda: written
+        tool.states_named = lambda entry: written
         args = {"parents": [parent], "parent_level": "county", "level": "tract"}
         call = {"type": "tool_call", "name": "resolve_geography", "args": args, "id": "c1"}
         return (await tool.ainvoke(call)).artifact
@@ -905,7 +907,7 @@ async def test_tracts_in_one_named_place_refuse_when_its_state_was_not_written()
 
     async def tracts(written: list[str]) -> ResolveGeographyResult:
         tool = _geo_tool(listing=places, table=WITH_STEP)
-        tool.states_named = lambda: written
+        tool.states_named = lambda entry: written
         args = {"parents": ["Springfield, MO"], "parent_level": "place", "level": "tract"}
         call = {"type": "tool_call", "name": "resolve_geography", "args": args, "id": "c1"}
         return (await tool.ainvoke(call)).artifact
@@ -953,7 +955,7 @@ async def test_a_state_the_model_added_is_shown_to_the_user_and_a_written_one_is
     async def ask(written: list[str], place: str = "Chicago, IL") -> tuple[bool, list[str]]:
         record = ExecutionRecord(question=f"Population of {place}")
         tools = _tools(record)
-        tools["resolve_geography"].states_named = lambda: record.intent.states_named
+        tools["resolve_geography"].states_named = record.intent.states_for
         steps = [
             ("search_tables", {"question": "population"}),
             ("resolve_geography", {"places": [place], "level": "place"}),

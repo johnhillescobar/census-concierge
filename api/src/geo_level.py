@@ -10,7 +10,7 @@ from typing import Any
 
 from src.census_url import CensusURL
 from src.contract import AskWarning, GeoSpec
-from src.geo_list import fips_state, state_of
+from src.geo_list import fips_state, name_token, state_of
 from src.tools import ToolResult
 
 ZCTA = "zip code tabulation area"
@@ -122,13 +122,26 @@ class GeoIntent:
     def has_geography_report(self) -> bool:
         if self.tables_only:
             return True
+        if self.numbered and self.given is None:
+            return False
         if self.states_named is None and any(
             isinstance(name, str)
             and ("," in name or not (state_of(name) or fips_state(name) or name.isdigit()))
-            for name in self.named
+            for name in [*self.named, *self.parents, *self.places]
         ):
             return False  # unknown provenance cannot establish an unqualified name
         return self.answered_places or bool(self.named or level_name(self.level))
+
+    def states_for(self, entry: str) -> list[str]:
+        """States explicitly attached to this entity in the independent report."""
+        places = self.parents or self.places
+        names = self.named or (places if len(places) == 1 else [])
+        qualified = {
+            state_of(n)
+            for n in names
+            if isinstance(n, str) and "," in n and name_token(n) == name_token(entry)
+        }
+        return [s for s in self.states_named or [] if state_of(s) in qualified]
 
     def unserved(self) -> set[str]:
         """Stated levels no legal call served that the question really asks about.
@@ -143,11 +156,7 @@ class GeoIntent:
         """Take the split call's fields, once; the loop's own fields are never touched."""
         if report is None or self.reported:
             return
-        for name in ("level", "named", "numbered", "given", "asks_for", "county_named"):
-            setattr(self, name, getattr(report, name))
-        for name in ("pointing", "places", "parents", "unit", "parent_level", "dataset", "years"):
-            setattr(self, name, getattr(report, name))
-        for name in ("answered_places", "trend", "states_named"):
+        for name in vars(report).keys() - {"levels", "legs", "unmet"}:
             setattr(self, name, getattr(report, name))
         self.reported = True
 
@@ -238,3 +247,22 @@ def geography_level_unverified(record: Any) -> AskWarning | None:
         code="geography_level_unverified",
         detail=f"the level was {how}; check the URL's for= level before relying on it",
     )
+
+
+def unanswered(record: Any) -> str | None:
+    """Why nothing was built, when the loop and the repair ended with no URL: never a silent end."""
+    if getattr(record, "url", None) or intent_of(record).tables_only:
+        return None
+    if (getattr(record, "geo_status", None) or {}).get("ambiguous"):
+        return (
+            "Nothing was fetched: the question needs more geographic detail, because a place "
+            "name matches several places. Name the state and ask again; the candidates are "
+            "listed with the warning."
+        )
+    tried = any(t.get("tool") in {"build_url", "fetch_data"} for t in record.timings)
+    if tried and not getattr(record, "geographies", None):  # a which-table answer has no URL
+        return (
+            "Nothing was fetched because no place was resolved. "
+            "Name the place, with its state, and ask again."
+        )
+    return None

@@ -413,7 +413,7 @@ def _geo_tool(
         list_geographies=listing,
         geo_table=geo_table or (lambda dataset, year: rows),
         latest_vintage=lambda dataset: 2024,
-        states_named=lambda: [
+        states_named=lambda entry: [
             name for name, _usps, _fips in STATES
         ],  # a report that wrote them all
     )

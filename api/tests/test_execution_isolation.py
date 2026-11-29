@@ -91,6 +91,42 @@ async def test_a_fixed_intent_executes_identically_under_neutral_rewordings() ->
     assert (await execute(NEUTRAL[0], COUNTY))["rows"]  # the run really fetched something
 
 
+async def test_original_wording_reaches_retrieval_only_during_execution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    received = {}
+    original_pin, original_check, original_finish = (
+        ask.pin_tool_args,
+        ask.incomplete,
+        ask.finish_tools,
+    )
+
+    def pin(name: str, args: dict[str, Any], plan: Any, question: str = "") -> dict[str, Any]:
+        received[name] = (args.get("question"), question)
+        return original_pin(name, args, plan, question)
+
+    async def check(record: ExecutionRecord, *args: Any) -> Any:
+        received["completeness"] = record.question
+        return await original_check(record, *args)
+
+    async def finish(dispatch: Any, tools: Any, record: ExecutionRecord, split: Any) -> None:
+        received["recovery"] = record.question
+        await original_finish(dispatch, tools, record, split)
+
+    monkeypatch.setattr(ask, "pin_tool_args", pin)
+    monkeypatch.setattr(ask, "incomplete", check)
+    monkeypatch.setattr(ask, "finish_tools", finish)
+    assert (await execute(NEUTRAL[0], COUNTY))["rows"]
+    assert received == {
+        "search_tables": (NEUTRAL[0], ""),
+        "resolve_geography": (None, ""),
+        "build_url": (None, ""),
+        "fetch_data": (None, ""),
+        "completeness": "",
+        "recovery": "",
+    }
+
+
 SCANNED = [
     pytest.param("average population of Harris County, Texas", id="a statistic"),
     pytest.param("population of Harris County, Texas if you can, thanks", id="filler"),
@@ -146,10 +182,14 @@ async def test_a_repaired_intent_executes_identically_under_any_wording(wording:
 
 def reads_question_in_pin(monkeypatch: pytest.MonkeyPatch, test: Callable[[str], bool]) -> None:
     original = ask.pin_tool_args
+    leaked = ""
 
     def pinned(name: str, args: dict[str, Any], override: Any, question: str) -> dict[str, Any]:
         out = original(name, args, override, question)
-        if name == "resolve_geography" and test(question):
+        nonlocal leaked
+        if name == "search_tables":
+            leaked = out["question"]  # deliberately leak retrieval input across the boundary
+        if name == "resolve_geography" and test(leaked):
             out = {**out, "level": "state"}
         return out
 

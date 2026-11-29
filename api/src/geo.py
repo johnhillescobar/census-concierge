@@ -28,7 +28,7 @@ ListGeographies = Callable[..., list[dict[str, str]]]
 GeoTable = Callable[[str, int], list[GeoLevel]]
 LatestVintage = Callable[[str], int]
 StateRef = tuple[str, str]  # (name, FIPS)
-StatesNamed = Callable[[], list[str] | None]  # states the question writes; None = unknown
+StatesNamed = Callable[[str], list[str] | None]
 Reply = tuple[str, ResolveGeographyResult]
 
 
@@ -152,11 +152,17 @@ class ResolveGeographyTool(BaseTool):
     list_geographies: ListGeographies
     geo_table: GeoTable
     latest_vintage: LatestVintage
-    states_named: StatesNamed = lambda: None
+    states_named: StatesNamed = lambda entry: None
 
-    def _written(self, state: StateRef | None) -> tuple[StateRef | None, StateRef | None]:
+    async def publishes(self, level: str, dataset: str) -> bool:
+        entries = await asyncio.to_thread(self.geo_table, dataset, self.latest_vintage(dataset))
+        return any(entry.name == level for entry in entries)
+
+    def _written(
+        self, entry: str, state: StateRef | None
+    ) -> tuple[StateRef | None, StateRef | None]:
         """(kept, dropped): an attached state counts only if the report says it was written."""
-        wrote = {s[1] for n in self.states_named() or [] if (s := state_of(n))}
+        wrote = {s[1] for n in self.states_named(entry) or [] if (s := state_of(n))}
         return (state, None) if state is None or state[1] in wrote else (None, state)
 
     def _run(self, *args: Any, **kwargs: Any) -> Any:
@@ -260,7 +266,7 @@ class ResolveGeographyTool(BaseTool):
         if parent != "us":
             state = state_of(owner) if "," in owner or parent == "state" else None
             if "," in owner and parent != "state":
-                state, dropped = self._written(state)
+                state, dropped = self._written(owner, state)
             if parent == "state" and (state is None or not _only_state(owner)):
                 return _fail(
                     f"{owner!r} is not a state; send parent_level for what it is",
@@ -344,7 +350,7 @@ class ResolveGeographyTool(BaseTool):
         state = state_of(entry) if "," in entry or for_level in {None, "state"} else None
         dropped: StateRef | None = None
         if "," in entry and for_level not in {"state", ZCTA}:
-            state, dropped = self._written(state)
+            state, dropped = self._written(entry, state)
         if for_level is None:
             for_level = "state" if state and _only_state(entry) else "place"
         in_parts: dict[str, str] = {}

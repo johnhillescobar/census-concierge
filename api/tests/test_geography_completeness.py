@@ -49,6 +49,7 @@ def _frame(
         "level": level,
         "named": named,
         "numbered": numbered or [],
+        **({"given": []} if numbered else {}),
         "states_named": [],
         "county_named": county_named,
         **more,
@@ -74,7 +75,7 @@ async def _run(
     """Scripted model: the split call gets `split_reply`; the loop calls `steps` in order."""
     record = record or ExecutionRecord()
     tools = _tools(record)
-    tools["resolve_geography"].states_named = lambda: record.intent.states_named
+    tools["resolve_geography"].states_named = record.intent.states_for
     tools["resolve_geography"].geo_table = geo_table or (
         lambda dataset, year: [*ENTRIES, BLOCK_GROUP]
     )
@@ -215,7 +216,8 @@ async def test_a_question_is_answerable_exactly_when_it_carries_what_its_level_n
     county: bool,
     lacks: tuple[str, ...],
 ) -> None:
-    reply = _frame(level, named, numbered, county_named=county)
+    given = (["state"] if named else []) + (["county"] if county else [])
+    reply = _frame(level, named, numbered, county_named=county, given=given)
     response, record, fetched = await _ask(question, reply)
     if not lacks:
         assert record.timings  # the loop ran
@@ -465,6 +467,90 @@ async def test_a_repaired_table_discovery_report_allows_search() -> None:
     assert fetched == [] and response.urls == []
 
 
+@pytest.mark.parametrize("invalid", ["unpublished level", 5])
+@pytest.mark.parametrize("corrected", [False, True])
+async def test_an_invalid_report_level_requires_a_valid_repair_before_fetch(
+    invalid: object, corrected: bool
+) -> None:
+    steps = [
+        ("search_tables", {"question": "population"}),
+        ("resolve_geography", {"places": ["Texas"], "level": "state"}),
+        ("build_url", {"table_id": "B01003"}),
+        ("fetch_data", {}),
+    ]
+    report = (
+        {"level": invalid} if isinstance(invalid, str) else {"level": invalid, "parents": ["Texas"]}
+    )
+    bad = {"content": json.dumps(report)}
+    response, record, fetched, calls = await _run(
+        "Population of Texas",
+        bad,
+        steps=steps,
+        repaired_report=_frame("state", ["Texas"]) if corrected else None,
+    )
+    assert len(calls) == 2
+    if corrected:
+        assert response.rows and len(fetched) == 1 and "for=state:48" in response.urls[0]
+    else:
+        assert not record.timings and not fetched and not response.rows and not response.urls
+
+
+@pytest.mark.parametrize("given", [["county"], ["state", "county"]])
+async def test_a_numbered_report_retries_missing_parent_provenance(given: list[str]) -> None:
+    place = ["Cook County, Illinois"]
+    reply = _frame("tract", place, ["tract"], county_named=True, given=None)
+    repaired = _frame("tract", place, ["tract"], county_named=True, given=given)
+    response, record, fetched, calls = await _run(
+        "Poverty in tract 12", reply, repaired_report=repaired
+    )
+    assert len(calls) == 2
+    assert bool(record.timings) == ("state" in given)
+    if "state" not in given:
+        assert "state" in response.answer and not response.urls and not fetched
+
+
+async def test_a_report_may_use_a_published_level_outside_the_common_aliases() -> None:
+    level = "school district (unified)"
+    entry = GeoLevel(level, "970", ("state",), (), "")
+    _, record, _, calls = await _run(
+        "School district enrollment", _frame(level, []), geo_table=lambda dataset, year: [entry]
+    )
+    assert calls == [1] and record.intent.level == level and record.timings
+
+
+async def test_a_multiplace_report_without_entity_provenance_needs_repair() -> None:
+    attached = ["Springfield, IL", "Chicago, IL"]
+    reply = _frame("place", [], parents=attached, states_named=["IL"])
+    corrected = _frame(
+        "place", ["Springfield", "Chicago, IL"], parents=attached, states_named=["IL"]
+    )
+    response, record, fetched, calls = await _run(
+        "Compare these places", reply, repaired_report=corrected
+    )
+    assert len(calls) == 2 and not record.timings and not fetched
+    assert len(next(w for w in response.warnings if w.code == "ambiguous_place").candidates) > 1
+
+
+@pytest.mark.parametrize("listing", [False, True])
+async def test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name(
+    listing: bool,
+) -> None:
+    names = ["Cook County", "Dane County, IL"] if listing else ["Springfield", "Chicago, IL"]
+    attached = [names[0] + ", IL", names[1]]
+    reply = _frame(
+        "tract" if listing else "place",
+        names,
+        parents=attached,
+        listing=listing,
+        parent_level="county" if listing else None,
+        states_named=["IL"],
+    )
+    response, record, fetched, _ = await _run("Compare the two areas", reply)
+    warning = next(w for w in response.warnings if w.code == "ambiguous_place")
+    assert len(warning.candidates) > 1 and record.geo_status["state_supplied"]
+    assert not record.timings and not fetched and not response.rows and not response.urls
+
+
 async def test_a_nation_the_model_states_is_not_a_missing_place() -> None:
     response, record, fetched = await _ask("Total population of the nation", _frame("us", []))
     assert STOPPED not in response.answer
@@ -487,7 +573,7 @@ async def test_a_report_that_names_a_level_but_no_place_is_a_listing_not_a_refus
         ),
         (
             f"{Q_TRACTS} in Kentucky?",
-            _frame("tract", ["Kentucky"], TRACTS),
+            _frame("tract", ["Kentucky"], TRACTS, given=["state"]),
             "a tract identified by its number needs state and county, and it names only the "
             "state. Name the county and ask again.",
         ),
@@ -499,7 +585,13 @@ async def test_a_report_that_names_a_level_but_no_place_is_a_listing_not_a_refus
         ),
         (
             f"{Q_BLOCKS} in Franklin County, KY?",
-            _frame("block group", ["Franklin County, Kentucky"], BGS, county_named=True),
+            _frame(
+                "block group",
+                ["Franklin County, Kentucky"],
+                BGS,
+                county_named=True,
+                given=["state", "county"],
+            ),
             "a block group identified by its number needs state, county and tract, and it names "
             "only the state and county. Name the tract and ask again.",
         ),
@@ -511,7 +603,7 @@ async def test_a_report_that_names_a_level_but_no_place_is_a_listing_not_a_refus
         ),
         (
             "Rent by block group in tract 1201 of Ohio",
-            _frame("block group", ["Ohio"], ["tract"]),
+            _frame("block group", ["Ohio"], ["tract"], given=["state"]),
             "every block group in a tract identified by its number needs state and county, and "
             "it names only the state. Name the county and ask again.",
         ),
@@ -634,13 +726,13 @@ async def test_parents_the_model_lists_count_as_named_places() -> None:
     reply = {
         "content": json.dumps(
             {
-                "parents": ["Dane County, Wisconsin", "Sauk County, Wisconsin"],
+                "parents": ["Dane County", "Sauk County"],
                 "unit": "tract",
                 "listing": True,
                 "level": "tract",
                 "named": [],
                 "numbered": [],
-                "states_named": ["WI"],
+                "states_named": [],
             }
         ),
         "tool_calls": [],
@@ -713,7 +805,7 @@ async def test_a_multi_parent_listing_report_carries_parents_unit_and_frame() ->
         ["Dane County, Wisconsin", "Sauk County, Wisconsin"],
         "tract",
     )
-    assert found.named == ["Dane County, Wisconsin", "Sauk County, Wisconsin"]
+    assert found.named == []  # the report supplied these as listing parents only
 
 
 @pytest.mark.parametrize("sent", ["false", "true", "yes", 1, 0, None, [True]])
@@ -762,7 +854,7 @@ async def test_one_parent_is_a_listing_and_still_a_frame() -> None:
         parents=["Dane County, Wisconsin"], unit="tract", listing=True, level="tract"
     )
     assert found is not None and found.parents == ["Dane County, Wisconsin"]
-    assert found.named == ["Dane County, Wisconsin"]
+    assert found.named == []  # an execution parent is not an independent user-named identifier
 
 
 async def test_places_of_the_wrong_type_are_ignored_not_iterated() -> None:
