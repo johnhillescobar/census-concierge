@@ -1,0 +1,148 @@
+CC-152 Gate 2 fixes for review findings 1-2 (evidence/cc-152/gate2-cold.txt, gate2.txt)
+$ git branch --show-current
+docs/cc-152-rule-contradictions
+$ git rev-parse HEAD
+8a4af3ac646621907e12a7a1d1ea146a23b05553
+$ git status --short
+?? .claude/hooks/ctx.py
+?? evidence/cc-152/codex-runs.txt
+?? evidence/cc-152/gate2-fixes.txt
+?? evidence/cc-152/handoffs.txt
+
+F1 (Medium) .cursor/rules/00-guardrails.mdc:71-72: the exception named only the matrix and approval
+rows of evidence/closure/<KEY>.toml; scripts/closure.py also reads [[amendment]] rows from it.
+Change: the exception is the file itself (its matrix, approval and amendment rows), still 2 lines.
+F2 (Low) api/tests/test_process.py: the test collected every evidence/closure/ token in run-slice.md.
+Change: the path is the argument of the backticked `scripts/closure.py check <path>` span(s); the
+guardrail must name that path and scripts/closure.py, and every [[table]] closure.py's docstring
+documents for the file (row, approval, amendment).
+
+$ git show --stat --format='%H %s' HEAD
+8a4af3ac646621907e12a7a1d1ea146a23b05553 fix(rules): closure-file exception covers the whole file; test binds to the check command (CC-152)
+
+ .cursor/rules/00-guardrails.mdc |  4 ++--
+ api/tests/test_process.py       | 22 +++++++++++++++-------
+ 2 files changed, 17 insertions(+), 9 deletions(-)
+$ git show HEAD -- .cursor/rules/00-guardrails.mdc api/tests/test_process.py
+diff --git a/.cursor/rules/00-guardrails.mdc b/.cursor/rules/00-guardrails.mdc
+index a826432..4d4796d 100644
+--- a/.cursor/rules/00-guardrails.mdc
++++ b/.cursor/rules/00-guardrails.mdc
+@@ -68,8 +68,8 @@ geography level; say so and ship no URL (`40-census-domain.mdc`, Geography).
+ - Do not introduce an abstraction before a second caller exists; inline it.
+ - Do not work ahead of the current slice in `.claude/PLAN.md`. If something belongs to a
+   later slice, say which one and stop.
+-- Do not carry ticket state in the conversation or under `evidence/`, except the matrix and approval rows
+-  of `evidence/closure/<KEY>.toml` read through `scripts/closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
++- Do not carry ticket state in the conversation or under `evidence/`, except the file `evidence/closure/<KEY>.toml`
++  itself (its matrix, approval and amendment rows) read through `scripts/closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).
+ - Do not ship a new test without mutation-checking it: revert the behaviour it covers,
+   confirm the test fails, restore.
+ - Do not read the sealed eval set or tune against its misses (owner-held, outside the
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index 9b9da49..51959ca 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -782,16 +782,24 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
+ 
+ 
+ def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
+-    enforced = [
+-        token
++    sys.path.insert(0, str(ROOT / "scripts"))
++    import closure
++
++    command = ["scripts/closure.py", "check"]
++    enforced = {
++        words[2]
+         for span in backticked(RUN_SLICE_MD.read_text("utf-8"))
+-        for token in span.split()
+-        if token.startswith("evidence/closure/")
+-    ]
+-    assert enforced == ["evidence/closure/<KEY>.toml"], enforced
++        if (words := span.split())[:2] == command and len(words) > 2
++    }
++    assert len(enforced) == 1, enforced
++    tables = set(re.findall(r"^\s+\[\[(\w+)\]\]", closure.__doc__ or "", re.MULTILINE))
++    assert "amendment" in tables and "approval" in tables, tables
+     rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+     guard = bullet(rule, "ticket state")
+-    assert enforced[0] in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
++    path = enforced.pop()
++    assert path in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
++    for table in tables:
++        assert re.search(rf"\b{table}s?\b", guard), (table, guard)
+ 
+ 
+ def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
+
+Mutation check, one behaviour at a time, against HEAD (script: scratchpad mutate.py; each restored)
+=== M1 bare path: the check command in run-slice.md reduced to the bare path
+--- docs\playbooks\run-slice.md: '`scripts/closure.py check evidence/closure/<KEY>.toml` enforces' -> '`evidence/closure/<KEY>.toml` enforces'
+GOOD: expected FAIL, observed FAIL (pytest exit 1)
+>       assert len(enforced) == 1, enforced
+E       AssertionError: set()
+E       assert 0 == 1
+E        +  where 0 = len(set())
+1 failed, 1 warning in 0.27s
+restored: git diff --exit-code -> 0
+
+=== M2 second legitimate citation of the path in run-slice.md
+--- docs\playbooks\run-slice.md: '`scripts/metric_compare.py` judges' -> 'The file `evidence/closure/<KEY>.toml` is the record. `scripts/metric_compare.py` judges'
+GOOD: expected PASS, observed PASS (pytest exit 0)
+1 passed, 1 warning in 0.06s
+restored: git diff --exit-code -> 0
+
+=== M3 guardrail without amendment coverage
+--- .cursor\rules\00-guardrails.mdc: 'its matrix, approval and amendment rows' -> 'its matrix and approval rows'
+GOOD: expected FAIL, observed FAIL (pytest exit 1)
+>           assert re.search(rf"\b{table}s?\b", guard), (table, guard)
+E           AssertionError: ('amendment', '- Do not carry ticket state in the conversation or under `evidence/`, except the file `evidence/closure...closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`, top).')
+E           assert None
+E            +  where None = <function search at 0x000001ECB6F51580>('\\bamendments?\\b', '- Do not carry ticket state in the conversation or under `evidence/`, except the file `evidence/closure/<KEY>.toml` i.../closure.py`; read it with the two status commands of `scripts/brief.py` (where status li
+E            +    where <function search at 0x000001ECB6F51580> = re.search
+1 failed, 1 warning in 0.26s
+restored: git diff --exit-code -> 0
+
+=== M4 guardrail without the path
+--- .cursor\rules\00-guardrails.mdc: 'except the file `evidence/closure/<KEY>.toml`\n  itself' -> 'except the closure file\n  itself'
+GOOD: expected FAIL, observed FAIL (pytest exit 1)
+>       assert path in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+E       AssertionError: - Do not carry ticket state in the conversation or under `evidence/`, except the closure file itself (its matrix, approval and amendment rows) read through `scripts/closure.py`; read it with the two status commands of `scripts/brief.py` (where status lives: `.claude/PLAN.md`,
+E       assert ('evidence/closure/<KEY>.toml' in ['evidence/', 'scripts/closure.py', 'scripts/brief.py', '.claude/PLAN.md'])
+E        +  where ['evidence/', 'scripts/closure.py', 'scripts/brief.py', '.claude/PLAN.md'] = backticked('- Do not carry ticket state in the conversation or under `evidence/`, except the closure file itself (its matrix, app.../closure.py`; read it with the two status commands of `scripts/brief.py` 
+1 failed, 1 warning in 0.26s
+restored: git diff --exit-code -> 0
+
+$ uv run pytest api/tests/test_process.py -q
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+93 passed, 1 warning in 4.33s
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+319 files already formatted
+exit 0
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+$ git diff --exit-code
+exit 0
