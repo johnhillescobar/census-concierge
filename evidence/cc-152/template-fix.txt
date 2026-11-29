@@ -1,0 +1,109 @@
+# CC-152 PR template fix (owner ruling Q5)
+
+$ git branch --show-current
+docs/cc-152-rule-contradictions
+$ git rev-parse HEAD
+632cdd19c79e26e3a51cc649a1790b9539b14a51
+$ git status --short
+?? .claude/hooks/ctx.py
+?? evidence/cc-152/template-fix.txt
+
+## The change
+$ git show --stat --patch HEAD
+commit 632cdd19c79e26e3a51cc649a1790b9539b14a51
+Author: John Hill Escobar <johnhillescobar@users.noreply.github.com>
+Date:   Sun Nov 29 10:15:49 2026 -0600
+
+    fix(rules): the PR template names the gate2-cold bug pass (CC-152)
+    
+    Owner ruling Q5: the Gate 2 checklist item said `/code-review`; the rule
+    files name the gate2-cold agent (a fresh cold session in other hosts),
+    then review-pr. The bug-pass test now checks the template item too.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md
+index 6a3a0ad..7fc9087 100644
+--- a/.github/pull_request_template.md
++++ b/.github/pull_request_template.md
+@@ -24,7 +24,7 @@ $ make demo
+       (If a budget needed raising, that is a separate PR of your own.)
+ - [ ] Pre-flight done: every technical claim run against the thing it names.
+ - [ ] Every new test mutation-checked (revert the behaviour, confirm it fails).
+-- [ ] Gate 2 run (`/code-review` and `review-pr`); findings stated below, "nothing" included.
++- [ ] Gate 2 run (cold bug pass: `gate2-cold` agent or a fresh cold session, then `review-pr`); findings stated below, "nothing" included.
+ - [ ] Retrieval and answered rates did not regress on the `long_tail` tier.
+ - [ ] p95 latency did not regress.
+ - [ ] Every new response path still renders the API URL, MOE, GEOID and universe.
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index 51959ca..ab6bc5a 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -772,10 +772,12 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
+     gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
+     workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+     skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
++    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8")
+     sites = {
+         "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
+         "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
+         "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
++        "PR template Gate 2 item": bullet(template, "Gate 2 run"),
+     }
+     for site, text in sites.items():
+         assert agent in backticked(text) and "/code-review" not in text, (site, text)
+
+## Mutation: restore the old template line, run only the extended test
+$ git diff
+diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md
+index 7fc9087..6a3a0ad 100644
+--- a/.github/pull_request_template.md
++++ b/.github/pull_request_template.md
+@@ -24,7 +24,7 @@ $ make demo
+       (If a budget needed raising, that is a separate PR of your own.)
+ - [ ] Pre-flight done: every technical claim run against the thing it names.
+ - [ ] Every new test mutation-checked (revert the behaviour, confirm it fails).
+-- [ ] Gate 2 run (cold bug pass: `gate2-cold` agent or a fresh cold session, then `review-pr`); findings stated below, "nothing" included.
++- [ ] Gate 2 run (`/code-review` and `review-pr`); findings stated below, "nothing" included.
+ - [ ] Retrieval and answered rates did not regress on the `long_tail` tier.
+ - [ ] p95 latency did not regress.
+ - [ ] Every new response path still renders the API URL, MOE, GEOID and universe.
+GOOD: the test FAILS on the mutated template (exit 1)
+$ uv run pytest api/tests/test_process.py::test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_name -q
+            "PR template Gate 2 item": bullet(template, "Gate 2 run"),
+E           AssertionError: ('PR template Gate 2 item', '- [ ] Gate 2 run (`/code-review` and `review-pr`); findings stated below, "nothing" included.')
+api\tests\test_process.py:783: AssertionError
+1 failed, 1 warning in 0.35s
+$ git diff --exit-code
+exit 0
+
+## Final runs at 632cdd1
+$ uv run pytest api/tests/test_process.py -q
+93 passed, 1 warning in 4.95s
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+319 files already formatted
+exit 0
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
