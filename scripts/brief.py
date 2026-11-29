@@ -8,8 +8,11 @@
 Every brief opens with the two status commands. Before it prints, the live Jira criteria are
 compared with the ones approved at pre-flight (`approved_ids` and `approved_sha256` in
 evidence/closure/CC-N.toml). A difference stops the phase unless an [[amendment]] row names the
-new fingerprint as `criteria_sha256`. The implement brief also needs the owner's approval, an
-[[approval]] row (date, owner, criteria_sha256); when it may not start it posts one Blocked
+new fingerprint as `criteria_sha256`. Every phase also stops when the description was last edited
+(Jira's changelog, else the issue's creator) by any account but JIRA_OWNER_ACCOUNT_ID. The
+implement brief also needs the owner's approval: an [[approval]] row (date, owner,
+criteria_sha256) and a comment beginning "Approved:" by the owner's account, written after the
+last description edit and edited by nobody else. When it may not start it posts one Blocked
 comment on the ticket per criteria text and reason, so a different block posts its own. A record
 key of the wrong type stops the phase with a reason. It prints a prompt; it launches nothing.
 The phase's evidence is written by the agent that runs it, never by the caller.
@@ -21,6 +24,7 @@ import argparse
 import hashlib
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +176,77 @@ def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
         and a.get("criteria_sha256") in covered
         for a in rows
     )
+
+
+APPROVED = "Approved:"  # how the owner's approval comment on the ticket begins
+LATEST = datetime.max.replace(tzinfo=UTC)  # an edit Jira gives no time for: none follows it
+
+
+def jira_time(value: object) -> datetime | None:
+    """A Jira timestamp (2026-11-29T13:54:50.352-0600) as an aware datetime, else None."""
+    try:
+        when = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return when if when.tzinfo else None
+
+
+def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, datetime]:
+    """(account id, display name, time) of the description's last edit: the newest changelog entry
+    that changes the description, read page by page, else the issue's creator at its creation,
+    since a description never edited has no entry. An edit with no readable time counts as the
+    latest, so nothing is taken to follow it."""
+    newest: tuple[datetime, dict[str, Any]] | None = None
+    start = 0
+    while True:
+        page = jira_fetch._api("GET", f"/issue/{key}/changelog?startAt={start}&maxResults=100")
+        rows = page.get("values")
+        if not isinstance(rows, list) or not rows:
+            break
+        for entry in (r for r in rows if isinstance(r, dict)):
+            items = entry.get("items") if isinstance(entry.get("items"), list) else []
+            if any(isinstance(i, dict) and i.get("fieldId") == "description" for i in items):
+                when = jira_time(entry.get("created")) or LATEST
+                if newest is None or when >= newest[0]:
+                    newest = (when, entry.get("author") or {})
+        start += len(rows)
+        total = page.get("total")
+        if page.get("isLast") is True or (isinstance(total, int) and start >= total):
+            break
+    when, who = newest or (jira_time(fields.get("created")) or LATEST, fields.get("creator") or {})
+    who = who if isinstance(who, dict) else {}
+    return str(who.get("accountId") or ""), str(who.get("displayName") or "?"), when
+
+
+def owner_approved(comments: list[dict[str, Any]], owner: str, since: datetime) -> bool:
+    """A comment beginning "Approved:", written by the owner's account after `since` (the last
+    description edit) and edited by nobody else since."""
+    for comment in comments:
+        author = (comment.get("author") or {}).get("accountId")
+        editor = (comment.get("updateAuthor") or {}).get("accountId", author)
+        created = jira_time(comment.get("created"))
+        if (
+            closure.adf_text(comment.get("body")).lstrip().startswith(APPROVED)
+            and author == owner
+            and editor == owner
+            and created is not None
+            and created > since
+        ):
+            return True
+    return False
+
+
+def who_edited(key: str, fields: dict[str, Any], owner: str) -> tuple[list[str], datetime | None]:
+    """Why the description's last editor stops the phase (none when it is the owner's account),
+    and the time of that edit when it was the owner's."""
+    if not owner:
+        return [
+            "JIRA_OWNER_ACCOUNT_ID is not set in .env: the criteria's editor cannot be checked"
+        ], None
+    account, name, when = description_editor(key, fields)
+    if account != owner:
+        return [f"the description was last edited by {name}, not the owner's account"], None
+    return [], when
 
 
 def report_blocked(key: str, sha: str, why: list[str]) -> None:
@@ -328,10 +403,18 @@ def main() -> int:
     sha = closure.criteria_fingerprint(description)
     shapes = wrong_shapes(manifest)
     problems = shapes or compare(manifest, description, args.phase)
+    owner = jira_fetch.owner_account_id()
+    edited, since = who_edited(key, fields, owner)
+    problems += edited
     if args.phase == "implement" and not shapes and not approved_by_owner(manifest, sha):
         problems.append(
             f'no [[approval]] row (date, owner, criteria_sha256 = "{sha}") approves these '
             "criteria; only the owner approves"
+        )
+    if args.phase == "implement" and since and not owner_approved(all_comments(key), owner, since):
+        problems.append(
+            f'no comment beginning "{APPROVED}" by the owner\'s account follows the last '
+            "description edit; only the owner approves"
         )
     if problems:
         for line in problems:

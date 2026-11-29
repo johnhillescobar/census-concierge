@@ -43,8 +43,8 @@ def comment(when: str, text: str) -> dict[str, Any]:
 
 def run(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
     monkeypatch.setattr(jf, "load_env", lambda root=jf.ROOT: None)
-    monkeypatch.setenv("ATLASSIAN_EMAIL", "e@example.com")
-    monkeypatch.setenv("ATLASSIAN_API_TOKEN", "t")
+    monkeypatch.setenv("ATLASSIAN_AGENT_EMAIL", "agent@example.com")
+    monkeypatch.setenv("ATLASSIAN_AGENT_API_TOKEN", "t")
     monkeypatch.setattr(sys, "argv", ["jira_fetch.py", *argv])
     return jf.main()
 
@@ -204,3 +204,65 @@ def test_a_comment_keeps_text_that_is_not_a_plain_paragraph(
 ) -> None:
     out = jf.issue_markdown(ISSUE, [{"created": "2026-11-26", "author": {}, "body": body}])
     assert shown in out and "(empty)" not in out
+
+
+# --------------------------------------------------------------------------
+# The account the scripts sign in as
+
+
+def test_the_scripts_sign_in_with_the_agent_pair_and_never_fall_back_to_the_owners(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+
+    monkeypatch.setenv("ATLASSIAN_EMAIL", "owner@example.com")
+    monkeypatch.setenv("ATLASSIAN_API_TOKEN", "owner-token")
+    monkeypatch.setenv("ATLASSIAN_AGENT_EMAIL", "agent@example.com")
+    monkeypatch.setenv("ATLASSIAN_AGENT_API_TOKEN", "agent-token")
+    for header in (jf._auth_header(), jt._auth_header()):
+        sent = base64.b64decode(header["Authorization"].removeprefix("Basic ")).decode()
+        assert sent == "agent@example.com:agent-token"
+    monkeypatch.delenv("ATLASSIAN_AGENT_API_TOKEN")
+    for auth in (jf._auth_header, jt._auth_header):
+        with pytest.raises(SystemExit) as stopped:
+            auth()
+        assert stopped.value.code != 0
+
+
+def me_api(account: str, permitted: object = None) -> Any:
+    """Jira's /myself and /mypermissions, faked at the HTTP call."""
+
+    def api(method: str, path: str, body: Any = None) -> dict[str, Any]:
+        assert method == "GET", path
+        if path == "/myself":
+            return {"accountId": account, "displayName": f"Name of {account}"}
+        assert path.startswith("/mypermissions?") and "issueKey=CC-9" in path, path
+        assert "permissions=EDIT_ISSUES" in path, path
+        held = {"EDIT_ISSUES": {"havePermission": permitted}} if permitted is not None else {}
+        return {"permissions": held}
+
+    return api
+
+
+@pytest.mark.parametrize(("account", "code"), [("agent-id", 0), ("owner-id", 1)])
+def test_whoami_prints_the_signed_in_name_and_fails_when_it_is_the_owners(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], account: str, code: int
+) -> None:
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", "owner-id")
+    monkeypatch.setattr(jf, "_api", me_api(account))
+    assert run(monkeypatch, "whoami") == code
+    assert capsys.readouterr().out.strip() == f"Name of {account}"
+
+
+@pytest.mark.parametrize(
+    ("permitted", "shown"), [(True, "yes"), (False, "no"), (None, "no"), ("true", "no")]
+)
+def test_can_edit_prints_whether_the_account_holds_edit_issues(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    permitted: object,
+    shown: str,
+) -> None:
+    monkeypatch.setattr(jf, "_api", me_api("agent-id", permitted))
+    assert run(monkeypatch, "can-edit", "cc-9") == 0
+    assert capsys.readouterr().out.strip() == shown

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Update Jira issue status and comments via the REST API.
 
-Host-agnostic: works the same in Claude Code and Cursor when
-ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN are in .env. MCP is optional.
+Host-agnostic: works the same in Claude Code and Cursor when the agent account's
+ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN are in .env. MCP is optional.
 
     python scripts/jira_transition.py CC-21 --status
     python scripts/jira_transition.py CC-21 --transitions
@@ -18,7 +18,6 @@ closure adds no comment and makes no transition. Exits non-zero on API, auth or 
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import sys
@@ -46,17 +45,7 @@ def _site() -> str:
 
 
 def _auth_header() -> dict[str, str]:
-    email = os.environ.get("ATLASSIAN_EMAIL", "")
-    token = os.environ.get("ATLASSIAN_API_TOKEN", "")
-    if not email or not token:
-        print(
-            "Missing ATLASSIAN_EMAIL or ATLASSIAN_API_TOKEN in .env\n"
-            "Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    encoded = base64.b64encode(f"{email}:{token}".encode()).decode()
-    return {"Authorization": f"Basic {encoded}", "Accept": "application/json"}
+    return jira_fetch._auth_header()  # the agent account, as every repo Jira script signs in
 
 
 def _api(method: str, path: str, body: dict | None = None) -> dict:

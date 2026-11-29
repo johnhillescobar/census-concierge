@@ -48,8 +48,9 @@ write's own entry is not listed yet.
 Three things are not caught. While this write's entry is not listed, another entry with the same
 two texts is taken for it. A change that the text form leaves out cannot be compared. A change
 made after a ticket's last read is not seen, even while later tickets are still being written. Do
-not edit the listed tickets while --apply runs. Auth as in jira_transition.py: ATLASSIAN_EMAIL and
-ATLASSIAN_API_TOKEN in .env.
+not edit the listed tickets while --apply runs. Auth as in jira_transition.py, the agent account's
+ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN; an owner's run sets those two to the owner's
+own in the shell, which .env does not override.
 """
 
 from __future__ import annotations

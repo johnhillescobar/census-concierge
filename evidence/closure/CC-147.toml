@@ -1,0 +1,72 @@
+ticket = "CC-147"
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "TC1", "TC2", "TC3", "TC4"]
+# Pre-flight 2026-11-29 (evidence/cc-147/preflight.txt). Each phase's brief compares the live Jira
+# description with these two. The owner approved them on 2026-11-29 (pre-flight comment on CC-147).
+# No post-merge E2E is owed: no api/src, evals/ or run-harness change.
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "TC1", "TC2", "TC3", "TC4"]
+approved_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70183"
+
+[[approval]]
+date = "2026-11-29"
+owner = "John Hill Escobar"
+criteria_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70183"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run python scripts/jira_fetch.py whoami'
+expected = "prints the agent account's display name; .env.example names the agent account and a separate owner account id setting; no credential or account id is committed"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run python scripts/brief.py preflight CC-147'
+expected = "the phase-start comparison stops when the description's last editor (Jira changelog, else the issue creator) is not the owner's account"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'uv run python scripts/brief.py implement CC-147'
+expected = "exits non-zero unless an Approved: comment by the owner's account was written after the last description edit"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run python scripts/jira_fetch.py whoami'
+expected = "run in Claude Code, Cursor and Codex; each host's Jira connector is signed in as the agent account or disconnected, and the playbook's host table records which"
+
+[[row]]
+id = "AC5"
+status = "NOT RUN"
+command = 'uv run python scripts/jira_fetch.py can-edit CC-147'
+expected = "prints no where the plan allows removing edit permission; otherwise the plan limit is recorded as a comment on CC-147 and AC2 is the control"
+
+[[row]]
+id = "AC6"
+status = "NOT RUN"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive doc lines at or under 1820; budgets.toml unchanged against origin/main"
+
+[[row]]
+id = "TC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "a description last edited by the agent account fails the phase-start comparison"
+
+[[row]]
+id = "TC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an Approved: comment written by the agent account does not count: the implement brief exits non-zero"
+
+[[row]]
+id = "TC3"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an owner Approved: comment older than the last description edit does not count"
+
+[[row]]
+id = "TC4"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an owner Approved: comment after the last description edit lets the implement brief proceed"

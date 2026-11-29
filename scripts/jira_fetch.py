@@ -8,9 +8,12 @@ Examples:
   uv run python scripts/jira_fetch.py issue CC-75
   uv run python scripts/jira_fetch.py issue CC-75 --md
   uv run python scripts/jira_fetch.py epic CC-12 --list
+  uv run python scripts/jira_fetch.py whoami          # the account these scripts sign in as
+  uv run python scripts/jira_fetch.py can-edit CC-75  # yes or no: may it edit the issue
 
 Auth:
-  Requires ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN in `.env`.
+  Requires the agent account's ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN in `.env`
+  (every repo Jira script signs in as it); JIRA_OWNER_ACCOUNT_ID names the owner's account.
   Optional: ATLASSIAN_SITE (defaults to johnhillescobar.atlassian.net)
 """
 
@@ -63,10 +66,12 @@ def _site() -> str:
 
 
 def _auth_header() -> dict[str, str]:
-    email = os.environ.get("ATLASSIAN_EMAIL", "")
-    token = os.environ.get("ATLASSIAN_API_TOKEN", "")
+    """The agent account's credentials, never the owner's: Jira's history then tells an agent's
+    write from the owner's. There is no fallback to another pair."""
+    email = os.environ.get("ATLASSIAN_AGENT_EMAIL", "")
+    token = os.environ.get("ATLASSIAN_AGENT_API_TOKEN", "")
     if not email or not token:
-        print("Missing ATLASSIAN_EMAIL or ATLASSIAN_API_TOKEN in .env", file=sys.stderr)
+        print("Missing ATLASSIAN_AGENT_EMAIL or ATLASSIAN_AGENT_API_TOKEN in .env", file=sys.stderr)
         sys.exit(2)
     encoded = base64.b64encode(f"{email}:{token}".encode()).decode()
     return {"Authorization": f"Basic {encoded}", "Accept": "application/json"}
@@ -403,6 +408,31 @@ def cmd_epic(args: argparse.Namespace) -> int:
     return 0
 
 
+def owner_account_id() -> str:
+    """The owner's Jira account id (JIRA_OWNER_ACCOUNT_ID), or "" when it is not set."""
+    return os.environ.get("JIRA_OWNER_ACCOUNT_ID", "").strip()
+
+
+def cmd_whoami(args: argparse.Namespace) -> int:
+    """The display name of the account the scripts sign in as. Exits 1 when that is the owner's
+    account: an agent's writes would then read as the owner's."""
+    me = _api("GET", "/myself")
+    print(me.get("displayName") or "?")
+    if owner_account_id() and me.get("accountId") == owner_account_id():
+        print("this is the owner's account, not the agent's", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_can_edit(args: argparse.Namespace) -> int:
+    """yes or no: whether the signed-in account holds EDIT_ISSUES on the issue. Jira has no
+    permission for the description alone, so this covers every field of it."""
+    query = urllib.parse.urlencode({"issueKey": args.key.upper(), "permissions": "EDIT_ISSUES"})
+    perms = _api("GET", f"/mypermissions?{query}").get("permissions") or {}
+    print("yes" if (perms.get("EDIT_ISSUES") or {}).get("havePermission") is True else "no")
+    return 0
+
+
 def main() -> int:
     load_env()
     if hasattr(sys.stdout, "reconfigure"):  # a Windows console is cp1252; comments are not
@@ -423,6 +453,13 @@ def main() -> int:
     epic.add_argument("key")
     epic.add_argument("--list", action="store_true", help="list issues in the epic (JQL)")
     epic.set_defaults(fn=cmd_epic)
+
+    whoami = sub.add_parser("whoami", help="print the signed-in account's display name")
+    whoami.set_defaults(fn=cmd_whoami)
+
+    can_edit = sub.add_parser("can-edit", help="yes or no: may the signed-in account edit it")
+    can_edit.add_argument("key")
+    can_edit.set_defaults(fn=cmd_can_edit)
 
     args = parser.parse_args()
     return int(args.fn(args))

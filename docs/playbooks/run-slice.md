@@ -13,8 +13,7 @@ steps it prescribes (gates, E2E) without asking; ask only the owner's decisions.
 ## The pipeline
 
 ```
-0  trust        complete the selected host's workspace trust setup.
-                Cursor CLI: `agent --trust`, then `agent status`.
+0  trust        the host's workspace trust setup (Cursor CLI: `agent --trust`, `agent status`)
 1  pre-flight   run every technical claim before writing code (table below)
 2  implement    a fresh agent, on a branch `<type>/cc-N-<slug>` (a conventional
                 type and the ticket key, which CI reads). Ends at one commit.
@@ -45,9 +44,10 @@ claim against the thing it names, before code depends on it. Every criterion nam
 
 A claim that fails is corrected in the PR notes, with the command that settled it,
 before implementation starts. Fixing it silently in code leaves the notes wrong for
-the next reader. The owner's approval is an `[[approval]]` row (date, owner,
-criteria_sha256), added only after the owner approves; without it the implement brief
-exits non-zero. A blocked agent posts one Jira comment and ends non-zero.
+the next reader. Owner approval is an `[[approval]]` row (date, owner, criteria_sha256), added
+once the owner approves, plus a Jira comment starting `Approved:` from the owner's account after
+the last description edit. Without both the implement brief exits non-zero; any brief stops if
+another account last edited the description. A blocked agent posts one Jira comment, exits non-zero.
 
 ## AC/TC clearance — required for every story
 Before implementation assign stable IDs/expected outcomes to every in-scope AC and TC. The PR/Jira matrix records ID, command/test, expected/observed result, PASS/FAIL/NOT RUN/UNKNOWN, evidence, tested head, relevant hashes/repeats, mutation result for new tests and reviewer verification.
@@ -155,6 +155,7 @@ lives, and what `.claude/PLAN.md` may hold: the rule at its top.
 | owner prompts | none seen by a delegated agent (CC-146, `ac7-hosts.txt`) | unverified: `agent -p` stopped at Workspace Trust Required | Codex: not recorded; the owner started and steered each session |
 | compaction | off (`autoCompactEnabled: false`); none seen in a delegated run | unverified | Codex: one session says none; otherwise not recorded |
 | memory setting | off (`autoMemoryEnabled: false`); a session started from an older checkout still loads memory | unverified: no setting found from the CLI | Codex: off (`codex features list`: memories = false) |
+| Jira connector (the scripts sign in as the agent account: `jira_fetch.py whoami`) | disconnected (owner, 2026-11-29): Atlassian Rovo and the `atlassian` plugin; `.claude/settings.json` also denies their and GitKraken's Jira write tools | none configured in the repo (`.cursor/mcp.json`) | Codex: GitKraken disconnected (owner, 2026-11-29) |
 
 `scripts/brief.py` prints the same brief for every host and launches no agent. The cold
 review is required in every host; never replace it with self-review.
@@ -174,9 +175,8 @@ capability is a reported blocker, never a skipped check. Live E2E needs keys and
 
 ### Commands a delegated agent needs
 
-`.claude/settings.json` allows these, for Bash and PowerShell, and denies the Jira write
-tools of the Atlassian and GitKraken connectors (Jira is written through the scripts).
-Anything else, `git add` and `git commit` included, prompts the owner.
+`.claude/settings.json` allows these, for Bash and PowerShell; Jira is written through the
+scripts. Anything else, `git add` and `git commit` included, prompts the owner.
 
 Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`,
 `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`,
