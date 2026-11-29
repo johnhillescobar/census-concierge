@@ -620,13 +620,15 @@ def test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
     assert len(comments) == 1
 
 
-def test_a_blocked_comment_older_than_a_page_of_others_is_still_found(
+def test_a_blocked_comment_pages_away_from_either_end_is_still_found(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
 ) -> None:
+    # pages of comments before it and after it: neither the first page nor the newest holds it
+    comments += [f"earlier comment {n}" for n in range(2 * PAGE)]
     assert implement(tmp_path, monkeypatch, RECORDED) == 1
-    comments += [f"later comment {n}" for n in range(3 * PAGE)]
+    comments += [f"later comment {n}" for n in range(2 * PAGE)]
     assert implement(tmp_path, monkeypatch, RECORDED) == 1
-    assert len(comments) == 1 + 3 * PAGE
+    assert len(comments) == 1 + 4 * PAGE
 
 
 WRONG_SHAPES = {
