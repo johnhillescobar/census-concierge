@@ -830,13 +830,22 @@ APPROVED_ROW = RECORDED + approval_toml(**APPROVAL)
     ("comment", "starts"),
     [
         (jira_comment("Approved: as written.", AGENT, LATEST), False),  # TC2: the agent's
+        (jira_comment("Approved: as written.", AGENT, LATEST, by=OWNER), False),  # TC2
         (jira_comment("Approved: as written.", OWNER, CREATED), False),  # TC3: not after the edit
         (jira_comment("Approved: as written.", OWNER, LATEST), True),  # TC4
         (jira_comment("Approved: as written.", OWNER, LATEST, by=AGENT), False),  # edited since
         (jira_comment("Looks fine. Approved: as written.", OWNER, LATEST), False),
         (jira_comment("Approved: as written.", OWNER, "yesterday"), False),
     ],
-    ids=["agent", "before-edit", "owner-after", "edited-by-agent", "not-first", "no-time"],
+    ids=[
+        "agent",
+        "agent-owner-edited",
+        "before-edit",
+        "owner-after",
+        "edited-by-agent",
+        "not-first",
+        "no-time",
+    ],
 )
 def test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start(
     tmp_path: Path,
@@ -853,3 +862,23 @@ def test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_sta
     assert implement(tmp_path, monkeypatch, APPROVED_ROW) == (0 if starts else 1)
     assert ("CC-9 implement brief." in capsys.readouterr().out) is starts
     assert len(comments) == (0 if starts else 1)  # a block posts its one Blocked comment
+
+
+def test_the_newest_edit_by_time_decides_whatever_order_jira_lists_them_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, history: list[dict[str, Any]]
+) -> None:
+    history += [edit(OWNER, LATEST), edit(AGENT, LATER)]  # the owner's is newer, listed first
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    assert run_main(tmp_path, monkeypatch, fields, RECORDED, "preflight", "CC-9") == 0
+
+
+def test_an_edit_with_no_readable_time_is_followed_by_no_approval(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    comments: list[str],
+    written: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+) -> None:
+    history.append(edit(OWNER, "not a time"))
+    written.append(jira_comment("Approved: as written.", OWNER, LATEST))
+    assert implement(tmp_path, monkeypatch, APPROVED_ROW) == 1

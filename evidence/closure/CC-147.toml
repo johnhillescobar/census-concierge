@@ -13,60 +13,118 @@ criteria_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/jira_fetch.py whoami'
 expected = "prints the agent account's display name; .env.example names the agent account and a separate owner account id setting; no credential or account id is committed"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; live whoami printed the agent account's display name (Johndataanalytics), exit 0, not the owner's account; .env.example names ATLASSIAN_AGENT_EMAIL, ATLASSIAN_AGENT_API_TOKEN and JIRA_OWNER_ACCOUNT_ID with no value; no tracked file holds any of the five .env Jira values or the agent's account id (scan prints counts only: 0 each); mutations token-falls-back-to-owners, fetch-signs-in-as-owner, transition-keeps-owners-pair, whoami-accepts-owners-account, whoami-prints-account-id, env-example-owner-id-dropped, env-example-value-committed GOOD"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/jira_fetch.py", "scripts/jira_transition.py", "scripts/jira_gate_line.py", ".env.example"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/brief.py preflight CC-147'
 expected = "the phase-start comparison stops when the description's last editor (Jira changelog, else the issue creator) is not the owner's account"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; live brief.py preflight CC-147 exit 0 (the owner last edited the description); the stop path is TC1's test; mutations editor-check-dropped, changelog-read-one-page-only, oldest-description-edit-wins, last-listed-edit-wins-not-newest, any-field-edit-counts, never-edited-counts-as-owners, unset-owner-id-skips-check GOOD"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py", "scripts/jira_fetch.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/brief.py implement CC-147'
 expected = "exits non-zero unless an Approved: comment by the owner's account was written after the last description edit"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; live brief.py implement CC-147 exit 0 with the owner's Approved: comment (first dry-run in-process with the Blocked post stubbed, exit 0, so no comment could be posted); the non-zero paths are TC2/TC3 and the edited-by-agent, not-first, no-time cases; mutations approved-comment-check-dropped, later-comment-editor-ignored, approved-anywhere-in-text, untimed-comment-counts, untimed-edit-is-earliest GOOD"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "AC4"
 status = "NOT RUN"
 command = 'uv run python scripts/jira_fetch.py whoami'
 expected = "run in Claude Code, Cursor and Codex; each host's Jira connector is signed in as the agent account or disconnected, and the playbook's host table records which"
+observed = "owner-side, not verified: whoami ran only in Claude Code (this delegated agent: agent display name, exit 0); Cursor and Codex not run. The host table has its Jira-connector row (test_the_host_table_records_each_hosts_jira_connector, mutation host-table-jira-row-dropped GOOD), but this Claude Code session still listed the Atlassian Rovo and atlassian plugin connector tools, contradicting the table's 'disconnected'; none was called. Needs the owner to disconnect them and run whoami in each host (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
 
 [[row]]
 id = "AC5"
 status = "NOT RUN"
 command = 'uv run python scripts/jira_fetch.py can-edit CC-147'
 expected = "prints no where the plan allows removing edit permission; otherwise the plan limit is recorded as a comment on CC-147 and AC2 is the control"
+observed = "live can-edit CC-147 printed yes, exit 0 (EDIT_ISSUES held); the plan limit is recorded in the 2026-11-29 pre-flight comment on CC-147 and AC2 is the control (AC2 PASS), but that the site is on Jira Free and no role can withhold edit rights is the owner's statement, not verified here; can-edit mutations can-edit-truthy-not-true, can-edit-asks-other-permission GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
 
 [[row]]
 id = "AC6"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/check_budgets.py --structural-only'
 expected = "prescriptive doc lines at or under 1820; budgets.toml unchanged against origin/main"
+observed = "at 1047cd5 with the Gate 1 additions: check_budgets.py --structural-only exit 0, doc lines 1820 <= 1820; git diff --quiet origin/main -- budgets.toml exit 0; full check_budgets.py 'All budgets met'; check_invariants.py --base origin/main 'All invariants held', regex delta +0"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["docs/playbooks/run-slice.md", "AGENTS.md", "CLAUDE.md", "budgets.toml"]
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "TC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_brief.py -q'
 expected = "a description last edited by the agent account fails the phase-start comparison"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; test_a_description_last_edited_by_the_agent_account_stops_the_phase[preflight|gate1] pass; mutations editor-check-dropped and changelog-read-one-page-only GOOD on both"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "TC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_brief.py -q'
 expected = "an Approved: comment written by the agent account does not count: the implement brief exits non-zero"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; cases [agent] and [agent-owner-edited] exit 1; run 1 found [agent] BAD against any-author-approves (its editor check also rejects it), fixed by [agent-owner-edited]; final mutations any-author-approves GOOD on [agent-owner-edited], agent-written-approval-counts and approved-comment-check-dropped GOOD on [agent]"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "TC3"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_brief.py -q'
 expected = "an owner Approved: comment older than the last description edit does not count"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; case [before-edit] exit 1; mutations approval-before-edit-counts and approved-comment-check-dropped GOOD"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"
 
 [[row]]
 id = "TC4"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_brief.py -q'
 expected = "an owner Approved: comment after the last description edit lets the implement brief proceed"
+observed = "at 1047cd5 with the Gate 1 test additions (committed with gate1.txt): check recipe's test line 2431 passed, 34 skipped, 8 xfailed; case [owner-after] exit 0 and posts nothing; mutation owner-approval-never-counts GOOD; live brief.py implement CC-147 exit 0"
+evidence = [{ path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "1047cd583e13833b1e3c9848f09c078a7fadf179"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "pending Gate 2: no cold review has read this row yet"

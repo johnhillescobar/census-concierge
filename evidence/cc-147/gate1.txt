@@ -1,0 +1,357 @@
+CC-147 Gate 1 - tests for the adversarial matrix and the mutation check
+date 2026-11-29; host Claude Code, a fresh general-purpose subagent (not fork)
+branch feat/cc-147-agent-jira-account; HEAD 1047cd583e13833b1e3c9848f09c078a7fadf179 (implement commit); base origin/main 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc
+scoped uncommitted changes while testing (Gate 1's test additions, committed with this transcript):
+   api/tests/test_brief.py      | 31 ++++++++++++++++++++++++++++++-
+   api/tests/test_jira_fetch.py | 12 ++++++++++++
+   api/tests/test_process.py    |  6 ++++++
+   3 files changed, 48 insertions(+), 1 deletion(-)
+
+== Status commands (from the gate1 brief)
+$ uv run python scripts/brief.py gate1 CC-147   -> exit 0
+$ uv run python scripts/jira_fetch.py issue CC-147 --md   -> exit 0: Story, In Progress, epic CC-142; AC1-AC6, TC1-TC4;
+    last two comments: the 2026-11-29 pre-flight decisions comment and the owner's 'Approved:' comment (both by the owner)
+$ uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge   -> exit 1: all 10 rows NOT RUN (before this gate)
+
+== Tests under the mutation check
+Implement's new tests (1047cd5):
+  test_brief.py: test_a_description_last_edited_by_the_agent_account_stops_the_phase[preflight|gate1] (TC1),
+    test_the_owners_later_edit_lets_the_phase_start, test_an_edit_of_another_field_by_the_agent_does_not_stop_the_phase,
+    test_a_description_never_edited_is_the_creators_and_an_agent_created_one_stops, test_no_owner_account_id_stops_the_phase,
+    test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent (TC2)|before-edit (TC3)|owner-after (TC4)|edited-by-agent|not-first|no-time]
+  test_jira_fetch.py: test_the_scripts_sign_in_with_the_agent_pair_and_never_fall_back_to_the_owners,
+    test_whoami_prints_the_signed_in_name_and_fails_when_it_is_the_owners[agent-id-0|owner-id-1],
+    test_can_edit_prints_whether_the_account_holds_edit_issues[True-yes|False-no|None-no|true-no]
+Gate 1 additions (gaps found):
+  test_brief.py: test_the_newest_edit_by_time_decides_whatever_order_jira_lists_them_in (newest by time, not list position),
+    test_an_edit_with_no_readable_time_is_followed_by_no_approval (untimed edit counts as latest),
+    parametrize case [agent-owner-edited] (TC2 isolated: agent-authored, owner-edited; see mutation run 1)
+  test_jira_fetch.py: test_env_example_names_the_agent_pair_and_the_owner_id_and_holds_no_value (AC1)
+  test_process.py: test_the_host_table_records_each_hosts_jira_connector (AC4's host table row)
+
+== Baseline, unmutated (HEAD 1047cd5 + the additions)
+$ uv run pytest -q api/tests/test_brief.py api/tests/test_jira_fetch.py api/tests/test_process.py
+  228 passed, 1 warning in 20.36s
+  api/tests/test_brief.py: 107 passed, 1 warning in 10.21s
+  api/tests/test_jira_fetch.py: 27 passed, 1 warning in 6.87s
+  api/tests/test_process.py: 94 passed, 1 warning in 5.06s
+
+== Mutation run 1 (a BAD found)
+Method: each mutation replaces one exact string in one committed file (the file is at HEAD, unmodified;
+the test additions live in other files), runs only the named test node, restores the original bytes,
+and confirms 'git diff --quiet' on that file. One mutation at a time. GOOD = the test failed (exit 1, N failed).
+=== mutation any-author-approves  (scripts/brief.py)
+    reverts: 'and author == owner' -> 'and True'
+BAD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent]
+    exit 0: 1 passed, 1 warning in 0.09s
+    restored scripts/brief.py: git diff --quiet exit 0
+Every other mutation in run 1 was GOOD (BAD count: 1). Cause: the [agent] case's comment has the agent as both
+author and updateAuthor, so the editor check alone rejects it and the author check went untested. Fix: case
+[agent-owner-edited] (written by the agent, last edited by the owner) isolates the author check; the [agent] case
+is checked against a mutation dropping both account checks (agent-written-approval-counts).
+
+== Mutation run 2 (final, all mutations rerun)
+$ uv run python <scratchpad>/mutate.py <repo>
+=== mutation editor-check-dropped  (scripts/brief.py)
+    reverts: 'problems += edited' -> 'problems += []'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_last_edited_by_the_agent_account_stops_the_phase[preflight]
+    exit 1: 1 failed, 1 warning in 0.21s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_last_edited_by_the_agent_account_stops_the_phase[gate1]
+    exit 1: 1 failed, 1 warning in 0.26s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_never_edited_is_the_creators_and_an_agent_created_one_stops
+    exit 1: 1 failed, 1 warning in 0.23s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_no_owner_account_id_stops_the_phase
+    exit 1: 1 failed, 1 warning in 0.21s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation changelog-read-one-page-only  (scripts/brief.py)
+    reverts: '(when, entry.get("author") or {})\n        start += len(rows)' -> '(when, entry.get("author") or {})\n        break'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_last_edited_by_the_agent_account_stops_the_phase[preflight]
+    exit 1: 1 failed, 1 warning in 0.22s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_last_edited_by_the_agent_account_stops_the_phase[gate1]
+    exit 1: 1 failed, 1 warning in 0.26s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation oldest-description-edit-wins  (scripts/brief.py)
+    reverts: 'if newest is None or when >= newest[0]:' -> 'if newest is None:'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_the_owners_later_edit_lets_the_phase_start
+    exit 1: 1 failed, 1 warning in 0.28s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation last-listed-edit-wins-not-newest  (scripts/brief.py)
+    reverts: 'if newest is None or when >= newest[0]:' -> 'if True:'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_the_newest_edit_by_time_decides_whatever_order_jira_lists_them_in
+    exit 1: 1 failed, 1 warning in 0.24s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation any-field-edit-counts  (scripts/brief.py)
+    reverts: 'any(isinstance(i, dict) and i.get("fieldId") == "description" for i in items)' -> 'items'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_an_edit_of_another_field_by_the_agent_does_not_stop_the_phase
+    exit 1: 1 failed, 1 warning in 0.22s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation never-edited-counts-as-owners  (scripts/brief.py)
+    reverts: 'fields.get("creator") or {})' -> '{"accountId": jira_fetch.owner_account_id()})'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_a_description_never_edited_is_the_creators_and_an_agent_created_one_stops
+    exit 1: 1 failed, 1 warning in 0.23s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation unset-owner-id-skips-check  (scripts/brief.py)
+    reverts: 'if not owner:\n        return [' -> 'if not owner:\n        return [], None\n    if False:\n        return ['
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_no_owner_account_id_stops_the_phase
+    exit 1: 1 failed, 1 warning in 0.23s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation approved-comment-check-dropped  (scripts/brief.py)
+    reverts: 'if args.phase == "implement" and since and not owner_approved(' -> 'if False and args.phase == "implement" and since and not owner_approved('
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent]
+    exit 1: 1 failed, 1 warning in 0.22s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent-owner-edited]
+    exit 1: 1 failed, 1 warning in 0.31s
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[before-edit]
+    exit 1: 1 failed, 1 warning in 0.23s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation any-author-approves  (scripts/brief.py)
+    reverts: 'and author == owner' -> 'and True'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent-owner-edited]
+    exit 1: 1 failed, 1 warning in 0.30s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation agent-written-approval-counts  (scripts/brief.py)
+    reverts: 'and author == owner\n            and editor == owner' -> 'and True'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[agent]
+    exit 1: 1 failed, 1 warning in 0.31s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation approval-before-edit-counts  (scripts/brief.py)
+    reverts: 'and created > since' -> 'and True'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[before-edit]
+    exit 1: 1 failed, 1 warning in 0.26s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation owner-approval-never-counts  (scripts/brief.py)
+    reverts: 'return True\n    return False\n\n\ndef who_edited' -> 'return False\n    return False\n\n\ndef who_edited'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[owner-after]
+    exit 1: 1 failed, 1 warning in 0.40s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation later-comment-editor-ignored  (scripts/brief.py)
+    reverts: 'and editor == owner' -> 'and True'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[edited-by-agent]
+    exit 1: 1 failed, 1 warning in 0.34s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation approved-anywhere-in-text  (scripts/brief.py)
+    reverts: '.lstrip().startswith(APPROVED)' -> '.__contains__(APPROVED)'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[not-first]
+    exit 1: 1 failed, 1 warning in 0.27s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation untimed-comment-counts  (scripts/brief.py)
+    reverts: 'and created is not None\n            and created > since' -> 'and (created is None or created > since)'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_only_the_owners_approved_comment_after_the_last_edit_lets_implement_start[no-time]
+    exit 1: 1 failed, 1 warning in 1.06s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation untimed-edit-is-earliest  (scripts/brief.py)
+    reverts: 'LATEST = datetime.max.replace(tzinfo=UTC)' -> 'LATEST = datetime.min.replace(tzinfo=UTC)'
+GOOD
+    $ uv run pytest -q api/tests/test_brief.py::test_an_edit_with_no_readable_time_is_followed_by_no_approval
+    exit 1: 1 failed, 1 warning in 0.80s
+    restored scripts/brief.py: git diff --quiet exit 0
+=== mutation token-falls-back-to-owners  (scripts/jira_fetch.py)
+    reverts: 'token = os.environ.get("ATLASSIAN_AGENT_API_TOKEN", "")' -> 'token = os.environ.get("ATLASSIAN_AGENT_API_TOKEN") or os.environ.get("ATLASSIAN_API_TOKEN'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_the_scripts_sign_in_with_the_agent_pair_and_never_fall_back_to_the_owners
+    exit 1: 1 failed, 1 warning in 0.53s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation fetch-signs-in-as-owner  (scripts/jira_fetch.py)
+    reverts: 'email = os.environ.get("ATLASSIAN_AGENT_EMAIL", "")' -> 'email = os.environ.get("ATLASSIAN_EMAIL", "")'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_the_scripts_sign_in_with_the_agent_pair_and_never_fall_back_to_the_owners
+    exit 1: 1 failed, 1 warning in 0.39s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation transition-keeps-owners-pair  (scripts/jira_transition.py)
+    reverts: 'return jira_fetch._auth_header()  # the agent account, as every repo Jira script signs in' -> 'e, t = os.environ.get("ATLASSIAN_EMAIL", ""), os.environ.get("ATLASSIAN_API_TOKEN", "")\n  '
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_the_scripts_sign_in_with_the_agent_pair_and_never_fall_back_to_the_owners
+    exit 1: 1 failed, 1 warning in 0.24s
+    restored scripts/jira_transition.py: git diff --quiet exit 0
+=== mutation whoami-accepts-owners-account  (scripts/jira_fetch.py)
+    reverts: 'if owner_account_id() and me.get("accountId") == owner_account_id():' -> 'if False:'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_whoami_prints_the_signed_in_name_and_fails_when_it_is_the_owners[owner-id-1]
+    exit 1: 1 failed, 1 warning in 0.49s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation whoami-prints-account-id  (scripts/jira_fetch.py)
+    reverts: 'print(me.get("displayName") or "?")' -> 'print(me.get("accountId") or "?")'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_whoami_prints_the_signed_in_name_and_fails_when_it_is_the_owners[agent-id-0]
+    exit 1: 1 failed, 1 warning in 0.25s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation can-edit-truthy-not-true  (scripts/jira_fetch.py)
+    reverts: '.get("havePermission") is True else' -> '.get("havePermission") else'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_can_edit_prints_whether_the_account_holds_edit_issues[true-no]
+    exit 1: 1 failed, 1 warning in 0.37s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation can-edit-asks-other-permission  (scripts/jira_fetch.py)
+    reverts: '"permissions": "EDIT_ISSUES"}' -> '"permissions": "BROWSE_PROJECTS"}'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_can_edit_prints_whether_the_account_holds_edit_issues[True-yes]
+    exit 1: 1 failed, 1 warning in 0.76s
+    restored scripts/jira_fetch.py: git diff --quiet exit 0
+=== mutation host-table-jira-row-dropped  (docs/playbooks/run-slice.md)
+    reverts: '| Jira connector (the scripts sign in as the agent account: `jira_fetch.py whoami`) | disc' -> ''
+GOOD
+    $ uv run pytest -q api/tests/test_process.py::test_the_host_table_records_each_hosts_jira_connector
+    exit 1: 1 failed, 1 warning in 0.29s
+    restored docs/playbooks/run-slice.md: git diff --quiet exit 0
+=== mutation env-example-owner-id-dropped  (.env.example)
+    reverts: 'JIRA_OWNER_ACCOUNT_ID=' -> ''
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_env_example_names_the_agent_pair_and_the_owner_id_and_holds_no_value
+    exit 1: 1 failed, 1 warning in 0.30s
+    restored .env.example: git diff --quiet exit 0
+=== mutation env-example-value-committed  (.env.example)
+    reverts: 'ATLASSIAN_AGENT_EMAIL=' -> 'ATLASSIAN_AGENT_EMAIL=agent@example.invalid'
+GOOD
+    $ uv run pytest -q api/tests/test_jira_fetch.py::test_env_example_names_the_agent_pair_and_the_owner_id_and_holds_no_value
+    exit 1: 1 failed, 1 warning in 0.33s
+    restored .env.example: git diff --quiet exit 0
+BAD count: 0
+
+== Live, read-only commands (agent credentials from .env; no Jira write: implement was first dry-run in-process
+   with report_blocked stubbed, exit 0, so the real run could not post a Blocked comment)
+$ uv run python scripts/jira_fetch.py whoami
+Johndataanalytics
+exit 0
+
+$ uv run python scripts/jira_fetch.py can-edit CC-147
+yes
+exit 0
+
+$ uv run python scripts/brief.py preflight CC-147
+CC-147 preflight brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-147 --md
+  uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+    ... (16 lines; brief body elided)
+exit 0
+
+$ uv run python scripts/brief.py implement CC-147
+CC-147 implement brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-147 --md
+  uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+    ... (10 lines; brief body elided)
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+$ git diff --quiet origin/main -- budgets.toml   -> exit 0 (budgets.toml unchanged)
+
+== AC1: no credential or account id committed (values read from .env and /myself in-process; none printed)
+ATLASSIAN_AGENT_EMAIL: set; tracked files containing it at HEAD+worktree: 0
+ATLASSIAN_AGENT_API_TOKEN: set; tracked files containing it at HEAD+worktree: 0
+JIRA_OWNER_ACCOUNT_ID: set; tracked files containing it at HEAD+worktree: 0
+ATLASSIAN_EMAIL: set; tracked files containing it at HEAD+worktree: 0
+ATLASSIAN_API_TOKEN: set; tracked files containing it at HEAD+worktree: 0
+agent accountId (/myself): set; tracked files containing it at HEAD+worktree: 0
+$ git check-ignore -q .env -> exit 0
+
+== AC4 observation (not run: owner-side)
+In this Claude Code session the deferred tool list still offers the Atlassian Rovo connector (mcp__claude_ai_Atlassian_Rovo__*)
+and the atlassian plugin (mcp__plugin_atlassian_atlassian__*). The host table says both are disconnected (owner,
+2026-11-29). That is contradicted here; none of those tools was called, so which account they sign in as is unknown.
+whoami above ran in Claude Code only; Cursor and Codex were not run.
+
+== make check recipe lines (make is not installed), with the Gate 1 additions in the tree
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+318 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m not integration
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2431 passed, 34 skipped, 8 xfailed, 1 warning in 312.45s (0:05:12)
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ npm --prefix web ci
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+      Tests  112 passed (112)
+   Start at  15:12:02
+   Duration  20.84s (transform 6.74s, setup 24.95s, collect 10.86s, tests 16.17s, environment 55.22s, prepare 6.29s)
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpqrp4qfyr\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpqrp4qfyr\schema.d.ts [55.7ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+
+Note: api/tests/test_census_http.py::test_the_first_response_back_wins passed in the full run and alone:
+  1 passed, 1 warning in 1.87s
+  (not touched by this branch; implement saw it fail intermittently; not modified)

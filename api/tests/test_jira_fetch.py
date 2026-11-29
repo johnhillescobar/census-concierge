@@ -266,3 +266,15 @@ def test_can_edit_prints_whether_the_account_holds_edit_issues(
     monkeypatch.setattr(jf, "_api", me_api("agent-id", permitted))
     assert run(monkeypatch, "can-edit", "cc-9") == 0
     assert capsys.readouterr().out.strip() == shown
+
+
+def test_env_example_names_the_agent_pair_and_the_owner_id_and_holds_no_value() -> None:
+    settings = {}
+    for line in (ROOT / ".env.example").read_text("utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            settings[name.strip()] = value.strip()
+    for name in ("ATLASSIAN_AGENT_EMAIL", "ATLASSIAN_AGENT_API_TOKEN", "JIRA_OWNER_ACCOUNT_ID"):
+        assert name in settings, name
+    jira = {k: v for k, v in settings.items() if k.startswith(("ATLASSIAN_", "JIRA_"))}
+    assert all(value == "" for value in jira.values()), sorted(jira)

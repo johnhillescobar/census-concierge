@@ -697,6 +697,12 @@ def test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memo
         assert not any("not yet run" in cell for cell in rows[wanted]), rows[wanted]
 
 
+def test_the_host_table_records_each_hosts_jira_connector() -> None:
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    connector = [row for name, row in rows.items() if name.startswith("Jira connector")]
+    assert len(connector) == 1 and len(connector[0]) == 4 and all(connector[0]), connector
+
+
 def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
     rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     first = rows[0].lower()
