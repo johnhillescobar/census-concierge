@@ -1037,3 +1037,60 @@ def test_an_approval_older_than_an_edit_says_which_edit_voided_it(
 def test_the_preflight_brief_names_both_halves_of_the_owners_approval() -> None:
     text = " ".join(brief.brief("preflight", "CC-9", [], "e").split())
     assert "[[approval]]" in text and f'"{brief.APPROVED}"' in text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        adf({"type": "paragraph"}, para("Approved: as written.")),
+        adf(para(" "), para("Approved: as written.")),
+        adf({"type": "heading", "attrs": {"level": 3}, "content": [run_of("Approved: yes.")]}),
+        adf(
+            {
+                "type": "bulletList",
+                "content": [{"type": "listItem", "content": [para("Approved: as written.")]}],
+            }
+        ),
+    ],
+    ids=["empty-paragraph-first", "blank-paragraph-first", "a-heading", "a-bullet"],
+)
+def test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts(
+    body: dict[str, Any],
+) -> None:
+    assert SINCE is not None
+    assert brief.owner_approved([owners(body)], OWNER, SINCE) is True
+
+
+def test_an_approval_the_comment_does_not_open_with_is_named_in_the_stop(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    written: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+) -> None:
+    history.append(edit(OWNER, LATER))
+    written.append(jira_comment("Looks fine to me. Approved: as written.", OWNER, LATEST))
+    assert implement(tmp_path, monkeypatch, APPROVED_ROW) == 1
+    stops = [ln for ln in capsys.readouterr().err.splitlines() if "STOP" in ln]
+    assert len(stops) == 2  # no approval, and where the "Approved:" it holds is not read
+
+
+HEAD = "1ef0479a4c83a2346a7321d9da67ed0b822b1728"
+
+
+@pytest.mark.parametrize(
+    ("held", "done"),
+    [(b"", False), (b"Review head 0000000000\n", False), (f"Review head {HEAD}\n".encode(), True)],
+    ids=["empty", "another-head", "this-head"],
+)
+def test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head(
+    tmp_path: Path, held: bytes, done: bool
+) -> None:
+    (tmp_path / "gate2.txt").write_bytes(b"round one\n")
+    (tmp_path / "gate2-cold.txt").write_bytes(f"Review head {HEAD}\n".encode())
+    (tmp_path / "gate2-cold-r2.txt").write_bytes(held)
+    taken = brief.counted(tmp_path, HEAD)
+    text = " ".join(brief.brief("gate2", "CC-9", [], "e", existing=taken).split())
+    assert "e/gate2-r2.txt" in text and "e/gate2-cold-r2.txt" in text
+    assert (f"the {brief.COLD} agent for the bug pass" not in text) is done

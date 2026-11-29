@@ -289,6 +289,20 @@ def test_whoami_fails_when_the_owners_account_id_is_not_set(
     assert "JIRA_OWNER_ACCOUNT_ID" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [{}, {"displayName": "x"}, {"accountId": None}, []],
+    ids=["empty", "name", "null", "list"],
+)
+def test_a_myself_reply_that_names_no_account_cannot_be_checked(
+    monkeypatch: pytest.MonkeyPatch, reply: Any
+) -> None:
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", "owner-id")
+    monkeypatch.setattr(jf, "_api", lambda method, path, body=None: reply)
+    assert len(jf.signed_in_problems()) == 1  # refused, as an unset owner id is
+    assert run(monkeypatch, "whoami") == 1
+
+
 class Sent:
     """urlopen, faked: every request the transition script sends, with whose pair it was sent."""
 

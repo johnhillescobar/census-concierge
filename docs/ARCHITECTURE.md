@@ -28,7 +28,7 @@ scripts/e2e_capture.py       eval + demo transcript → evidence/slice-<N>/
 scripts/plot_e2e_latency.py  pre vs post demo latency histogram + ECDF
 scripts/score_synthetic.py   generated-question quality
 scripts/jira_fetch.py        read-only Jira; --md adds the last comments (.env, or the main checkout's);
-                             whoami, can-edit. Every Jira script signs in as the agent account
+                             whoami, can-edit. Jira scripts sign in as the agent; jira_gate_line --apply, as the owner
 scripts/jira_transition.py   Jira status + comments
 scripts/generate_client.py   OpenAPI → packages/client; --check is the drift gate
 scripts/diagnose.py          BM25 vs semantic vs fused (not the live path)

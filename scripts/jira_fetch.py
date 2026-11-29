@@ -13,7 +13,8 @@ Examples:
 
 Auth:
   Requires the agent account's ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN in `.env`
-  (every repo Jira script signs in as it); JIRA_OWNER_ACCOUNT_ID names the owner's account.
+  (every repo Jira script signs in as it, except `jira_gate_line.py --apply`, which uses the
+  owner's ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN); JIRA_OWNER_ACCOUNT_ID names the owner.
   Optional: ATLASSIAN_SITE (defaults to johnhillescobar.atlassian.net)
 """
 
@@ -103,6 +104,12 @@ def _api(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str
     except (OSError, ValueError) as exc:  # URLError, a timeout mid-read, a body that is not JSON
         print(f"Jira unreachable {method} {path}: {exc}", file=sys.stderr)
         sys.exit(1)
+
+
+def is_description(item: object) -> bool:
+    """A changelog item that changes the description: by `fieldId`, else by `field` alone.
+    brief.py and jira_gate_line.py both read Jira's history with this one definition."""
+    return isinstance(item, dict) and (item.get("fieldId") or item.get("field")) == "description"
 
 
 def _issue(key: str) -> dict[str, Any]:
@@ -427,7 +434,10 @@ def signed_in_problems(me: dict[str, Any] | None = None) -> list[str]:
     if not owner:
         return ["JIRA_OWNER_ACCOUNT_ID is not set in .env: who signs in cannot be checked"]
     me = _api("GET", "/myself") if me is None else me
-    if me.get("accountId") == owner:
+    signed_in = me.get("accountId") if isinstance(me, dict) else None
+    if not signed_in:
+        return ["Jira's /myself names no account: who signs in cannot be checked"]
+    if signed_in == owner:
         return [
             "the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; "
             f"{AGENT_PAIR[0]} and {AGENT_PAIR[1]} must be the agent account's own pair"
@@ -439,7 +449,7 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     """The display name of the account the scripts sign in as. Exits 1 when that is the owner's
     account, or when JIRA_OWNER_ACCOUNT_ID is not set, so it cannot be compared."""
     me = _api("GET", "/myself")
-    print(me.get("displayName") or "?")
+    print((me.get("displayName") if isinstance(me, dict) else None) or "?")
     problems = signed_in_problems(me)
     for line in problems:
         print(line, file=sys.stderr)

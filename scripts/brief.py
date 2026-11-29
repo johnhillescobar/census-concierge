@@ -192,11 +192,6 @@ def jira_time(value: object) -> datetime | None:
     return when if when.tzinfo else None
 
 
-def is_description(item: object) -> bool:
-    """A changelog item that changes the description: by `fieldId`, else by `field` alone."""
-    return isinstance(item, dict) and (item.get("fieldId") or item.get("field")) == "description"
-
-
 def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, datetime | None]:
     """(account id, display name, time) of the description's last edit: the newest changelog entry
     that changes the description, read page by page, else the issue's creator at its creation,
@@ -212,7 +207,7 @@ def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, date
             break
         for entry in (r for r in rows if isinstance(r, dict)):
             items = entry.get("items") if isinstance(entry.get("items"), list) else []
-            if any(is_description(i) for i in items):
+            if any(jira_fetch.is_description(i) for i in items):
                 when = jira_time(entry.get("created"))
                 untimed = untimed or when is None
                 if when and (newest is None or when >= newest[0]):
@@ -230,22 +225,65 @@ def description_editor(key: str, fields: dict[str, Any]) -> tuple[str, str, date
     )
 
 
-def opening(body: object) -> str:
-    """The text a comment opens with: its first block when that is a paragraph, struck-through
-    text left out, so a quote of another comment or a retracted line approves nothing."""
-    if not isinstance(body, dict):
-        return closure.adf_text(body)
-    blocks = body.get("content")
-    first = blocks[0] if isinstance(blocks, list) and blocks else None
-    if not isinstance(first, dict) or first.get("type") != "paragraph":
-        return ""
-    nodes = first.get("content") if isinstance(first.get("content"), list) else []
+TEXT_BLOCKS = {"paragraph", "heading"}  # a block whose own text can open a comment
+LISTS = {"bulletList", "orderedList", "listItem"}  # read through to their first text block
+
+
+def _blank(block: dict[str, Any]) -> bool:
+    """A text block holding nothing but spaces and line breaks."""
+    nodes = block.get("content") if isinstance(block.get("content"), list) else []
+    return all(
+        isinstance(n, dict)
+        and n.get("type") in ("text", "hardBreak")
+        and not str(n.get("text") or "").strip()
+        for n in nodes
+    )
+
+
+def _first_text(blocks: object) -> str | None:
+    """The text of the first non-blank block: a paragraph or heading, or the first one inside a
+    list, struck-through text left out; "" when another block with text (a quote, a panel)
+    comes first; None when there is no such block."""
+    for block in blocks if isinstance(blocks, list) else []:
+        kind = block.get("type") if isinstance(block, dict) else None
+        if kind in LISTS:
+            found = _first_text(block.get("content"))
+        elif kind in TEXT_BLOCKS:
+            found = None if _blank(block) else _inline(block)
+        else:
+            found = "" if closure.adf_text(block).strip() else None
+        if found is not None:
+            return found
+    return None
+
+
+def _inline(block: dict[str, Any]) -> str:
+    nodes = block.get("content") if isinstance(block.get("content"), list) else []
     return "".join(
         str(n.get("text") or "")
         for n in nodes
         if isinstance(n, dict)
         and n.get("type") == "text"
         and not any(isinstance(m, dict) and m.get("type") == "strike" for m in n.get("marks") or [])
+    )
+
+
+def opening(body: object) -> str:
+    """The text a comment opens with: its first non-blank paragraph, heading or list item,
+    struck-through text left out, so a quote of another comment or a retracted line approves
+    nothing."""
+    if not isinstance(body, dict):
+        return closure.adf_text(body)
+    return _first_text(body.get("content")) or ""
+
+
+def misplaced_approval(comments: list[dict[str, Any]], owner: str) -> bool:
+    """An owner's comment that holds "Approved:" but does not open with it."""
+    return any(
+        account(c.get("author")) == owner
+        and APPROVED in closure.adf_text(c.get("body"))
+        and not opening(c.get("body")).lstrip().startswith(APPROVED)
+        for c in comments
     )
 
 
@@ -313,6 +351,27 @@ def changed_files(base: str) -> list[str] | None:
         check=False,
     )
     return [p for p in done.stdout.split("\0") if p] if done.returncode == 0 else None
+
+
+def git_head() -> str:
+    """The full sha of HEAD, or "" when git cannot say."""
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def counted(folder: Path, head: str) -> set[str]:
+    """The transcripts in the evidence folder, less a bug-pass file (gate2-cold*) that is empty
+    or does not name `head`: that pass did not read this head, so it is asked for again."""
+    names = set()
+    for path in folder.glob("*.txt"):
+        if path.name.startswith("gate2-cold"):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if not head or head[:7] not in text:
+                continue
+        names.add(path.name)
+    return names
 
 
 def evidence_dir(key: str) -> str:
@@ -463,13 +522,19 @@ def main() -> int:
             f'no [[approval]] row (date, owner, criteria_sha256 = "{sha}") approves these '
             "criteria; only the owner approves"
         )
-    if args.phase == "implement" and since and not owner_approved(all_comments(key), owner, since):
+    comments = all_comments(key) if args.phase == "implement" and since else []
+    if args.phase == "implement" and since and not owner_approved(comments, owner, since):
         problems.append(
             f'no comment beginning "{APPROVED}" by the owner\'s account follows the last '
             f"description edit ({since.isoformat(timespec='seconds')}); any edit of the "
             "description voids an earlier one, even an edit outside the criteria; only the owner "
             "approves"
         )
+        if misplaced_approval(comments, owner):
+            problems.append(
+                f'an owner comment holds "{APPROVED}" but not as the text of its first '
+                "paragraph, heading or list item, where the approval is read"
+            )
     if problems:
         for line in problems:
             print(f"  STOP  {line}", file=sys.stderr)
@@ -486,7 +551,7 @@ def main() -> int:
     approve = (ids, sha) if args.phase == "preflight" else None
     changed = changed_files(args.base) if args.phase == "gate2" else []
     folder = evidence_dir(key)
-    existing = {p.name for p in (ROOT / folder).glob("*.txt")}
+    existing = counted(ROOT / folder, git_head())
     text = brief(
         args.phase,
         key,
