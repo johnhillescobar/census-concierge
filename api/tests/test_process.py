@@ -781,6 +781,7 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
     }
     for site, text in sites.items():
         assert agent in backticked(text) and "/code-review" not in text, (site, text)
+    assert f"`{agent}` in Claude Code" in sites["PR template Gate 2 item"], sites
 
 
 def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
