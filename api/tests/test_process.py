@@ -772,10 +772,12 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
     gate2 = section(RUN_SLICE_MD.read_text("utf-8"), "## 4. Gate 2 - cold-context review")
     workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
     skill = (ROOT / ".claude" / "skills" / "review-pr" / "SKILL.md").read_text("utf-8")
+    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8")
     sites = {
         "run-slice.md section 4": bullet(gate2, "**generic bugs**"),
         "CLAUDE.md Slice workflow": workflow.split("cold review:", 1)[1].split(")", 1)[0],
         "review-pr SKILL.md body": flat(skill.split("---", 2)[2]),
+        "PR template Gate 2 item": bullet(template, "Gate 2 run"),
     }
     for site, text in sites.items():
         assert agent in backticked(text) and "/code-review" not in text, (site, text)
