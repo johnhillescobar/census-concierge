@@ -10,8 +10,9 @@ compared with the ones approved at pre-flight (`approved_ids` and `approved_sha2
 evidence/closure/CC-N.toml). A difference stops the phase unless an [[amendment]] row names the
 new fingerprint as `criteria_sha256`. The implement brief also needs the owner's approval, an
 [[approval]] row (date, owner, criteria_sha256); when it may not start it posts one Blocked
-comment on the ticket, once per criteria text. It prints a prompt; it launches nothing. The
-phase's evidence is written by the agent that runs it, never by the caller.
+comment on the ticket per criteria text and reason, so a different block posts its own. A record
+key of the wrong type stops the phase with a reason. It prints a prompt; it launches nothing.
+The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
 from __future__ import annotations
@@ -122,6 +123,42 @@ def compare(manifest: dict[str, Any] | None, description: object, phase: str) ->
     return out
 
 
+SHAPES = {"approved_ids": list, "approved_sha256": str, "approval": list, "amendment": list}
+
+
+def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
+    """The record keys read here that hold the wrong type, one reason each, so a slip in the TOML
+    stops the phase with a reason instead of a traceback. An absent key is not wrong here."""
+    out = []
+    for key, kind in SHAPES.items():
+        value = (manifest or {}).get(key)
+        if value is None:
+            continue
+        if not isinstance(value, kind):
+            wanted = "a list" if kind is list else "a string"
+            out.append(f"{key} in the closure record must be {wanted}, not {type(value).__name__}")
+        elif key in ("approval", "amendment") and not all(isinstance(r, dict) for r in value):
+            out.append(f"every {key} entry in the closure record must be a [[{key}]] table")
+    return out
+
+
+def all_comments(key: str) -> list[dict[str, Any]]:
+    """Every comment on the ticket, oldest first. Jira returns one page per call, so this reads
+    page after page until it has `total` or a page comes back empty."""
+    out: list[dict[str, Any]] = []
+    start = 0
+    while True:
+        page = jira_fetch._api("GET", f"/issue/{key}/comment?startAt={start}&maxResults=100")
+        rows = page.get("comments")
+        if not isinstance(rows, list) or not rows:
+            return out
+        out += [c for c in rows if isinstance(c, dict)]
+        start += len(rows)
+        total = page.get("total")
+        if not isinstance(total, int) or start >= total:
+            return out
+
+
 def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
     """A whole [[approval]] row names the criteria approved at pre-flight, or the live ones. The
     pre-flight agent writes `approved_sha256` itself, so that alone approves nothing. A change
@@ -138,12 +175,12 @@ def approved_by_owner(manifest: dict[str, Any] | None, sha: str) -> bool:
 
 
 def report_blocked(key: str, sha: str, why: list[str]) -> None:
-    """One Blocked comment per ticket, criteria text and reason: the comments are read first, so
+    """One Blocked comment per ticket, criteria text and reason: every comment is read first, so
     a second run of the same block posts nothing, and a different block posts its own. An
     unreachable Jira exits non-zero, as every Jira call here does."""
     reason = hashlib.sha256("; ".join(why).encode()).hexdigest()[:12]
     marker = f"Blocked: {key} implement brief, criteria {sha[:12]}, reason {reason}."
-    if any(marker in closure.adf_text(c.get("body")) for c in jira_fetch._comments(key, 100)):
+    if any(marker in closure.adf_text(c.get("body")) for c in all_comments(key)):
         print(f"  {key} already carries this Blocked comment; none posted", file=sys.stderr)
         return
     jira_transition._add_comment(key, f"{marker} {'; '.join(why)}. Posted by scripts/brief.py.")
@@ -289,8 +326,9 @@ def main() -> int:
         return 1
     ids = closure.required_ids(closure.adf_text(description))
     sha = closure.criteria_fingerprint(description)
-    problems = compare(manifest, description, args.phase)
-    if args.phase == "implement" and not approved_by_owner(manifest, sha):
+    shapes = wrong_shapes(manifest)
+    problems = shapes or compare(manifest, description, args.phase)
+    if args.phase == "implement" and not shapes and not approved_by_owner(manifest, sha):
         problems.append(
             f'no [[approval]] row (date, owner, criteria_sha256 = "{sha}") approves these '
             "criteria; only the owner approves"

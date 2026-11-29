@@ -268,23 +268,24 @@ def approval_problems(approval: dict[str, Any]) -> list[str]:
 
 
 def is_gate2_name(name: str) -> bool:
-    """A Gate 2 transcript's file name, of any extension: `gate`, any separators, then `2`
-    (gate2.txt, gate-2-r3.md, GATE_2.txt), less the fix and mutation records. gate1-e2e.txt is
-    Gate 1's, though it holds a 2."""
+    """A Gate 2 transcript's file name: `gate`, then any of `-`, `_`, `.` or space, then `2`, any
+    extension (gate2.txt, gate-2-r3.md, GATE_2.txt), less names holding `fixes` or `mutations`
+    and `.bak` / `.orig` copies. gate1-e2e.txt is Gate 1's, though it holds a 2."""
     name = name.lower()
     after = name[4:].lstrip("-_ .")
     return (
         name.startswith("gate")
         and after.startswith("2")
         and not ("fixes" in name or "mutations" in name)
+        and not name.endswith((".bak", ".orig"))
     )
 
 
 def gate2_transcripts(root: Path, key: str, git: GitFn) -> list[str]:
     """The ticket's transcripts that count against the cap: every Gate 2 file (is_gate2_name) in
-    its evidence folders, whatever else the name says, unless git added it before the cap landed.
-    The date is the committer date of the first commit that added the path: `git commit --date`
-    sets only the author date. A file git has not committed counts."""
+    its evidence folders, unless git added it before the cap landed. The date is the author date
+    of the first commit that added the path, which a rebase keeps; `git commit --date` can set it
+    back, so back-dating is a known limit. A file git has not committed counts."""
     folders = [root / "evidence" / key.lower(), *(root / "evidence").glob(f"*/{key.lower()}")]
     paths = {p for folder in folders for p in folder.rglob("*")}  # a nested cc-n/cc-n reads once
     found: list[str] = []
@@ -292,7 +293,7 @@ def gate2_transcripts(root: Path, key: str, git: GitFn) -> list[str]:
         if not (is_gate2_name(path.name) and path.is_file()):
             continue
         rel = path.relative_to(root).as_posix()
-        log = git(root, "log", "--full-history", "--diff-filter=A", "--format=%ct", "--", rel)
+        log = git(root, "log", "--full-history", "--diff-filter=A", "--format=%at", "--", rel)
         added = [] if log.returncode else [int(t) for t in log.stdout.split()]
         if not added or min(added) > CAP_LANDED.timestamp():
             found.append(rel)

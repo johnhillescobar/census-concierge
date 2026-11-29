@@ -1329,7 +1329,7 @@ CC104_TEN = {  # CC-104's transcripts and the author dates git gives them on its
     "gate2-final.txt": "2026-11-22T16:46:30-06:00",
     "gate2-final-r2.txt": "2026-11-22T17:27:09-06:00",
 }
-CC104_COMMITTED = "2026-11-23T19:10:31-06:00"  # its rebase: the latest committer date there
+CC104_COMMITTED = "2026-11-23T19:10:31-06:00"  # its last rebase: the latest committer date there
 LATE = "2026-12-01T12:00:00+00:00"
 EARLY = "2026-11-01T00:00:00+00:00"
 FOUR = ["gate2-cold.txt", "gate2.txt", "gate2-cold-r2.txt", "gate2-r2.txt"]
@@ -1373,21 +1373,24 @@ def test_one_transcript_over_the_cap_fails_the_closure_check(fresh: Path) -> Non
     assert len(lines) == 1 and "5 transcripts, over the cap of 4" in lines[0]
 
 
-def test_ten_transcripts_committed_before_the_cap_landed_do_not_count(fresh: Path) -> None:
+@pytest.mark.parametrize("committed", [CC104_COMMITTED, LATE])  # as it stands; after a rebase
+def test_ten_transcripts_written_before_the_cap_landed_do_not_count_even_after_a_rebase(
+    fresh: Path, committed: str
+) -> None:
     for name, authored in CC104_TEN.items():
-        transcripts(fresh, [name], authored, committed=CC104_COMMITTED)
+        transcripts(fresh, [name], authored, committed=committed)
     assert counted(fresh) == []
     assert cap_lines(fresh) == []
     transcripts(fresh, ["gate2-cold.txt", "gate2-after.txt"])
     assert len(counted(fresh)) == 2
 
 
-def test_the_committer_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
+def test_the_author_date_decides_and_the_instant_the_cap_landed_is_exempt(fresh: Path) -> None:
     landed = closure.CAP_LANDED.isoformat()
     transcripts(fresh, ["gate2-at.txt"], landed, committed=landed)
-    transcripts(fresh, ["gate2-backdated.txt"], EARLY, committed=LATE)  # `git commit --date`
-    transcripts(fresh, ["gate2-old.txt"], LATE, committed=EARLY)
-    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-backdated.txt"]
+    transcripts(fresh, ["gate2-rebased.txt"], EARLY, committed=LATE)  # or `git commit --date`
+    transcripts(fresh, ["gate2-new.txt"], LATE, committed=EARLY)
+    assert counted(fresh) == ["evidence/slice-9/cc-9/gate2-new.txt"]
 
 
 def test_editing_an_old_transcript_does_not_make_it_new(fresh: Path) -> None:
@@ -1402,7 +1405,7 @@ def test_an_uncommitted_transcript_counts(fresh: Path) -> None:
     assert len(cap_lines(fresh)) == 1
 
 
-def test_fix_and_mutation_records_and_other_gates_do_not_count(fresh: Path) -> None:
+def test_fix_and_mutation_records_backup_copies_and_other_gates_do_not_count(fresh: Path) -> None:
     others = [
         "gate2-fixes.txt",
         "gate2-fixes-r2-mutations.txt",
@@ -1413,6 +1416,9 @@ def test_fix_and_mutation_records_and_other_gates_do_not_count(fresh: Path) -> N
         "gate1-e2e-single-parent.txt",
         "gate1-r2.txt",
         "preflight.txt",
+        "gate2-cold.txt.orig",
+        "gate2.txt.bak",
+        "GATE2-R2.TXT.BAK",
     ]
     transcripts(fresh, FOUR + others)
     assert len(counted(fresh)) == 4

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -494,16 +495,27 @@ def approval_toml(**fields: str) -> str:
     return "[[approval]]\n" + "".join(f'{k} = "{v}"\n' for k, v in fields.items())
 
 
+PAGE = 50  # Jira hands back at most a page of comments per call, whatever maxResults asks
+
+
 @pytest.fixture
 def comments(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Jira's comments on the ticket, faked at the two calls that read and write them: no test
-    may reach the real ticket."""
+    """Jira's comments on the ticket, oldest first, faked at the two calls that read and write
+    them: no test may reach the real ticket. A read honours startAt, maxResults and
+    orderBy=-created, one page at a time, as Jira does."""
     posted: list[str] = []
-    monkeypatch.setattr(
-        brief.jira_fetch,
-        "_comments",
-        lambda key, last: [brief.jira_transition._comment_body(text) for text in posted][-last:],
-    )
+
+    def api(method: str, path: str, body: object = None) -> dict[str, Any]:
+        assert method == "GET" and "/comment?" in path, path
+        query = urllib.parse.parse_qs(path.split("?", 1)[1])
+        rows = [brief.jira_transition._comment_body(text) for text in posted]
+        if query.get("orderBy") == ["-created"]:
+            rows = rows[::-1]
+        start = int(query.get("startAt", ["0"])[0])
+        size = min(int(query.get("maxResults", ["50"])[0]), PAGE)
+        return {"comments": rows[start : start + size], "total": len(rows), "startAt": start}
+
+    monkeypatch.setattr(brief.jira_fetch, "_api", api)
     monkeypatch.setattr(
         brief.jira_transition, "_add_comment", lambda key, text: posted.append(text)
     )
@@ -606,6 +618,43 @@ def test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
     assert implement(tmp_path, monkeypatch, manifest) == 1
     assert "STOP" in capsys.readouterr().err
     assert len(comments) == 1
+
+
+def test_a_blocked_comment_older_than_a_page_of_others_is_still_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, comments: list[str]
+) -> None:
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    comments += [f"later comment {n}" for n in range(3 * PAGE)]
+    assert implement(tmp_path, monkeypatch, RECORDED) == 1
+    assert len(comments) == 1 + 3 * PAGE
+
+
+WRONG_SHAPES = {
+    "approved-sha-a-list": RECORDED.replace(f'"{SHA}"', f'["{SHA}"]'),
+    "approved-sha-a-table": RECORDED.replace(f'"{SHA}"', f'{{ sha = "{SHA}" }}'),
+    "approved-ids-a-string": RECORDED.replace('["AC1", "AC2", "TC1"]', '"AC1, AC2, TC1"'),
+    "amendment-a-number": "amendment = 5\n" + RECORDED,
+    "amendment-a-boolean": "amendment = true\n" + RECORDED,
+    "amendment-of-strings": 'amendment = ["owner said so"]\n' + RECORDED,
+}
+
+
+@pytest.mark.parametrize("manifest", WRONG_SHAPES.values(), ids=WRONG_SHAPES.keys())
+@pytest.mark.parametrize("phase", ["implement", "gate1"])
+def test_a_record_key_of_the_wrong_shape_stops_with_a_reason_not_a_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    comments: list[str],
+    manifest: str,
+    phase: str,
+) -> None:
+    # criteria that moved, so an amendment would be read; the approval row is whole
+    fields = {"status": OPEN, "description": doc(DESCRIPTION + "\nAC3. New.")}
+    manifest += approval_toml(**APPROVAL)
+    assert run_main(tmp_path, monkeypatch, fields, manifest, phase, "CC-9") == 1
+    assert "closure record must be" in capsys.readouterr().err
+    assert len(comments) == (1 if phase == "implement" else 0)
 
 
 def test_an_owners_amendment_after_the_approval_lets_implement_start(
