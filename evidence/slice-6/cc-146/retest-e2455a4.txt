@@ -1,0 +1,109 @@
+CC-146 re-test after main (PR #157, CC-152) was merged into this branch.
+Why: the pre-merge closure check marked AC1, AC2, AC5, AC7, AC8, AC9 and TC3 stale, because
+CC-152's merge changed files they cover (docs/playbooks/run-slice.md, AGENTS.md,
+api/tests/test_process.py). Each row's command is re-run here, outside any sandbox.
+HEAD at start: e2455a4f5a0b9d5e5e2c9c954aef6121abd93b44
+date: 2026-11-29T12:03:54-06:00
+git diff --name-only 742bbd1 HEAD outside evidence/:
+  .claude/skills/review-pr/SKILL.md
+  .cursor/rules/00-guardrails.mdc
+  .cursor/rules/30-evals-and-tests.mdc
+  .github/pull_request_template.md
+  CLAUDE.md
+  api/tests/test_process.py
+  docs/playbooks/run-slice.md
+
+$ uv run pytest api/tests/test_process.py -q
+........................................................................ [ 77%]
+.....................                                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+93 passed, 1 warning in 4.46s
+-> exit 0
+
+$ uv run python scripts/brief.py preflight CC-146 | head -5
+CC-146 preflight brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-146 --md
+  uv run python scripts/closure.py check evidence/closure/CC-146.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+-> exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+-> exit 0
+
+$ uv run ruff check .
+All checks passed!
+-> exit 0
+
+$ uv run ruff format --check .
+318 files already formatted
+-> exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+-> exit 0
+
+$ uv run pytest -q -m 'not integration' | tail -5
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-146\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2407 passed, 34 skipped, 8 xfailed, 1 warning in 316.71s (0:05:16)
+-> exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main | tail -5
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+-> exit 0
+
+$ npm --prefix web ci >/dev/null 2>&1 && npm --prefix web test 2>&1 | tail -6 && npm --prefix web run typecheck 2>&1 | tail -3
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m112 passed[39m[22m[90m (112)[39m
+[2m   Start at [22m 12:10:04
+[2m   Duration [22m 15.41s[2m (transform 6.17s, setup 14.30s, collect 9.91s, tests 9.57s, environment 50.78s, prepare 4.05s)[22m
+
+> typecheck
+> tsc --noEmit
+
+-> exit 0
+
+$ uv run python scripts/generate_client.py --check && uv run python scripts/check_budgets.py | tail -5
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp65noiuid\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp65noiuid\schema.d.ts [102.2ms]
+packages/client is up to date.
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+-> exit 0
+
+HEAD at end: e2455a4f5a0b9d5e5e2c9c954aef6121abd93b44
+?? evidence/slice-6/cc-146/retest-e2455a4.txt
