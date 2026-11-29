@@ -1,0 +1,639 @@
+CC-104 implementation fix verification, 2026-11-29
+Feature branch feat/cc-104-resume; detached mutation checkout at b0d9c6bbbd40074a60a3e1d0922383cd0b3bdd5d
+Base 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc
+Implement brief and both status commands executed. Approval 2026-11-29 covers AC1-AC11 and TC1-TC14 with existing dated amendments. Prior Gate 1 is gate1-r3.txt at 8b463ba; the pre-merge closure at 14c43df had eight failed deterministic rows and failed AC11 and TC14.
+Commands below run with the detached checkout's api directory first in PYTHONPATH. GOOD labels a test detecting the broken behavior or the restored control passing. BAD labels an unexpected result.
+
+Replace parents with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['parents'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and parents"
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'parents': {'name': 'Ohio'}}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'parents': ['Ohio', 5]}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'parents': [' ']}]
+3 failed, 151 deselected, 1 warning in 3.00s
+
+
+Replace named with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['named'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and named"
+GOOD
+FF....                                                                   [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'named': 'Ohio'}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'named': [None]}]
+2 failed, 4 passed, 148 deselected, 1 warning in 3.93s
+
+
+Replace numbered with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['numbered'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and numbered"
+GOOD
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'numbered': 'tract'}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'numbered': None}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'numbered': [True]}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'numbered': ['-']}]
+4 failed, 150 deselected, 1 warning in 3.04s
+
+
+Replace given with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['given'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and given"
+GOOD
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'given': 'state'}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'given': None}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'given': ['state', {}]}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'given': ['invented']}]
+4 failed, 150 deselected, 1 warning in 4.33s
+
+
+Replace states_named with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['states_named'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and states_named"
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'states_named': 'OH'}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'states_named': None}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'states_named': ['OH', 5]}]
+3 failed, 151 deselected, 1 warning in 1.49s
+
+
+Replace listing with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['listing'] = False
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and listing"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'listing': 'false'}]
+1 failed, 153 deselected, 1 warning in 3.66s
+
+
+Replace pointing with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['pointing'] = False
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and pointing"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'pointing': []}]
+1 failed, 153 deselected, 1 warning in 2.19s
+
+
+Replace county_named with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['county_named'] = False
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and county_named"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'county_named': 1}]
+1 failed, 153 deselected, 1 warning in 1.40s
+
+
+Replace trend with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['trend'] = False
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and trend"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'trend': 'yes'}]
+1 failed, 153 deselected, 1 warning in 1.23s
+
+
+Replace unit with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['unit'] = None
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and unit"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'unit': []}]
+1 failed, 153 deselected, 1 warning in 2.70s
+
+
+Replace parent_level with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['parent_level'] = None
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and parent_level"
+GOOD
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'parent_level': {}}]
+1 failed, 153 deselected, 1 warning in 1.50s
+
+
+Replace asks_for with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['asks_for'] = 'data'
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and asks_for"
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'asks_for': 1}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'asks_for': 'other'}]
+2 failed, 152 deselected, 1 warning in 1.75s
+
+
+Replace years with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['years'] = []
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and years"
+GOOD
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'years': 2022}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'years': [True, 2022]}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'years': [1999, 2101]}]
+3 failed, 151 deselected, 1 warning in 1.58s
+
+
+Replace dataset with its silent fallback before parsing
+api/src/finish.py
+- found = SplitReport.model_validate_json(raw, strict=True)
++ payload = __import__('json').loads(raw)
+        payload['dataset'] = None
+        found = SplitReport.model_validate(payload, strict=True)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and dataset"
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'dataset': ['acs1']}]
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'dataset': 'acs3'}]
+2 failed, 152 deselected, 1 warning in 3.30s
+
+
+Reuse a written state on a bare namesake
+api/src/geo_level.py
+- if None in qualified:
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k bare_namesake
+GOOD
+....FFFF                                                                 [100%]
+================================== FAILURES ===================================
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-False-False]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-False-True]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-True-False]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-True-True]
+4 failed, 4 passed, 146 deselected, 1 warning in 3.43s
+
+
+Check an inferred qualifier before the actual bare leg
+api/src/finish.py
+- sorted(entities, key=lambda n: "," in n)
++ entities
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k bare_namesake
+GOOD
+..FF....                                                                 [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (3 > 1 and True is False)
+     +  where 3 = len([GeoSpec(level='place', name='Springfield city, Missouri', geoid='1600000US2970000', for_spec='place:70000', in_spec='...4', for_spec='place:75344', in_spec='state:51', dataset='acs5', vintage=2024, codes={'state': '51', 'place': '75344'})])
+     +    where [GeoSpec(level='place', name='Springfield city, Missouri', geoid='1600000US2970000', for_spec='place:70000', in_spec='...4', for_spec='place:75344', in_spec='state:51', dataset='acs5', vintage=2024, codes={'state': '51', 'place': '75344'})] = AskWarning(code='ambiguous_place', detail='3 matching geographies: Springfield city, Missouri; Springfield city, Illin...', for_spec='place:75344', in_spec='state:51', dataset='acs5', vintage=2024, codes={'state': '51', 'place': '75344'})]).candidates
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:629: AssertionError: assert (3 > 1 and True is False)
+E   AssertionError: assert (3 > 1 and True is False)
+     +  where 3 = len([GeoSpec(level='county', name='Cook County, Illinois', geoid='0500000US17031', for_spec='county:031', in_spec='state:1...031', for_spec='county:031', in_spec='state:27', dataset='acs5', vintage=2024, codes={'state': '27', 'county': '031'})])
+     +    where [GeoSpec(level='county', name='Cook County, Illinois', geoid='0500000US17031', for_spec='county:031', in_spec='state:1...031', for_spec='county:031', in_spec='state:27', dataset='acs5', vintage=2024, codes={'state': '27', 'county': '031'})] = AskWarning(code='ambiguous_place', detail='3 matching geographies: Cook County, Illinois; Cook County, Georgia; Cook C...31', for_spec='county:031', in_spec='state:27', dataset='acs5', vintage=2024, codes={'state': '27', 'county': '031'})]).candidates
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:629: AssertionError: assert (3 > 1 and True is False)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[False-True-False]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[False-True-True]
+2 failed, 6 passed, 146 deselected, 1 warning in 2.45s
+
+
+Accept a report that collapsed two explicitly qualified namesakes
+api/src/finish.py
+- if len(written) > 1 and None not in written and written != found.qualifiers(leg, names):
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k qualified_namesakes_require
+GOOD
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   assert (1 == 2)
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:666: assert (1 == 2)
+E   assert (1 == 2)
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:666: assert (1 == 2)
+E   assert (1 == 2)
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:666: assert (1 == 2)
+E   assert (1 == 2)
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:666: assert (1 == 2)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[False-False]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[False-True]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[True-False]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[True-True]
+4 failed, 150 deselected, 1 warning in 1.76s
+
+
+Permit two comparison legs to resolve to the same Census geography
+api/src/geo.py
+- if len({(s.for_spec, s.in_spec) for s in specs}) != len(specs):
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k qualified_namesakes_require
+GOOD
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (1 == 2)
+     +  where 1 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=se...ps://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'])
+     +  and   2 = len(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=se...ps://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:667: AssertionError: assert (1 == 2)
+E   AssertionError: assert (2 == 4)
+     +  where 2 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075&key=secret'])
+     +  and   4 = len(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:667: AssertionError: assert (2 == 4)
+E   AssertionError: assert (1 == 2)
+     +  where 1 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=se...ps://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'])
+     +  and   2 = len(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=se...ps://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:667: AssertionError: assert (1 == 2)
+E   AssertionError: assert (2 == 4)
+     +  where 2 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'])
+     +  and   4 = len(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:13+county:075...i.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=tract:*&in=state:17+county:031&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:667: AssertionError: assert (2 == 4)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[False-False]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[False-True]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[True-False]
+FAILED api/tests/test_geography_completeness.py::test_two_qualified_namesakes_require_two_distinct_execution_legs[True-True]
+4 failed, 150 deselected, 1 warning in 2.52s
+
+
+Collapse single-place calls for two separately qualified namesakes
+api/src/geo.py
+- if not (old and new and old != new):
++ if True:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k separate_resolve_calls_keep
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert 1 == 2
+     +  where 1 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:70000&in=state:29&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:688: AssertionError: assert 1 == 2
+E   AssertionError: assert 1 == 2
+     +  where 1 = len({'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'})
+     +    where {'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'} = set(['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=place:72000&in=state:17&key=secret'])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:688: AssertionError: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_two_separate_resolve_calls_keep_distinct_namesakes[states0]
+FAILED api/tests/test_geography_completeness.py::test_two_separate_resolve_calls_keep_distinct_namesakes[states1]
+2 failed, 152 deselected, 1 warning in 2.65s
+
+
+Drop unrecognized numbered units
+api/src/finish.py
+- any(not _unit(n) for n in found.numbered) or 
++ 
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and numbered"
+GOOD
+...F                                                                     [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'numbered': ['-']}]
+1 failed, 3 passed, 150 deselected, 1 warning in 1.60s
+
+
+Accept an unknown given parent level
+api/src/finish.py
+- if any(level_name(n) not in {"state", "county", "tract"} for n in found.given or []):
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and given"
+GOOD
+...F                                                                     [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'given': ['invented']}]
+1 failed, 3 passed, 150 deselected, 1 warning in 2.11s
+
+
+Accept unknown request scope
+api/src/finish.py
+- if found.asks_for is not None and found.asks_for.strip().casefold() not in {"tables", "data"}:
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and asks_for"
+GOOD
+.F                                                                       [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'asks_for': 'other'}]
+1 failed, 1 passed, 152 deselected, 1 warning in 1.32s
+
+
+Allow a blank parent into execution
+api/src/finish.py
+-  or any(not n.strip() for n in found.parents)
++ 
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets and parents"
+GOOD
+..F                                                                      [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:564: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_malformed_report_gets_one_repair_before_any_execution[{'parents': [' ']}]
+1 failed, 2 passed, 151 deselected, 1 warning in 1.30s
+
+
+Keep invalid listing units
+api/src/finish.py
+- if found.listing and found.parents and found.unit not in _SPLIT_UNITS:
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k listing_needs_parents
+GOOD
+F.                                                                       [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert GeoIntent(level=None, named=[], numbered=[], given=None, asks_for=None, county_named=False, pointing=False, parents=['...rs=[], trend=False, states_named=None, levels=[], legs=[], unmet=set(), reported=True, places=[], answered_places=True) is None
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:1175: AssertionError: assert GeoIntent(level=None, named=[], numbered=[], given=None, asks_for=None, county_named=False, pointing=False, parents=['...rs=[], trend=False, states_named=None, levels=[], legs=[], unmet=set(), reported=True, places=[], answered_places=True) is None
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_listing_needs_parents_and_a_unit_it_can_split[sent0]
+1 failed, 1 passed, 152 deselected, 1 warning in 1.81s
+
+$ git diff --exit-code -- api
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets or namesake or listing_needs_parents or malformed_parents_field or report_with_no_parents_list or split_report_carries_pointing"
+GOOD
+...............................................                          [100%]
+47 passed, 107 deselected, 1 warning in 4.80s
+
+24/24 single-site mutations detected. Restored controls exit 0.
+
+Mixed-level positive control and final source: 6e988a3e2e6533def6428e47532fd3178484c85a
+A state and a city may have the same NAME head. An explicitly separate bare state leg leaves the city's own written qualifier available. The final qualifier rule replaces the initial sorted precheck and its blanket bare-name veto. The raw shape, numbered-unit, provenance, distinct-spec and single-call accounting logic and their 22 mutations above are unchanged.
+
+Pool a written qualifier across duplicated execution legs again
+api/src/geo_level.py
+- if None in qualified and None not in self.qualifiers(entry, places or names):
++ if False:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k bare_namesake
+GOOD
+....FFFF                                                                 [100%]
+================================== FAILURES ===================================
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-False-False]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-False-True]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-True-False]
+FAILED api/tests/test_geography_completeness.py::test_a_bare_namesake_stays_ambiguous_beside_a_qualified_leg[True-True-True]
+4 failed, 4 passed, 148 deselected, 1 warning in 1.90s
+
+
+Suppress an explicitly attached city qualifier just because a bare state has the same name
+api/src/geo_level.py
+- if None in qualified and None not in self.qualifiers(entry, places or names):
++ if None in qualified:
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k state_and_its_namesake_city
+GOOD
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   assert (0 == 2)
+     +  where 0 = len(set())
+     +    where set() = set([])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:729: assert (0 == 2)
+E   assert (0 == 2)
+     +  where 0 = len(set())
+     +    where set() = set([])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc104-boundary-mut\api\tests\test_geography_completeness.py:729: assert (0 == 2)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_state_and_its_namesake_city_keep_the_citys_written_qualifier[False]
+FAILED api/tests/test_geography_completeness.py::test_a_state_and_its_namesake_city_keep_the_citys_written_qualifier[True]
+2 failed, 154 deselected, 1 warning in 1.45s
+
+$ git diff --exit-code -- api
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py -k "malformed_report_gets or namesake or listing_needs_parents or malformed_parents_field or report_with_no_parents_list or split_report_carries_pointing"
+GOOD
+.................................................                        [100%]
+49 passed, 107 deselected, 1 warning in 3.46s
+
+2/2 single-site mutations detected. Restored controls exit 0.
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -m pytest -q --tb=line --disable-warnings -p no:cacheprovider api/tests/test_geography_completeness.py api/tests/test_geography_report.py api/tests/test_geography_intent.py api/tests/test_finish.py api/tests/test_execution_isolation.py
+........................................................................ [ 18%]
+........................................................................ [ 37%]
+........................................................................ [ 55%]
+........................................................................ [ 74%]
+........................................................................ [ 93%]
+...........................                                              [100%]
+387 passed, 1 warning in 8.32s
+
+The real-git fixture in a broad implementation run saw the feature head change while running. That non-integration run produced 1 failed, 2601 passed, 34 skipped, 1 warning in 678.82s. Its single failure was test_register_compare_promote_and_the_records_guard_agree_with_real_hashes_and_git. It registered L at b0d9c6b and reported that api/src had changed. The full run is not frozen-head evidence.
+$ python -m pytest -q --tb=line -p no:cacheprovider api/tests/test_metric_compare.py::test_register_compare_promote_and_the_records_guard_agree_with_real_hashes_and_git
+Detached, restored 6e988a3: 1 passed, 1 warning in 15.43s.
+
+$ python -m ruff check api
+All checks passed!
+$ python -m ruff format --check api/src/finish.py api/src/geo.py api/src/geo_level.py api/tests/test_geography_completeness.py api/tests/test_geography_report.py api/tests/test_execution_isolation.py
+6 files already formatted.
+$ python -m mypy api/src
+Success: no issues found in 30 source files.
+$ python scripts/check_budgets.py
+API source 5198/5200 LOC, 30/40 files; largest file 409/410. All budgets met (2 excepted by the owner).
+
+Prior Gate 1 evidence remains byte-identical (SHA256 fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a). The eight failed deterministic rows await independent Gate 1 on final code. AC11 and TC14 retain their existing failed results.
+
