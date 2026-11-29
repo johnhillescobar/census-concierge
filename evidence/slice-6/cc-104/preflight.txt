@@ -1,0 +1,66 @@
+CC-104 preflight, 2026-11-29
+
+feat/cc-104-resume, 0fe60afe85857e40ecfbd6fea8549dde5499d62a. Parents are PR #131 at
+178c158ada53609846598dfd9db92a68ef212854 and main at 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc.
+Commands: git log -1 --format=%P HEAD; git ls-remote origin refs/pull/131/head refs/heads/main.
+The 0fe60af integration contains no change to api/src relative to the historical tested commit
+d72434afed86cc8e038e1a9d0535bb8effff48fa (`git diff --name-only d72434a HEAD -- api/src`).
+The preflight edits are this file and evidence/closure/CC-104.toml only.
+
+uv run python scripts/brief.py preflight CC-104 printed AC1 through AC11, TC1 through TC14, in
+that order. Live criteria SHA-256: a811798490bf546c5cb892853bd26393962891ada440f01df4ae48c82ea9b39d.
+uv run python scripts/jira_fetch.py issue CC-104 --md --comments 18 returned Blocked in CC-3
+and seven comments. gh pr view 131 --json state,isDraft,headRefOid,body,comments returned OPEN,
+draft, 178c158, zero comments. The PR body still describes a pending E2E at 7073bed. The ticket
+closure records the completed November 24 runs and their failures.
+
+Prior owner decisions: the November 22/23 Jira amendments retired the dedicated geography cohort
+in favor of long_tail/trap/core plus deterministic fixtures. A multiply matched place without
+a written state must be refused with candidates, no URL or fetch. Unique places may resolve.
+The owner allowed specified, explained golden refusals and deferred T8 (plan/dataset binding).
+CC-141 subsequently curated ambiguous visible goldens. The November 24 owner comment accepted
+t10 for valid annual ACS1 execution and explicitly left the t09 wrong-table miss unexplained.
+The owner did not excuse all other trap losses or empty long_tail answers. The earlier p95
+waiver identifies the November 9 CC-114 run. budgets.toml records the separate 5,200 LOC cap.
+
+CC-144 owner comment 10994 on November 26 approved edits to 20 ticket descriptions. Its
+snapshot manifest b586fe375a9c511c7e37d8f88e97eec55f9b22a12f95e4fa21c5b39662410e05 includes
+CC-104. Applying closure.criteria_fingerprint to evidence/slice-6/cc-144/snapshots/CC-104.after.json
+returned the live fingerprint above. evidence/slice-6/cc-144/owner-approval.txt records the
+scope of that approval. The CC-104 implementation approval row was absent. The live fingerprint
+and IDs have now been pinned. An owner decision on this implementation preflight supplies the
+date and owner for [[approval]]. No merge or metric waiver follows from the rewrite approval.
+
+uv run python scripts/closure.py check evidence/closure/CC-104.toml --pre-merge on integrated
+HEAD reported 27 problems before this edit: all 23 historical PASS rows stale (14 covered files
+changed since d72434a), AC11/TC14 FAIL, and both lacked a command. The missing commands were
+added; all historical results and tested heads preserved. AC11/TC14 record both historical P
+verdicts FAIL at repeat 3, P=e86882d (frozen code d72434a), B=29c0518. Long_tail P .633/.700
+vs B .692/.675; trap P .704/.722 vs B .796/.778. Post-merge E2E is outstanding. The November
+25 ratified [rule] in evals/metric_protocol.toml judges pooled P against pooled B and L. The
+historical per-P verdicts do not establish the integrated candidate's verdict under that rule.
+
+uv run pytest -q api/tests/test_execution_isolation.py api/tests/test_geography_intent.py
+  api/tests/test_geography_report.py api/tests/test_level_fidelity.py api/tests/test_geography_completeness.py
+  api/tests/test_finish.py api/tests/test_level_repair.py api/tests/test_ask_tools.py
+  api/tests/test_ask_loop.py api/tests/test_guards.py
+Result: 732 passed, one pytest-asyncio deprecation warning. This covered all ten modules cited in
+the deterministic closure rows. The first sandbox run had three temp-directory fixture errors;
+the full rerun with the normal pytest temp directory completed. Fresh per-row closure evidence
+and a reviewer must still pin the final candidate. `scripts/check_invariants.py --base origin/main`
+found 18 regex call sites, delta -37. Before this edit it flagged both missing commands plus legacy
+evidence/slice-6/cc-104-plan.md and evidence/slice-6/cc-104/STATE.md. The current gate counts zero
+chargeable Gate 2 transcripts (`closure.gate2_transcripts`), with historical ones grandfathered.
+After adding the commands, the closure checker reported 25 problems (23 stale and two FAIL).
+Invariants accepted the closure form and reported only the two legacy status/plan files.
+
+The November 24 immediate-refusal rule is recorded at 0291cf2. At integrated HEAD, before the first
+tool ask.py calls incomplete() in finish.py. Its three-second timeout returns None and permits
+the loop to continue. geo.py's _written uses self.states_named() or [], which treats unavailable
+provenance as an empty list. The tests include test_a_report_that_is_late_means_the_loop_runs_as_usual.
+These code facts identify a possible false refusal of a user-qualified shared name and permit
+search before ambiguity is settled. They do not identify the cause of an individual E2E miss.
+
+At handoff, the fresh implement brief requires explicit owner approval of the 25 live criteria.
+The late-report design can be decided within those criteria unless the owner changes the product
+rule. Any metric waiver or change to the release requirements remains an independent owner decision.
