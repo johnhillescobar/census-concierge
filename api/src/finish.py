@@ -310,8 +310,7 @@ async def _check_names(
     level = level_name(intent.parent_level if intent.parents else intent.level)
     if level not in {None, "county", "place"}:
         return None
-    entities = dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED])
-    for entity in sorted(entities, key=lambda n: "," in n):  # check an actually bare leg first
+    for entity in dict.fromkeys((intent.parents or intent.places or named)[:MAX_REPORTED]):
         state = state_of(entity)
         if state and (
             ("," not in entity and level not in {"county", "place"})

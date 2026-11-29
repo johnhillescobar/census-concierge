@@ -689,6 +689,47 @@ async def test_two_separate_resolve_calls_keep_distinct_namesakes(states: tuple[
     assert {g.codes["state"] for g in response.plan.geographies} == {"17", "29"}
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+async def test_a_state_and_its_namesake_city_keep_the_citys_written_qualifier(
+    reverse: bool,
+) -> None:
+    names, levels = ["Washington", "Washington, DC"], ["state", "place"]
+    if reverse:
+        names.reverse()
+        levels.reverse()
+
+    def listing(level: str, parts: dict[str, str], **kwargs: Any) -> list[dict]:
+        rows = [
+            {
+                "name": "Washington city, " + state,
+                "level": "place",
+                "in": "state:" + code,
+                "for": "place:" + place,
+                "geoid": "1600000US" + code + place,
+            }
+            for state, code, place in [
+                ("District of Columbia", "11", "50000"),
+                ("Pennsylvania", "42", "81328"),
+            ]
+        ]
+        return [r for r in rows if parts["state"] == "*" or r["in"] == "state:" + parts["state"]]
+
+    steps = [
+        ("search_tables", {"question": "population"}),
+        ("resolve_geography", {"places": names, "level": None, "levels": levels}),
+        ("build_url", {"table_id": "B01003"}),
+        ("fetch_data", {}),
+    ]
+    response, record, fetched, _ = await _run(
+        "Population",
+        _frame(None, names, parents=names, states_named=["WA", "DC"]),
+        steps=steps,
+        listing=listing,
+    )
+    assert len(set(fetched)) == 2 and not record.geo_status["state_supplied"]
+    assert {g.geoid for g in response.plan.geographies} == {"0400000US53", "1600000US1150000"}
+
+
 async def test_a_report_that_names_a_level_but_no_place_is_a_listing_not_a_refusal() -> None:
     response, record, fetched = await _ask("Population by state", _frame("state", []))
     assert STOPPED not in response.answer

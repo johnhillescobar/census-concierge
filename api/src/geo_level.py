@@ -151,7 +151,8 @@ class GeoIntent(_GeographyFields):
         places = self.parents or self.places
         names = self.named or (places if len(places) == 1 else [])
         qualified = self.qualifiers(entry, names)
-        if None in qualified:  # a bare occurrence still needs a cross-state NAME lookup
+        if None in qualified and None not in self.qualifiers(entry, places or names):
+            # The split attached a state to every occurrence, including a user-named bare leg.
             return []
         return [s for s in self.states_named or [] if state_of(s) in qualified]
 
