@@ -1,7 +1,7 @@
 ticket = "CC-104"
 approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "AC10", "AC11", "TC1", "TC2", "TC3", "TC4", "TC5", "TC6", "TC7", "TC8", "TC9", "TC10", "TC11", "TC12", "TC13", "TC14"]
 approved_sha256 = "a811798490bf546c5cb892853bd26393962891ada440f01df4ae48c82ea9b39d"
-head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7", "AC8", "AC9", "AC10", "TC1", "TC2", "TC3", "TC4", "TC5", "TC6", "TC7", "TC8", "TC9", "TC10", "TC11", "TC12", "TC13", "AC11", "TC14"]
 # Rows are run at `head`. Any later change to api/src or api/tests makes every row stale.
 # 2026-11-22: regenerated for the ticket's AC1-AC11 and TC1-TC14 on the code frozen after Gate 2 (gate2-final.txt, gate2-final-r2.txt: every finding fixed or
@@ -19,304 +19,306 @@ date = "2026-11-29"
 owner = "John Hill Escobar"
 criteria_sha256 = "a811798490bf546c5cb892853bd26393962891ada440f01df4ae48c82ea9b39d"
 
+# 2026-11-29: gate1-r3.txt refreshes deterministic checks at 8b463ba (api/src = cde6398).
+
 [[row]]
 id = "AC1"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_execution_isolation.py api/tests/test_geography_intent.py"
 expected = "structured scope, level, entities and parents decide execution; the question's words are not an input"
-observed = "Fixed-intent outputs held, but the call-boundary witness saw the original question in completeness and in dispatch argument preparation for resolve_geography, build_url and fetch_data. 126 passed, 1 warning in 4.28s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The original question stays out of deterministic inputs in the isolation tests. The two independently named Springfield legs nevertheless collapse onto the same execution place and URL when only one leg had a written qualifier. 127 passed, 1 warning in 10.72s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC2"
 status = "PASS"
 command = "uv run python scripts/check_invariants.py --base origin/main"
 expected = "phrase gates, prose parsers, finish rescans and English rebuilds are gone; exact lookups stay"
-observed = "All invariants held. Removed prose-reader and gate pattern search had no matches in api/src. Regex call sites fell from 55 to 18. Exit 0, invariants held; removed-reader search exit 1. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Static invariants held. The scripted request boundary delivered the original words only to retrieval during execution. All invariants held."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC3"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_geography_report.py api/tests/test_level_fidelity.py api/tests/test_finish.py"
 expected = "loop and report feed one intent (GeoIntent); requested, executed and inferred stay apart; CC-114 checks and the response contract hold"
-observed = "The main loop and report share GeoIntent, but the two-place comparison lost the distinction between a written qualifier for Chicago and an inferred qualifier for Springfield. No state_inferred or ambiguous_place warning appeared. 183 passed, 1 warning in 4.28s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The qualifier for one of two identically named legs was applied to both. The execution record marked state_supplied false and the response supplied no ambiguity warning. 181 passed, 1 warning in 9.52s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC4"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_finish.py api/tests/test_geography_intent.py api/tests/test_level_repair.py"
 expected = "recovery uses complete validated intent or returns what is missing; no national, latest or total fallback; a missing or late report activates no parser"
-observed = "The report containing only an unpublished geography level was accepted after one report attempt. The ordinary loop fetched an unrelated state row before any bounded repair. 169 passed, 1 warning in 3.69s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "A scalar numbered field was silently converted to an empty list. With a required state absent, the split made only one attempt and the loop fetched an unrelated state. 169 passed, 1 warning in 10.73s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC5"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_geography_completeness.py api/tests/test_geography_intent.py"
 expected = "a question must carry what its geography level needs; inferred or hallucinated parents cannot satisfy completeness"
-observed = "For a numbered tract in Cook County, the report named Cook County, Illinois but states_named was empty and given absent. It passed completeness and ran table search after one attempt. 239 passed, 1 warning in 4.82s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The valid numbered-tract control refused a missing state. The malformed numbered field erased that requirement, allowing the execution-supplied state. The repeated-name test also accepted an inferred qualifier. 249 passed, 1 warning in 20.44s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC6"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_finish.py api/tests/test_level_fidelity.py -k \"stands_over_a_one_parent_report or still_repairs_what_the_loop_never or not_covered_by_the_loops_stated_state or resolved_with_every_parent or carries_stands or resolved_again_when_the_loop_stopped or every_county_parent_must_be_carried or successful_state_fetch_still_repairs or two_parent_report_still_overrides or repair_is_kept_when_the_loop_resolved_nothing\""
 expected = "a loop's successful state fetch stands over a one-parent same-state report; repair runs for two or more parents, a county or place parent, a different state, an unmet requested level and no geography"
-observed = "The real scripted loop kept a successful state fetch in one request when the split reported state as the requested level and county as an incidental listing unit. The requested-county test repaired the same state to county:* with two fetches. The repair-boundary mutations failed individually. 11 passed, 108 deselected, 1 warning in 1.77s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Focused state dominance and its exceptions passed for two parents, county and different-state parents, an unmet level and no established geography. 11 passed, 108 deselected, 1 warning in 1.46s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC7"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_level_fidelity.py -k \"refused_first_call or report_never_asked_for or really_asked_for or no_reported_level_a_refused or counts_as_unserved\""
 expected = "a corrected call supersedes a refused invalid-level call; a level the user asked for stays unmet"
-observed = "A corrected refusal produced no stale mismatch or extra repair. A genuinely unserved tract stayed flagged; the county plan and available B17001 table alternative stayed visible, and the scorer rejected the wrong-level answer. 7 passed, 56 deselected, 1 warning in 1.65s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "A corrected execution level cleared the stale refusal while a genuinely requested and unmet level retained its warning. 7 passed, 56 deselected, 1 warning in 2.54s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC8"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_ask_loop.py api/tests/test_guards.py -k \"other_years or report_years or no_release or another_reason or plan_only_never_the_question or report_year_never_replaces or names_the_other_product or fetched_product or agrees_with_the_build or acs1_fallback or default_product or thinned or left_out\""
 expected = "report years and dataset never change a fetch the loop built; a disagreement warns; the rendered URL is the year and dataset fetched; overlapping-vintage warnings stay visible"
-observed = "Focused report-year/product disagreement, overlapping-vintage and loop/HTTP URL checks passed. 15 passed, 181 deselected, 1 warning in 2.48s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Rendered year and dataset followed the built request. The focused tests verified disagreement and overlap warnings. 15 passed, 181 deselected, 1 warning in 2.03s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC9"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_geography_intent.py -k \"user_did_not_write or report_says_the_user_wrote or unique_name_resolves or listing_parent_is_checked or each_comparison_leg or no_state_to_drop or reaches_the_resolver or never_moves or records_that_a_state or records_the_state_the_model or shown_to_the_user or listing_over_several or tracts_in_one_named or shipped_resolver\""
 expected = "a state supplied from model knowledge is recorded as inferred and cannot suppress ambiguity for a place the user did not qualify"
-observed = "The comparison named Springfield bare and Chicago with Illinois. When parents appended IL to both names, the global states_named list accepted the inference. Two places were fetched silently. Bare Springfield in parents produced three ambiguity candidates without a fetch. 23 passed, 85 deselected, 1 warning in 2.11s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "A qualifier correctly scoped to Chicago did not settle bare Springfield. A qualifier written only on a second Springfield did settle the first, with zero warnings and two identical fetched URLs. 23 passed, 85 deselected, 1 warning in 2.50s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC10"
-status = "PASS"
+status = "FAIL"
 command = "uv run pytest -q api/tests/test_geography_completeness.py -k \"no_place or nation or missing_one_place or either_attempt or repaired_table_discovery or matching_several_places or matching_exactly_one_place or candidate_of_an_ambiguous\""
 expected = "ambiguity and incompleteness fail loudly: no selection, URL, rows or fetch, and a message naming what is missing; no national fallback"
-observed = "The comparison and missing-place tests returned no national URL, rows or fetch; the explicit national request still fetched. 14 passed, 117 deselected, 1 warning in 2.61s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The approved no-national comparison cases passed (also TC13). The broader recorded expectation that ambiguity and incompleteness stop before selection or fetch failed in both independent probes. 14 passed, 127 deselected, 1 warning in 3.21s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC1"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_geography_intent.py -k \"listing\""
 expected = "a listing with no historical keyword executes correctly"
-observed = "Structured listing requests used the declared child and parents without relying on a historical listing expression. 16 passed, 92 deselected, 1 warning in 3.10s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The structured listing tests passed for the declared units and parents. 16 passed, 92 deselected, 1 warning in 2.93s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC2"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_execution_isolation.py api/tests/test_geography_intent.py"
 expected = "identical execution under different or absent outer wording"
-observed = "Fixed county intent under neutral wording and the empty string produced identical full responses, including one fetched row. 126 passed, 1 warning in 4.28s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Fixed structured intent produced identical execution under changed and absent outer wording. 127 passed, 1 warning in 10.72s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC3"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_execution_isolation.py api/tests/test_geography_intent.py"
 expected = "a changed structured level changes execution with the wording fixed"
-observed = "Changing only the structured level from county to state changed the URLs with identical wording. 126 passed, 1 warning in 4.28s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Changing the structured level with fixed wording changed the execution URL. 127 passed, 1 warning in 10.72s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC4"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_ask_tools.py api/tests/test_ask_loop.py api/tests/test_geography_completeness.py"
 expected = "comparisons, wildcard parents, ambiguous names and incomplete numeric chains keep their behaviour"
-observed = "The ordinary modules passed, but the multi-place inferred qualifier suppressed ambiguity and the missing-given numbered-tract case ran table search. Both violate the boundary cases in this row. 309 passed, 1 warning in 4.09s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The same-name comparison fetched the same Illinois place twice. A malformed numbered field let an incomplete tract request fetch Wisconsin. Both positive and negative controls are recorded. 319 passed, 1 warning in 30.32s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC5"
-status = "FAIL"
+status = "PASS"
 command = "uv run pytest -q api/tests/test_finish.py api/tests/test_level_repair.py api/tests/test_geography_intent.py"
 expected = "a missing report, an invalid level and finish recovery cannot fall back to prose"
-observed = "Missing reports stopped, but a fully unsupported split level did not enter bounded repair; the loop used an unrelated state and returned data. 169 passed, 1 warning in 5.23s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Missing reports and invalid split levels required bounded repair; valid repaired reports ran and unresolved reports stopped before fetch. These checks and the execution isolation trace showed no prose fallback. 169 passed, 1 warning in 9.26s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC6"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_finish.py::test_a_level_the_loop_stated_and_got_stands_over_a_one_parent_report"
 expected = "the loop's state fetch stands over a same-state single-parent report; no replacement fetch"
-observed = "For the correct state fetch plus a same-state county unit, run_ask produced one resolve, one fetch, one state:48 URL and one row with no warning. 1 passed, 1 warning in 2.67s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "A successful state-level request stood over the same-state single-parent listing without a replacement fetch. 1 passed, 1 warning in 2.11s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC7"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_finish.py api/tests/test_level_fidelity.py -k \"stands_over_a_one_parent_report or still_repairs_what_the_loop_never or not_covered_by_the_loops_stated_state or resolved_with_every_parent or carries_stands or resolved_again_when_the_loop_stopped or every_county_parent_must_be_carried or successful_state_fetch_still_repairs or two_parent_report_still_overrides or repair_is_kept_when_the_loop_resolved_nothing\""
 expected = "each repair boundary independently mutation-checked"
-observed = "Separate mutations removed the exception, accepted two parents, ignored a county parent, ignored a different state, dropped an unmet level, and suppressed repair without any loop geography. Each individual test failed. Another mutation ignored an explicitly requested county after a successful state fetch. 11 passed, 108 deselected, 1 warning in 1.77s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "All repair boundaries passed on the frozen candidate. The unchanged dominance checks retain their individual mutations from gate1-r2.txt. 11 passed, 108 deselected, 1 warning in 1.46s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC8"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_level_fidelity.py -k \"refused_first_call or report_never_asked_for\""
 expected = "a refused invalid-level call then a valid call leaves no geography_level_mismatch and no repair"
-observed = "A refused execution level followed by the corrected call produced no stale level warning or extra repair. 4 passed, 59 deselected, 1 warning in 3.10s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Refused invalid levels superseded by successful corrected calls produced no stale warning or repair. 4 passed, 59 deselected, 1 warning in 2.65s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC9"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_level_fidelity.py -k \"really_asked_for or no_reported_level_a_refused\""
 expected = "a level the user requested stays unmet after an unrelated success; the wrong-level fetch is not answered"
-observed = "A genuine unmet tract produced geography_level_mismatch with a county URL. The available B17001 candidate remained visible and the real scorer with expected tract returned False. 2 passed, 61 deselected, 1 warning in 2.86s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The truly requested level stayed unmet after unrelated success; existing tests retain warning/candidates and verify scoring. 2 passed, 61 deselected, 1 warning in 2.64s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC10"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_ask_loop.py api/tests/test_guards.py -k \"other_years or report_years or no_release or another_reason or plan_only_never_the_question or report_year_never_replaces\""
 expected = "a report year different from the built fetch changes nothing and is warned; the URL keeps the built year"
-observed = "An invented report year did not replace the built year in the fetch or rendered URL, and the mismatch warning was present. 8 passed, 188 deselected, 1 warning in 3.31s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The fetched and rendered year stayed aligned and disagreements were warned. 8 passed, 188 deselected, 1 warning in 2.97s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC11"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_guards.py -k \"names_the_other_product or fetched_product or agrees_with_the_build or acs1_fallback or default_product or thinned or left_out\""
 expected = "a report dataset different from the built fetch changes nothing and is warned; overlapping_vintage stays visible"
-observed = "The built product stayed authoritative when the report disagreed, including the rendered URLs and applicable overlapping-vintage warning. 9 passed, 107 deselected, 1 warning in 2.72s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The executed product remained authoritative, and overlapping vintage warnings remained visible. 9 passed, 107 deselected, 1 warning in 2.20s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC12"
 status = "FAIL"
 command = "uv run pytest -q api/tests/test_geography_intent.py -k \"user_did_not_write or report_says_the_user_wrote or unique_name_resolves or each_comparison_leg or reaches_the_resolver or never_moves or shown_to_the_user or records_the_state_the_model\""
 expected = "an unqualified shared name stays ambiguous when the model supplies a state; candidates and the warning appear and no inferred-state fetch is accepted"
-observed = "An inferred Illinois qualifier silently selected Springfield when the separate Chicago leg explicitly named Illinois. The bare-parent control returned three ambiguity candidates and made no request. 14 passed, 94 deselected, 1 warning in 2.90s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "The bare-name control produced three ambiguity candidates and zero fetches. When both execution legs carried IL and only one same-named user entity did, the response returned two identical place:72000 URLs and no warning. 14 passed, 94 deselected, 1 warning in 3.38s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "TC13"
 status = "PASS"
 command = "uv run pytest -q api/tests/test_geography_completeness.py -k \"no_place or nation or missing_one_place or either_attempt or repaired_table_discovery\""
 expected = "a comparison with no named geography returns no URL, rows or implicit national fetch"
-observed = "Reports naming no geography produced no rows, URL or national request. The explicit national positive control fetched. 11 passed, 120 deselected, 1 warning in 2.71s. See Gate 1 scripted probes and mutation output."
-evidence = [{ path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }]
-tested_head = "64986b71a4317b87c65fbfdc4b1d175947f9e98b"
+observed = "Comparisons missing their required geography returned no national request. The explicit national control ran. 11 passed, 130 deselected, 1 warning in 2.40s."
+evidence = [{ path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }]
+tested_head = "8b463ba48bc2a38e18db16e78cc6ee7ba70ead4a"
 affects = ["api/src", "api/tests"]
 new_tests = true
-mutation = { path = "evidence/slice-6/cc-104/gate1-r2.txt", sha256 = "d1f5c4fb2ad79e486b79d27fe87967f39ae43d543bf3bb093eb89fd1ea33e44e" }
-reviewer = "Gate 1 independent verification: evidence/slice-6/cc-104/gate1-r2.txt; frozen-head Gate 2 pending."
+mutation = { path = "evidence/slice-6/cc-104/gate1-r3.txt", sha256 = "fee9f72f0f6a6500ef02ab9d043be6e48d8fd473c15d477d6754d66bf80b067a" }
+reviewer = "Independent Gate 1 at 8b463ba. See the row result, request-path probes and mutation output in gate1-r3.txt."
 
 [[row]]
 id = "AC11"
