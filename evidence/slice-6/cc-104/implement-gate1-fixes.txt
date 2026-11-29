@@ -1,0 +1,329 @@
+CC-104 implementation follow-up to Gate 1, 2026-11-29.
+Tested implementation commit cde6398d6cdd506111b39078be8ecc6823c64d48. Base 5afc8ac.
+Mutations applied one at a time in the feature worktree and restored to the frozen bytes each time.
+
+Unmodified implementation
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch api/tests/test_geography_completeness.py::test_a_report_may_use_a_published_level_outside_the_common_aliases api/tests/test_geography_completeness.py::test_a_numbered_report_retries_missing_parent_provenance api/tests/test_geography_intent.py::test_a_numbered_tract_without_parent_provenance_stops_before_search api/tests/test_geography_report.py::test_a_county_the_model_remembers_cannot_complete_a_numbered_tract api/tests/test_geography_report.py::test_a_numbered_tract_with_an_inferred_state_still_lacks_its_state api/tests/test_geography_completeness.py::test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name api/tests/test_geography_completeness.py::test_a_multiplace_report_without_entity_provenance_needs_repair api/tests/test_geography_intent.py::test_the_shipped_resolver_reads_the_states_the_report_says_the_question_wrote api/tests/test_geography_completeness.py::test_a_multi_parent_listing_report_carries_parents_unit_and_frame api/tests/test_geography_completeness.py::test_one_parent_is_a_listing_and_still_a_frame
+.................                                                        [100%]
+17 passed, 1 warning in 2.96s
+
+Expose original words on the execution record
+api\src\ask.py
+- original, record.question = record.question or question, ""
++ original, record.question = record.question or question, question
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert {'completenes...one, ''), ...} == {'search_tabl...one, ''), ...}
+      
+      Omitting 3 identical items, use -vv to show
+      Differing items:
+      {'recovery': 'population of Harris County, Texas'} != {'recovery': ''}
+      {'completeness': 'population of Harris County, Texas'} != {'completeness': ''}
+      {'search_tables': ('population of Harris County, Texas', 'population of Harris County, Texas')} != {'search_tables': ('population of Harris County, Texas', '')}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_execution_isolation.py:120: AssertionError: assert {'completenes...one, ''), ...} == {'search_tabl...one, ''), ...}
+=========================== short test summary info ===========================
+FAILED api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution
+1 failed, 1 warning in 1.48s
+
+Send the retrieval wording to every tool
+api\src\ask.py
+- if tool.name == "search_tables" and original and isinstance(call.get("args"), dict):
++ if original and isinstance(call.get("args"), dict):
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert {'completenes...as', ''), ...} == {'search_tabl...one, ''), ...}
+      
+      Omitting 3 identical items, use -vv to show
+      Differing items:
+      {'build_url': ('population of Harris County, Texas', '')} != {'build_url': (None, '')}
+      {'resolve_geography': ('population of Harris County, Texas', '')} != {'resolve_geography': (None, '')}
+      {'fetch_data': ('population of Harris County, Texas', '')} != {'fetch_data': (None, '')}
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_execution_isolation.py:120: AssertionError: assert {'completenes...as', ''), ...} == {'search_tabl...one, ''), ...}
+=========================== short test summary info ===========================
+FAILED api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution
+1 failed, 1 warning in 1.34s
+
+Accept every reported geography level
+api\src\finish.py
+- if found.level is None or level in {*LEVELS.values(), "us"}:
++ if True:
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:491: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:491: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:491: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:491: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch[False-unpublished level]
+FAILED api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch[False-5]
+FAILED api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch[True-unpublished level]
+FAILED api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch[True-5]
+4 failed, 1 warning in 2.25s
+
+Refuse even a published nonalias level
+api\src\geo.py
+- return any(entry.name == level for entry in entries)
++ return False
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_a_report_may_use_a_published_level_outside_the_common_aliases
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert ([1, 1] == [1]
+      
+      Left contains one more item: 1
+      Use -v to get more diff)
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:518: assert ([1, 1] == [1]
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_report_may_use_a_published_level_outside_the_common_aliases
+1 failed, 1 warning in 2.21s
+
+Invent a complete given chain when provenance is missing
+api\src\finish.py
+- given=found["given"] if isinstance(found.get("given"), list) else None,
++ given=found["given"] if isinstance(found.get("given"), list) else ["state", "county"],
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_a_numbered_report_retries_missing_parent_provenance
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:506: assert 1 == 2
+E   assert 1 == 2
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:506: assert 1 == 2
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_numbered_report_retries_missing_parent_provenance[given0]
+FAILED api/tests/test_geography_completeness.py::test_a_numbered_report_retries_missing_parent_provenance[given1]
+2 failed, 1 warning in 2.57s
+
+Invent a complete given chain when provenance is missing
+api\src\finish.py
+- given=found["given"] if isinstance(found.get("given"), list) else None,
++ given=found["given"] if isinstance(found.get("given"), list) else ["state", "county"],
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_intent.py::test_a_numbered_tract_without_parent_provenance_stops_before_search
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (not [{'tool': 'search_tables', 'ms': 24.8, 'ok': True}])
+     +  where [{'tool': 'search_tables', 'ms': 24.8, 'ok': True}] = ExecutionRecord(pool=[{'table_id': 'B17001', 'title': 'Poverty Status in the Past 12 Months', 'universe': 'Population ...w_overlapping_acs5=False, override=None, table_facts=None, published_vintages=None, retained_urls=[], retained_legs=[]).timings
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_intent.py:457: AssertionError: assert (not [{'tool': 'search_tables', 'ms': 24.8, 'ok': True}])
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_intent.py::test_a_numbered_tract_without_parent_provenance_stops_before_search
+1 failed, 1 warning in 1.50s
+
+Treat inferred parents on a numbered report as explicit
+api\src\finish.py
+- have = {lv for g in intent.given or [] if (lv := level_name(g)) in _ORDER}
++ have = {"state", "county"}
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_report.py::test_a_county_the_model_remembers_cannot_complete_a_numbered_tract
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (not [{'tool': 'search_tables', 'ms': 16.4, 'ok': True}])
+     +  where [{'tool': 'search_tables', 'ms': 16.4, 'ok': True}] = ExecutionRecord(pool=[{'table_id': 'B17001', 'title': 'Poverty Status in the Past 12 Months', 'universe': 'Population ...w_overlapping_acs5=False, override=None, table_facts=None, published_vintages=None, retained_urls=[], retained_legs=[]).timings
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:182: AssertionError: assert (not [{'tool': 'search_tables', 'ms': 16.4, 'ok': True}])
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_county_the_model_remembers_cannot_complete_a_numbered_tract
+1 failed, 1 warning in 1.21s
+
+Treat inferred parents on a numbered report as explicit
+api\src\finish.py
+- have = {lv for g in intent.given or [] if (lv := level_name(g)) in _ORDER}
++ have = {"state", "county"}
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_report.py::test_a_numbered_tract_with_an_inferred_state_still_lacks_its_state
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert (not [{'tool': 'search_tables', 'ms': 20.6, 'ok': True}])
+     +  where [{'tool': 'search_tables', 'ms': 20.6, 'ok': True}] = ExecutionRecord(pool=[{'table_id': 'B17001', 'title': 'Poverty Status in the Past 12 Months', 'universe': 'Population ...w_overlapping_acs5=False, override=None, table_facts=None, published_vintages=None, retained_urls=[], retained_legs=[]).timings
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_report.py:334: AssertionError: assert (not [{'tool': 'search_tables', 'ms': 20.6, 'ok': True}])
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_report.py::test_a_numbered_tract_with_an_inferred_state_still_lacks_its_state[named0-numbered0]
+1 failed, 1 warning in 1.62s
+
+Share written qualifiers between unrelated entities
+api\src\geo_level.py
+- return [s for s in self.states_named or [] if state_of(s) in qualified]
++ return self.states_named or []
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name
+FF                                                                       [100%]
+================================== FAILURES ===================================
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+E   StopIteration
+
+The above exception was the direct cause of the following exception:
+E   RuntimeError: coroutine raised StopIteration
+C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py:691: RuntimeError: coroutine raised StopIteration
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name[False]
+FAILED api/tests/test_geography_completeness.py::test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name[True]
+2 failed, 1 warning in 2.20s
+
+Accept an aggregate state without a named entity in a comparison
+api\src\finish.py
+- if not named and len(names) > 1 and found.get("states_named") and any("," in n for n in names):
++ if False:
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_a_multiplace_report_without_entity_provenance_needs_repair
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   assert (1 == 2)
+     +  where 1 = len([1])
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:530: assert (1 == 2)
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_multiplace_report_without_entity_provenance_needs_repair
+1 failed, 1 warning in 1.24s
+
+Bind the production resolver to global state provenance
+api\src\ask.py
+- states_named=record.intent.states_for,
++ states_named=lambda entry: record.intent.states_named,
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_intent.py::test_the_shipped_resolver_reads_the_states_the_report_says_the_question_wrote
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert None == []
+     +  where None = <function default_tools.<locals>.<lambda> at 0x000001A3B13ED580>('Springfield, IL')
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_intent.py:758: AssertionError: assert None == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_intent.py::test_the_shipped_resolver_reads_the_states_the_report_says_the_question_wrote
+1 failed, 1 warning in 1.53s
+
+Copy execution parents into the reported user-named identifiers
+api\src\finish.py
+-         named=named,
++         named=named or names,
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_a_multi_parent_listing_report_carries_parents_unit_and_frame
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ['Dane County...y, Wisconsin'] == []
+      
+      Left contains 2 more items, first extra item: 'Dane County, Wisconsin'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:808: AssertionError: assert ['Dane County...y, Wisconsin'] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_a_multi_parent_listing_report_carries_parents_unit_and_frame
+1 failed, 1 warning in 2.44s
+
+Copy execution parents into the reported user-named identifiers
+api\src\finish.py
+-         named=named,
++         named=named or names,
+GOOD
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_geography_completeness.py::test_one_parent_is_a_listing_and_still_a_frame
+F                                                                        [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ['Dane County, Wisconsin'] == []
+      
+      Left contains one more item: 'Dane County, Wisconsin'
+      Use -v to get more diff
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-104-resume\api\tests\test_geography_completeness.py:857: AssertionError: assert ['Dane County, Wisconsin'] == []
+=========================== short test summary info ===========================
+FAILED api/tests/test_geography_completeness.py::test_one_parent_is_a_listing_and_still_a_frame
+1 failed, 1 warning in 1.16s
+
+Restored implementation
+$ python -m pytest -q --disable-warnings --tb=line -p no:cacheprovider api/tests/test_execution_isolation.py::test_original_wording_reaches_retrieval_only_during_execution api/tests/test_geography_completeness.py::test_an_invalid_report_level_requires_a_valid_repair_before_fetch api/tests/test_geography_completeness.py::test_a_report_may_use_a_published_level_outside_the_common_aliases api/tests/test_geography_completeness.py::test_a_numbered_report_retries_missing_parent_provenance api/tests/test_geography_intent.py::test_a_numbered_tract_without_parent_provenance_stops_before_search api/tests/test_geography_report.py::test_a_county_the_model_remembers_cannot_complete_a_numbered_tract api/tests/test_geography_report.py::test_a_numbered_tract_with_an_inferred_state_still_lacks_its_state api/tests/test_geography_completeness.py::test_a_qualifier_written_for_another_entity_cannot_settle_a_shared_name api/tests/test_geography_completeness.py::test_a_multiplace_report_without_entity_provenance_needs_repair api/tests/test_geography_intent.py::test_the_shipped_resolver_reads_the_states_the_report_says_the_question_wrote api/tests/test_geography_completeness.py::test_a_multi_parent_listing_report_carries_parents_unit_and_frame api/tests/test_geography_completeness.py::test_one_parent_is_a_listing_and_still_a_frame
+.................                                                        [100%]
+17 passed, 1 warning in 2.55s
+
+Implementation and verification
+Branch feat/cc-104-resume. Entry 67161f0. The fresh implementation brief and both status commands identified In Progress, AC1?AC11 / TC1?TC14 and the November 29 owner fingerprint a811798490bf546c5cb892853bd26393962891ada440f01df4ae48c82ea9b39d. The frozen decisions and the November 22 and 24 amendments remain in evidence/closure/CC-104.toml. Gate 1 at 64986b7 recorded four defects; the closure checker rejected the failed rows. The next permitted phase was implementation of those findings. No sealed items or E2E transcripts were opened.
+
+The first-turn completeness check, tool argument preparation and recovery now run without the original question on their execution record. Retrieval receives the original query, and the response receives it after execution. The report uses only the state associated with each named entity. Missing numbered parent provenance and invalid levels retry before table search. The rare-level positive control uses the resolver's metadata. Thirteen isolated mutant/test invocations across ten independent changes failed as intended. The same 17 unmodified cases passed before and after mutation.
+
+The original full-directory lint failure on the historical live_probe.py was reproducible (multiple imports, unused os, import order and long lines). The actual probe source now passes the repository's ordinary checks. An initial candidate moved a regex into metadata.py and failed the per-file regex invariant despite an unchanged repository total. The final candidate uses the existing Census table-family match for race iterations.
+
+Final clean CI checkout .worktrees/cc104-fix-ci at cde6398d6cdd506111b39078be8ecc6823c64d48, tree 86922ad463ff89f6f27a72719ef3088676d0c566. git status --short printed nothing. Windows 3.12.12, uv sync --frozen installed the repository lock. Source checks below used that checkout's .venv/Scripts/python.exe and ruff.exe. npm ci installed 258 packages; its audit advisory count was six. No dependency was changed.
+
+$ ruff check .
+All checks passed!
+$ ruff format --check .
+320 files already formatted
+$ python -m mypy api/src
+Success: no issues found in 30 source files
+$ python scripts/generate_client.py --check
+packages/client is up to date.
+$ python scripts/check_budgets.py --structural-only
+BUDGETS
+
+  ok    api src LOC               5199 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1063 <= 1200
+  ok    doc lines                 1816 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+$ python scripts/check_invariants.py --base 5afc8ac
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 17 (base 55, delta -38)
+
+All invariants held.
+$ python scripts/check_budgets.py
+All budgets met (2 excepted by the owner). Committed scoreboard: p95 20.197s (exception CC-140), selector@1 0.425 (exception CC-149), retriever@10 0.9, answered rate 0.7, synthetic alignment 0.544. This checks the committed snapshot and is not a new E2E measurement.
+$ python scripts/closure.py check evidence/closure/CC-104.toml --pre-merge --head cde6398
+CLOSURE BLOCKED: 25 problem(s). This implementation does not certify rows. Gate 1 must rerun on this frozen implementation; cold Gate 2 and measured AC11/TC14 are outstanding.
+
+$ npm --prefix web test
+Test Files 9 passed (9); Tests 112 passed (112).
+$ npm --prefix web run typecheck
+tsc --noEmit exited 0.
+$ git status --short
+No output in the detached checkout. HEAD remained cde6398d6cdd506111b39078be8ecc6823c64d48.
+
+Full repository CI, clean GitHub-hosted checkout with PostgreSQL 16, at the identical implementation commit:
+https://github.com/johnhillescobar/census-concierge/actions/runs/46322394468
+pytest -q -m "not integration": 2641 passed, 1 warning in 46.16s.
+The hosted lint, format, types, web tests and typecheck, generated client, structural budgets, invariants and quality scoreboard all passed. The sole failed CI step was the still-open per-ticket closure check. No local PostgreSQL service was available. The duplicate local full-suite run was interrupted after the hosted DB-backed suite completed. Temporary-directory access for local client generation required ordinary Windows permissions, and its rerun passed. The earlier red repository lint at abc60fb (run 46318963581) no longer reproduces.
