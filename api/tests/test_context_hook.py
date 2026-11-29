@@ -275,6 +275,61 @@ def test_the_first_denial_already_names_the_fallback_to_a_session_that_needs_it(
         assert (f"`{ctx.GATE2_FALLBACK}`" in decision["permissionDecisionReason"]) is named
 
 
+@pytest.mark.parametrize("end", ["\n", ""])
+def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+) -> None:
+    path = tmp_path / "t.jsonl"
+    path.write_bytes((json.dumps(said(OPUS)) + end).encode())
+    assert ctx.caller_model(str(path)) == OPUS
+    decision = gate(capsys, COLD, str(path))
+    assert decision is not None and decision["permissionDecision"] == "deny"
+
+
+def tail_of(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: list[str], tail: int
+) -> list[str]:
+    """newest_rows of a transcript of these rows, oldest first, read with TAIL set to tail."""
+    path = tmp_path / "t.jsonl"
+    path.write_bytes("".join(row + "\n" for row in rows).encode())
+    monkeypatch.setattr(ctx, "TAIL", tail)
+    return ctx.newest_rows(str(path))
+
+
+def test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, last = json.dumps(said(OPUS)), json.dumps({"type": "user"})
+    rows = tail_of(tmp_path, monkeypatch, [first, last], len(first) + len(last) + 2)
+    assert rows == ["", last, first]
+
+
+@pytest.mark.parametrize(("over", "kept"), [(1, True), (2, False)])
+def test_a_transcript_just_over_tail_drops_its_first_row_only_once_the_read_cuts_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int, kept: bool
+) -> None:
+    # one byte over: the read starts at byte 0, so the first row is whole; two over: it is cut
+    first, last = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+    size = len(first) + len(last) + 2
+    rows = tail_of(tmp_path, monkeypatch, [first, last], size - over)
+    assert rows == (["", last, first] if kept else ["", last])
+
+
+def test_a_window_that_starts_inside_a_row_drops_that_rows_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+    # the window holds the last 5 bytes of the older row, its newline, and the newest row
+    assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 7) == ["", newest]
+
+
+def test_a_window_that_starts_on_a_row_keeps_that_whole_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older, newest = json.dumps(said(SONNET)), json.dumps(said(OPUS))
+    assert tail_of(tmp_path, monkeypatch, [older, newest], len(newest) + 1) == ["", newest]
+
+
 def test_a_row_holding_a_unicode_line_separator_is_still_one_row(tmp_path: Path) -> None:
     newest = {"message": {"model": OPUS, "usage": {"input_tokens": 7}, "text": "a\u2028b\x85c"}}
     path = tmp_path / "t.jsonl"

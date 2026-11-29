@@ -79,9 +79,13 @@ def newest_rows(transcript: object) -> list[str]:
     try:
         with open(transcript, "rb") as handle:
             handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - TAIL))
+            # one byte before the window, so its first row runs to the first newline: the rest
+            # of a cut row, or nothing when the window starts on a row. From byte 0 all are whole.
+            start = max(0, handle.tell() - TAIL - 1)
+            handle.seek(start)
             # split on the newline only: a row may hold U+2028 or U+0085 unescaped
-            return handle.read().decode("utf-8", "replace").split("\n")[:0:-1]
+            rows = handle.read().decode("utf-8", "replace").split("\n")
+            return rows[:0:-1] if start else rows[::-1]
     except OSError:
         return []
 
