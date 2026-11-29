@@ -782,16 +782,24 @@ def test_every_rule_file_names_the_bug_pass_the_delegation_table_and_the_brief_n
 
 
 def test_the_guardrail_on_ticket_state_excepts_the_closure_file_the_playbook_enforces() -> None:
-    enforced = [
-        token
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    command = ["scripts/closure.py", "check"]
+    enforced = {
+        words[2]
         for span in backticked(RUN_SLICE_MD.read_text("utf-8"))
-        for token in span.split()
-        if token.startswith("evidence/closure/")
-    ]
-    assert enforced == ["evidence/closure/<KEY>.toml"], enforced
+        if (words := span.split())[:2] == command and len(words) > 2
+    }
+    assert len(enforced) == 1, enforced
+    tables = set(re.findall(r"^\s+\[\[(\w+)\]\]", closure.__doc__ or "", re.MULTILINE))
+    assert "amendment" in tables and "approval" in tables, tables
     rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
     guard = bullet(rule, "ticket state")
-    assert enforced[0] in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+    path = enforced.pop()
+    assert path in backticked(guard) and "scripts/closure.py" in backticked(guard), guard
+    for table in tables:
+        assert re.search(rf"\b{table}s?\b", guard), (table, guard)
 
 
 def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
