@@ -144,7 +144,7 @@ def test_a_one_line_transcript_keeps_its_row_and_a_same_model_review_is_denied(
 ) -> None:
     path = tmp_path / "t.jsonl"
     path.write_bytes((json.dumps(said(OPUS)) + end).encode())
-    assert ctx.caller_model(str(path)) == OPUS
+    assert gate2.caller_model(str(path)) == OPUS
     decision = gate(capsys, COLD, str(path))
     assert decision is not None and decision["permissionDecision"] == "deny"
 
@@ -155,8 +155,8 @@ def tail_of(
     """newest_rows of a transcript of these rows, oldest first, read with TAIL set to tail."""
     path = tmp_path / "t.jsonl"
     path.write_bytes("".join(row + "\n" for row in rows).encode())
-    monkeypatch.setattr(ctx, "TAIL", tail)
-    return ctx.newest_rows(str(path))
+    monkeypatch.setattr(gate2, "TAIL", tail)
+    return gate2.newest_rows(str(path))
 
 
 def test_a_transcript_of_exactly_tail_bytes_keeps_its_first_row(
