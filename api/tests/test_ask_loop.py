@@ -1142,8 +1142,7 @@ async def test_answer_is_not_left_as_a_raw_tool_failure_after_recovery() -> None
 
     response = await run_ask(question, complete=complete, tools=tools, record=record)
     assert response.rows
-    assert response.answer != "build_url failed twice"
-    assert not response.answer.endswith("failed twice")
+    assert "build_url failed twice" not in response.answer
 
 
 async def test_answer_stays_a_visible_failure_when_recovery_also_fails() -> None:

@@ -454,13 +454,14 @@ async def test_a_name_matching_exactly_one_place_resolves_without_its_state() ->
 
 async def test_a_repaired_table_discovery_report_allows_search() -> None:
     steps = [("search_tables", {"question": "which table has median rent"})]
-    response, record, fetched, _ = await _run(
+    response, record, fetched, calls = await _run(
         "Which table has median rent?",
         EMPTY_REPORT,
         steps=steps,
         repaired_report=_frame(None, [], asks_for="tables"),
     )
-    assert response.answer == "done"  # nothing was built or fetched, and nothing was attempted
+    assert len(calls) == 2
+    assert [item["tool"] for item in record.timings] == ["search_tables"]
     assert fetched == [] and response.urls == []
 
 
