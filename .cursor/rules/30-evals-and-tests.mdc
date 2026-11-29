@@ -14,7 +14,7 @@ globs: api/tests/**,evals/**,scripts/**
 Slice 0 gates three numbers from `make eval`:
 
 - **retriever `@10`** — expected table in `search()`'s raw top-10 pool (long_tail).
-- **selector `@1`** — generative pick correct after rerank over that pool (long_tail).
+- **selector `@1`** — generative pick correct after rerank over the `POOL_DEPTH` (30) pool (long_tail).
 - **`synthetic_alignment`** — mean cosine from each generated question to its
   table's semantic document (600-question sample). Catches off-topic generation;
   rank-1 `synthetic_self_retrieval` (~45%) is diagnostic only.
