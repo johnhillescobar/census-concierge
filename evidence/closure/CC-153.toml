@@ -15,24 +15,51 @@ criteria_sha256 = "8400e1580233625866db79a36a81667c21aa5595906f0466d36a00508ab33
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "(C7) CLAUDE.md and .cursor/rules/40-census-domain.mdc say one county or place by its number, the state, agreeing with docs/requirements.md, docs/ask-path.md and finish._NEEDS; a place by name or by a self-identifying code (GEOID) unaffected; git diff origin/main -- api/src empty"
+observed = "CLAUDE.md Geography and 40-census-domain.mdc level-complete bullet say 'one county or place by its number' (the state), as docs/requirements.md:24 and docs/ask-path.md:121 and _NEEDS[(county|place, True)] = ('state',); (county|place, False) absent from _NEEDS (by name needs nothing; asserted since 8f5bba9); git diff origin/main -- api/src | wc -l = 0. Mutations GOOD: M1 CLAUDE.md to origin/main, M2 CLAUDE.md 'by number' without 'its', M3/M4 the .mdc likewise, M5 ('place', True) removed, M6 it needs state and county, M7 ('place', False) added (gate1.txt rounds A and B). full check recipe at bf0ef3a: every line exit 0, pytest 2473 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, api/src regex delta +0 (check.txt); test_process.py 96 passed (gate1.txt)"
+evidence = [{ path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }, { path = "evidence/cc-153/check.txt", sha256 = "bd9c2b3539a4a1859413d00f107e77843807e220d7c3fa63e6104313d08beb35" }]
+tested_head = "bf0ef3a86d066c83dc034b1e7e3c84c9f0a64c6a"
+affects = ["CLAUDE.md", ".cursor/rules/40-census-domain.mdc", "api/src/finish.py", "docs/requirements.md", "docs/ask-path.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }
+reviewer = "pending Gate 2"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "(C9) CLAUDE.md (definition of done and slice-workflow E2E lines), .cursor/rules/00-guardrails.mdc (definition of done and 'E2E before and after merge') and run-slice.md state one rule: 'done means a user got an answer' for a change touching closure.E2E_PATHS; a change touching none owes neither the pre-PR make demo nor the post-merge E2E; DESIGN.md, PLAN.md and review-pr.md unchanged"
+observed = "CLAUDE.md Definition of done, 00-guardrails.mdc Definition of done and run-slice.md section 6 state the closure.E2E_PATHS rule and 'owes neither the pre-PR `make demo` nor the post-merge E2E'; CLAUDE.md slice workflow '**E2E** when owed' and 'post-merge E2E, when owed, precedes closure' (asserted since 8f5bba9); 00-guardrails 'E2E before and after merge when owed'; the rule files' path lists equal closure.E2E_PATHS as sets (bf0ef3a). git diff --stat origin/main -- .claude/DESIGN.md .claude/PLAN.md docs/playbooks/review-pr.md empty. Mutations GOOD: M10-M15 each host line reverted, M16-M18 and M22 a path removed from E2E_PATHS, M23 a directory added to it, M19/M20 a doc listing a path closure does not name, M24/M25 a doc dropping one; M20 and M22 were BAD at 1f792d7 and fixed in bf0ef3a (gate1.txt). full check recipe at bf0ef3a: every line exit 0, pytest 2473 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, api/src regex delta +0 (check.txt); test_process.py 96 passed (gate1.txt)"
+evidence = [{ path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }, { path = "evidence/cc-153/check.txt", sha256 = "bd9c2b3539a4a1859413d00f107e77843807e220d7c3fa63e6104313d08beb35" }]
+tested_head = "bf0ef3a86d066c83dc034b1e7e3c84c9f0a64c6a"
+affects = ["CLAUDE.md", ".cursor/rules/00-guardrails.mdc", "docs/playbooks/run-slice.md", "scripts/closure.py", ".claude/DESIGN.md", ".claude/PLAN.md", "docs/playbooks/review-pr.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }
+reviewer = "pending Gate 2"
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_process.py -q'
 expected = "one test per contradiction in api/tests/test_process.py reads every host's entry files stating the rule (CLAUDE.md, AGENTS.md, matching .cursor/rules/*.mdc, any .claude/skills or .agents/skills restatement) and fails when one disagrees; each mutation-checked by reverting one host's file"
+observed = "one test per contradiction (C7: test_every_host_gives_a_numbered_place_..., C9: test_every_host_owes_e2e_only_...) reads CLAUDE.md, the matching .cursor/rules/*.mdc, run-slice.md, and scans every prescriptive doc (AGENTS.md, .claude/skills and .agents/skills SKILL.md, .cursor/commands, catalogs) for the old wording, case-folded since 1f792d7. Mutations GOOD reverting one host at a time: Claude Code (M1, M2, M10-M12, M8b, M21), Cursor (M3, M4, M13, M14, M20, M25), Codex (M8 AGENTS.md, M9 and M21b .agents/skills); M8 was BAD at 8f5bba9 (capitalised restatement; output overwritten, noted in gate1.txt) and fixed in 1f792d7. Round B at bf0ef3a: 27 mutations, GOOD 27, BAD 0. full check recipe at bf0ef3a: every line exit 0, pytest 2473 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, api/src regex delta +0 (check.txt); test_process.py 96 passed (gate1.txt)"
+evidence = [{ path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }, { path = "evidence/cc-153/check.txt", sha256 = "bd9c2b3539a4a1859413d00f107e77843807e220d7c3fa63e6104313d08beb35" }]
+tested_head = "bf0ef3a86d066c83dc034b1e7e3c84c9f0a64c6a"
+affects = ["AGENTS.md", "CLAUDE.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/40-census-domain.mdc", ".claude/skills", ".agents/skills", "docs/playbooks/run-slice.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }
+reviewer = "pending Gate 2"
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/check_budgets.py --structural-only'
 expected = "prescriptive docs end at or under 1820 lines (1820 at pre-flight, 181014c); budgets.toml untouched"
+observed = "check_budgets.py --structural-only at bf0ef3a: doc lines 1820 <= 1820, all budgets met; git diff --stat origin/main -- budgets.toml empty; check_invariants --base origin/main 'budget increases' ok (check.txt)"
+evidence = [{ path = "evidence/cc-153/check.txt", sha256 = "bd9c2b3539a4a1859413d00f107e77843807e220d7c3fa63e6104313d08beb35" }, { path = "evidence/cc-153/gate1.txt", sha256 = "5c888a7d84a1f9aa8ac9da8cfb9e9701facdf8a87fe7d35020df63769e12486f" }]
+tested_head = "bf0ef3a86d066c83dc034b1e7e3c84c9f0a64c6a"
+affects = ["budgets.toml", "AGENTS.md", "CLAUDE.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/40-census-domain.mdc", "docs/playbooks/run-slice.md"]
+new_tests = false
+reviewer = "pending Gate 2"
