@@ -839,6 +839,9 @@ def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_co
     from src.finish import _NEEDS
 
     assert _NEEDS[("county", True)] == _NEEDS[("place", True)] == ("state",), _NEEDS
+    # Only the bare number: a county or place by name (or by a GEOID, which goes in `named`) needs
+    # nothing from _NEEDS, so the rule files' "by its number" must not grow into "a place needs".
+    assert ("county", False) not in _NEEDS and ("place", False) not in _NEEDS, _NEEDS
     census = (ROOT / ".cursor" / "rules" / "40-census-domain.mdc").read_text("utf-8")
     sites = {
         "CLAUDE.md": flat(section(claude_md(), "## Geography is level-complete")),
@@ -871,7 +874,8 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
         named = text.split("`closure.E2E_PATHS`", 1)[1].split(E2E_EXEMPTION, 1)[0]
         for path in backticked(named):
             assert any(e.startswith(path) for e in closure.E2E_PATHS), (site, path)
-    assert "**E2E** when owed" in flat(section(claude_md(), "## Slice workflow"))
+    workflow = flat(section(claude_md(), "## Slice workflow"))
+    assert "**E2E** when owed" in workflow and "post-merge E2E, when owed, precedes" in workflow
     assert "E2E before and after merge when owed" in flat(guardrails)
     for rel, text in prescriptive_docs().items():
         assert "or run-harness file owes none" not in flat(text), rel
