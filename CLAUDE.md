@@ -61,7 +61,7 @@ Also non-negotiable in every answer that returns data:
 
 A question must carry what Census requires for the geography **level** it asks about, at the
 minimum for that kind of question: every tract or block group in a state needs the state; one
-county or place by number needs the state; one tract by number needs state and county; one
+county or place by its number needs the state; one tract by number needs state and county; one
 block group by number needs state, county and tract. A code such as a tract number identifies nothing
 without its parents. A place name several states share with no state the user wrote (Springfield,
 Cook County; a state the model adds is not the user's), or a question whose level is unclear, carries

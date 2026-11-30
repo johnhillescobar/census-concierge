@@ -845,7 +845,8 @@ def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_co
         "40-census-domain.mdc": bullet(section(census, "## Geography"), "level-complete"),
     }
     for site, text in sites.items():
-        assert "one county or place by number" in text, (site, text)
+        assert "one county or place by its number" in text, (site, text)
+        assert "county or place by number" not in text, (site, text)
     for rel, text in prescriptive_docs().items():
         assert "one county by number" not in flat(text), rel
 
