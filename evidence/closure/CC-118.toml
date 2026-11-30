@@ -9,6 +9,9 @@ required = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3", "TC4", "TC5"
 # Fix phase 2026-11-29 at 4ff7b58 (evidence/cc-118/fix.txt): F1, F2, F4, F5, F7 fixed, 9 mutations GOOD;
 # F6 not fixed (breaker semantics), F3 owner-pending. Every row re-pointed to 4ff7b58. Web lines and
 # generate_client --check run green; the full pytest run was stopped at ~25% (memory reap) and is owed.
+# Fix round 2 2026-11-29 at 6a1be7b (evidence/cc-118/fix-2.txt), owner decisions: F3 fixed under AC3
+# (a fitting retry keeps the warning and the refused URL), F6 fixed (over-limit refusal only);
+# 10 mutations GOOD. Every row re-pointed to 6a1be7b; the full pytest run is still owed.
 approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3", "TC4", "TC5"]
 approved_sha256 = "5e6f24f32e1117603dd6b29624f49fb921f0882c06f6bcb629a56dbaec776c24"
 
@@ -23,8 +26,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py -q -m integration'
 expected = "24 estimates (NAME, GEO_ID + 48 E/M = 50 get variables): build_url ok=True and fetch_data returns rows, HTTP 200, live ACS5 (pre-flight probe: 200 at 2023 and 2024)"
 observed = "live ACS5 2024 Harris County: 24 estimates build ok=True, get=50, fetch_data ok, HTTP 200 with rows; the counting wrapper on fetch._census_get saw exactly one request of 50 get columns (live.txt, test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five PASSED). Mutation live-guard-removed GOOD (gate1.txt). Fix 4ff7b58: live test now fetches after the 25-estimate build (sent stays [50]) and Census returns 400 for that get=52 URL; M8, M9 killed by that assertion (fix.txt)"
-evidence = [{ path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/src/fetch.py", "api/tests/test_ask_tools.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -36,8 +39,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
 expected = "25 or more estimates: build_url ok=False, detail names the requested count, the limit 50 and the maximum 24 estimates; no Census HTTP call is made for it (counting fake); mutation: guard removed -> test fails"
 observed = "25 and 30 estimates: ok=False, detail names the count (25/30), get columns (52/62), limit 50 and maximum 24, and is the tool message content; /ask loop with a counting http_get: zero requests for the 25-estimate build, even when the model then calls fetch_data, and finish_tools fetches no default URL; live: the 25 build sends nothing. Mutations guard-removed, off-by-one, detail-without-limit, model-reads-url-not-detail, max-estimates-wrong, failed-url-becomes-record-url, finish-fallback-restored, live-guard-removed GOOD. check recipe at d2381bd (check.txt): ruff, format, mypy exit 0; pytest (not integration) 2486 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, regex delta +0; check_budgets all met; web lines and generate_client --check NOT RUN (npm ci EBUSY, environment; diff touches no web/packages/contract)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/src/ask.py", "api/src/finish.py", "api/tests/test_ask_tools.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -48,12 +51,12 @@ id = "AC3"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
 expected = "the failed BuildUrlResult carries the key-redacted over-limit URL, and the /ask response shows it in urls with a limit warning (code per owner Q2); never in record.url, never silently dropped"
-observed = "fix 4ff7b58: the over-limit URL is shown beside earlier fetch legs (urls widths [12, 62]), at every compared place and at a repaired listing's new parents, and the answer keeps table_id, universe and plan (fix.txt, mutations M1-M7 GOOD). Gate 1: the failed BuildUrlResult carries the over-limit URL (52/62 get columns, no key=); /ask response: urls holds that one redacted URL, rows empty, record.url None, warnings carry variable_limit_exceeded exactly once; a later 24-estimate build clears it. Mutations url-dropped-on-failure, retained-url-not-kept, failed-url-becomes-record-url, limit-detail-never-set, limit-detail-not-cleared, warning-unregistered GOOD (gate1.txt). check recipe at d2381bd (check.txt): ruff, format, mypy exit 0; pytest (not integration) 2486 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, regex delta +0; check_budgets all met; web lines and generate_client --check NOT RUN (npm ci EBUSY, environment; diff touches no web/packages/contract)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
-affects = ["api/src/tools.py", "api/src/ask.py", "api/src/guards.py", "api/src/fetch.py", "api/src/contract.py", "docs/requirements.md", "api/tests/test_ask_tools.py", "api/tests/test_ask_loop.py"]
+observed = "fix round 2 6a1be7b (fix-2.txt): after a refused 30-estimate build and a fitting 24-estimate retry, the fetched get=50 URL is the only URL sent, response.urls shows it and the refused get=62 URL (both key-redacted), variable_limit_exceeded stays (once) and its detail states the refused 30 estimates / 62 get variables and the 24 estimates delivered; finish repair rebuilds still run after a fitting retry; mutations M10-M15 GOOD. An over-limit refusal always reaches the model (F6a) and a pinned over-limit plan ends after two build_url calls with table, plan, refused URL and warning (F6b), M16-M19 GOOD. fix 4ff7b58: the over-limit URL is shown beside earlier fetch legs (urls widths [12, 62]), at every compared place and at a repaired listing's new parents, and the answer keeps table_id, universe and plan (fix.txt, mutations M1-M7 GOOD). Gate 1: the failed BuildUrlResult carries the over-limit URL (52/62 get columns, no key=); /ask response: urls holds that one redacted URL, rows empty, record.url None, warnings carry variable_limit_exceeded exactly once; (Gate 1, superseded by the owner F3 decision: a later 24-estimate build cleared it). Mutations url-dropped-on-failure, retained-url-not-kept, failed-url-becomes-record-url, limit-detail-never-set, limit-detail-not-cleared, warning-unregistered GOOD (gate1.txt). check recipe at d2381bd (check.txt): ruff, format, mypy exit 0; pytest (not integration) 2486 passed, 34 skipped, 8 xfailed; check_invariants --base origin/main all held, regex delta +0; check_budgets all met; web lines and generate_client --check NOT RUN (npm ci EBUSY, environment; diff touches no web/packages/contract)"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
+affects = ["api/src/tools.py", "api/src/ask.py", "api/src/guards.py", "api/src/fetch.py", "api/src/contract.py", "api/src/finish.py", "docs/requirements.md", "docs/ask-path.md", "api/tests/test_ask_tools.py", "api/tests/test_ask_loop.py"]
 new_tests = true
-mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
+mutation = { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }
 reviewer = "pending Gate 2"
 
 [[row]]
@@ -62,8 +65,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py -q'
 expected = "the count is the unique get columns after normalisation and E/M pairing (NAME, GEO_ID, each E and its M once), not the length of the requested list: 24 E + 24 M explicit, 24 M only, and 24 E listed twice all count 50 and succeed"
 observed = "24 E + 24 M explicit, 24 M only, 24 E listed twice and 24 bare suffixes each send 50 unique get columns and succeed. Mutations count-normalized-as-pairs (kills e-and-m, m-only), count-raw-request (kills e-and-m, e-twice), off-by-one and guard-fires-always (all four) GOOD (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/tests/test_ask_tools.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -74,9 +77,9 @@ id = "AC5"
 status = "PASS"
 command = 'uv run python scripts/check_budgets.py --structural-only'
 expected = "all budgets met with budgets.toml absent from git diff --stat origin/main...HEAD; ask.py <= 410 LOC (410 at pre-flight), doc lines <= 1820 (1820 at pre-flight); check_invariants --base origin/main exit 0, regex delta +0"
-observed = "check_budgets --structural-only all met: api LOC 5056/5200, largest file 409/410 (ask.py), doc lines 1820/1820, web 3350/3350; full check_budgets all met (2 pre-existing owner exceptions); git diff --stat origin/main...HEAD -- budgets.toml empty; check_invariants --base origin/main all held incl. budget increases, regex delta +0 (check.txt). ask._how_differs rewrite (the ask.py line offset) is equivalent to the old condition over all 343 first-letter triples; collapsed-table tests 7 passed (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+observed = "fix round 2 6a1be7b (fix-2.txt): check_budgets all met, api LOC 5072/5200, largest file 410/410 (contract.py, untouched), ask.py 408/410, doc lines 1820/1820, budgets.toml unchanged, check_invariants --base origin/main all held, regex delta +0. Gate 1: check_budgets --structural-only all met: api LOC 5056/5200, largest file 409/410 (ask.py), doc lines 1820/1820, web 3350/3350; full check_budgets all met (2 pre-existing owner exceptions); git diff --stat origin/main...HEAD -- budgets.toml empty; check_invariants --base origin/main all held incl. budget increases, regex delta +0 (check.txt). ask._how_differs rewrite (the ask.py line offset) is equivalent to the old condition over all 343 first-letter triples; collapsed-table tests 7 passed (gate1.txt)"
+evidence = [{ path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["budgets.toml", "api/src/ask.py", "docs/requirements.md", "docs/ask-path.md"]
 new_tests = false
 reviewer = "pending Gate 2"
@@ -87,8 +90,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py -q -m integration'
 expected = "happy path: 24 estimates, get=50, live HTTP 200 with rows (same live run as AC1)"
 observed = "same live run as AC1: 24 estimates, get=50, HTTP 200 with rows (live.txt); mutation live-guard-removed GOOD (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/live.txt", sha256 = "5036ea8c4839496a35401fb2a5cb3e62a94319ea3118328cbf2e9ce7f8fdc885" }, { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/src/fetch.py", "api/tests/test_ask_tools.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -100,8 +103,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py -q'
 expected = "12 E plus 12 M of different estimates requested explicitly -> 24 unique pairs, get=50, ok=True; 12 E + 12 M of the same 12 -> get=26, ok=True; 12 E + 13 M -> get=52, ok=False (reading per owner Q5)"
 observed = "12 E + 12 other M: get=50 ok=True; 12 E + their own 12 M: get=26 ok=True; 12 E + 13 other M: get=52 ok=False (test_explicit_margins_count_as_estimate_pairs). Mutations off-by-one and count-normalized-as-pairs (other-m), guard-fires-always (own-m), guard-removed (thirteen) GOOD (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/tests/test_ask_tools.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -113,8 +116,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py -q'
 expected = "a second table (B15003, 25 estimates) with all 25 estimates -> ok=False with the same limit detail; its 24 -> ok=True (live probe: B15003 get=52 -> 400, get=50 -> 200)"
 observed = "B15003 with all 25 estimates: ok=False, get=52, detail names 25, 52, 50, 24; its first 24: ok=True, get=50. Mutations guard-removed, off-by-one, url-dropped-on-failure, detail-without-limit, max-estimates-wrong GOOD (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/tests/test_ask_tools.py"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -126,8 +129,8 @@ status = "PASS"
 command = 'uv run pytest api/tests -q'
 expected = "regression: a 1-variable request still builds NAME,GEO_ID,E,M with ok=True and its URL unchanged; the CC-100-cited tests (test_ask_loop.py, test_ask_tools.py, test_chart.py, test_plan_override.py) pass unchanged (owner Q4: no runnable CC-100 list exists in the repo)"
 observed = "1-variable build: ok=True, URL exactly get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48 (test_one_variable_request_is_unchanged_by_the_limit; mutation guard-fires-always GOOD); the CC-100-cited test files are unchanged except appended tests and pass: test_ask_tools.py + test_ask_loop.py 212 passed (gate1.txt), full suite 2486 passed (check.txt)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/check.txt", sha256 = "a4a496f5e1dca31d7526ae9114d9f244393dfcbea567bc6aa3c0644d3d1e50ec" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
 affects = ["api/src/tools.py", "api/src/ask.py", "api/tests"]
 new_tests = true
 mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
@@ -137,11 +140,11 @@ reviewer = "pending Gate 2"
 id = "TC5"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
-expected = "30 estimates: the tool message the model reads states the limit 50 and the maximum 24; a scripted loop that retries with 24 gets ok=True and a fetch; the over-limit attempt itself is never fetched"
-observed = "scripted loop: 30 estimates -> the tool output the model reads contains 30, 62, 50 and 24; retry with 24 -> one fetch of get=50, rows returned, response URL get=50, no variable_limit_exceeded; the 30 attempt is never fetched. Mutations guard-removed, off-by-one, detail-without-limit, model-reads-url-not-detail, max-estimates-wrong, limit-detail-not-cleared GOOD (gate1.txt)"
-evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }]
-tested_head = "4ff7b589e53b33915593f91548a50c6db896e513"
-affects = ["api/src/tools.py", "api/src/ask.py", "api/tests/test_ask_loop.py"]
+expected = "30 estimates: the tool message the model reads states the limit 50 and the maximum 24; a scripted loop that retries with 24 gets ok=True and a fetch; the over-limit attempt itself is never fetched; the answer keeps variable_limit_exceeded (refused and delivered counts) and shows the refused URL beside the fetched one (owner F3 decision 2026-11-29)"
+observed = "fix round 2 6a1be7b: scripted loop: 30 estimates -> the tool output the model reads contains 30, 62, 50 and 24; retry with 24 -> one fetch of get=50 (sent [50]), rows returned, response urls widths [50, 62] with no key=, variable_limit_exceeded once with detail numbers 30, 62, 50 and 24 twice (maximum, delivered); the 30 attempt is never fetched; mutations M10-M13, M19 GOOD (fix-2.txt). The refusal reaches the model even after an earlier build failure of another kind (M16 GOOD). Gate 1: Mutations guard-removed, off-by-one, detail-without-limit, model-reads-url-not-detail, max-estimates-wrong, limit-detail-not-cleared GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }, { path = "evidence/cc-118/fix.txt", sha256 = "2e098bfac7072898fc450c1900b4d482748925653fd267dd5130f98fcd198141" }, { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }]
+tested_head = "6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5"
+affects = ["api/src/tools.py", "api/src/ask.py", "api/src/guards.py", "api/tests/test_ask_loop.py"]
 new_tests = true
-mutation = { path = "evidence/cc-118/gate1.txt", sha256 = "fdd113f8bce970bb91d67507c8dfadb110cb22e3999fbbaf54f796123ab40909" }
+mutation = { path = "evidence/cc-118/fix-2.txt", sha256 = "bdefafd1a3fedfe9e903b4cc552a73f74d01908a6ce27d4afab48fb499568ccf" }
 reviewer = "pending Gate 2"
