@@ -184,20 +184,21 @@ class ResultPlan(BaseModel):
 
 
 def plan_from_record(record: Any) -> ResultPlan:
-    fetch = getattr(record, "fetch", None)
-    url = getattr(record, "url", None) or getattr(record, "limit_url", None)  # over the get limit
+    fetch, url = getattr(record, "fetch", None), getattr(record, "url", None)
+    # nothing built: the latest refusal's table, vintage and places, no variables (a strip edit)
+    refused = None if url else (getattr(record, "refusals", None) or [None])[-1]
+    built = url or getattr(refused, "url", None)
     table, suffixes = url.estimate_table() if url is not None else ("", [])
     if fetch is not None:
         years = list(fetch.attempted_years)
         requested = list(fetch.requested_years)
     else:
-        years = [url.year] if url is not None else []
-        requested = years
-    geos = list(getattr(record, "geographies", None) or [])
+        years = requested = [built.year] if built is not None else []
+    geos = list(getattr(refused, "places", None) or getattr(record, "geographies", None) or [])
     status = getattr(record, "geo_status", None) or {}
-    if status.get("compare"):
+    if status.get("compare") and refused is None:
         geos = geos[: int(status.get("compare_count") or 0)]
-    dataset = str(getattr(fetch, "dataset", "") or "") or (url.dataset if url else "")
+    dataset = str(getattr(fetch, "dataset", "") or "") or (built.dataset if built else "")
     vintages = getattr(record, "vintages", None) or []
     table_id = str(getattr(record, "table_id", "") or table)
     dataset = dataset or (vintages[0][0] if vintages else "acs5")
@@ -372,7 +373,7 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str = Field(description="Natural-language answer.")
-    urls: list[str] = Field(description="Key-redacted Census API URLs, one per attempted request.")
+    urls: list[str] = Field(description="Key-redacted Census URLs: each attempted, then refused.")
     requested_years: list[int] = Field(description="Years asked of fetch_data.")
     attempted_years: list[int] = Field(description="Vintages a Census request was issued for.")
     succeeded_years: list[int] = Field(description="Attempted vintages that returned rows.")

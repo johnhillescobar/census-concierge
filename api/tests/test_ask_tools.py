@@ -2274,7 +2274,7 @@ async def test_one_variable_request_is_unchanged_by_the_limit() -> None:
 
 
 @pytest.mark.integration
-async def test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five(
+async def test_live_census_serves_24_estimates_and_answers_400_to_the_25_the_loop_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     key = os.environ.get("CENSUS_API_KEY")
@@ -2302,6 +2302,7 @@ async def test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty
             assert record.fetch.status_code == 200
             assert record.rows
     assert sent == [50]  # fetch_data ran after the 25-estimate build and sent nothing
-    assert record.url is None and record.limit_url is not None
-    status, _payload = live_get(record.limit_url.with_key(key))  # Census itself refuses 52
-    assert (len(_get_columns(str(record.limit_url))), status) == (52, 400)
+    refused = record.refusals[-1].url
+    assert record.url is None and refused is not None
+    status, _payload = live_get(refused.with_key(key))  # outside the loop: Census refuses 52
+    assert (len(_get_columns(str(refused))), status) == (52, 400)

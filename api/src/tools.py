@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
@@ -104,6 +105,8 @@ class BuildUrlResult(ToolResult):
     vintage: int
     detail: str
     universe: str = ""
+    estimates: int = 0
+    get_count: int = 0  # NAME, GEO_ID and every E/M sent; over GET_LIMIT it is a Refusal
 
 
 UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks can be dropped
@@ -111,6 +114,42 @@ MAX_TOPIC = 200  # a measure phrase; longer text is the model pasting the questi
 SHOWN = 10  # the selector reads POOL_DEPTH; the answer lists its pick plus the best-ranked rest
 GET_LIMIT = 50  # Census rejects a `get` of more entries; NAME and GEO_ID count, for/in do not
 MAX_ESTIMATES = (GET_LIMIT - 2) // 2  # 24: each estimate travels with its margin
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A build_url over the get limit: shown at its URLs, never fetched (variable_limit_exceeded)"""
+
+    estimates: int
+    get_count: int
+    url: CensusURL | None = None  # as built; `urls` are what fetch_data would have sent
+    urls: tuple[str, ...] = ()
+    places: tuple[GeoSpec, ...] = ()
+    table_id: str = ""
+    universe: str = ""
+    limit: int = GET_LIMIT
+    maximum: int = MAX_ESTIMATES
+
+    @classmethod
+    def of(
+        cls, built: BuildUrlResult, places: list[GeoSpec], geos: list[GeoSpec]
+    ) -> Refusal | None:
+        """None within the limit. A comparison is shown at its places, anything else as built."""
+        if built.get_count <= GET_LIMIT:
+            return None
+        url = CensusURL(built.url)
+        urls = [str(url.with_geography(spec.for_spec, spec.in_spec)) for spec in places]
+        named = tuple(places or geos), built.table_id, built.universe
+        return cls(built.estimates, built.get_count, url, tuple(urls or [str(url)]), *named)
+
+    @property
+    def detail(self) -> str:
+        return (
+            f"{self.estimates} estimates need {self.get_count} get variables (NAME, GEO_ID and "
+            f"each margin); Census allows {self.limit}: request at most {self.maximum} estimates"
+        )
+
+
 DescribeTable = Callable[[str], dict[str, Any] | None]
 SearchFn = Callable[[str, int], list[str]]
 SelectFn = Callable[[str, list[dict[str, Any]]], str]
@@ -329,13 +368,9 @@ class BuildUrlTool(BaseTool):
         if in_clause:
             query += f"&in={in_clause}"
         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
-        detail = ""
-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
-            estimates = sum(1 for column in paired if column.endswith("E"))
-            detail = (
-                f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
-                f"margin); Census allows {GET_LIMIT}: request at most {MAX_ESTIMATES} estimates"
-            )
+        estimates = sum(1 for column in paired if column.endswith("E"))
+        over = len(get_cols) > GET_LIMIT  # failed, but the URL is kept to show; never fetched
+        detail = Refusal(estimates, len(get_cols)).detail if over else ""
         result = BuildUrlResult(
             ok=not detail,
             url=str(url),
@@ -345,5 +380,7 @@ class BuildUrlTool(BaseTool):
             vintage=year,
             detail=detail,
             universe=str(facts.get("universe") or ""),
+            estimates=estimates,
+            get_count=len(get_cols),
         )
         return detail or str(url), result

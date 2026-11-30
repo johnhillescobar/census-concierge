@@ -392,8 +392,8 @@ async def finish_tools(
             and record.geographies
             and (not record.url or redo)
             and status.get("nested") is not False
-            # never a default URL in place of one over the get limit (variable_limit_exceeded)
-            and (record.url is not None or not getattr(record, "limit_detail", ""))
+            # no default URL for a refused one (variable_limit_exceeded) unless a build succeeded
+            and (getattr(record, "built_table", "") or not getattr(record, "refusals", []))
         ):
             args = {"table_id": table}
             if wants_acs1(question):

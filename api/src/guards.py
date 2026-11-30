@@ -417,15 +417,6 @@ def finish_aggregation(
     return warnings, combine_additive(rows)[1], extra, compared
 
 
-def variable_limit_exceeded(record: GuardRecord) -> AskWarning | None:
-    detail = str(getattr(record, "limit_detail", "") or "")
-    url = getattr(record, "url", None)
-    if detail and url is not None:  # a fitting retry answered: say what was cut
-        delivered = len(url.estimate_table()[1])
-        detail = f"Refused, never fetched: {detail}. This answer delivers {delivered} estimates"
-    return AskWarning(code="variable_limit_exceeded", detail=detail) if detail else None
-
-
 def evaluate(record: GuardRecord) -> list[AskWarning]:
     warnings: list[AskWarning] = []
     for guard in (
@@ -445,9 +436,10 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
         geography_not_nested,
         geography_level_mismatch,
         geography_level_unverified,
-        variable_limit_exceeded,
     ):
         warning = guard(record)
         if warning is not None:
             warnings.append(warning)
+    for refused in getattr(record, "refusals", []):  # each with its own numbers
+        warnings.append(AskWarning(code="variable_limit_exceeded", detail=refused.detail))
     return warnings

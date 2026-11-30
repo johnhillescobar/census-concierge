@@ -1690,7 +1690,10 @@ async def test_finish_searches_the_dataset_the_question_asks_for() -> None:
 
 def _limit_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
     suffixes = [f"{i:03d}E" for i in range(1, 50)]
-    facts = {"universe": "Total population", "variables": suffixes}
+    facts = {
+        "B01001": {"universe": "Total population", "variables": suffixes},
+        "B19013": {"universe": "Households", "variables": ["001E"]},
+    }
     record.pool = [{"table_id": "B01001", "universe": "Total population", "members": []}]
     record.geography = _harris()
     record.geographies = [_harris()]
@@ -1703,9 +1706,9 @@ def _limit_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
 
     return {
         "build_url": BuildUrlTool(
-            allowed_tables=lambda: {"B01001"},
+            allowed_tables=lambda: set(facts),
             latest_vintage=lambda dataset: 2024,
-            table_facts=lambda dataset, year, table_id: facts if table_id == "B01001" else None,
+            table_facts=lambda dataset, year, table_id: facts.get(table_id),
             last_geography=lambda: record.geography,
             allowed_geographies=lambda: {
                 (geo.for_spec, geo.in_spec, geo.dataset) for geo in record.geographies
@@ -1808,20 +1811,29 @@ async def test_model_reads_the_limit_and_retries_with_fewer_estimates() -> None:
     assert len(limit) == 1
     numbers = "".join(c if c.isdigit() else " " for c in limit[0].detail).split()
     assert {"30", "62", "50"} <= set(numbers)  # refused: 30 estimates, 62 get variables
-    assert numbers.count("24") == 2  # the maximum, and the 24 estimates delivered
+    assert numbers.count("24") == 1  # the maximum; no delivered count is claimed
 
 
-async def test_a_repair_rebuild_still_runs_after_a_fitting_retry() -> None:
-    record = ExecutionRecord(question="age by sex, 1-year")
-    tools = _limit_tools(record, [])
+async def test_a_geography_repair_after_a_fitting_retry_rebuilds_and_keeps_rows() -> None:
+    record = ExecutionRecord(question="1-year ACS age by sex in Harris County")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = _geo_tool()
+    record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
     for call_id, count in (("1", 30), ("2", 20)):
         variables = [f"B01001_{i:03d}E" for i in range(1, count + 1)]
         args = {"table_id": "B01001", "variables": variables}
         await dispatch(tools["build_url"], {"id": call_id, "args": args}, record)
-    assert record.url is not None and record.limit_detail
-    await finish_tools(dispatch, {"build_url": tools["build_url"]}, record, None)
-    # the acs1 repair rebuilds the fitting URL as it would without an earlier refusal
-    assert [t["tool"] for t in record.timings] == ["build_url"] * 3
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {}}, record)
+    await finish_tools(dispatch, tools, record, None)  # the acs1 repair re-resolves geography
+    response = assemble("", record)
+    tail = [t["tool"] for t in record.timings][-3:]
+    assert tail == ["resolve_geography", "build_url", "fetch_data"]
+    assert [urlsplit(url).path for url in sent] == ["/data/2024/acs/acs5", "/data/2024/acs/acs1"]
+    assert response.rows
+    assert (response.table_id, response.universe) == ("B01001", "Total population")
+    assert _widths(response.urls)[-1] == 62
+    assert [w.code for w in response.warnings].count("variable_limit_exceeded") == 1
 
 
 def _widths(urls: list[str]) -> list[int]:
@@ -1838,16 +1850,48 @@ def _scripted(queue: list[dict[str, Any]]) -> Any:
     return complete
 
 
-async def test_over_limit_answer_names_its_table_universe_and_plan() -> None:
+_FETCH = {"content": "", "tool_calls": [{"id": "f", "name": "fetch_data", "args": {}}]}
+
+
+async def test_over_limit_answer_names_its_table_and_a_plan_without_variables() -> None:
     record = ExecutionRecord()
     tools = _limit_tools(record, [])
     queue = [_build_call("1", 30), {"content": "Here is the age breakdown.", "tool_calls": []}]
     response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
     assert response.rows == []
     assert (response.table_id, response.universe) == ("B01001", "Total population")
-    assert response.plan.table_id == "B01001"
-    assert response.plan.variables == [f"B01001_{i:03d}E" for i in range(1, 31)]
+    plan = response.plan
+    assert (plan.table_id, plan.variables, plan.years, plan.dataset) == (
+        "B01001",
+        [],
+        [2024],
+        "acs5",
+    )
+    assert [geo.for_spec for geo in plan.geographies] == ["county:201"]
     assert "B01001" not in [alternative.table_id for alternative in response.alternatives]
+
+
+async def test_a_plan_strip_resubmission_of_an_over_limit_answer_lets_the_model_pick() -> None:
+    record = ExecutionRecord()
+    queue = [_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]
+    first = await run_ask(
+        "age by sex", complete=_scripted(queue), tools=_limit_tools(record, []), record=record
+    )
+    edited = ResultPlan.model_validate(
+        {**first.plan.model_dump(), "years": [2023], "requested_years": [2023]}
+    )
+    again, sent = ExecutionRecord(), []
+    queue = [_build_call("2", 24), dict(_FETCH), {"content": "Here it is.", "tool_calls": []}]
+    response = await run_ask(
+        "age by sex",
+        complete=_scripted(queue),
+        tools=_limit_tools(again, sent),
+        record=again,
+        override=edited,
+    )
+    assert _widths(sent) == [50]
+    assert response.rows and response.plan.years == [2023]
+    assert "variable_limit_exceeded" not in [warning.code for warning in response.warnings]
 
 
 async def test_over_limit_url_is_shown_beside_an_earlier_fetch() -> None:
@@ -1862,8 +1906,9 @@ async def test_over_limit_url_is_shown_beside_an_earlier_fetch() -> None:
     ]
     response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
     assert queue == []
-    assert _widths(sent) == [12]
-    assert _widths(response.urls) == [12, 62]
+    # a build succeeded, so finish_tools rebuilds its default as it would without the refusal
+    assert _widths(sent) == [12, 4]
+    assert _widths(response.urls) == [12, 4, 62]
     assert all("key=" not in url for url in response.urls)
     assert "variable_limit_exceeded" in [warning.code for warning in response.warnings]
 
@@ -1885,7 +1930,23 @@ async def test_over_limit_comparison_shows_its_url_at_every_place() -> None:
     assert shown == ["county:201", "county:113"]
 
 
-async def test_repaired_listing_shows_the_over_limit_url_at_the_new_parents() -> None:
+async def test_over_limit_url_outside_a_comparison_is_shown_as_built() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    dallas = _harris(name="Dallas County, Texas", geoid="0500000US48113", for_spec="county:113")
+    record.geographies = [_harris(), dallas]
+    record.geo_status = {"legal": True, "nested": True, "compare": False}
+    call = _build_call("1", 30)
+    call["tool_calls"][0]["args"].update(for_spec="county:113", in_spec="state:48")
+    queue = [call, {"content": "Too many.", "tool_calls": []}]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    assert [parse_qs(urlsplit(url).query)["for"][0] for url in response.urls] == ["county:113"]
+    response = assemble("", record)  # assembling again neither stores nor re-fans the refusal
+    assert record.retained_urls == []
+    assert [parse_qs(urlsplit(url).query)["for"][0] for url in response.urls] == ["county:113"]
+
+
+async def test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default() -> None:
     record = ExecutionRecord(question="age by sex for counties in two states")
     sent: list[str] = []
     tools = _limit_tools(record, sent)
@@ -1912,10 +1973,29 @@ async def test_repaired_listing_shows_the_over_limit_url_at_the_new_parents() ->
     await finish_tools(repair, tools, record, split())
     response = assemble("", record)
     assert sent == []
-    assert [parse_qs(urlsplit(url).query)["in"][0] for url in response.urls] == [
-        "state:01",
-        "state:02",
+    assert [t["tool"] for t in record.timings] == ["build_url"]
+    assert [parse_qs(urlsplit(url).query)["in"][0] for url in response.urls] == ["state:26"]
+    assert [geo.in_spec for geo in response.plan.geographies] == ["state:26"]  # the refusal's
+
+
+async def test_an_answer_from_another_table_keeps_its_table_beside_the_refusal() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    other = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    queue = [
+        _build_call("1", 30),
+        {"content": "", "tool_calls": [{"id": "2", "name": "build_url", "args": other}]},
+        dict(_FETCH),
+        {"content": "Here it is.", "tool_calls": []},
     ]
+    response = await run_ask("income", complete=_scripted(queue), tools=tools, record=record)
+    assert (response.table_id, response.universe) == ("B19013", "Households")
+    assert (response.plan.table_id, response.plan.variables) == ("B19013", ["B19013_001E"])
+    assert _widths(sent) == [4]
+    assert _widths(response.urls) == [4, 62]
+    limit = [w for w in response.warnings if w.code == "variable_limit_exceeded"]
+    assert [w.detail for w in limit] == [record.refusals[0].detail]
 
 
 async def test_limit_warning_survives_a_later_build_failure_of_another_kind() -> None:
@@ -1934,27 +2014,46 @@ async def test_limit_warning_survives_a_later_build_failure_of_another_kind() ->
     assert sent == []
     assert [t["tool"] for t in record.timings] == ["build_url", "build_url"]
     assert _widths(response.urls) == [62]
+    assert (response.table_id, response.plan.table_id) == ("B01001", "B01001")
     assert "variable_limit_exceeded" in [warning.code for warning in response.warnings]
 
 
-async def test_over_limit_refusal_reaches_the_model_after_a_failure_of_another_kind() -> None:
+async def test_an_over_limit_refusal_is_an_ordinary_build_url_strike() -> None:
     record = ExecutionRecord(question="age by sex")
-    sent: list[str] = []
-    tools = _limit_tools(record, sent)
+    tools = _limit_tools(record, [])
     unknown = {"id": "1", "args": {"table_id": "B01001", "variables": ["B01001_999E"]}}
     await dispatch(tools["build_url"], unknown, record)
     variables = [f"B01001_{i:03d}E" for i in range(1, 31)]
     over = {"id": "2", "args": {"table_id": "B01001", "variables": variables}}
-    out = await dispatch(tools["build_url"], over, record)  # no RuntimeError: the model reads it
-    numbers = "".join(c if c.isdigit() else " " for c in out).split()
-    assert {"30", "62", "50", "24"} <= set(numbers)
+    with pytest.raises(RuntimeError):  # the second consecutive failure, whatever its kind
+        await dispatch(tools["build_url"], over, record)
     assert [t["ok"] for t in record.timings] == [False, False]
-    fits = {"id": "3", "args": {"table_id": "B01001", "variables": variables[:24]}}
-    await dispatch(tools["build_url"], fits, record)
-    assert record.url is not None and sent == []
+    assert [(r.estimates, r.get_count, r.limit, r.maximum) for r in record.refusals] == [
+        (30, 62, 50, 24)
+    ]
 
 
-async def test_a_pinned_over_limit_plan_ends_the_run_with_its_table_plan_url_and_warning() -> None:
+async def test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuilds() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    queue = [
+        _build_call("1", 30),
+        _build_call("2", 24),
+        dict(_FETCH),
+        _build_call("4", 30),  # the same refused URL again, not consecutively
+        _build_call("5", 24),
+        dict(_FETCH),
+        {"content": "Here it is.", "tool_calls": []},
+    ]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    assert queue == []
+    assert _widths(sent) == [50, 50]
+    assert response.rows
+    assert [w.code for w in response.warnings].count("variable_limit_exceeded") == 2
+
+
+async def test_a_pinned_over_limit_plan_ends_the_run_with_a_warning_per_refusal() -> None:
     record = ExecutionRecord()
     sent: list[str] = []
     tools = _limit_tools(record, sent)
@@ -1967,6 +2066,6 @@ async def test_a_pinned_over_limit_plan_ends_the_run_with_its_table_plan_url_and
     assert [t["tool"] for t in record.timings] == ["build_url", "build_url"]
     assert sent == []
     assert _widths(response.urls) == [62]
-    assert (response.table_id, response.plan.variables) == ("B01001", variables)
+    assert (response.table_id, response.plan.variables) == ("B01001", [])
     codes = [warning.code for warning in response.warnings]
-    assert codes.count("variable_limit_exceeded") == 1
+    assert codes.count("variable_limit_exceeded") == 2

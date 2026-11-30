@@ -93,15 +93,10 @@ _SERIES = (
 )
 
 
-def _limit_urls(record: Any) -> list[str]:
-    """The over-limit URL at each planned place, as fetch_data would have fanned it out."""
-    url = getattr(record, "limit_url", None)
-    if url is None:
-        return []
-    status = getattr(record, "geo_status", None) or {}
-    geos = list(getattr(record, "geographies", None) or [])
-    specs = geos[: int(status.get("compare_count") or 0)] if status.get("compare") else geos[:1]
-    return [str(url.with_geography(spec.for_spec, spec.in_spec)) for spec in specs] or [str(url)]
+def compared(record: Any) -> list[GeoSpec]:
+    """The places fetch_data fans one URL out to: a comparison's, else none (sent as built)."""
+    status, geos = record.geo_status or {}, record.geographies
+    return geos[: int(status.get("compare_count") or 0)] if status.get("compare") else []
 
 
 def series_from_record(record: Any) -> dict[str, Any]:
@@ -118,7 +113,8 @@ def series_from_record(record: Any) -> dict[str, Any]:
         if built and not years["legs"] and str(built) not in urls:
             urls.append(str(built))
         years["legs"] = list(record.retained_legs)
-    urls += [url for url in _limit_urls(record) if url not in urls]
+    refused = [url for refusal in getattr(record, "refusals", []) for url in refusal.urls]
+    urls = [*urls, *(url for url in dict.fromkeys(refused) if url not in urls)]  # never fetched
     return {"urls": [str(CensusURL(url)) for url in urls if url], **years}
 
 

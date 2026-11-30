@@ -30,7 +30,7 @@ from src.contract import (
     rows_with_geoid,
     take_chart,
 )
-from src.fetch import FetchDataResult, FetchDataTool, clear_series, series_from_record
+from src.fetch import FetchDataResult, FetchDataTool, clear_series, compared, series_from_record
 from src.finish import degraded_answer, finish_tools, incomplete, split_beside
 from src.geo import ResolveGeographyTool, track_geo_query
 from src.geo_level import geo_status, note_intent
@@ -38,7 +38,7 @@ from src.geo_list import list_census_names
 from src.guards import finish_aggregation, response_pool, selected_hit
 from src.prompts import system_prompt
 from src.retrieval.metadata import family_id
-from src.tools import BuildUrlResult, BuildUrlTool, SearchTablesResult, SearchTablesTool
+from src.tools import BuildUrlResult, BuildUrlTool, Refusal, SearchTablesResult, SearchTablesTool
 from src.vintages import latest_vintages, moe_rows, requested_years, stamp_provenance
 
 MAX_TURNS = 8
@@ -74,9 +74,8 @@ class ExecutionRecord:
     table_facts: Any = None
     published_vintages: Any = None
     retained_urls: list[str] = field(default_factory=list)
-    # The last build_url over the Census get limit, shown never fetched, kept after a fitting retry.
-    limit_detail: str = ""
-    limit_url: CensusURL | None = None
+    # Every build_url over the Census get limit, append-only: shown, never fetched or cleared.
+    refusals: list[Refusal] = field(default_factory=list)
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
     # replays these as one `places` call when the model resolved legs of a
@@ -124,16 +123,13 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
         clear_series(record)
-        if artifact.url:  # built, or over the get limit: named and shown, never record.url
-            record.table_id, record.universe = artifact.table_id, artifact.universe
-        if artifact.url and not artifact.ok:  # kept through a fitting retry: the answer is cut
-            # A new refusal reaches the model as one strike; the same refused URL again (a
-            # pinned plan cannot change it) is the second, and dispatch ends the run.
-            record.consecutive_failures["build_url"] = int(str(record.limit_url) == artifact.url)
-            record.limit_url, record.limit_detail = CensusURL(artifact.url), artifact.detail
+        if refused := Refusal.of(artifact, compared(record), record.geographies):
+            record.refusals.append(refused)  # an ordinary failure to dispatch's two strikes
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
+            record.table_id = artifact.table_id
+            record.universe = artifact.universe
             if selected_hit(record.pool, artifact.table_id):
                 record.built_pool = record.pool.copy()
     elif name == "fetch_data" and isinstance(artifact, FetchDataResult):
@@ -197,6 +193,8 @@ def _how_differs(
 
 
 def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
+    for refused in record.refusals[-1:] if record.url is None else []:  # nothing built to show
+        record.table_id, record.universe = refused.table_id, refused.universe
     pool = response_pool(record)
     selected = selected_hit(pool, record.table_id)
     selected_universe = record.universe or str(selected.get("universe") or "")
@@ -375,11 +373,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
         ),
         "fetch_data": FetchDataTool(
             last_url=lambda: record.url,
-            last_geographies=lambda: (
-                record.geographies[: int((record.geo_status or {}).get("compare_count") or 0)]
-                if (record.geo_status or {}).get("compare")
-                else []
-            ),
+            last_geographies=lambda: compared(record),
             census_key=lambda: key,
             published=lambda dataset: {int(year) for year in matrix["datasets"].get(dataset, {})},
             table_facts=facts,

@@ -27,7 +27,7 @@ Model failure returns collected artifacts and fetches an unattempted accepted pl
 level, an incomplete comparison, or an ACS1 request that never built `/acs/acs1`.
 It retries search (only if the pool is empty), then resolves geography
 (listing rewrite; ACS1 dataset; nationwide fallback on universe mismatch);
-build, unless `geo_status.nested` is False or a build exceeded the get limit and none fits; then fetch. Non-expressible
+build, unless `geo_status.nested` is False or a build was refused over the get limit and none succeeded; then fetch. Non-expressible
 containment stops — it does not invent nested `for`/`in`.
 
 A listing that names several parents ("all counties in A and B") that the loop resolved to one
