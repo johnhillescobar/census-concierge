@@ -1782,9 +1782,9 @@ async def test_model_reads_the_limit_and_retries_with_fewer_estimates() -> None:
     seen: list[str] = []
     queue = [
         _build_call("1", 30),
-        _build_call("2", 24),
+        _build_call("2", 20),
         {"content": "", "tool_calls": [{"id": "3", "name": "fetch_data", "args": {}}]},
-        {"content": "Here are 24 age groups.", "tool_calls": []},
+        {"content": "Here are 20 age groups.", "tool_calls": []},
     ]
 
     async def complete(
@@ -1799,10 +1799,28 @@ async def test_model_reads_the_limit_and_retries_with_fewer_estimates() -> None:
     assert queue == []
     first = "".join(c if c.isdigit() else " " for c in seen[0]).split()
     assert {"30", "62", "50", "24"} <= set(first)
-    assert [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in sent] == [50]
+    assert [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in sent] == [42]
     assert response.rows
-    assert len(parse_qs(urlsplit(response.urls[0]).query)["get"][0].split(",")) == 50
-    assert "variable_limit_exceeded" not in [warning.code for warning in response.warnings]
+    # the fitting retry is the only URL fetched; the refused one is still shown, redacted
+    assert _widths(response.urls) == [42, 62]
+    assert all("key=" not in url for url in response.urls)
+    limit = [w for w in response.warnings if w.code == "variable_limit_exceeded"]
+    assert len(limit) == 1
+    numbers = "".join(c if c.isdigit() else " " for c in limit[0].detail).split()
+    assert {"30", "62", "50", "20"} <= set(numbers)  # refused 30 (62 get), delivered 20
+
+
+async def test_a_repair_rebuild_still_runs_after_a_fitting_retry() -> None:
+    record = ExecutionRecord(question="age by sex, 1-year")
+    tools = _limit_tools(record, [])
+    for call_id, count in (("1", 30), ("2", 20)):
+        variables = [f"B01001_{i:03d}E" for i in range(1, count + 1)]
+        args = {"table_id": "B01001", "variables": variables}
+        await dispatch(tools["build_url"], {"id": call_id, "args": args}, record)
+    assert record.url is not None and record.limit_detail
+    await finish_tools(dispatch, {"build_url": tools["build_url"]}, record, None)
+    # the acs1 repair rebuilds the fitting URL as it would without an earlier refusal
+    assert [t["tool"] for t in record.timings] == ["build_url"] * 3
 
 
 def _widths(urls: list[str]) -> list[int]:

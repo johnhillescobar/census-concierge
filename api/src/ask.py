@@ -74,7 +74,7 @@ class ExecutionRecord:
     table_facts: Any = None
     published_vintages: Any = None
     retained_urls: list[str] = field(default_factory=list)
-    # The last build_url over the Census get limit, shown never fetched; cleared once a URL builds.
+    # The last build_url over the Census get limit, shown never fetched, kept after a fitting retry.
     limit_detail: str = ""
     limit_url: CensusURL | None = None
     retained_legs: list[RequestLeg] = field(default_factory=list)
@@ -126,8 +126,8 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         clear_series(record)
         if artifact.url:  # built, or over the get limit: named and shown, never record.url
             record.table_id, record.universe = artifact.table_id, artifact.universe
-            record.limit_url = None if artifact.ok else CensusURL(artifact.url)
-            record.limit_detail = artifact.detail
+        if artifact.url and not artifact.ok:  # kept through a fitting retry: the answer is cut
+            record.limit_url, record.limit_detail = CensusURL(artifact.url), artifact.detail
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)

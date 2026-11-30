@@ -419,6 +419,10 @@ def finish_aggregation(
 
 def variable_limit_exceeded(record: GuardRecord) -> AskWarning | None:
     detail = str(getattr(record, "limit_detail", "") or "")
+    url = getattr(record, "url", None)
+    if detail and url is not None:  # a fitting retry answered: say what was cut
+        delivered = len(url.estimate_table()[1])
+        detail = f"Refused, never fetched: {detail}. This answer delivers {delivered} estimates"
     return AskWarning(code="variable_limit_exceeded", detail=detail) if detail else None
 
 
