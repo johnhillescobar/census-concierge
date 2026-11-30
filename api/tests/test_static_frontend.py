@@ -39,6 +39,7 @@ EMPTY = {
     "combined_rows": [],
     "chart": None,
     "chart_unavailable": False,
+    "refused_urls": [],
 }
 
 
