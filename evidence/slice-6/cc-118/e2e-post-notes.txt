@@ -1,0 +1,16 @@
+CC-118 post-merge E2E on merged main cd9b1c1 (PR #163), 2026-11-30. Coordinator notes; transcripts were
+never read, only aggregates. Isolated worktree C:\Users\johnh\cc-e2e-main, index 73e58b04f298.
+
+Run 1 (e2e-post/, 18:21-19:35Z): complete (186/186 demo, 210/210 grid) but taken under critical memory
+pressure. Claude Code stopped its watcher mid-run; the run then recorded empty provenance (UNKNOWN), the
+same signature as the pre-PR P2, and p95 39.417 s (red: above the CC-140 exception baseline 28.844).
+Every machine-bound component was slower (Census API 4.70 vs 3.0-3.8 s, ours 0.93 vs 0.51-0.66 s,
+rerank 4.11 vs ~3.0 s) while LLM time was unchanged (10.88 s). compare-vs-B.txt kept as measured.
+
+Confirmation run (e2e-post-confirm/, 22:36-23:30Z, after the owner freed memory): complete, provenance
+recorded (head cd9b1c1, dirty false). p95 23.615 s, long_tail 0.683, core 0.75, trap 0.759, grid 0.986.
+compare-L.txt (recorded to evidence/metrics/ledger.jsonl): every floor PASS or EXCEPTED under the owner's
+existing exceptions (CC-148, CC-149, CC-140); the only FAIL is "hard L index: missing or different index;
+not like for like": L uses 377cd59fe62a, which today's Census metadata cannot reproduce. That row is red
+on both runs and no run can change it; it goes to the owner as the playbook's blocked comment.
+compare-vs-B.txt (not recorded): same rows; its "run count" FAIL is the 1-vs-2 shape of an ad-hoc check.
