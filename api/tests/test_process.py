@@ -18,12 +18,14 @@ say what to fix.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -756,13 +758,28 @@ def test_the_cap_names_one_rule_for_which_files_count_the_one_closure_applies() 
     assert not any(c.startswith("gate") and "*" in c for c in backticked(body)), body
 
 
-def test_the_playbook_keeps_its_prose_at_the_width_it_had() -> None:
+#: The rule-file sections re-wrapped at 100 columns when the E2E-owed rule landed. The rest of
+#: CLAUDE.md and the .mdc files predates the limit and still has wider lines, so it is not read.
+NARROW_SECTIONS = {
+    "CLAUDE.md": ("## Definition of done", "## Geography is level-complete", "## Slice workflow"),
+    ".cursor/rules/00-guardrails.mdc": ("# census-concierge — guardrails", "## Definition of done"),
+    ".cursor/rules/40-census-domain.mdc": ("## Geography",),
+}
+
+
+def test_the_playbook_and_the_rewrapped_rule_sections_keep_their_prose_within_100_columns() -> None:
     # Lines are the doc budget's unit; a wider wrap would fit more text under the same count.
     text = RUN_SLICE_MD.read_text("utf-8")
     clearance = section(text, "## AC/TC clearance").splitlines()
     for line in text.splitlines():
         if len(line) > 100 and not line.startswith("|") and line not in clearance:
             assert line.startswith("claim against the thing it names"), line
+    for rel, headings in NARROW_SECTIONS.items():
+        rule = (ROOT / rel).read_text("utf-8")
+        for heading in headings:
+            body = section(rule, heading)
+            wide = [line for line in body.splitlines() if len(line) > 100]
+            assert body.strip() and not wide, (rel, heading, wide)
 
 
 def test_starting_a_long_run_in_the_background_is_part_of_coordinating() -> None:
@@ -833,3 +850,141 @@ def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
     rule = (ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc").read_text("utf-8")
     selector = bullet(rule, "**selector `@1`**")
     assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector
+
+
+NUMBERED = "one county or place by its number"
+
+
+def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county() -> None:
+    from src.finish import _NEEDS
+
+    assert _NEEDS[("county", True)] == _NEEDS[("place", True)] == ("state",), _NEEDS
+    # Only the bare number: a county or place by name (or by a GEOID, which goes in `named`) needs
+    # nothing from _NEEDS, so the rule files' "by its number" must not grow into "a place needs".
+    assert ("county", False) not in _NEEDS and ("place", False) not in _NEEDS, _NEEDS
+    census = (ROOT / ".cursor" / "rules" / "40-census-domain.mdc").read_text("utf-8")
+    sites = {
+        "CLAUDE.md": flat(section(claude_md(), "## Geography is level-complete")),
+        "40-census-domain.mdc": bullet(section(census, "## Geography"), "level-complete"),
+        "docs/requirements.md": flat((ROOT / "docs" / "requirements.md").read_text("utf-8")),
+        "docs/ask-path.md": flat((ROOT / "docs" / "ask-path.md").read_text("utf-8")),
+    }
+    for site, text in sites.items():
+        assert text.count(NUMBERED) == 1, (site, text)
+        # The whole unit between two ";": nothing before the phrase, and the minimum after it.
+        before, after = text.split(NUMBERED, 1)
+        assert before.rsplit(";", 1)[-1].strip() == "", (site, before[-80:])
+        needed = after.split(";", 1)[0]
+        assert needed.removeprefix(" needs").removeprefix(",").strip() == "the state", (
+            site,
+            needed,
+        )
+        assert "county or place by number" not in text, (site, text)
+    for rel, text in prescriptive_docs().items():
+        assert "one county by number" not in flat(text).lower(), rel
+
+
+# One rule at three sites, each a whole sentence, word for word: what owes the E2E, then what does
+# not. The two rule files go on with the paths and what done is for the rest.
+E2E_OWED = "E2E is owed by a change touching a path in `closure.E2E_PATHS`."
+E2E_EXEMPTION = (
+    "A change touching none of them owes neither the pre-PR E2E (`make eval` and `make demo`)"
+    " nor the post-merge E2E."
+)
+E2E_PATHS_AND_DONE = (
+    "Those paths: `api/src`, `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the"
+    " run-harness scripts; for any other change done is a green `make check` and"
+    " `scripts/closure.py check`."
+)
+# The groups E2E_PATHS_AND_DONE names, beside the directories it lists in backticks.
+E2E_GROUPS = ("the Makefile", "the dependency pins", "the run-harness scripts")
+# Run by neither recipe nor imported by a script they run: it builds the index both recipes read.
+HARNESS_BUILDS = {"scripts/build_index.py"}
+
+
+def sentences(text: str) -> list[str]:
+    parts = flat(text).split(". ")
+    return [part + "." for part in parts[:-1]] + parts[-1:]
+
+
+def recipe_scripts(target: str) -> set[str]:
+    """The `scripts/` files the Makefile's `target` recipe runs (tab-indented, to a blank line)."""
+    makefile = (ROOT / "Makefile").read_text("utf-8").splitlines()
+    recipe = makefile[makefile.index(target) + 1 :]
+    body = recipe[: next(i for i, line in enumerate(recipe) if not line.startswith("\t"))]
+    return {w for line in body for w in line.split() if w.startswith("scripts/")}
+
+
+def imported_scripts(roots: set[str]) -> set[str]:
+    """`roots` and every `scripts/` module they import, at any depth, read with `ast`."""
+    seen: set[str] = set()
+    todo = sorted(roots)
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        for node in ast.walk(ast.parse((ROOT / rel).read_text("utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                names = [node.module]
+            else:
+                continue
+            todo += [f"scripts/{n}.py" for n in names if (ROOT / "scripts" / f"{n}.py").is_file()]
+    return seen
+
+
+def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    paths = {e.rstrip("/") for e in closure.E2E_PATHS}
+    dirs = {e.rstrip("/") for e in closure.E2E_PATHS if e.endswith("/")}
+    workspace = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["tool"]["uv"]
+    run = {target: recipe_scripts(target) for target in ("eval:", "demo:")}
+    groups = {
+        "the Makefile": {"Makefile"},
+        # The uv workspace's pins: the lock, the root and each member's pyproject.toml.
+        "the dependency pins": {"pyproject.toml", "uv.lock"}
+        | {f"{member}/pyproject.toml" for member in workspace["workspace"]["members"]},
+        "the run-harness scripts": imported_scripts(run["eval:"] | run["demo:"]) | HARNESS_BUILDS,
+    }
+    assert all(run.values()) and set(groups) == set(E2E_GROUPS) and all(groups.values()), groups
+    # Both ways: closure's files are exactly the groups, each found here without reading closure.
+    assert paths - dirs == set().union(*groups.values()), (paths - dirs) ^ set().union(
+        *groups.values()
+    )
+    tracked = git("ls-files").stdout.split()
+    assert all(p in tracked for p in paths - dirs), sorted(paths - dirs - set(tracked))
+    listed = E2E_PATHS_AND_DONE.split(";", 1)[0]
+    assert {p.rstrip("/") for p in backticked(listed)} == dirs, backticked(listed)
+    assert all(group in listed for group in E2E_GROUPS), listed
+
+    guardrails = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    playbook = RUN_SLICE_MD.read_text("utf-8")
+    sites = {
+        "CLAUDE.md": sentences(section(claude_md(), "## Definition of done")),
+        "00-guardrails.mdc": sentences(section(guardrails, "## Definition of done")),
+        "run-slice.md": sentences(
+            section(playbook, "## 6. E2E, before the PR and after the merge")
+        ),
+    }
+    for site, said in sites.items():
+        assert said.count(E2E_OWED) == 1 and said.count(E2E_EXEMPTION) == 1, (site, said)
+        at = said.index(E2E_OWED)
+        rule = [E2E_OWED, E2E_EXEMPTION] + [E2E_PATHS_AND_DONE] * (site != "run-slice.md")
+        assert said[at : at + len(rule)] == rule, (site, said[at : at + len(rule)])
+    workflow = flat(section(claude_md(), "## Slice workflow"))
+    assert "**E2E** when owed" in workflow and "**E2E again** when owed" in workflow, workflow
+    assert "post-merge E2E, when owed, precedes" in workflow, workflow
+    rows = [
+        line
+        for line in section(playbook, "## The pipeline").splitlines()
+        if line[:3] in ("6  ", "9  ")
+    ]
+    assert len(rows) == 2 and all("when owed" in line for line in rows), rows
+    assert "E2E before and after merge when owed" in flat(guardrails)
+    for rel, text in prescriptive_docs().items():
+        assert "or run-harness file owes none" not in flat(text).lower(), rel
+        assert "owes neither the pre-PR `make demo`" not in flat(text), rel

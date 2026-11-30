@@ -1,0 +1,295 @@
+CC-153 fix phase (docs/playbooks/run-slice.md section 5), 2026-11-29.
+Branch docs/cc-153-rule-file-alignment. Gate 2 read head 0d40fb7 (tested_head bf0ef3a).
+Agent: fix-phase subagent; no Jira writes, no push, no PR, no api/src or scripts/ change, no new re.* call.
+State rebuilt from the brief's two status commands:
+  uv run python scripts/jira_fetch.py issue CC-153 --md       -> In Progress, AC1-AC4 as approved
+  uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge  -> CLOSURE OK
+Findings read from evidence/cc-153/gate2-cold.txt (cold: F1-F5, N1, N2) and evidence/cc-153/gate2.txt
+(invariants: F1-F4, B1-B8, P1-P5); both committed unchanged in 58233d2.
+
+Commits
+  58233d2  evidence(CC-153): the two Gate 2 transcripts, unchanged
+  614a6fe  fix(CC-153): every fix below (docs and api/tests/test_process.py)
+
+OWNER DECISIONS (owner, 2026-11-29)
+-----------------------------------
+D1  Cold F1 / invariants F1-F2 (the exemption contradicted by brief.py `final`, review-pr.md,
+    .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/30-evals-and-tests.mdc:57, the PR template
+    and run-slice.md:9): NOT fixed in CC-153. A follow-up ticket under CC-142 will align them.
+    Those files and scripts/ are not edited here. Its scope, the full site list:
+      B1  .claude/DESIGN.md:110 "`make demo` is done." and :125 "post-merge E2E precedes Done"
+      B2  docs/playbooks/review-pr.md:38 ("`make eval` and `make demo` scoreboard quoted"), :90
+          ("`make demo` output is" the evidence), :94 ("Require ... post-merge E2E before Done")
+      B3  .claude/PLAN.md:101 ("Long-tail retrieval, answered rate, and p95 did not regress") and
+          :104-105 ("post-merge E2E is recorded before the ticket closes")
+      B4  docs/playbooks/run-slice.md:9 ("A PR that has not been demonstrated is not finished"),
+          :10-11 ("Run the steps it prescribes (gates, E2E) without asking"), :55 ("required
+          post-merge E2E"); steps 6 and 9 (:24, :28) are fixed here (N2)
+      B5  .cursor/rules/30-evals-and-tests.mdc:57 "`make demo` output is the evidence"
+      B6  scripts/brief.py:465-468 the `final` brief prints "Run make eval and make demo" for every
+          change; it does not read `changed` against closure.E2E_PATHS (code)
+      B7  .github/pull_request_template.md:10-18 (the `make eval` / `make demo` evidence blocks) and
+          :28-29 (the long_tail and p95 "did not regress" checkboxes), no condition
+D2  Cold F2 / invariants F3 / B8: the exemption covers the WHOLE pre-PR E2E. CLAUDE.md Definition of
+    done, 00-guardrails.mdc Definition of done and run-slice.md section 6 now carry one identical
+    sentence: "a change touching none of them owes neither the pre-PR E2E (`make eval` and
+    `make demo`) nor the post-merge E2E", after "owed by a change touching a path in
+    `closure.E2E_PATHS`". The test pins that sentence (E2E_EXEMPTION).
+
+FINDINGS -> FIX
+---------------
+F1  NOT FIXED (D1). Follow-up under CC-142, scope B1-B7 above.
+F2  FIXED (D2). CLAUDE.md:18-19, .cursor/rules/00-guardrails.mdc:47-48, docs/playbooks/run-slice.md:110-112.
+    Mutations F2a-F2c GOOD.
+F3  FIXED. api/tests/test_process.py test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names:
+    - direction: at each of the three sites E2E_OWED ("owed by a change touching a path in
+      `closure.E2E_PATHS`") occurs once, is not preceded by "not"/"never", and precedes the one
+      E2E_EXEMPTION sentence, whose subject is "a change touching none of them";
+    - groups, both ways: closure.E2E_PATHS less its directories == the Makefile + the dependency pins
+      (every tracked pyproject.toml / uv.lock, from git ls-files) + the run-harness scripts (its
+      scripts/ entries, each tracked, and a superset of the scripts the Makefile's eval and demo
+      recipes run); each group is non-empty; both rule files name every group by its phrase and list
+      exactly closure's directories in backticks.
+    Mutations F3a-F3c (inverted sentences), F3d/F3e (a dropped group phrase), F3f (uv.lock dropped
+    from E2E_PATHS), F3g (budgets.toml added), F3h (scripts/run_demo.py dropped) GOOD.
+F4  FIXED. api/tests/test_process.py test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county:
+    at CLAUDE.md, 40-census-domain.mdc, docs/requirements.md and docs/ask-path.md the phrase "one
+    county or place by its number" occurs once, and what follows it up to the next ";" ("needs the
+    state" / ", the state") equals "the " + " and ".join(_NEEDS[("place", True)]). A catalog that
+    drops place no longer carries the phrase. Mutations F4a ("needs the state and county"), F4b
+    (".mdc: the county"), F4c/F4d (a catalog drops place) GOOD.
+F5  FIXED. CLAUDE.md:19 and .cursor/rules/00-guardrails.mdc:48, within the existing lines: "...; for
+    such a change done is a green `make check` and `scripts/closure.py check`". The test asserts it
+    follows the exemption at both rule files (E2E_EXEMPT_DONE). Mutations F5a/F5b GOOD.
+N1  FIXED. docs/requirements.md:24 and docs/ask-path.md:121 say "one county or place by its number,
+    the state", same lines. Mutations N1a/N1b GOOD.
+N2  FIXED, it fits. CLAUDE.md:116 "**E2E again** when owed, on merged `main`"; run-slice.md:24 step 6
+    "when owed (section 6): run the real thing, ..." and :28 step 9 "when owed: re-run step 6 ...".
+    Mutations N2a-N2c GOOD.
+Invariants-pass P1-P5 (pre-existing): not in scope; P1 (C8) deferred by the owner to phase 2.
+
+Skipped: nothing that was asked. Width: the two rule files' Definition of done lines now run to
+~117 characters (CLAUDE.md already has lines past 100; no width test covers either file);
+run-slice.md stays at or under 100 (test_the_playbook_keeps_its_prose_at_the_width_it_had passes).
+
+LINES (prescriptive docs, budget 1820, never raised)
+  uv run python scripts/check_budgets.py --structural-only -> doc lines 1820 <= 1820
+  git diff --numstat 0d40fb7 614a6fe: every doc file +N -N (net zero per file)
+  git diff --stat origin/main -- budgets.toml api/src scripts .claude/DESIGN.md .claude/PLAN.md
+    docs/playbooks/review-pr.md -> empty
+
+MUTATION CHECK (raw runner output)
+----------------------------------
+One mutation at a time on a clean tree at 614a6fe, only the covering test run, restored by
+git checkout -- <file>, tree checked clean after each. The scripts/closure.py mutations (F3f-F3h)
+were temporary and restored. U+FFFD in two assertion texts is the runner's decoding of the
+catalogs' "Â§" and "â€”" in pytest's output, not a file change.
+
+CC-153 fix-phase mutation check at HEAD 614a6fe456d95640271efbcdf64fd31d3a503c11; tree clean before each mutation.
+GOOD = the covering test FAILS with the mutation in place; BAD = it still passes.
+
+BASELINE both tests: 2 passed, 1 warning in 0.66s 
+
+== F2a (F2) CLAUDE.md exemption back to the pre-PR `make demo` only
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.76s
+   E           AssertionError: ('CLAUDE.md', "Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency), owe...compare rates at the same `--repeat`. The latest ru
+   E           assert (1 == 1 and 0 == 1)
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F2b (F2) 00-guardrails.mdc exemption back to the pre-PR `make demo` only
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) .cursor/rules/00-guardrails.mdc
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.52s
+   E           AssertionError: ('00-guardrails.mdc', 'Done means a user got an answer: `make demo` (real questions, real APIs, pass rate and p95 late...printed scoreboard; do not Read the transcript. A p
+   E           assert (1 == 1 and 0 == 1)
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; tree clean: True
+
+== F2c (F2) run-slice.md section 6 exemption back to the pre-PR `make demo` only
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/playbooks/run-slice.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.52s
+   E           AssertionError: ('run-slice.md', '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded a...k_budgets.py` prints the p95, slowest trial and LOC
+   E           assert (1 == 1 and 0 == 1)
+   restored: git checkout -- docs/playbooks/run-slice.md; tree clean: True
+
+== F3a (F3) CLAUDE.md inverted: 'a change touching any of them owes neither'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.64s
+   E           AssertionError: ('CLAUDE.md', "Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency), owe...compare rates at the same `--repeat`. The latest ru
+   E           assert (1 == 1 and 0 == 1)
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F3b (F3) run-slice.md inverted: owed by 'none of them', exempt 'a path in closure.E2E_PATHS'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/playbooks/run-slice.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.55s
+   E           AssertionError: ('run-slice.md', '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded a...k_budgets.py` prints the p95, slowest trial and LOC
+   E           assert (0 == 1)
+   restored: git checkout -- docs/playbooks/run-slice.md; tree clean: True
+
+== F3c (F3) CLAUDE.md inverted: 'not owed by a change touching a path in'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.40s
+   E           AssertionError: ('CLAUDE.md', ' answer: `make demo` (real questions, real API, pass rate and p95 latency), not ')
+   E           assert not True
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F3d (F3) CLAUDE.md list drops 'the dependency pins'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.43s
+   E               AssertionError: ('CLAUDE.md', ' (`api/src`, `evals/`, `web/`, the Makefile, `data/`, the run-harness scripts); ')
+   E               assert False
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F3e (F3) 00-guardrails.mdc list drops 'the run-harness scripts'
+   mutated: 1 file changed, 1 insertion(+), 2 deletions(-) .cursor/rules/00-guardrails.mdc
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.65s
+   E               AssertionError: ('00-guardrails.mdc', ' (`api/src`, `evals/`, `web/`, the Makefile, the dependency pins, `data/`); ')
+   E               assert False
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; tree clean: True
+
+== F3f (F3) closure.E2E_PATHS drops the pin uv.lock
+   mutated: 1 file changed, 1 deletion(-) scripts/closure.py
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.54s
+   E       AssertionError: {'uv.lock'}
+   E       assert {'Makefile', ...eval.py', ...} == {'Makefile', ...eval.py', ...}
+   restored: git checkout -- scripts/closure.py; tree clean: True
+
+== F3g (F3) closure.E2E_PATHS gains budgets.toml
+   mutated: 1 file changed, 1 insertion(+) scripts/closure.py
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.64s
+   E       AssertionError: {'budgets.toml'}
+   E       assert {'Makefile', ...ndex.py', ...} == {'Makefile', ...eval.py', ...}
+   restored: git checkout -- scripts/closure.py; tree clean: True
+
+== F3h (F3) closure.E2E_PATHS drops scripts/run_demo.py (a script `make demo` runs)
+   mutated: 1 file changed, 1 deletion(-) scripts/closure.py
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.80s
+   E           AssertionError: ('demo:', {'scripts/run_demo.py', 'scripts/run_grid.py', 'scripts/verify_golden_places.py'})
+   E           assert ({'scripts/run_demo.py', 'scripts/run_grid.py', 'scripts/verify_golden_places.py'} and {'scripts/run...en_places.py'} <= {'scripts/bud...grid.py', ...}
+   restored: git checkout -- scripts/closure.py; tree clean: True
+
+== F4a (F4) CLAUDE.md: a numbered county or place 'needs the state and county'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.51s
+   E           AssertionError: ('CLAUDE.md', ' needs the state and county')
+   E           assert 'the state and county' == 'the state'
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F4b (F4) 40-census-domain.mdc: a numbered county or place needs 'the county'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) .cursor/rules/40-census-domain.mdc
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.72s
+   E           AssertionError: ('40-census-domain.mdc', ', the county')
+   E           assert 'the county' == 'the state'
+   restored: git checkout -- .cursor/rules/40-census-domain.mdc; tree clean: True
+
+== F4c (F4) docs/requirements.md drops place ('one county by its number')
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/requirements.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.74s
+   E           AssertionError: ('docs/requirements.md', '# Response contract and guards The short copy lives in `.claude/DESIGN.md` §4. This file is ...ut do not yet fire on every trial; residual work is
+   E           assert 0 == 1
+   restored: git checkout -- docs/requirements.md; tree clean: True
+
+== F4d (F4) docs/ask-path.md drops place ('one county by its number')
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/ask-path.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.63s
+   E           AssertionError: ('docs/ask-path.md', '# Ask path — live behavior `docs/ARCHITECTURE.md` is the short inventory. This file is the execu...ed rows; a failed spec, embed, or over-limit series
+   E           assert 0 == 1
+   restored: git checkout -- docs/ask-path.md; tree clean: True
+
+== F5a (F5) CLAUDE.md Definition of done drops what done is for an exempt change
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.52s
+   E               AssertionError: ('CLAUDE.md', "Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency), owe...compare rates at the same `--repeat`. The lates
+   E               assert ('a change touching none of them owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E' + '; for such a change done is a green `make check` and `scrip
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== F5b (F5) 00-guardrails.mdc Definition of done drops what done is for an exempt change
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) .cursor/rules/00-guardrails.mdc
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.55s
+   E               AssertionError: ('00-guardrails.mdc', 'Done means a user got an answer: `make demo` (real questions, real APIs, pass rate and p95 late...printed scoreboard; do not Read the transcript.
+   E               assert ('a change touching none of them owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E' + '; for such a change done is a green `make check` and `scrip
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; tree clean: True
+
+== N1a (N1) docs/requirements.md back to 'by number'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/requirements.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.68s
+   E           AssertionError: ('docs/requirements.md', '# Response contract and guards The short copy lives in `.claude/DESIGN.md` §4. This file is ...ut do not yet fire on every trial; residual work is
+   E           assert 0 == 1
+   restored: git checkout -- docs/requirements.md; tree clean: True
+
+== N1b (N1) docs/ask-path.md back to 'by number'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/ask-path.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.55s
+   E           AssertionError: ('docs/ask-path.md', '# Ask path — live behavior `docs/ARCHITECTURE.md` is the short inventory. This file is the execu...ed rows; a failed spec, embed, or over-limit series
+   E           assert 0 == 1
+   restored: git checkout -- docs/ask-path.md; tree clean: True
+
+== N2a (N2) CLAUDE.md 'E2E again' loses 'when owed'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) CLAUDE.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.53s
+   E       AssertionError: One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate 2** (cold 
+   E       assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ate 2 checks the matrix; post-merge E2E,
+   restored: git checkout -- CLAUDE.md; tree clean: True
+
+== N2b (N2) run-slice.md step 6 loses 'when owed'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/playbooks/run-slice.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.49s
+   E       AssertionError: ['6  E2E pre-PR   run the real thing, scoreboard in the PR, transcript on disk', '9  E2E post     when owed: re-run step 6 against merged `main`']
+   E       assert (2 == 2 and False)
+   restored: git checkout -- docs/playbooks/run-slice.md; tree clean: True
+
+== N2c (N2) run-slice.md step 9 loses 'when owed'
+   mutated: 1 file changed, 1 insertion(+), 1 deletion(-) docs/playbooks/run-slice.md
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.39s
+   E       AssertionError: ['6  E2E pre-PR   when owed (section 6): run the real thing, scoreboard in the PR, transcript on disk', '9  E2E post     re-run step 6 against merged `main`']
+   E       assert (2 == 2 and False)
+   restored: git checkout -- docs/playbooks/run-slice.md; tree clean: True
+
+RESTORED test_process.py: 96 passed, 1 warning in 13.21s
+
+TOTAL 22 mutations: GOOD 22, BAD 0
+
+MAKE CHECK at 614a6fe: evidence/cc-153/check-fix.txt (every recipe line exit 0; pytest 2473 passed, 34 skipped, 8 xfailed; web 112 passed; check_invariants --base origin/main all held, api/src regex delta +0; doc lines 1820 <= 1820)

@@ -1,0 +1,72 @@
+CC-153 fix round 2: the make check recipe lines (make is not installed), run in order at HEAD fc1cc40;
+each command's last 6 lines of output, then its exit code. npm is on PATH.
+
+HEAD fc1cc40952b1bcd2fe95a684e11c6e4aeafda941
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+318 files already formatted
+exit=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+$ uv run pytest -q -m not\ integration -p no:cacheprovider
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2473 passed, 34 skipped, 8 xfailed, 1 warning in 317.38s (0:05:17)
+exit=0
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+$ npm --prefix web ci
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit=0
+$ npm --prefix web test
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m112 passed[39m[22m[90m (112)[39m
+[2m   Start at [22m 22:46:09
+[2m   Duration [22m 17.35s[2m (transform 5.20s, setup 15.77s, collect 9.25s, tests 10.16s, environment 49.41s, prepare 5.74s)[22m
+
+exit=0
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit=0
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpfh2uu41o\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpfh2uu41o\schema.d.ts [87.1ms]
+packages/client is up to date.
+exit=0
+$ uv run python scripts/check_budgets.py
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/check_budgets.py --structural-only   (the doc lines row, cut above by tail -6)
+  ok    doc lines                 1825 <= 1825
+All budgets met.
+exit=0
+
+$ git diff --stat origin/main -- budgets.toml api/src scripts .claude/DESIGN.md .claude/PLAN.md docs/playbooks/review-pr.md .cursor/rules/30-evals-and-tests.mdc .github/pull_request_template.md
+(empty)

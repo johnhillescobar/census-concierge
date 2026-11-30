@@ -1,0 +1,413 @@
+GATE 2, PASS 1 (generic bugs, cold) - transcript
+=================================================
+
+repo            C:\Users\johnh\Dropbox\Python\census-concierge
+branch          docs/cc-153-rule-file-alignment
+HEAD            0d40fb7562ae4061ea1049fbeba84246ea164b1b
+review base     181014cd55150a76fd07dda79b0da549ff853949  (= git merge-base base head, = origin/main)
+review head     0d40fb7562ae4061ea1049fbeba84246ea164b1b
+git status      (clean) before the review; after it, only this file is new
+reviewed on     2026-11-29
+reviewer        gate2-cold agent, no context from the caller
+
+Read before the findings were written: CLAUDE.md, section 4 of docs/playbooks/run-slice.md,
+docs/process-evidence.md (the matrix), and the diff of
+  .cursor/rules/00-guardrails.mdc  .cursor/rules/40-census-domain.mdc  CLAUDE.md
+  api/tests/test_process.py        docs/playbooks/run-slice.md
+plus the code and rule files those five name (scripts/closure.py, scripts/brief.py,
+api/src/finish.py, api/src/geo.py, api/tests/docs_helpers.py, the other prescriptive docs).
+Not read: .claude/PLAN.md, docs/slices.md, the ticket, the caller's explanation, and the four
+files this diff adds under evidence/ (cc-153/check.txt, gate1.txt, preflight.txt and
+closure/CC-153.toml). They were not opened after the findings were written either. One pattern
+search (R2, first command) ran over docs/ and so over docs/slices.md; it printed no line of it.
+
+Every reproduction ran on a scratch copy (git archive of the head into the session scratchpad)
+with the repo's own interpreter and PYTHONPATH set to the copy, or by calling a pure function
+with fake inputs. Nothing ran against Jira, OpenAI, Gemini or Census. No product or test file
+was changed; nothing was committed.
+
+VERDICT: no wrong statement of the two rules in the four rule files the diff edits, and no failing
+machine; 1 medium and 4 low findings and 2 nits. The medium one: the new pre-PR exemption is
+stated in three files and contradicted by the phase brief (code) and by four other files
+the diff left alone (run-slice.md outside section 6, review-pr.md, DESIGN.md, the PR template).
+
+
+FINDINGS, most severe first
+---------------------------
+
+F1  MEDIUM  The new exemption is contradicted by the phase brief and by other rule files the
+            diff did not touch; the new test reads three sites and passes over all of them.
+
+    New text (this diff):
+      CLAUDE.md:17-19, .cursor/rules/00-guardrails.mdc:46-48, docs/playbooks/run-slice.md:111-112
+        "a change touching none owes neither the pre-PR `make demo` nor the post-merge E2E"
+    Still unconditional at the head:
+      scripts/brief.py:465-468     the `final` brief: "Run make eval and make demo (repeat 3 is in
+                                   the recipe) in an isolated worktree", for pre-PR and post-merge
+                                   alike. brief() receives `changed` and does not read it for this
+                                   phase; main() passes [] unless the phase is gate2 (brief.py:552).
+      docs/playbooks/run-slice.md:10-11  "Each phase starts from its brief ... Run the steps it
+                                   prescribes (gates, E2E) without asking"
+      docs/playbooks/run-slice.md:24, :28  pipeline steps 6 and 9, no condition
+      docs/playbooks/run-slice.md:55     "Refresh the matrix with required post-merge E2E on merged
+                                   main before Done."
+      docs/playbooks/review-pr.md:38     "Is the evidence real? `make eval` and `make demo`
+                                   scoreboard quoted, not paraphrased."
+      docs/playbooks/review-pr.md:94     "Require applicable head evidence and post-merge E2E
+                                   before Done."
+      .claude/DESIGN.md:110              "`make demo` is done."
+      .claude/DESIGN.md:125              "post-merge E2E precedes Done." This is the twin of
+                                   CLAUDE.md:121, which this diff did change to "post-merge E2E,
+                                   when owed, precedes closure". DESIGN.md is one of the three
+                                   files 00-guardrails.mdc:12 says to always read.
+      .github/pull_request_template.md:10-18, :28-29   the `make eval` / `make demo` evidence block
+                                   and the two rate checkboxes, no condition
+
+    Failure scenario: a ticket whose diff is rule files and tests only (this branch's own shape:
+    none of its five non-evidence paths matches closure.E2E_PATHS). The coordinator prints
+    `brief.py final CC-N`; .claude/skills/run-slice/SKILL.md says "Print the brief ... and follow
+    it"; the brief orders `make eval` and `make demo`. The agent either spends a live repeat-3 run
+    that three rule files say is not owed, or skips a step the brief prescribes, and which of the
+    two happens depends on the host and on which file it read last. The same split reaches the
+    Gate 2 invariants pass: review-pr.md:38 asks for a quoted `make eval` and `make demo`
+    scoreboard, so a reviewer following it says "Not yet" on a PR the Definition of done exempts.
+    The post-merge half is backed by a machine (closure.py:514-527 asks for the run only when the
+    merged change touches a listed path); the pre-PR half is new in this diff and nothing but prose
+    carries it, so the brief is the only code that speaks about it, and it says the opposite.
+
+    Reproduced: section R1 below (brief.brief("final", ...) called with this branch's file list,
+    no Jira, no git) and section R2 (the grep). The new test passes with all of this in place
+    (R3, baseline and B14): api/tests/test_process.py:860-886 names "every host" and reads
+    CLAUDE.md, 00-guardrails.mdc and run-slice.md section 6 only.
+
+F2  LOW     The exemption names the pre-PR `make demo` only. Whether a change outside
+            closure.E2E_PATHS owes the pre-PR `make eval` has two answers in the same file.
+
+    CLAUDE.md:19, 00-guardrails.mdc:48, run-slice.md:112   "owes neither the pre-PR `make demo`
+                                                           nor the post-merge E2E"
+    CLAUDE.md:115        "**E2E** when owed (Definition of done; `make eval` / `make demo`, ...)"
+    run-slice.md:103     the E2E is "`make eval` and `make demo`"
+    scripts/closure.py:50-51   a listed path "can move what `make eval` and `make demo` measure"
+
+    Failure scenario: a docs-only change. Read to the letter, the three exemption sentences leave
+    the pre-PR `make eval` owed (live embedding calls, OPENAI_API_KEY and GEMINI_API_KEY) while
+    the post-merge `make eval` is not, because the post-merge E2E is exempt whole; no reason for
+    that asymmetry is written anywhere. Read through CLAUDE.md:115, `make eval` is part of the
+    "E2E when owed" and is skipped too. Two hosts following the same rule file produce different
+    PR evidence. Reproduced as text: R2 shows every site that states the exemption, and none
+    names `make eval`.
+
+F3  LOW     test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names
+            (api/tests/test_process.py:860-886) passes with the rule inverted, and ties only 5 of
+            the 17 closure.E2E_PATHS entries to the rule files.
+
+    a. Polarity. E2E_EXEMPTION (line 857) starts at "owes neither", so the subject of the sentence
+       is outside every assertion. These all leave the test green (R3):
+         B8   CLAUDE.md: "a change touching any owes neither the pre-PR `make demo` nor ..."
+         B9   CLAUDE.md: "It is not owed by a change touching a path in `closure.E2E_PATHS`"
+         B10  run-slice.md: "a change touching a path in `closure.E2E_PATHS` owes neither ..."
+       Failure scenario: an edit that turns the exemption around ships with `make check` green and
+       tells every host that product changes owe no E2E.
+    b. Coverage of the list. Lines 877-881 compare the backticked directories and the word
+       "Makefile". The three dependency pins and the nine scripts are 12 of the 17 entries and
+       are held by the phrases "the dependency pins" and "the run-harness scripts", which nothing
+       asserts. Green after each of (R3):
+         B2, B3  CLAUDE.md drops "the dependency pins" / "the run-harness scripts"
+         B4      closure.E2E_PATHS drops pyproject.toml, api/pyproject.toml and uv.lock
+         B5      closure.E2E_PATHS drops seven run-harness scripts
+         B6      closure.E2E_PATHS gains "budgets.toml", which no rule file names
+       Failure scenario: a rule file that lists only the four directories and the Makefile passes;
+       a Cursor agent changing uv.lock or scripts/run_demo.py reads that it owes no pre-PR run.
+       Commit bf0ef3a's subject says the lists "match closure.E2E_PATHS both ways"; that holds for
+       the directories and the Makefile (B1, B7, B11 are caught) and for nothing else.
+
+F4  LOW     test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county
+            (api/tests/test_process.py:838-854) does not tie the minimum the rule files state to
+            `_NEEDS`.
+
+    Lines 841-843 pin `_NEEDS`; lines 851-852 check that the phrase "one county or place by its
+    number" is present. What the sentence says that unit needs is not read. Green after (R3):
+         A4   CLAUDE.md: "one county or place by its number needs the state and county"
+         A5   40-census-domain.mdc: "one county or place by its number, the county"
+         A7   docs/ask-path.md: "one county by its number, the state" (place dropped in a wording
+              line 854 does not scan for; it looks for "one county by number" only)
+    Failure scenario: a rule file states a different minimum from `_NEEDS[("place", True)]` and
+    the test named for exactly that agreement stays green. A1, A2, A3 and A6 are caught.
+
+F5  LOW     The Definition of done no longer says what done is for the changes it exempts.
+
+    CLAUDE.md:16-20 and 00-guardrails.mdc:45-49: done is `make demo`; a change touching no listed
+    path does not owe it; "A passing pytest run, new test file, or closed ticket is not done."
+    For a docs-only or test-only change the section now rules out every candidate and names
+    none. The answer exists elsewhere (CLAUDE.md:121, every AC/TC PASS with evidence; the closure
+    check) but the section does not point at it. Failure scenario: an agent closing such a ticket
+    has no statement of done to quote in the PR, and the nearest sentence says its green tests do
+    not count. Reproduced as text (the two sections, R2 line numbers).
+
+N1  NIT     Wording is still not one wording. docs/requirements.md:24 and docs/ask-path.md:121
+            read "one county or place by number", the form test_process.py:852 forbids in
+            CLAUDE.md and 40-census-domain.mdc; CLAUDE.md:64-65 itself has "by its number" for
+            the county or place and "by number" for the tract and block group in one sentence.
+            Same meaning in all of them; no behaviour differs.
+
+N2  NIT     CLAUDE.md:115-116: "**E2E** when owed (...) -> merge -> **E2E again** against merged
+            `main`". The second step carries no condition in that sentence; line 121 supplies it.
+
+
+CHECKED, NOTHING FOUND
+----------------------
+
+- The two rules as stated in the edited files match the code they cite.
+  `_NEEDS[("county", True)] == _NEEDS[("place", True)] == ("state",)` (api/src/finish.py:205-206)
+  and no (county, False) or (place, False) row. With a fake model report, finish.incomplete
+  refuses "place 51000" and "county 15" without a state, answers both with one, and stops no
+  county or place given by name (R4). Outside the diff, noted only: the split prompt's examples
+  of a numbered place are a tract, a block group and a county (finish.py:33-45), so whether a
+  place number reaches that row is the model's report, as for every other row.
+- closure.E2E_PATHS (scripts/closure.py:54-72) has the four directories, the Makefile, three
+  dependency files and nine scripts; the parenthesis in CLAUDE.md and 00-guardrails.mdc names
+  each group, and closure.py:451 matches a directory by prefix and a file by equality, which is
+  what "touching a path in" says. closure.py:514-527 owes the post-merge run only when the merged
+  change touches one.
+- Adversarial matrix (docs/process-evidence.md): rows 1 to 3 (identical inputs ranked by float
+  noise; a family returned by one member; a ranking change measured on the tuning set) do not
+  apply, the diff has no ranking, index or metric change. Row 4 ("expect the largest jump"
+  checked against the number, not the intuition) was applied as: check each "every host" and
+  "both ways" claim against a grep and a mutation; F1, F3 and F4 are what it returned.
+- Machines at the head, on the repo: api/tests/test_process.py 96 passed; ruff check and
+  ruff format --check clean on the changed test file; check_budgets.py all met (doc lines
+  1820 <= 1820, at the ceiling, not raised; the two owner exceptions predate this diff);
+  check_invariants.py --base 181014c all held, api/src regex call sites 55, delta +0.
+  Full `pytest -m "not integration"`: see R5.
+- No `key=` in the reviewed diff. No new `re.*` call, module, node, tool or dependency; no
+  ticket-named test.
+
+BLOCKERS: none. No runtime, credential or permission was missing for anything this pass ran.
+Not run, by rule and not as a skipped check: `make eval`, `make demo` (live systems).
+
+
+REPRODUCTIONS (raw output)
+--------------------------
+
+R1  the final-phase brief for a change that touches no path in closure.E2E_PATHS
+    (scratch copy; brief.brief() called directly, a pure function: no Jira, no git, no network)
+
+    brief module: C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\39ae2d51-84d6-4f10-890b-907db5d59aa4\scratchpad\copy\scripts\brief.py
+    changed: ['.cursor/rules/00-guardrails.mdc', '.cursor/rules/40-census-domain.mdc', 'CLAUDE.md', 'api/tests/test_process.py', 'docs/playbooks/run-slice.md']
+    paths of the change that are in closure.E2E_PATHS (same match closure.py:451 uses): []
+    
+    ----- brief('final', after_merge=False) -----
+    CC-000 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+      uv run python scripts/jira_fetch.py issue CC-000 --md
+      uv run python scripts/closure.py check evidence/closure/CC-000.toml --pre-merge
+    From them state: the approved criteria and decisions, the commit tested, which evidence
+    is stale or missing, and the next permitted step. Then read AGENTS.md and
+    docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+    
+    Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    record HEAD at start and end. Never Read the transcript.
+    Redirect every command's output to evidence/cc-000/e2e-pre.txt (no tee). Report only the path, a
+    verdict and the gated keys plus demo.misses from evidence/latest.json.
+    
+    
+    ----- brief('final', after_merge=True) -----
+    CC-000 e2e-post brief. Status comes from these two commands, never from chat or memory:
+      uv run python scripts/jira_fetch.py issue CC-000 --md
+      uv run python scripts/closure.py check evidence/closure/CC-000.toml --pre-merge
+    From them state: the approved criteria and decisions, the commit tested, which evidence
+    is stale or missing, and the next permitted step. Then read AGENTS.md and
+    docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+    
+    Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    record HEAD at start and end. Never Read the transcript.
+    Against merged main. Then metric_compare.py compare evidence/latest.json --record
+    and the closure check above without --pre-merge; a non-zero exit blocks Done.
+    Redirect every command's output to evidence/cc-000/e2e-post.txt (no tee). Report only the path, a
+    verdict and the gated keys plus demo.misses from evidence/latest.json.
+    
+
+R2  where the exemption is stated, and the unconditional statements left at the head
+
+    $ git grep -n -E "owes neither|when owed|closure.E2E_PATHS" 0d40fb7 -- (rule files, playbooks, scripts)
+    0d40fb7:.cursor/rules/00-guardrails.mdc:27:(tests + mutation check), Gate 2 (cold review), E2E before and after merge when owed. Every
+    0d40fb7:.cursor/rules/00-guardrails.mdc:46:latency), owed by a change touching a path in `closure.E2E_PATHS` (`api/src`, `evals/`, `web/`,
+    0d40fb7:CLAUDE.md:17:pass rate and p95 latency. It is owed by a change touching a path in `closure.E2E_PATHS` (`api/src`,
+    0d40fb7:CLAUDE.md:19:touching none owes neither the pre-PR `make demo` nor the post-merge E2E. Quote the scoreboard in
+    0d40fb7:CLAUDE.md:115:**E2E** when owed (Definition of done; `make eval` / `make demo`, scoreboard in the PR) -> merge ->
+    0d40fb7:CLAUDE.md:121:**Before shipping, every in-scope AC/TC must be verified PASS with linked commit-specific evidence.** Missing/failed/unrun items block readiness/Done; only explicit dated owner amendments remove scope. Gate 2
+    0d40fb7:docs/playbooks/run-slice.md:111:comment the numbers on the ticket and epic; a change touching no path in `closure.E2E_PATHS`
+    0d40fb7:docs/playbooks/run-slice.md:112:owes neither the pre-PR `make demo` nor the post-merge E2E (CLAUDE.md, Definition of done).
+    
+    $ unconditional E2E statements left at the head
+    0d40fb7:.claude/DESIGN.md:110:2. `make demo` is done. Quote the scoreboard; green tests are not done.
+    0d40fb7:.claude/DESIGN.md:125:Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E precedes Done. The canonical run-slice matrix applies now and CC-133's instrument enforces it (`scripts/closure.py`, `scripts/metric_compare.py`,
+    0d40fb7:docs/playbooks/review-pr.md:38:**Is the evidence real?** `make eval` and `make demo` scoreboard quoted, not
+    0d40fb7:docs/playbooks/review-pr.md:94:Reconcile every AC/TC against run-slice.md's evidence matrix and PLAN's metric gates. Missing/failed/unrun/unverified items mean **Not yet**; follow-up tickets cannot excuse them without an explicit owner scope amendment.
+    0d40fb7:docs/playbooks/run-slice.md:24:6  E2E pre-PR   run the real thing, scoreboard in the PR, transcript on disk
+    0d40fb7:docs/playbooks/run-slice.md:28:9  E2E post     re-run step 6 against merged `main`
+    0d40fb7:docs/playbooks/run-slice.md:55:Refresh the matrix with required post-merge E2E on merged main before Done. No sealed/E2E transcript reads; use authorized aggregates. `scripts/closure.py check evidence/closure/<KEY>.toml` enforces the matrix (`jira_tran
+    0d40fb7:docs/playbooks/run-slice.md:120:Every close comment carries the **close card**, all at the same `--repeat`: long_tail
+    0d40fb7:scripts/brief.py:467:            "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",
+    
+    $ the same sentence, base vs head, in CLAUDE.md and its twins
+    181014c:.claude/DESIGN.md:125:Every in-scope AC/TC requires verified PASS eviden release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not cur
+    181014c:CLAUDE.md:122:**Before shipping, every in-scope AC/TC must be verified P`.
+    0d40fb7:.claude/DESIGN.md:125:Every in-scope AC/TC requires verified PASS eviden release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not current perfo
+    0d40fb7:CLAUDE.md:121:**Before shipping, every in-scope AC/TC must be verified Prun-slice.md`.
+
+R3  reviewer mutations, one at a time, on the scratch copy; each restored before the next
+    (pytest api/tests/test_process.py -k <the one new test>; 'NOT CAUGHT' = the test stayed green)
+
+    BASELINE (no mutation): pass  2 passed, 94 deselected, 1 warning in 0.28s
+    
+    A1 CLAUDE.md reverts to 'one county by number'
+      test FAILS (mutation caught)
+      E           AssertionError: ('CLAUDE.md', "A question must carry what Census requires for the geography **level** it asks about, at the minimum fo... what it asks for; code compares that with `_NEEDS` in `finish.py`. Never detect it by scanning the question's words.") | E           assert 'one county or place by its number' in "A question must carry what Census requires for the geography **level**
+    
+    A2 40-census-domain.mdc reverts to 'one county by number'
+      test FAILS (mutation caught)
+      E           AssertionError: ('40-census-domain.mdc', '- **A question must be level-complete**: every tract or block group in a state needs the sta...ning the question\'s words; the model reports, code validates. Full rule: `CLAUDE.md`, "Geography is level-complete".') | E           assert 'one county or place by its number' in '- **A question must be level-complete**: every tract or block group in
+    
+    A3 _NEEDS loses (place, True)
+      test FAILS (mutation caught)
+      E       KeyError: ('place', True) | 1 failed, 95 deselected, 1 warning in 1.35s
+    
+    A4 CLAUDE.md states a different minimum (state and county) for a numbered county/place
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.53s
+    
+    A5 40-census-domain.mdc states a different minimum (the county)
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.25s
+    
+    A6 docs/requirements.md reverts to 'one county by number'
+      test FAILS (mutation caught)
+      E              | E             ...Full output truncated (2 lines hidden), use '-vv' to show | 1 failed, 95 deselected, 1 warning in 0.58s
+    
+    A7 docs/ask-path.md drops place in other words ('one county by its number')
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.33s
+    
+    B1 CLAUDE.md list drops `web/`
+      test FAILS (mutation caught)
+      E                 Extra items in the left set: | E                 'web' | 1 failed, 95 deselected, 1 warning in 0.20s
+    
+    B2 CLAUDE.md list drops 'the dependency pins'
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.08s
+    
+    B3 CLAUDE.md list drops 'the run-harness scripts'
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.08s
+    
+    B4 closure.E2E_PATHS drops uv.lock and both pyproject pins
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.07s
+    
+    B5 closure.E2E_PATHS drops every run-harness script
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.08s
+    
+    B6 closure.E2E_PATHS gains a file the rule files do not name (budgets.toml)
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.10s
+    
+    B7 closure.E2E_PATHS gains a directory the rule files do not name (scripts/)
+      test FAILS (mutation caught)
+      E                 Extra items in the left set: | E                 'scripts' | 1 failed, 95 deselected, 1 warning in 0.29s
+    
+    B8 CLAUDE.md inverts who is exempt ('a change touching any owes neither ...')
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.09s
+    
+    B9 CLAUDE.md inverts who owes ('It is not owed by a change touching a path in ...')
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.08s
+    
+    B10 run-slice.md inverts who is exempt ('a change touching a path in ... owes neither')
+      test PASSES (mutation survives)   <-- NOT CAUGHT
+      1 passed, 95 deselected, 1 warning in 0.11s
+    
+    B11 00-guardrails.mdc list drops 'the Makefile'
+      test FAILS (mutation caught)
+      E               AssertionError: 00-guardrails.mdc | E               assert ('Makefile' in ' (`api/src`, `evals/`, `web/`, the dependency pins, `data/`, the run-harness scripts); a change touching none ') == ('Makefile' in {'Makefile', 'api/pyproject.toml', 'api/src', 'data', 'evals', 'pyproject.toml', ...}) | 1 failed, 95 deselected, 1 warning in 0.26s
+    
+    B12 CLAUDE.md Slice workflow drops 'when owed'
+      test FAILS (mutation caught)
+      E       AssertionError: assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ate 2 checks the matrix; post-merge E2E, when owed, precedes closure. Canonical detail: `docs/playbooks/run-slice.md`.') | 1 failed, 95 deselected, 1 warning in 0.24s
+    
+    B13 run-slice.md brings back the old sentence
+      test FAILS (mutation caught)
+      E              | E             ...Full output truncated (2 lines hidden), use '-vv' to show | 1 failed, 95 deselected, 1 warning in 0.24s
+    
+    B14 DESIGN.md already says 'post-merge E2E precedes Done' with no 'when owed' (no mutation)
+      test PASSES (mutation survives)
+      1 passed, 95 deselected, 1 warning in 0.10s
+    
+    RESTORED (no mutation): pass  2 passed, 94 deselected, 1 warning in 0.26s
+
+R4  finish.incomplete with fake model reports (scratch copy, no model, no network)
+
+    src.finish: C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\39ae2d51-84d6-4f10-890b-907db5d59aa4\scratchpad\copy\api\src\finish.py
+    LEVELS aliases for place/county: {'county': 'county', 'counties': 'county', 'place': 'place', 'places': 'place', 'city': 'place', 'cities': 'place'}
+    detect_level('place 51000') = 'place'
+    detect_level('county 15') = 'county'
+    detect_level('city 51000') = 'place'
+    detect_level('place code 51000') = 'place'
+    detect_level('FIPS place 51000') = 'place'
+    
+    Q='Which is bigger, county 15 or county 33?' level='county' named=[] numbered=['county 15', 'county 33']
+      -> 'This question is incomplete and cannot be searched: a county identified by its number needs state, and it names no geography. Name the state and ask again.'
+    
+    Q='Which is bigger, county 15 or county 33 in Ohio?' level='county' named=['Ohio'] numbered=['county 15', 'county 33']
+      -> None
+    
+    Q='Population of place 51000' level='place' named=[] numbered=['place 51000']
+      -> 'This question is incomplete and cannot be searched: a place identified by its number needs state, and it names no geography. Name the state and ask again.'
+    
+    Q='Population of place 51000 in Ohio' level='place' named=['Ohio'] numbered=['place 51000']
+      -> None
+    
+    Q='Population of place 51000' level=None named=[] numbered=['place 51000']
+      -> 'This question is incomplete and cannot be searched: a place identified by its number needs state, and it names no geography. Name the state and ask again.'
+    
+    Q='Population of Franklin County' level='county' named=['Franklin County'] numbered=[]
+      -> None
+    
+    Q='Population of Springfield' level='place' named=[] numbered=[]
+      -> None
+    
+    Q='Population of Springfield' level='place' named=['Springfield'] numbered=[]
+      -> None
+    
+    Q='Population by place' level='place' named=[] numbered=[]
+      -> None
+    
+    Q='Population by county' level='county' named=[] numbered=[]
+      -> None
+
+R5  machines at the head, on the repo (read-only; pytest run with -p no:cacheprovider)
+
+    $ uv run pytest api/tests/test_process.py -q -p no:cacheprovider
+    96 passed, 1 warning in 5.76s
+    $ uv run ruff check api/tests/test_process.py
+    All checks passed!
+    $ uv run ruff format --check api/tests/test_process.py
+    1 file already formatted
+    $ uv run python scripts/check_budgets.py        (exit 0)
+    ok    doc lines                 1820 <= 1820
+    All budgets met (2 excepted by the owner).
+    $ uv run python scripts/check_invariants.py --base 181014cd55150a76fd07dda79b0da549ff853949   (exit 0)
+    info  api/src regex call sites: 55 (base 55, delta +0)
+    All invariants held.
+    $ uv run pytest -q -m "not integration" -p no:cacheprovider
+    2473 passed, 34 skipped, 8 xfailed, 1 warning in 562.53s (0:09:22)
+    (another checkout's pytest was running on this machine at the same time; the duration is
+    recorded as observed, not as a finding)
+
+    $ git status --short     (after the review)
+    ?? evidence/cc-153/gate2-cold.txt
+    $ git rev-parse HEAD
+    0d40fb7562ae4061ea1049fbeba84246ea164b1b
+
+END - reviewed head 0d40fb7562ae4061ea1049fbeba84246ea164b1b

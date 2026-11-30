@@ -9,9 +9,8 @@ Conversational discovery for the Census table ecosystem. Users are GIS
 professionals and non-profit researchers who are **expert in a handful of tables
 and lost in the other thousand**. The product is *discovery*.
 
-Always read before any non-trivial change: `CLAUDE.md` · `.claude/DESIGN.md` ·
-`.claude/PLAN.md`. Then the catalog that matches the work — not all of them
-every turn:
+Always read before any non-trivial change: `CLAUDE.md` · `.claude/DESIGN.md` · `.claude/PLAN.md`.
+Then the catalog that matches the work — not all of them every turn:
 
 For Gate 2's code-only bug pass, defer `.claude/PLAN.md`, implementation notes
 and intent until findings are recorded; then load them for the invariants pass
@@ -25,7 +24,7 @@ per `docs/playbooks/run-slice.md`. This ordering applies in every host.
 - Which epic carries which slice: `docs/slices.md`
 
 Slice work follows `docs/playbooks/run-slice.md`: pre-flight claim check, Gate 1
-(tests + mutation check), Gate 2 (cold review), E2E before and after merge. Every
+(tests + mutation check), Gate 2 (cold review), E2E before and after merge when owed. Every
 phase persists its output to git / the PR / `evidence/` / Jira before the next begins; a
 fresh context rebuilds from the two status commands of the phase brief, never from chat history.
 
@@ -43,9 +42,12 @@ files and could not answer "population of New York City" in under 75 seconds.
 
 ## Definition of done
 
-`make demo` — real questions, real APIs, pass rate and p95 latency. Quote the
-printed scoreboard; do not Read the transcript. A passing pytest run is
-not done. A new test file is not done. A closed ticket is not done.
+Done means a user got an answer: `make demo` (real questions, real APIs, pass rate and p95 latency).
+E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+`evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts; for any other
+change done is a green `make check` and `scripts/closure.py check`. Quote the printed scoreboard; do
+not Read the transcript. A passing pytest run, a new test file or a closed ticket is not done.
 
 ## Every response ships
 

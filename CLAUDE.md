@@ -13,12 +13,12 @@ handful of tables and lost in the other thousand. The product is *discovery*.
 
 ## Definition of done
 
-```
-make demo        # real questions, real API, prints pass rate and p95 latency
-```
-
-Done means a user got an answer. Quote the scoreboard in the PR; never Read the
-transcript. A passing pytest run, new test file, or closed ticket is not done.
+Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency).
+E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+`evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts; for any other
+change done is a green `make check` and `scripts/closure.py check`. Quote the scoreboard in the PR;
+never Read the transcript. A passing pytest run, new test file, or closed ticket is not done.
 
 **This pipeline is nondeterministic.** One run tells you nothing — compare rates
 at the same `--repeat`. The latest run is `evidence/latest.json`; a ticket's
@@ -60,18 +60,18 @@ Also non-negotiable in every answer that returns data:
 
 ## Geography is level-complete
 
-A question must carry what Census requires for the geography **level** it asks about, at the
-minimum for that kind of question: every tract or block group in a state needs the state; one
-county by number needs the state; one tract by number needs state and county; one block group
-by number needs state, county and tract. A code such as a tract number identifies nothing
-without its parents. A place name several states share with no state the user wrote (Springfield,
-Cook County; a state the model adds is not the user's), or a question whose level is unclear, carries
-less too; a unique place (Chicago, Washington DC) does not. A question that carries less
-cannot be answered: say immediately that it is incomplete and cannot be searched, name what
-is missing and ask for it, and return **no URL**, no candidates and no fetch; a refusal returns
-no rows, so the four fields above do not apply to it. A question asking which table holds something is not a search by geography: answer it. The
-model reports the level, what the question names and what it asks for; code compares that
-with `_NEEDS` in `finish.py`. Never detect it by scanning the question's words.
+A question must carry what Census requires for the geography **level** it asks about, at the minimum
+for that kind of question: every tract or block group in a state needs the state; one county or
+place by its number needs the state; one tract by number needs state and county; one block group by
+number needs state, county and tract. A code such as a tract number identifies nothing without its
+parents. A place name several states share with no state the user wrote (Springfield, Cook County; a
+state the model adds is not the user's), or a question whose level is unclear, carries less too; a
+unique place (Chicago, Washington DC) does not. A question that carries less cannot be answered: say
+immediately that it is incomplete and cannot be searched, name what is missing and ask for it, and
+return **no URL**, no candidates and no fetch; a refusal returns no rows, so the four fields above
+do not apply to it. A question asking which table holds something is not a search by geography:
+answer it. The model reports the level, what the question names and what it asks for; code compares
+that with `_NEEDS` in `finish.py`. Never detect it by scanning the question's words.
 
 ## Do not
 
@@ -110,16 +110,18 @@ Recommend an epic and ask before filing a ticket into one.
 
 ## Slice workflow
 
-One pipeline per slice: **pre-flight** (run every technical claim before coding) ->
-implement -> **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate
-2** (cold review: the `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix ->
-**E2E** (`make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again**
-against merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/`
-and **Jira** before the next; a fresh context rebuilds from the two status commands
-that each phase brief (`scripts/brief.py`) opens with, never from chat history. Full procedure: `docs/playbooks/run-slice.md` or the `run-slice` skill;
-matrix and worked examples: `docs/process-evidence.md`.
-
-**Before shipping, every in-scope AC/TC must be verified PASS with linked commit-specific evidence.** Missing/failed/unrun items block readiness/Done; only explicit dated owner amendments remove scope. Gate 2 checks the matrix; post-merge E2E precedes closure. Canonical detail: `docs/playbooks/run-slice.md`.
+One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement ->
+**Gate 1** (matrix tests, every new test mutation-checked) -> **Gate 2** (cold review: the
+`gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix -> **E2E** when owed (Definition of
+done; `make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again** when owed, on
+merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/` and **Jira** before the
+next; a fresh context rebuilds from the two status commands that each phase brief
+(`scripts/brief.py`) opens with, never from chat history. Full procedure:
+`docs/playbooks/run-slice.md` or the `run-slice` skill; matrix and worked examples:
+`docs/process-evidence.md`. **Before shipping, every in-scope AC/TC must be verified PASS with
+linked commit-specific evidence.** Missing/failed/unrun items block readiness/Done; only explicit
+dated owner amendments remove scope. Gate 2 checks the matrix; post-merge E2E, when owed, precedes
+closure. Canonical detail: `docs/playbooks/run-slice.md`.
 
 ## Traps
 

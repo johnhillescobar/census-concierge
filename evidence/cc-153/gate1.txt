@@ -1,0 +1,559 @@
+CC-153 Gate 1, 2026-11-29. Branch docs/cc-153-rule-file-alignment, base origin/main 181014c.
+Agent Gate 1 (fresh general-purpose subagent); no Jira writes, no push, no api/src change.
+State rebuilt from the brief's two status commands only:
+  uv run python scripts/jira_fetch.py issue CC-153 --md       -> In Progress, AC1-AC4 as approved
+  uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge
+                                                              -> AC1-AC4 NOT RUN, CLOSURE BLOCKED: 4
+
+Tests under check (api/tests/test_process.py):
+  C7 = test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county   (AC1, AC3)
+  C9 = test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names            (AC2, AC3)
+Both added at implement (dfe456a, bfa6f14). Baseline at bfa6f14: test_process.py 96 passed.
+
+Gaps found and closed at Gate 1 (each committed before its mutation run):
+  8f5bba9  C7 also asserts ("county", False) and ("place", False) are absent from _NEEDS
+           (a county or place by name needs nothing); C9 also reads CLAUDE.md's
+           "post-merge E2E, when owed, precedes closure" (it read only "**E2E** when owed").
+  1f792d7  the old-wording scans over every prescriptive doc fold case. Found by M8 at 8f5bba9:
+           AGENTS.md given "One county by number, the state." -> C7 still PASSED (BAD). That run's
+           output was overwritten by the next run and is not reproduced below; M8/M8b below are
+           the same mutation at 1f792d7 and bf0ef3a.
+  bf0ef3a  C9 compares each rule file's E2E path list with closure.E2E_PATHS as sets, both ways:
+           a listed path must be an entry (not a prefix of one), and CLAUDE.md and 00-guardrails.mdc
+           must list every directory entry and name the Makefile exactly when closure does.
+           Found by M20 and M22 in round A (BAD, real output below).
+
+Non-test criteria checks at bf0ef3a:
+$ git diff origin/main -- api/src | wc -l
+0
+$ git diff --stat origin/main -- .claude/DESIGN.md .claude/PLAN.md docs/playbooks/review-pr.md budgets.toml
+(empty: all four unchanged)
+$ git diff origin/main -- api/src scripts | grep -c '^+.*\bre\.'
+0
+$ git diff origin/main -- api/tests/test_process.py | grep -c '^+.*\bre\.'
+0
+
+Mutation runner: one mutation at a time on a clean tree, only the covering test run
+(uv run pytest <test> -q), restore by git checkout -- <file>, tree checked clean after each.
+GOOD = the covering test FAILS with the mutation in place; BAD = it still passes.
+
+############ Round A, at 1f792d7 (before the bf0ef3a list fix) ############
+CC-153 Gate 1 mutation check at HEAD 1f792d7b8b54154606ab5588d5aa3cd86ce92393; tree clean before each mutation.
+GOOD = the covering test FAILS with the mutation in place; BAD = it still passes.
+
+== M1 CLAUDE.md geography reverted to origin/main ('one county by number')
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.39s
+   E           AssertionError: ('CLAUDE.md', "A question must carry what Census requires for the geography **level** it asks about, at the minimum fo... what it asks for; code compares that with `_NEEDS`
+   E           assert 'one county or place by its number' in "A question must carry what Census requires for the geography **level** it asks about, at the minimum for that kind of...d what it asks for; c
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M2 CLAUDE.md 'by its number' -> 'by number' (place kept, 'its' dropped)
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.50s
+   E           AssertionError: ('CLAUDE.md', "A question must carry what Census requires for the geography **level** it asks about, at the minimum fo... what it asks for; code compares that with `_NEEDS`
+   E           assert 'one county or place by its number' in "A question must carry what Census requires for the geography **level** it asks about, at the minimum for that kind of...d what it asks for; c
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M3 40-census-domain.mdc reverted to origin/main ('one county by number')
+   mutated: .cursor/rules/40-census-domain.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.47s
+   E           AssertionError: ('40-census-domain.mdc', '- **A question must be level-complete**: every tract or block group in a state needs the sta...ning the question\'s words; the model reports, code
+   E           assert 'one county or place by its number' in '- **A question must be level-complete**: every tract or block group in a state needs the state; one county by number,...nning the question\'s
+   restored: git checkout -- .cursor/rules/40-census-domain.mdc; git status --porcelain empty
+
+== M4 40-census-domain.mdc 'by its number' -> 'by number' (place kept)
+   mutated: .cursor/rules/40-census-domain.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.33s
+   E           AssertionError: ('40-census-domain.mdc', '- **A question must be level-complete**: every tract or block group in a state needs the sta...ning the question\'s words; the model reports, code
+   E           assert 'one county or place by its number' in '- **A question must be level-complete**: every tract or block group in a state needs the state; one county or place b...nning the question\'s
+   restored: git checkout -- .cursor/rules/40-census-domain.mdc; git status --porcelain empty
+
+== M5 _NEEDS precondition: ('place', True) entry removed
+   mutated: api/src/finish.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.46s
+   E       KeyError: ('place', True)
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M6 _NEEDS precondition: ('place', True) needs state and county
+   mutated: api/src/finish.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.50s
+   E       AssertionError: {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state', 'county'), ...}
+   E       assert ('state',) == ('state', 'county')
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M7 _NEEDS: a place by name made to need the state (('place', False) added)
+   mutated: api/src/finish.py | 1 +
+ 1 file changed, 1 insertion(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.41s
+   E       AssertionError: {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state',), ...}
+   E       assert (('county', False) not in {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state',), ...} and ('place', False) not in 
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M8 Codex/AGENTS.md restates the old C7 rule ('one county by number, the state')
+   mutated: AGENTS.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.69s
+   E           AssertionError: AGENTS.md
+   E           assert 'one county by number' not in '# repositor...ile recipes.'
+   restored: git checkout -- AGENTS.md; git status --porcelain empty
+
+== M8b .claude/skills/review-pr/SKILL.md restates the old C7 rule, capitalised
+   mutated: .claude/skills/review-pr/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 1.10s
+   E           AssertionError: .claude/skills/review-pr/SKILL.md
+   E           assert 'one county by number' not in '--- name: r...r, the state'
+   restored: git checkout -- .claude/skills/review-pr/SKILL.md; git status --porcelain empty
+
+== M9 .agents/skills/run-slice/SKILL.md restates the old C7 rule
+   mutated: .agents/skills/run-slice/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.53s
+   E           AssertionError: .agents/skills/run-slice/SKILL.md
+   E           assert 'one county by number' not in '--- name: r...r, the state'
+   restored: git checkout -- .agents/skills/run-slice/SKILL.md; git status --porcelain empty
+
+== M10 CLAUDE.md Definition of done reverted to origin/main
+   mutated: CLAUDE.md | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.26s
+   E           AssertionError: ('CLAUDE.md', "``` make demo # real questions, real API, prints pass rate and p95 latency ``` Done means a user got an...compare rates at the same `--repeat`. The latest ru
+   E           assert ('`closure.E2E_PATHS`' in "``` make demo # real questions, real API, prints pass rate and p95 latency ``` Done means a user got an answer. Quote... compare rates at the same `--repe
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M11 CLAUDE.md slice-workflow E2E line: 'when owed' dropped
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.37s
+   E       AssertionError: assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ate 2 checks the matrix;
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M12 CLAUDE.md 'post-merge E2E, when owed, precedes closure' -> origin/main
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.39s
+   E       AssertionError: assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ove scope. Gate 2 checks
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M13 00-guardrails.mdc Definition of done reverted to origin/main
+   mutated: .cursor/rules/00-guardrails.mdc | 8 +++-----
+ 1 file changed, 3 insertions(+), 5 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.34s
+   E           AssertionError: ('00-guardrails.mdc', '`make demo` — real questions, real APIs, pass rate and p95 latency. Quote the printed scoreboar... not Read the transcript. A passing pytest run is n
+   E           assert ('`closure.E2E_PATHS`' in '`make demo` — real questions, real APIs, pass rate and p95 latency. Quote the printed scoreboard; do not Read the transcript. A passing pytest run is not 
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M14 00-guardrails.mdc 'E2E before and after merge when owed' -> origin/main
+   mutated: .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.39s
+   E       AssertionError: assert 'E2E before and after merge when owed' in '--- description: Core guardrails for census-concierge. Always in effect. alwaysApply: true --- # census-concierge — g...biguit
+   E        +  where '--- description: Core guardrails for census-concierge. Always in effect. alwaysApply: true --- # census-concierge — g...biguity — that is exactly how the predecessor grew a 43-file 
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M15 run-slice.md section 6 exemption reverted to origin/main (post-merge only)
+   mutated: docs/playbooks/run-slice.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.36s
+   E           AssertionError: ('run-slice.md', '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded a...k_budgets.py` prints the p95, slowest trial and LOC
+   E           assert ('`closure.E2E_PATHS`' in '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded at start and end. ...ck_budgets.py` prints the p95, slo
+   restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain empty
+
+== M16 closure.E2E_PATHS: 'web/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.38s
+   E               AssertionError: ('CLAUDE.md', 'web/')
+   E               assert False
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M17 closure.E2E_PATHS: 'data/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.32s
+   E               AssertionError: ('CLAUDE.md', 'data/')
+   E               assert False
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M18 closure.E2E_PATHS: 'evals/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.25s
+   E               AssertionError: ('CLAUDE.md', 'evals/')
+   E               assert False
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M19 CLAUDE.md DoD lists `docs/`, a path closure does not name
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.44s
+   E               AssertionError: ('CLAUDE.md', 'docs/')
+   E               assert False
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M20 00-guardrails.mdc DoD lists `scripts/`, broader than closure names
+   mutated: .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+BAD
+   exit=0  1 passed, 1 warning in 0.11s
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M21 .claude/skills/run-slice/SKILL.md restates the old post-merge-only exemption
+   mutated: .claude/skills/run-slice/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.28s
+   E           AssertionError: .claude/skills/run-slice/SKILL.md
+   E           assert 'or run-harn...le owes none' not in '--- name: r...le owes none'
+   restored: git checkout -- .claude/skills/run-slice/SKILL.md; git status --porcelain empty
+
+== M21b .agents/skills/review-pr/SKILL.md restates the old exemption, capitalised
+   mutated: .agents/skills/review-pr/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.36s
+   E           AssertionError: .agents/skills/review-pr/SKILL.md
+   E           assert 'or run-harn...le owes none' not in '--- name: r...le owes none'
+   restored: git checkout -- .agents/skills/review-pr/SKILL.md; git status --porcelain empty
+
+== M22 closure.E2E_PATHS: 'Makefile' removed (named in prose only)
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+BAD
+   exit=0  1 passed, 1 warning in 0.11s
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+After all restores: uv run pytest <C7> <C9> -q -> 2 passed, 1 warning in 0.33s
+Mutations: 24, GOOD 22, BAD 2
+
+############ Round B, at bf0ef3a (after the list fix; M23-M25 added) ############
+CC-153 Gate 1 mutation check at HEAD bf0ef3a86d066c83dc034b1e7e3c84c9f0a64c6a; tree clean before each mutation.
+GOOD = the covering test FAILS with the mutation in place; BAD = it still passes.
+
+== M1 CLAUDE.md geography reverted to origin/main ('one county by number')
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.60s
+   E           AssertionError: ('CLAUDE.md', "A question must carry what Census requires for the geography **level** it asks about, at the minimum fo... what it asks for; code compares that with `_NEEDS`
+   E           assert 'one county or place by its number' in "A question must carry what Census requires for the geography **level** it asks about, at the minimum for that kind of...d what it asks for; c
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M2 CLAUDE.md 'by its number' -> 'by number' (place kept, 'its' dropped)
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.40s
+   E           AssertionError: ('CLAUDE.md', "A question must carry what Census requires for the geography **level** it asks about, at the minimum fo... what it asks for; code compares that with `_NEEDS`
+   E           assert 'one county or place by its number' in "A question must carry what Census requires for the geography **level** it asks about, at the minimum for that kind of...d what it asks for; c
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M3 40-census-domain.mdc reverted to origin/main ('one county by number')
+   mutated: .cursor/rules/40-census-domain.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.68s
+   E           AssertionError: ('40-census-domain.mdc', '- **A question must be level-complete**: every tract or block group in a state needs the sta...ning the question\'s words; the model reports, code
+   E           assert 'one county or place by its number' in '- **A question must be level-complete**: every tract or block group in a state needs the state; one county by number,...nning the question\'s
+   restored: git checkout -- .cursor/rules/40-census-domain.mdc; git status --porcelain empty
+
+== M4 40-census-domain.mdc 'by its number' -> 'by number' (place kept)
+   mutated: .cursor/rules/40-census-domain.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.58s
+   E           AssertionError: ('40-census-domain.mdc', '- **A question must be level-complete**: every tract or block group in a state needs the sta...ning the question\'s words; the model reports, code
+   E           assert 'one county or place by its number' in '- **A question must be level-complete**: every tract or block group in a state needs the state; one county or place b...nning the question\'s
+   restored: git checkout -- .cursor/rules/40-census-domain.mdc; git status --porcelain empty
+
+== M5 _NEEDS precondition: ('place', True) entry removed
+   mutated: api/src/finish.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.49s
+   E       KeyError: ('place', True)
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M6 _NEEDS precondition: ('place', True) needs state and county
+   mutated: api/src/finish.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 1.13s
+   E       AssertionError: {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state', 'county'), ...}
+   E       assert ('state',) == ('state', 'county')
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M7 _NEEDS: a place by name made to need the state (('place', False) added)
+   mutated: api/src/finish.py | 1 +
+ 1 file changed, 1 insertion(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.62s
+   E       AssertionError: {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state',), ...}
+   E       assert (('county', False) not in {('tract', False): ('state',), ('block group', False): ('state',), ('county', True): ('state',), ('place', True): ('state',), ...} and ('place', False) not in 
+   restored: git checkout -- api/src/finish.py; git status --porcelain empty
+
+== M8 Codex/AGENTS.md restates the old C7 rule ('one county by number, the state')
+   mutated: AGENTS.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.56s
+   E           AssertionError: AGENTS.md
+   E           assert 'one county by number' not in '# repositor...ile recipes.'
+   restored: git checkout -- AGENTS.md; git status --porcelain empty
+
+== M8b .claude/skills/review-pr/SKILL.md restates the old C7 rule, capitalised
+   mutated: .claude/skills/review-pr/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.88s
+   E           AssertionError: .claude/skills/review-pr/SKILL.md
+   E           assert 'one county by number' not in '--- name: r...r, the state'
+   restored: git checkout -- .claude/skills/review-pr/SKILL.md; git status --porcelain empty
+
+== M9 .agents/skills/run-slice/SKILL.md restates the old C7 rule
+   mutated: .agents/skills/run-slice/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.47s
+   E           AssertionError: .agents/skills/run-slice/SKILL.md
+   E           assert 'one county by number' not in '--- name: r...r, the state'
+   restored: git checkout -- .agents/skills/run-slice/SKILL.md; git status --porcelain empty
+
+== M10 CLAUDE.md Definition of done reverted to origin/main
+   mutated: CLAUDE.md | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.32s
+   E           AssertionError: ('CLAUDE.md', "``` make demo # real questions, real API, prints pass rate and p95 latency ``` Done means a user got an...compare rates at the same `--repeat`. The latest ru
+   E           assert ('`closure.E2E_PATHS`' in "``` make demo # real questions, real API, prints pass rate and p95 latency ``` Done means a user got an answer. Quote... compare rates at the same `--repe
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M11 CLAUDE.md slice-workflow E2E line: 'when owed' dropped
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.36s
+   E       AssertionError: assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ate 2 checks the matrix;
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M12 CLAUDE.md 'post-merge E2E, when owed, precedes closure' -> origin/main
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.34s
+   E       AssertionError: assert ('**E2E** when owed' in 'One pipeline per slice: **pre-flight** (run every technical claim before coding) -> implement -> **Gate 1** (matrix t...ove scope. Gate 2 checks
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M13 00-guardrails.mdc Definition of done reverted to origin/main
+   mutated: .cursor/rules/00-guardrails.mdc | 8 +++-----
+ 1 file changed, 3 insertions(+), 5 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.23s
+   E           AssertionError: ('00-guardrails.mdc', '`make demo` — real questions, real APIs, pass rate and p95 latency. Quote the printed scoreboar... not Read the transcript. A passing pytest run is n
+   E           assert ('`closure.E2E_PATHS`' in '`make demo` — real questions, real APIs, pass rate and p95 latency. Quote the printed scoreboard; do not Read the transcript. A passing pytest run is not 
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M14 00-guardrails.mdc 'E2E before and after merge when owed' -> origin/main
+   mutated: .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.28s
+   E       AssertionError: assert 'E2E before and after merge when owed' in '--- description: Core guardrails for census-concierge. Always in effect. alwaysApply: true --- # census-concierge — g...biguit
+   E        +  where '--- description: Core guardrails for census-concierge. Always in effect. alwaysApply: true --- # census-concierge — g...biguity — that is exactly how the predecessor grew a 43-file 
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M15 run-slice.md section 6 exemption reverted to origin/main (post-merge only)
+   mutated: docs/playbooks/run-slice.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.65s
+   E           AssertionError: ('run-slice.md', '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded a...k_budgets.py` prints the p95, slowest trial and LOC
+   E           assert ('`closure.E2E_PATHS`' in '`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded at start and end. ...ck_budgets.py` prints the p95, slo
+   restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain empty
+
+== M16 closure.E2E_PATHS: 'web/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.66s
+   E           AssertionError: ('CLAUDE.md', {'web'})
+   E           assert {'api/src', '...evals', 'web'} <= {'Makefile', ...ct.toml', ...}
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M17 closure.E2E_PATHS: 'data/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.33s
+   E           AssertionError: ('CLAUDE.md', {'data'})
+   E           assert {'api/src', '...evals', 'web'} <= {'Makefile', ..._log.py', ...}
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M18 closure.E2E_PATHS: 'evals/' removed
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.36s
+   E           AssertionError: ('CLAUDE.md', {'evals'})
+   E           assert {'api/src', '...evals', 'web'} <= {'Makefile', ..._log.py', ...}
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M19 CLAUDE.md DoD lists `docs/`, a path closure does not name
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.31s
+   E           AssertionError: ('CLAUDE.md', {'docs'})
+   E           assert {'api/src', '...evals', 'web'} <= {'Makefile', ...ct.toml', ...}
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M20 00-guardrails.mdc DoD lists `scripts/`, broader than closure names
+   mutated: .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.25s
+   E           AssertionError: ('00-guardrails.mdc', {'scripts'})
+   E           assert {'api/src', '...ripts', 'web'} <= {'Makefile', ...ct.toml', ...}
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+== M21 .claude/skills/run-slice/SKILL.md restates the old post-merge-only exemption
+   mutated: .claude/skills/run-slice/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.34s
+   E           AssertionError: .claude/skills/run-slice/SKILL.md
+   E           assert 'or run-harn...le owes none' not in '--- name: r...le owes none'
+   restored: git checkout -- .claude/skills/run-slice/SKILL.md; git status --porcelain empty
+
+== M21b .agents/skills/review-pr/SKILL.md restates the old exemption, capitalised
+   mutated: .agents/skills/review-pr/SKILL.md | 2 ++
+ 1 file changed, 2 insertions(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.24s
+   E           AssertionError: .agents/skills/review-pr/SKILL.md
+   E           assert 'or run-harn...le owes none' not in '--- name: r...le owes none'
+   restored: git checkout -- .agents/skills/review-pr/SKILL.md; git status --porcelain empty
+
+== M22 closure.E2E_PATHS: 'Makefile' removed (named in prose only)
+   mutated: scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.37s
+   E               AssertionError: CLAUDE.md
+   E               assert ('Makefile' in ' (`api/src`, `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts); a change touching none ') == ('Makefile' in {'api/pyproject.
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M23 closure.E2E_PATHS gains a directory ('docs/') the rule files do not list
+   mutated: scripts/closure.py | 1 +
+ 1 file changed, 1 insertion(+)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.22s
+   E               AssertionError: ('CLAUDE.md', {'docs'})
+   E               assert {'api/src', '...evals', 'web'} <= {'api/src', '...evals', 'web'}
+   restored: git checkout -- scripts/closure.py; git status --porcelain empty
+
+== M24 CLAUDE.md DoD drops `web/` from its list
+   mutated: CLAUDE.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.28s
+   E               AssertionError: ('CLAUDE.md', {'web'})
+   E               assert {'api/src', '...evals', 'web'} <= {'api/src', 'data', 'evals'}
+   restored: git checkout -- CLAUDE.md; git status --porcelain empty
+
+== M25 00-guardrails.mdc DoD drops 'the Makefile' from its list
+   mutated: .cursor/rules/00-guardrails.mdc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+   $ uv run pytest api/tests/test_process.py::test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names -q
+GOOD
+   exit=1  1 failed, 1 warning in 0.73s
+   E               AssertionError: 00-guardrails.mdc
+   E               assert ('Makefile' in ' (`api/src`, `evals/`, `web/`, the dependency pins, `data/`, the run-harness scripts); a change touching none ') == ('Makefile' in {'Makefile', 'api/pyproject.to
+   restored: git checkout -- .cursor/rules/00-guardrails.mdc; git status --porcelain empty
+
+After all restores: uv run pytest <C7> <C9> -q -> 2 passed, 1 warning in 0.32s
+Mutations: 27, GOOD 27, BAD 0
+
+############ Criterion commands at bf0ef3a ############
+$ uv run pytest api/tests/test_process.py -q
+96 passed, 1 warning in 5.84s
+$ uv run python scripts/check_budgets.py --structural-only | grep "doc lines"
+  ok    doc lines                 1820 <= 1820
+Full make check recipe: evidence/cc-153/check.txt (every line exit 0).
