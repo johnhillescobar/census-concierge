@@ -1,0 +1,573 @@
+# Gate 1 -- CC-150
+$ git branch --show-current
+fix/cc-150-e2e-setup-guard
+$ git rev-parse HEAD
+6d630e7b6db49917f8e22b68075c1794c1756192
+$ git status --porcelain (empty = clean)
+review range 160ff5b..a1f682f; tests added in 6d630e7
+
+$ uv run pytest api/tests/test_e2e_setup.py -q
+................                                                         [100%]
+============================== warnings summary ===============================
+api/tests/test_e2e_setup.py::test_the_setup_check_is_the_first_line_of_make_eval_and_make_demo
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+16 passed, 1 warning in 2.36s
+exit 0
+
+## Mutation check (one behaviour at a time; covering tests only; git checkout after each)
+
+=== M1 drop the setup check from the make eval recipe (Makefile)
+$ git diff --stat
+ Makefile | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_setup_check_is_the_first_line_of_make_eval_and_make_demo
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[eval-needed0]
+2 failed, 1 passed, 1 warning in 0.51s
+restored; git status --porcelain: (clean)
+
+=== M2 drop the setup check from the make demo recipe (Makefile)
+$ git diff --stat
+ Makefile | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_setup_check_is_the_first_line_of_make_eval_and_make_demo
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[demo-needed1]
+2 failed, 1 passed, 1 warning in 0.45s
+restored; git status --porcelain: (clean)
+
+=== M3 move the demo setup check after verify_golden_places and npm ci (Makefile)
+$ git diff --stat
+ Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_setup_check_is_the_first_line_of_make_eval_and_make_demo
+1 failed, 1 warning in 0.36s
+restored; git status --porcelain: (clean)
+
+=== M4 check() never stops (guard removed) (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[eval-needed0]
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[demo-needed1]
+FAILED api/tests/test_e2e_setup.py::test_zero_byte_files_and_empty_directories_count_as_missing
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+5 failed, 1 warning in 0.73s
+restored; git status --porcelain: (clean)
+
+=== M5 a zero-byte file or empty directory counts as present (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_zero_byte_files_and_empty_directories_count_as_missing
+1 failed, 1 warning in 0.41s
+restored; git status --porcelain: (clean)
+
+=== M6 make demo no longer requires the metadata cache (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+2 failed, 1 warning in 0.42s
+restored; git status --porcelain: (clean)
+
+=== M7 make demo no longer requires counties.zip (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+2 failed, 1 warning in 0.73s
+restored; git status --porcelain: (clean)
+
+=== M8 make eval also requires the metadata cache (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+2 failed, 1 warning in 0.49s
+restored; git status --porcelain: (clean)
+
+=== M9 make eval no longer requires availability.json.gz (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[eval-needed0]
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[demo-needed1]
+2 failed, 1 warning in 0.48s
+restored; git status --porcelain: (clean)
+
+=== M10 the stop message no longer names the provision command (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[eval-needed0]
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[demo-needed1]
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_make_e2e_before_its_first_step
+3 failed, 1 warning in 0.53s
+restored; git status --porcelain: (clean)
+
+=== M11 the stop message no longer names each missing path (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[eval-needed0]
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_each_recipe_at_its_first_step_with_no_request[demo-needed1]
+FAILED api/tests/test_e2e_setup.py::test_zero_byte_files_and_empty_directories_count_as_missing
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_make_e2e_before_its_first_step
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+6 failed, 1 warning in 0.55s
+restored; git status --porcelain: (clean)
+
+=== M12 the check prints on success (changes run output) (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 +
+ 1 file changed, 1 insertion(+)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_provisioned_worktree_passes_silently_and_make_e2e_runs_its_steps
+1 failed, 1 warning in 0.53s
+restored; git status --porcelain: (clean)
+
+=== M13 e2e_capture.py runs without the setup check (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 2 --
+ 1 file changed, 2 deletions(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_empty_worktree_stops_make_e2e_before_its_first_step
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+3 failed, 1 warning in 0.68s
+restored; git status --porcelain: (clean)
+
+=== M14 e2e_capture.py checks only what make eval needs (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-data-raw]
+FAILED api/tests/test_e2e_setup.py::test_an_index_without_the_metadata_cache_stops_demo_and_e2e_but_not_eval[no-counties-zip]
+2 failed, 1 warning in 0.57s
+restored; git status --porcelain: (clean)
+
+=== M15 the make e2e header drops index_hash (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_provisioned_worktree_passes_silently_and_make_e2e_runs_its_steps
+1 failed, 1 warning in 0.59s
+restored; git status --porcelain: (clean)
+
+=== M16 the make e2e header drops the metadata cache line (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_provisioned_worktree_passes_silently_and_make_e2e_runs_its_steps
+1 failed, 1 warning in 0.43s
+restored; git status --porcelain: (clean)
+
+=== M17 the stub fallback is restored in eval_retrieval.py (scripts/eval_retrieval.py)
+$ git diff --stat
+ scripts/eval_retrieval.py | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_an_index_exits_non_zero_and_leaves_the_scoreboard[absent]
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_an_index_exits_non_zero_and_leaves_the_scoreboard[empty]
+2 failed, 1 warning in 0.88s
+restored; git status --porcelain: (clean)
+
+=== M18 eval_retrieval.py's stop no longer names the provision command (scripts/eval_retrieval.py)
+$ git diff --stat
+ scripts/eval_retrieval.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_an_index_exits_non_zero_and_leaves_the_scoreboard[absent]
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_an_index_exits_non_zero_and_leaves_the_scoreboard[empty]
+2 failed, 1 warning in 0.96s
+restored; git status --porcelain: (clean)
+
+=== M19 provision copies before checking the hash (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 ++
+ 1 file changed, 2 insertions(+)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_whose_index_is_not_the_reference_and_copies_nothing
+1 failed, 1 warning in 0.44s
+restored; git status --porcelain: (clean)
+
+=== M20 provision accepts any index_hash (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_whose_index_is_not_the_reference_and_copies_nothing
+1 failed, 1 warning in 0.39s
+restored; git status --porcelain: (clean)
+
+=== M21 provision skips the source completeness check (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_missing_part_of_the_cache
+1 failed, 1 warning in 0.41s
+restored; git status --porcelain: (clean)
+
+=== M22 provision copies index_store/ only, not data/raw/ (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_copies_the_index_and_cache_byte_for_byte_and_prints_the_hash
+FAILED api/tests/test_e2e_setup.py::test_provision_with_no_source_copies_from_the_cc_104_worktree
+2 failed, 1 warning in 0.41s
+restored; git status --porcelain: (clean)
+
+=== M23 provision no longer prints the index_hash (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_copies_the_index_and_cache_byte_for_byte_and_prints_the_hash
+FAILED api/tests/test_e2e_setup.py::test_provision_with_no_source_copies_from_the_cc_104_worktree
+2 failed, 1 warning in 0.45s
+restored; git status --porcelain: (clean)
+
+=== M24 the default provision source is not .worktrees/cc-104 (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_with_no_source_copies_from_the_cc_104_worktree
+1 failed, 1 warning in 0.42s
+restored; git status --porcelain: (clean)
+
+=== M25 scripts/e2e_setup.py dropped from closure.E2E_PATHS (scripts/closure.py)
+$ git diff --stat
+ scripts/closure.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_setup_check_is_an_e2e_path_so_changing_it_owes_the_e2e
+1 failed, 1 warning in 0.43s
+restored; git status --porcelain: (clean)
+
+=== M26 run-slice.md section 6 no longer names the provision command (docs/playbooks/run-slice.md)
+$ git diff --stat
+ docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_playbook_e2e_section_names_the_provision_command
+1 failed, 1 warning in 0.38s
+restored; git status --porcelain: (clean)
+
+MUTATIONS: 26 GOOD, 0 BAD of 26
+exit 0
+
+## make check recipe lines, run one after another (pytest finishes before npm starts)
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+320 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+................................................................F....... [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+......................sssssssssssssssss..sss............................ [ 28%]
+....................................................xxxxxxx...x......... [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+....................................................................ssss [ 91%]
+sssssss..s.ss........................................................... [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+...........                                                              [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                time.sleep(0.8)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        response = census_get(URL, hedge_after=0.05, total=3, get=get)
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 2488 passed, 34 skipped, 8 xfailed, 1 warning in 462.77s (0:07:42)
+exit 1
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 25s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (1 moderate, 3 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 C:/Users/johnh/Dropbox/Python/census-concierge/web
+
+ ✓ src/plan.test.ts (7 tests) 49ms
+ ✓ src/csv.test.ts (4 tests) 65ms
+ ✓ src/ask.test.ts (7 tests) 69ms
+ ✓ src/display.test.ts (28 tests) 140ms
+ ✓ src/chart.test.tsx (10 tests) 420ms
+   ✓ chartView > disables Vega actions so CSV is the only export  361ms
+ ✓ src/PlanStrip.test.tsx (7 tests) 2576ms
+   ✓ PlanStrip > renders the returned plan, not answer prose  507ms
+   ✓ PlanStrip > enters edit mode, restores the draft on cancel, and returns focus to the strip  789ms
+   ✓ PlanStrip > does not apply with every geography unchecked  316ms
+   ✓ PlanStrip > does not apply an empty years field  303ms
+ ✓ src/restore.test.tsx (14 tests) 2611ms
+   ✓ restore in App > renders a stored turn with the same elements as a freshly asked one  1487ms
+   ✓ restore in App > ignores a restore that settles after an ask (resolves: true)  510ms
+   ✓ restore in App > ignores a restore that settles after an ask (resolves: false)  493ms
+ ✓ src/App.plan.test.tsx (10 tests) 9288ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  1925ms
+   ✓ plan refinement > posts a geography pick from returned candidates  823ms
+   ✓ plan refinement > posts dataset, year list, and overlapping-ACS5 together  867ms
+   ✓ plan refinement > selecting an alternative overrides table_id without retyping  424ms
+   ✓ plan refinement > keeps the prior table visible while a refinement is in flight  796ms
+   ✓ plan refinement > keeps the prior result when the override is rejected and shows the field error  1134ms
+   ✓ plan refinement > keeps the prior result when the refinement cannot reach the API  725ms
+   ✓ plan refinement > does not send a plan when the editor is cancelled  881ms
+   ✓ plan refinement > uses the original question even if the chat input changed  1011ms
+   ✓ plan refinement > clears a chat error after a successful plan apply  695ms
+ ✓ src/App.test.tsx (25 tests) 11950ms
+   ✓ App pane states > starts idle, with no Census URL  423ms
+   ✓ App pane states > shows a loading state distinct from idle while the request is in flight  922ms
+   ✓ App pane states > shows an error state distinct from idle when the API is unreachable  391ms
+   ✓ App result > renders URL, estimate with MOE, GEOID, universe, and an alternative  836ms
+   ✓ App result > copies the visible Census URL without a key parameter  308ms
+   ✓ App result > keeps the copy control when clipboard write is denied  447ms
+   ✓ App result > keeps URL and table metadata on Census fetch failure, with a visible notice  401ms
+   ✓ App result > labels every geography instead of presenting the first row as the answer  371ms
+   ✓ App result > renders every estimate variable for every geography  679ms
+   ✓ App result > does not present a Census missing sentinel as a numeric MOE  604ms
+   ✓ App result > does not treat an empty URL as a successful Census URL  450ms
+   ✓ App result > shows every attempted URL and copies them without a key  446ms
+   ✓ App result > labels the year when more than one vintage was attempted  511ms
+   ✓ App result > notices when some requested years were not fetched  471ms
+   ✓ App result > shows dataset and period on a series point  471ms
+   ✓ App result > does not label an HTTP failure as unreachable  333ms
+   ✓ App result > renders a missing MOE as unavailable rather than zero or another row's margin  368ms
+   ✓ App result > replaces every previous table row when a new result arrives  723ms
+   ✓ App result > keeps the estimates table keyboard-reachable with semantic headers  352ms
+   ✓ App workspace > keeps the prior result visible while a later question is loading  551ms
+   ✓ App workspace > replaces the active result only after a successful response  503ms
+   ✓ App workspace > keeps the prior result and shows a later failure separately  556ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  573ms
+
+ Test Files  9 passed (9)
+      Tests  112 passed (112)
+   Start at  11:26:54
+   Duration  29.08s (transform 2.95s, setup 18.07s, collect 10.97s, tests 27.17s, environment 77.65s, prepare 7.83s)
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmppcqv0q43\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmppcqv0q43\schema.d.ts [71.2ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+
+## Re-run of the one failure, alone (no npm, no other pytest running), twice
+
+$ uv run pytest api/tests/test_census_http.py -q   # run 1
+..........                                                               [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_hedge_wait_is_above_the_clean_window_maximum
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+10 passed, 1 warning in 11.38s
+exit 0
+
+$ uv run pytest api/tests/test_census_http.py -q   # run 2
+...F......                                                               [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                time.sleep(0.8)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        response = census_get(URL, hedge_after=0.05, total=3, get=get)
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_hedge_wait_is_above_the_clean_window_maximum
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 9 passed, 1 warning in 16.06s
+exit 1
+
+$ git log --oneline -3 -- api/tests/test_census_http.py
+a51e2eb fix(CC-126): bound Census GETs with one hedged retry
+$ git diff --stat 160ff5b..HEAD -- api/tests/test_census_http.py api/src (empty = untouched by this branch)
+
+## Verdict at 6d630e7
+Mutations: 26 GOOD, 0 BAD (16 tests in api/tests/test_e2e_setup.py; 3 added at 6d630e7).
+make check: lint, format, mypy, invariants (regex delta +0, 55/55), web ci/test (112 passed)/typecheck, client drift, budgets all exit 0.
+pytest: 1 failed, 2488 passed, 34 skipped, 8 xfailed. The failure is api/tests/test_census_http.py::test_the_first_response_back_wins (timing), run with no npm overlap; alone it passed once and failed once. File last touched by a51e2eb, not by this branch, which does not touch api/src.
