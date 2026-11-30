@@ -20,6 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import closure  # noqa: E402
 import e2e_capture  # noqa: E402
 import e2e_setup  # noqa: E402
 from src.retrieval.index import index_hash  # noqa: E402
@@ -258,3 +259,26 @@ def test_provision_refuses_a_source_missing_part_of_the_cache(
     monkeypatch.setattr(e2e_setup, "ROOT", tmp_path / "fresh")
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert not (tmp_path / "fresh").exists()
+
+
+def test_provision_with_no_source_copies_from_the_cc_104_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / ".worktrees" / "cc-104"
+    fill(source, *INDEX, *CACHE)
+    expected = index_hash(source / "index_store")
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", expected)
+    monkeypatch.setattr(e2e_setup, "ROOT", tmp_path)
+    assert e2e_setup.main(["provision"]) == 0
+    assert capsys.readouterr().out.split() == ["index_hash", expected]
+    assert e2e_setup.missing(tmp_path, "demo") == []
+
+
+def test_the_setup_check_is_an_e2e_path_so_changing_it_owes_the_e2e() -> None:
+    assert "scripts/e2e_setup.py" in closure.E2E_PATHS
+
+
+def test_the_playbook_e2e_section_names_the_provision_command() -> None:
+    text = (ROOT / "docs" / "playbooks" / "run-slice.md").read_text("utf-8")
+    section = text.split("## 6.", 1)[1].split("\n## ", 1)[0]
+    assert PROVISION in section
