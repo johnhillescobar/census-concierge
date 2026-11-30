@@ -1,0 +1,26 @@
+CC-118 pre-PR E2E, 2026-11-30 (coordinator notes; transcripts e2e-pre-*.txt were never read, only aggregates)
+
+Index: no local index existed and none is published, so index_store was rebuilt from today's Census
+metadata: index_hash 73e58b04f298 (643 tables, acs5 2016-2024, acs1 2016-2025 missing 2020). Reference
+runs and anchor L use 377cd59fe62a, which today's metadata cannot reproduce.
+
+Design (owner decision 2026-11-30): evals/metric_protocol.toml blocks B,P,P,B on the new index.
+  B = origin/main 7da1cc0, isolated worktree C:\Users\johnh\cc-e2e-main
+  P = fix/cc-118-variable-limit 5e2f4cf (code identical to tested head 551f190)
+Each block ran the make eval + make demo recipe lines in order (eval_retrieval x2, score_synthetic,
+verify_golden_places, npm ci, web build, run_demo --repeat 3, run_grid --repeat 3), stdout+stderr
+redirected to its transcript; HEAD at start and end in e2e-pre-status.txt.
+
+P2 redo (owner decision 2026-11-30, "if you deem it run p2"): the original P2 (cc118-p2.json) completed
+all 186 demo and 210 grid trials but recorded empty provenance (run_demo.provenance() returns {} when
+a git call fails; HEAD was 5e2f4cf at start and end, so most likely a Dropbox lock on the worktree's
+git index). A pooled sample with no provenance reads UNKNOWN. The P block was redone at the same commit
+in a worktree outside Dropbox (C:\Users\johnh\cc-e2e-p) after B2 finished; the original P2 files are
+kept. Judged: P1 + P2redo against B1 + B2. Order run: B1, P1, P2 (void), B2, P2redo.
+
+Every run's run_demo and run_grid step exited 1; all are complete (186/186 demo, 210/210 grid trials);
+the exits are red thresholds (p95 over 20 s etc.), not crashes.
+
+compare-pre.txt: every row against same-window B PASS; floors EXCEPTED under the owner's existing
+exceptions; VERDICT FAIL comes only from "hard L index: missing or different index; not like for like",
+expected for the reason above. Not recorded to the ledger (no --record).
