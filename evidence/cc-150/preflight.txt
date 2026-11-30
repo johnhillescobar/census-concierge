@@ -1,0 +1,198 @@
+CC-150 pre-flight, 2026-11-30. Host: Claude Code, a delegated fresh general-purpose agent.
+No code written (nothing under api/src, scripts/ or the Makefile). No Jira write made. No
+[[approval]] row added (owner approval pending). No make eval / make demo / live-API run. No E2E
+transcript and no sealed set read; for CC-145 only the two README.txt files were read.
+
+== Start state
+branch    fix/cc-150-e2e-setup-guard, cut from origin/main
+HEAD      7da1cc0b7f444f5c05814c370402c6f3725ad013 (= origin/main after git fetch)
+git status: clean before this commit
+
+$ uv run python scripts/brief.py preflight CC-150                       -> exit 0
+  approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+  approved_sha256 = "7bd3d82a2a578425c2567e2509e93f9cbb0ba22364d34468a22f440c265949e1"
+$ uv run python scripts/jira_fetch.py issue CC-150 --md                 -> exit 0
+  Story, To Do, epic CC-142; AC1-AC4, TC1-TC3 (draft); scope scripts/ used by make eval, make
+  demo and make e2e, Makefile, docs/playbooks/run-slice.md; no api/src change.
+$ uv run python scripts/closure.py check evidence/closure/CC-150.toml --pre-merge -> exit 1
+  before this commit: BLOCKED malformed manifest (FileNotFoundError) - no file yet.
+
+== Ticket claims
+
+C1 "index_store/ and data/raw/ are gitignored" - HOLDS
+$ git check-ignore -v index_store/x data/raw/x
+  .gitignore:28:index_store/   .gitignore:29:data/raw/
+  data/ itself is NOT ignored: $ git ls-files data -> data/synthetic_questions.json (tracked;
+  score_synthetic.py reads it via api/src/retrieval/synthetic.py:12 STORE_PATH).
+
+C2 "the main checkout's copies are empty too" - HOLDS
+$ ls -la index_store; find data/raw -type f | wc -l
+  index_store/ exists, no files; data/raw/ exists, 0 files.
+  index_hash of the empty store is e3b0c44298fc (sha256 of no bytes):
+$ uv run python -c "...index_hash(Path('index_store'))"  -> e3b0c44298fc
+$ uv run python -c "import hashlib;print(hashlib.sha256(b'').hexdigest()[:12])" -> e3b0c44298fc
+  So a run with no index today records index_hash e3b0c44298fc, not an empty string.
+
+C3 "! index_store/ not found - scoring the stub" and the stub fallback - HOLDS
+$ grep -n "stub\|index_store\|latest.json" scripts/eval_retrieval.py
+  :30 EVIDENCE = ROOT/evidence/latest.json
+  :76-99 load_retriever(): ImportError -> "! no retriever found ... scoring the stub" (:88);
+         load() FileNotFoundError -> "! index_store/ not found - scoring the stub. Run `make
+         index` first." (:98); both return lambda question, k: [].
+  :255-283 main() writes evidence/latest.json unconditionally after scoring (existing.update
+         (summary), or the selector/holdout keys), then returns 0. So the stub run exits 0 and
+         overwrites the gated retrieval keys with 0%.
+  An existing-but-empty index_store/ also takes the :98 path: index.load() opens
+  store/lexical.json.gz with gzip.open (api/src/retrieval/index.py:62) -> FileNotFoundError.
+
+C4 "score_synthetic.py and run_demo.py exited 1" (attempt 1) - CONSISTENT WITH CODE (not re-run)
+$ sed -n 46,60p scripts/score_synthetic.py
+  score_synthetic.main() calls index.load() (:53) with no guard: an uncaught FileNotFoundError
+  (Python exits 1). run_demo.py exits 1 via "Floors not met" (:665-666) or a crash; it records
+  index_hash() (:608) of whatever is present.
+
+C5 "AC2: does CI or make check rely on the stub?" - NO, NEITHER DOES
+$ grep -n "run:" .github/workflows/check.yml ; cat Makefile
+  check.yml steps: ruff check, ruff format --check, mypy, pytest -m "not integration", web
+  tests, generate_client --check, check_budgets --structural-only, check_invariants, closure
+  check; scoreboard job: check_budgets.py (reads the committed evidence/latest.json, no eval
+  run). build-index.yml (workflow_dispatch only) runs build_index.py. None runs
+  eval_retrieval.py. make check = lint types test invariants web-test + generate_client --check
+  + check_budgets.py; no eval_retrieval.py.
+$ git grep -n "load_retriever\|scoring the stub\|eval_retrieval" -- api/tests scripts/check_*.py .github
+  only api/tests/test_index.py:5, a docstring. No test imports or runs eval_retrieval.py.
+  Consequence: the stub has no caller in CI or make check. AC2's "explicit offline mode" has no
+  existing user; whether to keep one at all is question Q1.
+
+C6 "make index / make metadata / make e2e exist" - HOLD; what they do:
+$ cat Makefile
+  metadata: fetch_metadata.py then verify_golden.py. fetch_metadata.py docstring "No API key, no
+    cost"; metadata.fetch_all() (api/src/retrieval/metadata.py:110-124) GETs api.census.gov
+    groups/variables/geography for acs5 and acs1, every year 2016 .. now.year+1 (2027 today).
+  index: build_index.py. Embeds every table document with OpenAI (embedding.DEFAULT_MODEL;
+    the reference index meta says text-embedding-3-large, 636 tables) - paid, metered.
+    availability.json.gz is reused if present, else built from data/raw (build.py:76-79).
+  e2e: scripts/e2e_capture.py --slice --ticket --phase.
+  Not run: make index calls a paid API; make metadata calls live Census.
+
+C7 "how index_hash is computed and where it is recorded"
+$ sed -n 47,54p api/src/retrieval/index.py
+  index_hash(store) = sha256(lexical.json.gz bytes + semantic.npz bytes)[:12]. Files absent are
+  skipped. availability.json.gz (read at runtime by api/src/ask.py:332, vintages.py:189,
+  contract.py:333) is NOT in the hash.
+$ git grep -n index_hash -- scripts api/src
+  printed by build_index.py:66 and diagnose.py:70; recorded by run_demo.py:428/:608 into
+  evidence/latest.json (demo.index_hash); compared by metric_compare.py:677 (FAIL when runs'
+  index differ or is empty). eval_retrieval.py and e2e_capture.py do not record it.
+$ grep -c "index_hash\|data/raw" scripts/e2e_capture.py -> 0  (AC4 is not met today)
+
+C8 "the reference runs' index_hash is 377cd59fe62a" - HOLDS
+$ for f in evidence/metrics/runs/*.json: every index_hash value found
+  cc104-p1, cc104-p2, main-117d08b, main-b1, main-b2, main-f0c1e6b, main-f0c1e6b-confirm:
+  ['377cd59fe62a']; plan-29c0518.json carries none. evidence/latest.json: top and demo
+  index_hash 377cd59fe62a.
+
+C9 "built copies exist only in .worktrees/cc-104 and ../census-concierge-e2e-main, both
+   377cd59fe62a" - HOLDS, with more copies
+$ index_hash(<wt>/index_store) for each
+  .worktrees/cc-104                  377cd59fe62a (3 files: availability, lexical, semantic)
+  ../census-concierge-e2e-main       377cd59fe62a (same 3 files)
+  .worktrees/cc-104-resume           377cd59fe62a
+  .worktrees/cc-104-workflow-preflight 377cd59fe62a
+  .worktrees/cc-127                  e3b0c44298fc (empty)
+  others (cc104-boundary-mut, cc104-fix-ci, cc104-gate1-r3-mut, cc104-gate1-rows, cc153-budget):
+  no index_store/
+$ (cd <src> && sha256sum index_store/* | sha256sum); (find data/raw -type f | sort | xargs
+  sha256sum | sha256sum)
+  cc-104 and census-concierge-e2e-main are byte-identical: index_store 71fcb16d733d, data/raw
+  d564bd0e6c90 (95 files, 18M; acs1 2016-2019,2021-2024; acs5 2016-2024; census_ref/).
+
+C10 "a rebuild with make index gives the reference hash" (AC3 alternative) - FAILS (corrected)
+$ grep -n "built_at\|gzip.open" api/src/retrieval/build.py
+  build.py:150 meta["built_at"] = datetime.now(UTC) and :172 writes meta into lexical.json.gz
+  (gzip header mtime also = build time: cc-104 copy header mtime 1786825986, built_at
+  2026-08-15T20:33:06+00:00). Embedding floats are not bit-reproducible either. A rebuild
+  therefore cannot reproduce 377cd59fe62a; only a byte copy can. Also metadata.fetch_all fetches
+  every vintage up to now.year+1, so make metadata today may cache vintages the reference
+  cache lacks (a different instrument).
+
+C11 "make metadata provides data/raw/" - PARTLY FAILS (corrected)
+$ grep -n GAZETTEER scripts/label_grid_ambiguity.py; grep -n county_geoids scripts/run_grid.py
+  run_grid.py (second step of make demo) scores tract cells with county_geoids() reading
+  data/raw/census_ref/counties.zip (label_grid_ambiguity.py:34,52) - mid-grid, after live /ask
+  calls. fetch_metadata.py does not create census_ref/; scripts/classify_geo_levels.py:30-31,83
+  downloads it (www2.census.gov gazetteer and place-by-county files). So a guard must check
+  census_ref/counties.zip too, and "make metadata" alone does not provision a complete data/raw.
+$ git grep -n census_ref -- api/src -> nothing (the API itself does not read census_ref).
+
+C12 "make eval needs data/raw/" - FAILS for make eval (wording to settle, Q4)
+$ grep -n "^from\|^import\|metadata" api/src/retrieval/rerank.py api/src/retrieval/embedding.py
+  make eval's three scripts read index_store/ and data/synthetic_questions.json only; nothing on
+  the eval path reads data/raw. AC1 as drafted makes make eval also stop on a missing data/raw.
+
+C13 Entry scripts and their first network call
+$ cat Makefile; sed -n 279,300p scripts/verify_golden_places.py; sed -n 567,615p scripts/run_demo.py
+  make eval: eval_retrieval.py --verbose -> first network call = OpenAI query embedding inside
+    search() (none at all on the stub path); eval_retrieval.py --tier long_tail --rerank ->
+    OpenAI embedding then Gemini in rerank.choose(); score_synthetic.py -> index.load() then
+    OpenAI embedding.embed_texts.
+  make demo: verify_golden_places.py FIRST -> live Census listings (list_census_names) before
+    anything else; then npm --prefix web ci (npm registry), npm run build; run_demo.py --repeat
+    3 -> exits 2 on missing OPENAI/CENSUS keys before any call, then /ask via TestClient
+    (OpenAI, Gemini, Census); run_grid.py --repeat 3 -> /ask.
+  So a guard placed only in run_demo.py is NOT "before the first network call" of make demo:
+  verify_golden_places.py's Census calls and npm ci come first. The guard must run as the first
+  recipe line (or inside verify_golden_places.py and eval_retrieval.py).
+  make e2e (e2e_capture.py:278-308) runs a different list: eval, rerank, synthetic, npm ci,
+  build, run_demo, e2e_conversation.py - no verify_golden_places.py, no run_grid.py. Its header
+  (:245-253) records branch and HEAD, not index_hash or the cache.
+
+C14 CC-145 evidence paths - HOLD
+$ ls evidence/slice-6/cc-145/e2e-post/setup-failed evidence/slice-6/cc-145/e2e-post/setup-failed-2
+  both exist on origin/main (git merge-base --is-ancestor cfe64cf origin/main -> 0), each with
+  README.txt. Read only the READMEs: attempt 1 (02:17Z-02:26Z, 117d08b) no index_store, stub
+  scored, score_synthetic and run_demo exit 1, index then copied from .worktrees/cc-104
+  (377cd59fe62a); attempt 2 (02:30Z-03:05Z) no data/raw, every demo question
+  geography_unsupported (answered 0.0, http_ok 1.0), stopped during the grid, data/raw then
+  copied from .worktrees/cc-104/data/raw. Both used a driver.sh, not make e2e.
+
+C15 Not already a ticket - HOLDS
+$ uv run python scripts/jira_fetch.py epic CC-142 --list   (jira_fetch has no search verb)
+  CC-143..CC-157; no other ticket covers the setup guard. CC-155 (To Do) also edits
+  docs/playbooks/run-slice.md, at :8-11, not section 6: a likely textual conflict, no overlap.
+
+== Constraints the fix must respect
+$ uv run python scripts/check_budgets.py --structural-only -> exit 0
+  doc lines 1825 <= 1825: AT the ceiling. AC3's playbook line must be net zero across
+  check_budgets.DOC_PATTERNS (run-slice.md is in it). budgets.toml may not be raised.
+$ grep -n "E2E_PATHS" -A19 scripts/closure.py
+  E2E_PATHS holds Makefile, eval_retrieval.py, score_synthetic.py, verify_golden_places.py,
+  run_demo.py, run_grid.py, build_index.py, data/ ... but not scripts/e2e_capture.py nor
+  scripts/fetch_metadata.py. api/tests/test_process.py (CC-153 F6) ties run-harness scripts in
+  the Makefile eval/demo recipes and their imports to E2E_PATHS: a new guard script called from
+  those recipes must be added to E2E_PATHS in the same change.
+  E2E OWED: yes. The fix touches the Makefile and/or eval_retrieval.py / run_demo.py /
+  verify_golden_places.py, all in E2E_PATHS, so both the pre-PR make eval + make demo and the
+  post-merge E2E are owed.
+
+== Side findings (not in the ticket)
+S1 .github/workflows/build-index.yml:44 calls build_index.py --vintages ... --out dist/index;
+   build_index.py accepts only --bm25-only, --with-synthetic, --generate, --model
+   ($ grep -n add_argument scripts/build_index.py). That workflow would fail on its arguments.
+S2 index_hash ignores availability.json.gz (C7): a store missing it hashes the same.
+S3 make e2e and make demo run different step lists (C13).
+
+== Pre-flight checks of this commit (files: this one and evidence/closure/CC-150.toml)
+$ uv run python scripts/closure.py check evidence/closure/CC-150.toml --pre-merge -> exit 1
+  BLOCKED AC1, AC2, AC3, AC4, TC1, TC2, TC3: NOT RUN blocks closure. No form error: the manifest
+  is well formed; the seven NOT RUN rows are the expected blockers.
+make check (no `make` on this machine: `which make` -> not found; recipe lines run one by one)
+  rc=0 uv run ruff check .                  All checks passed!
+  rc=0 uv run ruff format --check .         318 files already formatted
+  rc=0 uv run mypy api/src                  no issues in 30 source files
+  rc=0 uv run pytest -q -m "not integration" 2473 passed, 34 skipped, 8 xfailed in 472.03s
+  rc=0 uv run python scripts/check_invariants.py --base origin/main   All invariants held.
+  rc=0 npm --prefix web ci / npm --prefix web test / npm --prefix web run typecheck
+  rc=0 uv run python scripts/generate_client.py --check   packages/client is up to date.
+  rc=0 uv run python scripts/check_budgets.py   All budgets met (2 excepted by the owner).
+  Note: pytest alone took 7m52s on this machine, far over the Makefile's "under 60 seconds".

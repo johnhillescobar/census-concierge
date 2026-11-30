@@ -1,0 +1,53 @@
+ticket = "CC-150"
+required = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+# Criteria printed by `scripts/brief.py preflight CC-150` at pre-flight 2026-11-30
+# (evidence/cc-150/preflight.txt), at origin/main 7da1cc0. Owner approval is pending: the
+# [[approval]] row is added only after the owner approves; if the owner rewords the criteria from
+# the pre-flight answers, approved_ids/approved_sha256 are replaced by the re-run brief's values.
+# A pre-PR and a post-merge E2E ARE owed: the fix touches the Makefile and run-harness scripts in
+# closure.E2E_PATHS (Makefile, scripts/eval_retrieval.py, scripts/run_demo.py,
+# scripts/score_synthetic.py, scripts/verify_golden_places.py).
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+approved_sha256 = "7bd3d82a2a578425c2567e2509e93f9cbb0ba22364d34468a22f440c265949e1"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_e2e_setup.py -q'
+expected = "each entry script of the make eval and make demo recipes (eval_retrieval.py, score_synthetic.py, verify_golden_places.py, run_demo.py, run_grid.py, or one guard line ahead of them in the Makefile) run against a temp root with index_store/ absent, index_store/ empty, data/raw/ absent and data/raw/ empty exits non-zero, prints the missing path and the command that provides it, and makes no httpx/urllib request (network stubbed to raise); each case mutation-checked by removing the guard"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_e2e_setup.py -q'
+expected = "without the explicit offline flag, eval_retrieval.py with no loadable index exits non-zero, prints no 'scoring the stub' line and leaves evidence/latest.json byte-identical; with the flag the stub path still runs (pre-flight: neither CI nor make check runs eval_retrieval.py, so the flag has no caller in CI)"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'uv run python scripts/provision_e2e.py --from .worktrees/cc-104'
+expected = "in a fresh worktree of origin/main, one documented command fills index_store/ (lexical.json.gz, semantic.npz, availability.json.gz) and data/raw/ (acs1, acs5, census_ref) and prints index_hash 377cd59fe62a, the hash of every stored run in evidence/metrics/runs/; docs/playbooks/run-slice.md section 6 names the command with doc lines still <= 1825"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'make e2e SLICE=6 TICKET=CC-150 PHASE=pre'
+expected = "in a fresh worktree after AC3, the e2e transcript header (written by scripts/e2e_capture.py before its first step) carries index_hash 377cd59fe62a and the metadata cache's presence; checked with a header-only read (head -n 12), never a transcript Read"
+
+[[row]]
+id = "TC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_e2e_setup.py -q'
+expected = "with an empty index_store/, the make demo recipe exits non-zero before verify_golden_places.py's Census listing call and before any OpenAI or Gemini call (network stubbed to raise; zero requests recorded)"
+
+[[row]]
+id = "TC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_e2e_setup.py -q'
+expected = "with index_store/ present and data/raw/ absent, the make demo recipe exits non-zero before the first /ask (no TestClient request made, zero network requests recorded)"
+
+[[row]]
+id = "TC3"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_e2e_setup.py -q'
+expected = "with both present (a fixture store and cache), the check passes and the entry scripts proceed to their first step unchanged; then the owed pre-PR and post-merge make eval / make demo scoreboards at --repeat 3 record index_hash 377cd59fe62a"
