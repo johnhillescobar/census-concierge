@@ -13,6 +13,17 @@ date = "2026-11-29"
 owner = "John Hill Escobar"
 criteria_sha256 = "8400e1580233625866db79a36a81667c21aa5595906f0466d36a00508ab33fdc"
 
+
+# Rewords AC4 and removes no row from scope (it carries criteria_sha256): AC4 still needs evidence.
+[[amendment]]
+id = "AC4"
+date = "2026-11-29"
+owner = "John Hill Escobar"
+reason = "doc_lines was raised 1820 -> 1825 by the owner's own commit in PR #161 (2c303a9, merged 7a26ea1) after the Gate 2 cold re-run (F1) found the rule-file fixes fit 1820 only by re-wrapping to ~117 columns; AC4 now names the 1825 budget and that this branch raises none and leaves budgets.toml unchanged"
+destination = "CC-153 (this ticket)"
+criteria_sha256 = "a9f8f907a443bda1395d89e720b2b1bc3da4cb1835ec0aabb7d40fabc22d0713"
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+
 [[row]]
 id = "AC1"
 status = "PASS"
@@ -56,8 +67,8 @@ reviewer = "pending the final Gate 2 invariants pass"
 id = "AC4"
 status = "PASS"
 command = 'uv run python scripts/check_budgets.py --structural-only'
-expected = "prescriptive docs end at or under 1820 lines (1820 at pre-flight, 181014c); budgets.toml untouched"
-observed = "check_budgets.py --structural-only at bf0ef3a: doc lines 1820 <= 1820, all budgets met; git diff --stat origin/main -- budgets.toml empty; check_invariants --base origin/main 'budget increases' ok (check.txt) Fix phase at 614a6fe: check_budgets.py doc lines 1820 <= 1820; every doc edit net zero lines (git diff --numstat 0d40fb7 614a6fe: +N -N per file); budgets.toml untouched (check-fix.txt). Fix round 2 (cold re-review gate2-cold-r2.txt; branch rebased onto origin/main 7a26ea1, 614a6fe is now 89103ed) at fc1cc40: full check recipe every line exit 0, pytest 2473 passed, 34 skipped, 8 xfailed, web 112 passed; check_invariants --base origin/main all held, api/src regex delta +0; doc lines 1825 <= 1825 (check-fix-r2.txt); 29 mutations GOOD, 0 BAD (fixes-r2.txt). Owner raised doc_lines 1820 -> 1825 in #161 (2c303a9, 2026-11-29); every edited paragraph re-wrapped at <= 100 columns (widest added line 100); check_budgets.py --structural-only doc lines 1825 <= 1825; budgets.toml unchanged by this branch (git diff origin/main -- budgets.toml empty). The criterion text still says 1820: an owner edit if it should say 1825."
+expected = "prescriptive docs end at or under their budget (1825, raised by the owner in #161); this branch raises no budget and leaves budgets.toml unchanged (amended 2026-11-29)"
+observed = "check_budgets.py --structural-only at bf0ef3a: doc lines 1820 <= 1820, all budgets met; git diff --stat origin/main -- budgets.toml empty; check_invariants --base origin/main 'budget increases' ok (check.txt) Fix phase at 614a6fe: check_budgets.py doc lines 1820 <= 1820; every doc edit net zero lines (git diff --numstat 0d40fb7 614a6fe: +N -N per file); budgets.toml untouched (check-fix.txt). Fix round 2 (cold re-review gate2-cold-r2.txt; branch rebased onto origin/main 7a26ea1, 614a6fe is now 89103ed) at fc1cc40: full check recipe every line exit 0, pytest 2473 passed, 34 skipped, 8 xfailed, web 112 passed; check_invariants --base origin/main all held, api/src regex delta +0; doc lines 1825 <= 1825 (check-fix-r2.txt); 29 mutations GOOD, 0 BAD (fixes-r2.txt). Owner raised doc_lines 1820 -> 1825 in #161 (2c303a9, 2026-11-29); every edited paragraph re-wrapped at <= 100 columns (widest added line 100); check_budgets.py --structural-only doc lines 1825 <= 1825; budgets.toml unchanged by this branch (git diff origin/main -- budgets.toml empty). AC4 reworded by the owner to name 1825 ([[amendment]] 2026-11-29)."
 evidence = [{ path = "evidence/cc-153/fixes-r2.txt", sha256 = "9423c202e2731a7177754da6c756264e5e14e860aa2086fa57eb968ef220b925" }, { path = "evidence/cc-153/check-fix-r2.txt", sha256 = "4f489102c108f83aae9ca54d1458965eb54d096698e5e5f73b2af2d6e8d4689d" }, { path = "evidence/cc-153/check-fix.txt", sha256 = "99c5c5af826eec6c438f30ef0478a53a88c5a230b2d675b52690a89f454ac03b" }, { path = "evidence/cc-153/fixes.txt", sha256 = "e7ddee6585e831638ee619fc54d2a626620814d145789b1281d752d0852cb80d" }]
 tested_head = "fc1cc40952b1bcd2fe95a684e11c6e4aeafda941"
 affects = ["budgets.toml", "AGENTS.md", "CLAUDE.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/40-census-domain.mdc", "docs/playbooks/run-slice.md"]
