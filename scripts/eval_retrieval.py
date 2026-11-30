@@ -75,28 +75,16 @@ class Result:
 def load_retriever(rerank: bool = False):
     """Return search(question, k) -> [table_id, ...], best first.
 
-    Falls back to a stub that always misses, so the harness is runnable on an
-    empty repository. A stub scoring above zero would be a bug in the harness.
+    No stub: with no built index load() raises FileNotFoundError, and main() stops before
+    scoring, so a run without an index never writes evidence/latest.json.
 
     With `rerank`, an LLM picks one table out of the POOL_DEPTH pool and it is promoted
     to first. That measures what slice 1's agent will do with the same list —
     `search()` itself never selects.
     """
-    try:
-        from src.retrieval.index import load, search  # type: ignore[import-not-found]
-    except ImportError:
-        print("! no retriever found at api/src/retrieval/index.py - scoring the stub\n")
-        return lambda question, k: []
-    try:
-        # `index.py` exists once slice 0 ships, so the ImportError above is
-        # never taken again - but index_store/ is gitignored, so a clean
-        # checkout with no build still has no artifact to load. Probe before
-        # either return path, not just the rerank one: load() crashes on
-        # FileNotFoundError, and without this the plain-search path would too.
-        load()
-    except FileNotFoundError:
-        print("! index_store/ not found - scoring the stub. Run `make index` first.\n")
-        return lambda question, k: []
+    from src.retrieval.index import load, search  # type: ignore[import-not-found]
+
+    load()
     if not rerank:
         return search
 
@@ -126,10 +114,9 @@ def load_retriever(rerank: bool = False):
 
 
 def evaluate(tier_filter: str | None, holdout: bool = False, rerank: bool = False) -> list[Result]:
+    search = load_retriever(rerank)
     with QUESTIONS.open("rb") as handle:
         questions = tomllib.load(handle)["question"]
-
-    search = load_retriever(rerank)
     results: list[Result] = []
 
     for entry in questions:
@@ -214,7 +201,12 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    results = evaluate(args.tier, holdout=args.holdout, rerank=args.rerank)
+    try:
+        results = evaluate(args.tier, holdout=args.holdout, rerank=args.rerank)
+    except FileNotFoundError as gap:
+        print(f"! no built index ({gap}): nothing scored, evidence/latest.json unchanged.")
+        print("  Provide it with: uv run python scripts/e2e_setup.py provision [--from PATH]")
+        return 1
     if not results:
         print("No scorable questions found.")
         return 1

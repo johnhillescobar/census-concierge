@@ -68,6 +68,7 @@ E2E_PATHS = (
     "scripts/metric_compare.py",
     "scripts/budget_log.py",  # metric_compare, and so run_demo, imports it
     "scripts/build_index.py",  # builds the index both recipes read
+    "scripts/e2e_setup.py",  # the setup check both recipes run first
     "data/",  # the synthetic questions score_synthetic.py scores
 )
 LINE_NODES = {

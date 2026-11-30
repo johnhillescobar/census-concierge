@@ -100,16 +100,16 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 
 ## 6. E2E, before the PR and after the merge
 
-`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded
-at start and end. Real system, real keys. From slice 6, also one sealed-set run at story close,
-reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. Redirect stdout to
-`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
-Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
-`demo.trials`. A failing criterion keeps the PR open with that scoreboard; reporting a red result is
-the correct outcome. After the merge, re-run against merged `main` into
-`evidence/slice-<N>/cc-N-e2e-post.txt` and comment the numbers on the ticket and epic. E2E is owed
-by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes neither the
-pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
+`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree provisioned by
+`uv run python scripts/e2e_setup.py provision`, HEAD recorded at start and end. Real system, real
+keys. From slice 6, also one sealed-set run at story close, reporting the regression-minus-sealed
+gap (DESIGN §8.6); aggregates only. Redirect stdout to `evidence/slice-<N>/cc-N-e2e-pre.txt` (no
+tee), the path `make e2e` writes, and link it in the PR. Never Read the transcript. Quote gated keys
+plus `demo.misses` from `evidence/latest.json` — never `demo.trials`. A failing criterion keeps the
+PR open with that scoreboard; a red result is a correct report. After the merge, re-run against
+merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt` and comment the numbers on the ticket and
+epic. E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them
+owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;

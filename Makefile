@@ -12,8 +12,9 @@ check: lint types test invariants web-test
 
 ## Retrieval scoreboard. No agent, no server, no Census key. Needs
 ## OPENAI_API_KEY and GEMINI_API_KEY: embed the query, then score retriever
-## (@10) and selector (@1 with rerank.py).
+## (@10) and selector (@1 with rerank.py). First stops if index_store/ is missing (e2e_setup.py).
 eval:
+	uv run python scripts/e2e_setup.py check --for eval
 	uv run python scripts/eval_retrieval.py --verbose
 	uv run python scripts/eval_retrieval.py --tier long_tail --rerank
 	uv run python scripts/score_synthetic.py
@@ -31,7 +32,9 @@ index:
 ## Installs web deps, then builds web/dist so GET / is the UI on the same
 ## process that scores POST /ask. First it proves no golden or grid cell names a shared place
 ## without its state (live Census listings): such a question measures the refusal, not the product.
+## Before all of it, e2e_setup.py stops the run if index_store/ or data/raw/ is missing.
 demo:
+	uv run python scripts/e2e_setup.py check --for demo
 	uv run python scripts/verify_golden_places.py
 	npm --prefix web ci
 	npm --prefix web run build

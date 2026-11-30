@@ -26,7 +26,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import e2e_setup
 from dotenv import load_dotenv
+from src.retrieval.index import index_hash
 
 ROOT = Path(__file__).resolve().parent.parent
 STEP_IDS = ("eval", "rerank", "synthetic", "npm", "build", "demo", "conversation")
@@ -234,6 +236,9 @@ def main() -> int:
         help="CLI: START/DONE plus warnings/errors/scoreboards; full output stays in the file",
     )
     args = parser.parse_args()
+    # Before any network call (npm ci, OpenAI, Gemini, Census): make e2e needs what make demo needs.
+    if e2e_setup.check(ROOT, "demo"):
+        return 1
 
     ticket = args.ticket.strip().upper()
     if not ticket.startswith("CC-"):
@@ -246,12 +251,16 @@ def main() -> int:
 
     head = _git("rev-parse", "HEAD")
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    gaps = e2e_setup.missing(ROOT, "demo")
+    cache = ", ".join(f"{rel} {'missing' if rel in gaps else 'present'}" for rel in e2e_setup.CACHE)
     when = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     header = (
         f"# E2E {args.phase} -- slice {args.slice} / {ticket}\n"
         f"# ticket: {ticket}\n"
         f"# branch: {branch}\n"
         f"# HEAD: {head}\n"
+        f"# index_hash: {index_hash(ROOT / 'index_store')}\n"
+        f"# metadata cache: {cache}\n"
         f"# captured: {when}\n"
         f"# recipe: make eval then make demo --repeat 3\n"
         f"# command: uv run python scripts/e2e_capture.py "
