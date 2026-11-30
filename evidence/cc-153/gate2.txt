@@ -1,0 +1,384 @@
+CC-153 Gate 2 invariants pass (docs/playbooks/review-pr.md)
+branch docs/cc-153-rule-file-alignment  base 181014cd55150a76fd07dda79b0da549ff853949  head 0d40fb7562ae4061ea1049fbeba84246ea164b1b
+origin/main 181014cd55150a76fd07dda79b0da549ff853949
+bug pass: evidence/cc-153/gate2-cold.txt (not repeated)
+
+$ git status --short (start)
+?? evidence/cc-153/gate2-cold.txt
+
+$ uv run python scripts/brief.py gate2 CC-153
+CC-153 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-153 --md
+  uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-153/gate2-cold-r2.txt.
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-153/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-153/gate2-r2.txt. Report the path, a verdict and the findings.
+This change touches a prescriptive rule file (.cursor/rules/00-guardrails.mdc, .cursor/rules/40-census-domain.mdc, CLAUDE.md, docs/playbooks/run-slice.md). Read every file in
+check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+
+$ uv run python scripts/jira_fetch.py issue CC-153 --md
+## CC-153 — Two more contradictions among the rule files, aligned across Claude Code, Cursor and Codex
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-147's Gate 2 invariants pass (evidence/cc-147/gate2.txt) found three contradictions that predate CC-147. Each host reads a different entry file: Claude Code reads CLAUDE.md; Codex reads AGENTS.md, which points to CLAUDE.md; Cursor reads .cursor/rules/*.mdc. A rule fixed in one file and not the others gives each host a different rule.
+
+Scope. The prescriptive rule files only. No code change.
+
+Acceptance criteria
+
+AC1. (C7) CLAUDE.md and .cursor/rules/40-census-domain.mdc say "one county or place by its number, the state", agreeing with docs/requirements.md, docs/ask-path.md and _NEEDS in api/src/finish.py. The rule covers only a county or place given by its bare number; a place given by name, or by a self-identifying code such as a GEOID, is unaffected. No api/src file changes (_NEEDS and the prompts stay as they are): git diff origin/main -- api/src is empty. Command: uv run pytest api/tests/test_process.py -q
+
+AC2. (C9) CLAUDE.md (its definition of done and its slice-workflow E2E lines), .cursor/rules/00-guardrails.mdc (its definition of done and its "E2E before and after merge" line) and docs/playbooks/run-slice.md state one rule: "done means a user got an answer" applies to a change that touches a path in closure.E2E_PATHS (api/src, evals/, web/, the Makefile, the dependency pins, data/ and the run-harness scripts); a change that touches none of them owes neither the pre-PR make demo nor the post-merge E2E. .claude/DESIGN.md, .claude/PLAN.md and docs/playbooks/review-pr.md are not changed. Command: uv run pytest api/tests/test_process.py -q
+
+AC3. (alignment) One test per contradiction in api/tests/test_process.py reads every host's entry files that state the rule (CLAUDE.md, AGENTS.md, the matching .cursor/rules/*.mdc, and any .claude/skills or .agents/skills file that restates it) and fails when any one disagrees. Each test is mutation-checked by reverting one host's file. Command: uv run pytest api/tests/test_process.py -q
+
+AC4. Prescriptive docs end at or under their budget (1820 lines); no budget is raised. Command: uv run python scripts/check_budgets.py --structural-only
+
+Final run. Not required: no api/src, evals/ or run-harness change.
+
+Out of scope
+
+C8 (LangGraph): CLAUDE.md:144 says "LangGraph only where durable checkpointing ... genuinely require it"; .claude/DESIGN.md:50 and .cursor/rules/10-api-python.mdc:19 say "No LangGraph". Owner decision 2026-11-29: the owner intends to use LangGraph; the question stays pending until phase 2. No rule file changes for it here.
+
+Decisions (owner, 2026-11-29)
+
+Filed under CC-142. C9 wording as in AC2. C8 deferred to phase 2.
+
+### Last 3 comment(s), oldest first
+
+#### 2026-11-29T18:35:06.714-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-11-29T19:13:49.225-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-11-29T19:15:49.629-0600 — Johndataanalytics
+
+Pre-flight done (2026-11-29) at origin/main 181014c. Posted by an agent (the coordinator). Record: evidence/cc-153/preflight.txt. Criteria: evidence/closure/CC-153.toml (AC1-AC4, fingerprint 8400e1580233 after the owner's 19:13 rewording; [[approval]] row added after the owner's Approved: comment). C7 and C9 both still hold. Prescriptive docs are at 1820/1820 lines: no headroom.
+
+Corrections found at pre-flight:
+- AC2 named CLAUDE.md and run-slice.md, but Cursor's .cursor/rules/00-guardrails.mdc:44-48 (and :27-28) restate the same unexempted rule, as do CLAUDE.md:115-117 and :122.
+- The exemption in run-slice.md:111-112 and closure.py covered only the post-merge run; the pre-PR exemption was written only in tickets.
+- closure.E2E_PATHS also covers web/, the dependency pins and data/.
+- _NEEDS treats a place by name differently from one by number (verified). The split prompt uses "code" for self-identifying codes (GEOID/FIPS), so the earlier "(its code)" wording in AC1 was wrong.
+- AGENTS.md and .agents/skills restate neither rule.
+
+Decisions:
+- (owner) Filed under CC-142. C8 (LangGraph) deferred to phase 2; no rule-file change.
+- (owner, 2026-11-29) C9 covers every host entry file: 00-guardrails.mdc's definition of done and E2E line, and CLAUDE.md:116 and :122 ("when owed"). DESIGN.md, PLAN.md and review-pr.md are not changed. AC2 reworded by the owner.
+- (owner, 2026-11-29) AC1 says "one county or place by its number, the state"; "(its code)" dropped. AC1 reworded by the owner.
+- (owner, 2026-11-29) The exemption covers both the pre-PR make demo and the post-merge E2E for a change touching nothing in closure.E2E_PATHS.
+- (owner, 2026-11-29) Criteria approved as reworded.
+- (default) No api/src change; _NEEDS and the prompts stay as they are.
+- (default) One mutation-checked test per contradiction in api/tests/test_process.py.
+- (default) Every edit fits in its existing lines; if one cannot, stop and ask. budgets.toml is untouched.
+- (default) The catalogs' tract/block-group "by number" wording is noted only; no ticket.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge
+CLOSURE OK
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-153.toml   (informational, pre-merge)
+  BLOCKED  post_merge: the work tested at bf0ef3a is not on origin/main
+CLOSURE BLOCKED: 1 problem(s)
+exit 1
+
+MACHINES (each piped through tail -40)
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+318 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration"
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+......................sssssssssssssssss..sss............................ [ 28%]
+....................................xxxxxxx...x......................... [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+....................................................sssssssssss..s.ss... [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+...................................................................      [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2473 passed, 34 skipped, 8 xfailed, 1 warning in 363.85s (0:06:03)
+exit 0
+
+$ uv run python scripts/brief.py final CC-153   (F1 reproduction)
+CC-153 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-153 --md
+  uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-153/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+$ git diff --stat 181014c 0d40fb7 -- api/src .claude/DESIGN.md .claude/PLAN.md docs/playbooks/review-pr.md budgets.toml
+(empty)
+
+$ changed paths vs closure.E2E_PATHS
+.cursor/rules/00-guardrails.mdc False
+.cursor/rules/40-census-domain.mdc False
+CLAUDE.md False
+api/tests/test_process.py False
+docs/playbooks/run-slice.md False
+evidence/cc-153/check.txt False
+evidence/cc-153/gate1.txt False
+evidence/cc-153/preflight.txt False
+evidence/closure/CC-153.toml False
+
+REVIEW (docs/playbooks/review-pr.md), after the machines
+=========================================================
+
+Bug pass: evidence/cc-153/gate2-cold.txt (gate2-cold agent, head 0d40fb7). Not repeated here;
+cited as COLD-F1..F5, N1, N2.
+
+VERDICT: Ship it with follow-ups.
+User-facing claim, in my words: none. This is process/rule alignment, not a feature. An agent in
+Claude Code, Cursor or Codex now reads one minimum for a numbered county or place ("by its number,
+the state", which matches finish._NEEDS) and one statement of when E2E is owed (a change that
+touches closure.E2E_PATHS). No response path changes; git diff 181014c..0d40fb7 -- api/src is empty.
+Follow-ups: F1-F4 below. None is a silent-wrong-answer finding: no response path is touched.
+
+Matrix reconciliation (closure.py check --pre-merge: CLOSURE OK)
+  AC1 PASS  _NEEDS[(county|place, True)] == ("state",); both host files say "by its number";
+            the api/src diff is empty. Confirmed.
+  AC2 PASS  as worded. The three sites state the rule. DESIGN.md, PLAN.md and review-pr.md diffs are
+            empty (checked: 0 lines). As F1 says, leaving them unchanged (owner decision) leaves
+            them contradicting the new rule.
+  AC3 PASS  one test per contradiction. Mutation strength: COLD-F3/F4 (the polarity and the
+            minimum's value are not asserted). The AC asks for "fails when any one disagrees", and
+            gate1 reverts hosts, so the AC is met as written. The weaker spots are follow-ups.
+  AC4 PASS  doc lines 1820 <= 1820, budgets.toml untouched, check_invariants "budget increases" ok.
+  tested_head bf0ef3a; HEAD 0d40fb7 adds evidence only (closure TOML + evidence/cc-153/*), so the
+  evidence is current. Final run: not owed. None of the 9 changed paths matches closure.E2E_PATHS
+  (checked path by path with closure.E2E_PATHS).
+  Full closure check without --pre-merge: "BLOCKED post_merge: the work tested at bf0ef3a is not on
+  origin/main". This is expected before the merge. closure.py:514-527 waives the post-merge E2E once
+  the merge is seen to touch no listed path.
+
+Scope: 9 files (5 non-evidence), under 15. Nothing added "while in there"; the 00-guardrails.mdc
+  line 12-13 rewrap is a line saving to stay at 1820. Branch docs/cc-153-... names CC-153.
+Shape: no tool, route, model or node. ARCHITECTURE.md not owed.
+Tests: they assert on rule-file wording, not on prompts or LLM prose, so the CLAUDE.md ban does not
+  apply (check_invariants "prompt assertions" ok). Not ticket-named. No fake.
+
+FINDINGS, most severe first
+---------------------------
+F1  MEDIUM  (= COLD-F1, confirmed independently) The new pre-PR exemption is code-contradicted by the
+    phase brief.
+    scripts/brief.py:465-468 prints "Run make eval and make demo ... in an isolated worktree"
+    for every `final` brief. Run here: `brief.py final CC-153` prints exactly that for this branch,
+    which owes no E2E. docs/playbooks/run-slice.md:10-11 says "Run the steps it prescribes (gates,
+    E2E) without asking", and every run-slice SKILL/command says "Print the brief ... and follow
+    it". Scenario: the coordinator of a docs-only ticket prints the final brief. The agent either
+    spends a live repeat-3 run (keys, credit, ~minutes) that CLAUDE.md:17-19 says is not owed, or
+    skips a step its brief prescribes. Which one it does depends on which file it read last. The post-merge
+    half is enforced by closure.py; the pre-PR half is carried by prose only and the one piece of
+    code that speaks to it says the opposite. Fix: a ticket for brief.py `final` to read `changed`
+    against closure.E2E_PATHS. That fix is code, outside CC-153's "no code change" scope.
+
+F2  LOW  The exemption leaves four untouched prescriptive files contradicting it (detail in the
+    list below, B1-B5). AC2 (owner) froze DESIGN.md, PLAN.md and review-pr.md, so this is accepted
+    scope, but it should be a recorded follow-up, not silent. review-pr.md:38 and :94 make
+    THIS review demand a make demo scoreboard and a post-merge E2E that this branch's own rule
+    exempts. I did not apply them against the branch, because the owner's AC2 decision and
+    closure.py are the later, more specific authority. A reviewer reading review-pr.md alone
+    would say "Not yet".
+
+F3  LOW  (= COLD-F2) `make eval` is not named in the exemption: "owes neither the pre-PR `make demo`
+    nor the post-merge E2E" (CLAUDE.md:19, 00-guardrails.mdc:48, run-slice.md:112). Read
+    literally, a docs-only change still owes a pre-PR `make eval`. CLAUDE.md:115 ("**E2E** when
+    owed (...; `make eval` / `make demo` ...)") implies both are exempt. The AC2 wording names only
+    make demo, so the branch matches its AC; the ambiguity is the AC's.
+
+F4  LOW  (= COLD-F3, F4) The two new tests do not pin the polarity of the exemption or the minimum's
+    value (cold pass mutations B8-B10, A4/A5 survive). A sentence inverted to "a change
+    touching a path in closure.E2E_PATHS owes neither ..." keeps make check green.
+
+NIT  CLAUDE.md:116 "**E2E again** against merged `main`" carries no "when owed" (COLD-N2);
+     run-slice.md:24 and :28 (pipeline steps 6 and 9) are likewise unconditioned. Only section 6's
+     last sentence qualifies them.
+
+DOC_PATTERNS CONTRADICTIONS (all 21 files read or searched: AGENTS.md, CLAUDE.md, .claude/DESIGN.md,
+.claude/PLAN.md, .cursor/rules/00,10,20,30,40, .cursor/commands/review-pr.md + run-slice.md,
+.claude/skills/{review-pr,run-slice}/SKILL.md, .agents/skills/{review-pr,run-slice}/SKILL.md,
+docs/playbooks/review-pr.md + run-slice.md, docs/requirements.md, ask-path.md, retrieval.md, slices.md;
+10-api-python.mdc, ask-path.md and retrieval.md were searched by topic, not read line by line)
+
+Introduced or newly exposed by this branch (the pre-PR exemption):
+  B1  .claude/DESIGN.md:110 "`make demo` is done." and :125 "post-merge E2E precedes Done" vs
+      CLAUDE.md:16-19 / 00-guardrails.mdc:45-48. 00-guardrails.mdc:12 says DESIGN.md is always
+      read. The :125 post-merge half was already contradicted by the old run-slice.md exemption
+      (pre-existing); the :110 pre-PR half is new. Frozen by AC2.
+  B2  docs/playbooks/review-pr.md:38 ("make eval and make demo scoreboard quoted"), :90 ("make demo
+      output is" the evidence), :94 ("Require ... post-merge E2E before Done") vs the exemption.
+      The :94 post-merge half is pre-existing; :38/:90 vs the pre-PR exemption is new. Frozen by AC2.
+  B3  .claude/PLAN.md:101 (Every PR: "Long-tail retrieval, answered rate, and p95 did not regress")
+      and :104-105 ("post-merge E2E is recorded before the ticket closes") vs the exemption. :105 is
+      pre-existing vs old run-slice.md; :101 can only be shown with a demo, so it is new tension.
+      Frozen by AC2.
+  B4  docs/playbooks/run-slice.md:9 ("A PR that has not been demonstrated is not finished"), :24
+      and :28 (steps 6/9 unconditioned), :103-110 (section 6 body) vs its own :111-112. :28 vs the
+      exemption is pre-existing (the old post-merge exemption); :9 and :24 vs the pre-PR exemption
+      are new.
+  B5  .cursor/rules/30-evals-and-tests.mdc:57 "Do not add a test file to demonstrate that work
+      happened. `make demo` output is the evidence." For an exempt change the only evidence is the
+      tests, which AC3 itself requires. Pre-existing in spirit, sharpened by the branch.
+  (Not DOC_PATTERNS, asked about:)
+  B6  scripts/brief.py:465-468 `final` phase: unconditional make eval + make demo. This is F1.
+  B7  .github/pull_request_template.md:10-18 (make eval / make demo evidence blocks, no condition)
+      and :28-29 (long_tail and p95 "did not regress" checkboxes). Contradicts the pre-PR exemption;
+      newly exposed.
+  B8  CLAUDE.md:19 et al. exempt "the pre-PR `make demo`" only. Whether `make eval` is owed is
+      ambiguous against CLAUDE.md:115 (F3).
+
+Pre-existing (not introduced by this branch):
+  P1  C8 LangGraph: CLAUDE.md:143-144 "LangGraph only where durable checkpointing ... genuinely
+      require it" vs .claude/DESIGN.md:50 "No LangGraph" and .cursor/rules/10-api-python.mdc:19
+      "No LangGraph". Deferred to phase 2 by the owner (2026-11-29); not a finding.
+  P2  Regex on question wording: CLAUDE.md:93 says "Never interpret question wording with regex,
+      keyword, substring ..." (absolute), while CLAUDE.md:94-96 and 10-api-python.mdc:187-196
+      ("Use regex or keyword matching only after plain code ... and the model have both been
+      tried and failed"; "Understanding a question ... is the model's job") allow it once
+      alternatives are "exhausted". The absolute ban and the last-resort clause disagree on whether
+      a question-wording regex can ever land.
+  P3  Geography wording drift (pre-flight "noted only"): docs/requirements.md:24 and
+      docs/ask-path.md:121 say "one tract, state and county; one block group, ..." with no
+      "by number", and "one county or place by number" with no "its". CLAUDE.md:64-65 and
+      40-census-domain.mdc:139-140 say "by its number" / "by number". Same meaning; the new test
+      forbids the catalogs' exact form in the host files (COLD-N1).
+  P4  Evidence path: run-slice.md:72/:88 say `evidence/slice-<N>/cc-N/<phase>.txt`; run-slice.md:106/
+      :110, CLAUDE.md:116 and the PR template say `evidence/slice-<N>/cc-N-e2e-pre.txt` (prefix,
+      not folder); scripts/brief.py writes `evidence/cc-N/<phase>.txt` (this ticket's folder,
+      as for cc-147/151/152). Three path shapes for one artifact.
+  P5  DESIGN.md:125 / PLAN.md:105 / review-pr.md:94 / run-slice.md:55 require post-merge E2E
+      unconditionally, against the old run-slice.md:111-112 exemption and closure.py:514-527.
+      This existed before the branch; the branch restated the exemption but (per AC2) did not
+      reconcile these.
+  No other contradictions found. AGENTS.md, the six skill/command pointers, 20-web-typescript.mdc,
+  docs/slices.md and docs/retrieval.md agree with CLAUDE.md on every rule they restate.
+
+Answer to the caller's specific question. Yes, the branch's new pre-PR make-demo exemption
+contradicts all five:
+  scripts/brief.py `final` (B6/F1): yes, directly, and it is the only code involved.
+  docs/playbooks/review-pr.md (B2): yes, :38 and :90; :94 for the post-merge half.
+  .claude/DESIGN.md (B1): yes, :110; :125 for the post-merge half.
+  run-slice.md's other E2E lines (B4): yes, :9, :24, :103-110 body; :28 and :55 for the
+    post-merge half.
+  .github/pull_request_template.md (B7): yes, :10-18, :28-29.
+  AC2 (owner decision) leaves DESIGN.md, PLAN.md and review-pr.md unchanged. Those three
+  contradictions are therefore owner-accepted scope, and they should be filed as a follow-up.
+  brief.py, the PR template and run-slice.md:9/:24 were not frozen by AC2; they were simply not
+  in AC2's list.
+
+git status at end of review: only evidence/cc-153/gate2-cold.txt (untouched) and this file
+untracked. Nothing edited, committed, pushed or posted.
