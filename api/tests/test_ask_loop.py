@@ -1935,3 +1935,38 @@ async def test_limit_warning_survives_a_later_build_failure_of_another_kind() ->
     assert [t["tool"] for t in record.timings] == ["build_url", "build_url"]
     assert _widths(response.urls) == [62]
     assert "variable_limit_exceeded" in [warning.code for warning in response.warnings]
+
+
+async def test_over_limit_refusal_reaches_the_model_after_a_failure_of_another_kind() -> None:
+    record = ExecutionRecord(question="age by sex")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    unknown = {"id": "1", "args": {"table_id": "B01001", "variables": ["B01001_999E"]}}
+    await dispatch(tools["build_url"], unknown, record)
+    variables = [f"B01001_{i:03d}E" for i in range(1, 31)]
+    over = {"id": "2", "args": {"table_id": "B01001", "variables": variables}}
+    out = await dispatch(tools["build_url"], over, record)  # no RuntimeError: the model reads it
+    numbers = "".join(c if c.isdigit() else " " for c in out).split()
+    assert {"30", "62", "50", "24"} <= set(numbers)
+    assert [t["ok"] for t in record.timings] == [False, False]
+    fits = {"id": "3", "args": {"table_id": "B01001", "variables": variables[:24]}}
+    await dispatch(tools["build_url"], fits, record)
+    assert record.url is not None and sent == []
+
+
+async def test_a_pinned_over_limit_plan_ends_the_run_with_its_table_plan_url_and_warning() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    variables = [f"B01001_{i:03d}E" for i in range(1, 31)]
+    plan = ResultPlan(table_id="B01001", variables=variables)
+    queue = [_build_call(str(n), 24) for n in range(20)]  # the model keeps retrying with 24
+    response = await run_ask(
+        "age by sex", complete=_scripted(queue), tools=tools, record=record, override=plan
+    )
+    assert [t["tool"] for t in record.timings] == ["build_url", "build_url"]
+    assert sent == []
+    assert _widths(response.urls) == [62]
+    assert (response.table_id, response.plan.variables) == ("B01001", variables)
+    codes = [warning.code for warning in response.warnings]
+    assert codes.count("variable_limit_exceeded") == 1

@@ -127,6 +127,9 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         if artifact.url:  # built, or over the get limit: named and shown, never record.url
             record.table_id, record.universe = artifact.table_id, artifact.universe
         if artifact.url and not artifact.ok:  # kept through a fitting retry: the answer is cut
+            # A new refusal reaches the model as one strike; the same refused URL again (a
+            # pinned plan cannot change it) is the second, and dispatch ends the run.
+            record.consecutive_failures["build_url"] = int(str(record.limit_url) == artifact.url)
             record.limit_url, record.limit_detail = CensusURL(artifact.url), artifact.detail
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
