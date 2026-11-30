@@ -1,0 +1,566 @@
+Gate 2, pass 1 (generic bugs, cold context) - CC-118
+====================================================
+date            2026-11-29
+reviewer        gate2-cold agent (claude-fable-5-2); given only repo path, review base, review head, evidence path
+repo            C:\Users\johnh\Dropbox\Python\census-concierge-cc118
+branch          fix/cc-118-variable-limit
+HEAD            5b6df002006e99c97a430c0d401323bb6b684ac7
+review base     181014cd55150a76fd07dda79b0da549ff853949 (origin/main)
+review head     5b6df002006e99c97a430c0d401323bb6b684ac7
+git status --short at start: (empty - clean tree)
+commits         83c6234, 8f0f8ea, d2381bd (the only product/test commit), 0768b1f, 5b6df00
+
+Read before the findings below were written: CLAUDE.md, docs/playbooks/run-slice.md section 4,
+docs/process-evidence.md (matrix), and the diff of api/src, api/tests, docs/ask-path.md and
+docs/requirements.md, with the surrounding source. NOT read before the findings were written:
+evidence/cc-118/*, evidence/closure/CC-118.toml, the slice plan, the ticket, any caller
+explanation (none was given). Anything read afterwards is in the addendum at the end.
+
+No product or test file was changed. Probes live in the scratchpad (paths at the end) and use
+fakes only; the live Census API was never contacted.
+
+Verdict
+-------
+No high-severity finding: the guard itself holds (25+ estimates never reach HTTP, the key never
+appears, 24 estimates still build a 50-entry get). 2 medium, 1 low-medium, 4 low findings in
+what the answer carries once the guard fires; all reproduced.
+
+
+What the diff does (as read from code, not from intent)
+------------------------------------------------------
+tools.py:112-113  GET_LIMIT = 50, MAX_ESTIMATES = 24.
+tools.py:332-349  build_url returns ok=False with the URL and a detail when get has more than
+                  50 entries (NAME, GEO_ID, each E and its M).
+ask.py:78         ExecutionRecord.limit_detail.
+ask.py:126-128    _absorb appends the over-limit URL to retained_urls, never sets record.url,
+                  and keeps limit_detail until a URL builds.
+finish.py:395-396 finish_tools builds no default URL while limit_detail is set.
+guards.py:420-422,444  warning variable_limit_exceeded.
+ask.py:182        _how_differs "collapsed table" test rewritten (not related to the limit).
+
+
+Findings, most severe first
+---------------------------
+
+F1  MEDIUM  The over-limit answer names no table, no universe and an empty plan; the picked
+            table is listed as an alternative.
+    Where   api/src/ask.py:125-128 (clear_series at 125 blanks table_id/universe; the
+            over-limit branch restores only the URL), read by assemble() and
+            contract.plan_from_record (api/src/contract.py:186-219, which takes table and
+            variables from record.url, now None).
+    Scenario  "age by sex for Harris County": the model asks build_url for 30 estimates of
+            B01001, then stops. Response at head: table_id "", universe "", plan.table_id "",
+            plan.variables [], alternatives [B01001 "related table"], urls [the 62-entry URL].
+            The web shows Table "-", Universe "-" (web/src/App.tsx:108-111) and a plan strip
+            whose table field is blank (web/src/plan.ts:43,84). The same scripted session on
+            the base returned table_id "B01001", universe "Total population" and a plan with
+            the 30 variables. So the one handle left to the user is a raw URL that Census
+            rejects; the strip no longer carries the table or its variables, so an edit made
+            from it starts from nothing, and a complete question gets no pick.
+    Repro   probe P3 and base/head session A below (head: plan '' 0 variables; base: plan
+            'B01001' 30 variables). Also P13: a ResultPlan override carrying 30 estimates comes
+            back as an empty plan, so the caller's own plan is not echoed.
+
+F2  MEDIUM  After an earlier fetch, the over-limit URL is not shown, and the rows already
+            fetched are dropped.
+    Where   api/src/ask.py:126-127 puts the URL only in record.retained_urls;
+            api/src/fetch.py:105-109 (series_from_record) replaces urls with the retained
+            legs' URLs whenever any leg exists. ask.py:125 clear_series wipes rows, and
+            finish.py:396 then stops anything from rebuilding.
+    Scenario  The model builds 5 estimates, fetches them (HTTP 200, one row), then asks for 30
+            to widen the answer, is refused, and answers. Response at head: urls = [the
+            12-entry URL], legs = [ok 200], rows = 0, table_id "", plus variable_limit_exceeded
+            saying "30 estimates need 62 get variables". The 62-entry URL is on the record
+            (retained_urls widths [12, 62]) but not in the response. docs/requirements.md:46
+            says "the URL is shown"; here it is not, and a leg reported ok has no rows. On the
+            base the same session showed the 62-entry URL beside the 12-entry one.
+    Repro   probe P1; base/head session C.
+
+F3  LOW-MEDIUM  A retry that fits clears the warning: the answer holds 24 of the estimates
+            first asked for and says nothing about the rest.
+    Where   api/src/ask.py:128 (limit_detail becomes "" as soon as any URL builds). The
+            branch's own test asserts it: api/tests/test_ask_loop.py:1805.
+    Scenario  The model asks for 30 (or all 49) estimates, reads "request at most 24
+            estimates", resends the first 24, fetches. Response: 24 estimate columns, warnings
+            without variable_limit_exceeded, limit_detail "". A question about the whole table
+            (largest age group, both sexes) is answered from the part that fitted with no
+            signal that the request was cut. Deliberate per the test, so this is a decision to
+            confirm rather than an accident; it is the path every recovered request takes.
+    Repro   probe P4 ("24 of 30 first asked").
+
+F4  LOW     In a comparison the over-limit URL covers the first place only.
+    Where   api/src/tools.py:314-315 builds from last_geography() (record.geography, the first
+            spec); the other places' URLs exist only as fetch legs, and nothing is fetched.
+    Scenario  Compare Harris and Dallas County with 30 estimates: response urls = one URL,
+            for=county:201; plan.geographies = county:201 and county:113. The base showed a
+            URL per place.
+    Repro   probe P8; base/head session B.
+
+F5  LOW     A geography repair in finish_tools after an over-limit build leaves the replaced
+            geography's URL as the only URL.
+    Where   api/src/finish.py:396 skips the rebuild; finish.py:324 clears record.url but
+            retained_urls still holds the over-limit URL built for the old parent.
+    Scenario  A listing over two parents that the loop resolved to one (in=state:26); the
+            build is over the limit; the split repair re-resolves to state:01 and state:02.
+            Response: urls = [...for=county:*&in=state:26], plan.geographies = state:01 and
+            state:02. The shown URL is for the parent the repair rejected. The redo branch
+            (_wrong_listing, _wrong_comparison) takes the same path.
+    Repro   probe P7 (the ambiguous_place warning in that output comes from the probe's
+            geography fake, not from the code under review).
+
+F6  LOW     The two-strike breaker can end the run before the model is shown the detail, and
+            the answer text is the raw failure.
+    Where   api/src/ask.py:280-282 (dispatch raises on the second consecutive build_url
+            failure, before returning content); the over-limit result is a new way to spend a
+            strike.
+    Scenario  (a) build_url fails once for another reason (geography not resolved), the model
+            fixes that, the next build is over the limit: RuntimeError, the model was shown
+            only the first detail, answer "build_url failed twice", no rows. (b) Two over-limit
+            builds in a row: answer "build_url failed twice", both URLs shown (62 and 100
+            entries), the warning describes only the last. (c) An override plan over the limit
+            pins every build_url call, so the model's corrected retry is re-pinned and (b) is
+            certain (API callers; the web strip does not add variables).
+    Repro   probes P11, P2, P13.
+
+F7  LOW     Two test gaps.
+    (a) api/tests/test_ask_tools.py:2276-2305, the integration test
+        test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five: its last
+        assertion (sent == [50] after the 25-estimate build) cannot fail, because nothing
+        calls fetch_data after that build and build_url performs no HTTP. Replayed with a fake
+        Census GET, that assertion holds on the base tree, which has no limit. Only
+        `over.artifact.ok is False` distinguishes the trees, and that is not a live fact. The
+        test also never shows Census refusing 51+ entries, the premise GET_LIMIT rests on.
+        Repro: probe P12 (head and base both "holds"). The live test itself was not run.
+    (b) api/src/ask.py:128: the half of the expression that keeps limit_detail across a later
+        build failure of another kind is pinned by no test. Mutant
+        `record.limit_detail = artifact.detail if artifact.url else ""` passes
+        test_ask_loop.py, test_ask_tools.py, test_finish.py and test_guards.py (346 passed).
+        Under that mutant session P6 would get a default 001E URL in place of the over-limit
+        one, which docs/requirements.md:46 says never happens.
+        Repro: mutant M5b below.
+
+F8  INFO    Not introduced here, but the detail steers into it: a model that follows "request
+            at most 24 estimates" by asking three times (24, 24, 1) and fetching each gets a
+            response with three URLs and the rows of the last request only (1 estimate). Same
+            output on base and head (probe P10), so it is existing behaviour of clear_series,
+            recorded because the new message makes this sequence likely.
+
+
+Checked, nothing found
+----------------------
+- Boundary: 24 estimates -> 50 entries, ok; 25 -> 52, refused; 49 -> 100, refused (probe P9
+  and the branch tests). (50 - 2) // 2 == 24.
+- The count is over unique columns: E twice, E with its own M, M only, bare suffixes all give
+  50, not more (branch tests test_the_limit_counts_unique_columns_not_requested_ones and
+  test_explicit_margins_count_as_estimate_pairs; passing).
+- Never fetched: record.url is set only under artifact.ok (ask.py:129-131); fetch_data reads
+  only record.url; HTTP sent == [] in P2, P3, P8, P11, P13, and only the 12-entry request in P1.
+- No key in the kept URL: it is str(CensusURL), "key=" absent (P9 and branch tests).
+- finish_tools builds no default URL after an over-limit build (branch test; P3).
+- limit_detail clears once a URL builds (P4); the guard fires once (branch test).
+- AskWarning.code is a free string (api/src/contract.py:83), so the new code needs no enum or
+  client change; the web prints `code: detail` for any code (web/src/App.tsx:147-157).
+- scripts/run_demo.py is_answered needs rows for an expect_table entry, so an over-limit
+  answer cannot score as a pass.
+- _how_differs rewrite (ask.py:182): 472,392 combinations of other/selected/member ids
+  (B/C twins, A-I iterations, PR, empty, lower case), universes and titles; 0 differences
+  from the base implementation (probe P5). Behaviour-neutral, and unrelated to the limit.
+- Docs: docs/ask-path.md:17 and :30 match the code. docs/requirements.md:46 matches except
+  "the URL is shown" (F2). The last-line reflow in requirements.md changes no claim.
+- No new re.* call in api/src, no reading of question wording, no new module or abstraction,
+  no budgets.toml change in the diff, no test named after a ticket; the test assertions on
+  the detail read its numbers, not its wording.
+- Targeted run at head: 17 passed, 1 skipped (the integration test), in the new tests of
+  test_ask_loop.py and test_ask_tools.py.
+
+
+Adversarial matrix (docs/process-evidence.md), each row
+-------------------------------------------------------
+1 Identical inputs ranked by float noise - the diff touches no retrieval, embedding or ranking
+  code. Nearest analogue tried: identical and duplicated variable inputs to build_url; they are
+  deduplicated before the count. Nothing.
+2 A family returned by one member - the diff rewrites the family/collapsed labelling in
+  _how_differs; compared with the base over B/C twins, A-I and PR members: 0 differences.
+  Nothing.
+3 A ranking change measured on the tuning set alone - no ranking change and no metric claim in
+  the code diff. Does not apply.
+4 "Expect the largest jump" checked against the number - applied to the numbers the diff
+  states: 24 = (50 - 2) // 2 holds and 24 estimates fill exactly 50 (P9). The premise that
+  Census refuses a get of 51 or more, and that NAME and GEO_ID count while for/in do not
+  (tools.py:112), could not be checked here: it needs the live API, which this pass may not
+  contact. Recorded as an unverified premise of this pass; see the addendum.
+
+
+Blockers and things not run
+---------------------------
+- Live Census API: not contacted (rule of this pass). The integration test was skipped in the
+  targeted run (CENSUS_API_KEY is not in the shell environment) and was not run otherwise.
+- make demo / make eval: not run (live keys; not this pass).
+- The machines of pass 2 (check_budgets, check_invariants, lint, types, web tests, client
+  drift) are docs/playbooks/review-pr.md's and were not run here.
+- Full `pytest -q -m "not integration"`: see "Full suite" at the end of this file.
+
+
+Commands and output
+-------------------
+All from Git Bash; python is the worktree's .venv (3.12.12). SP is the scratchpad directory
+C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\a9d65c0d-4491-4239-8956-a05a6d8286c5\scratchpad\cc118
+
+$ git rev-parse --abbrev-ref HEAD; git rev-parse HEAD 181014c origin/main; git status --short
+fix/cc-118-variable-limit
+5b6df002006e99c97a430c0d401323bb6b684ac7
+181014cd55150a76fd07dda79b0da549ff853949
+181014cd55150a76fd07dda79b0da549ff853949
+(status: empty)
+
+$ git diff --stat 181014c 5b6df00
+ api/src/ask.py                |  14 +-
+ api/src/finish.py             |   2 +
+ api/src/guards.py             |   6 +
+ api/src/tools.py              |  15 +-
+ api/tests/test_ask_loop.py    | 117 +++++++
+ api/tests/test_ask_tools.py   | 149 +++++++++
+ docs/ask-path.md              |   4 +-
+ docs/requirements.md          |   4 +-
+ evidence/cc-118/check.txt     | 145 +++++++++
+ evidence/cc-118/gate1.txt     | 693 ++++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-118/live.txt      |  17 ++
+ evidence/cc-118/preflight.txt | 183 +++++++++++
+ evidence/closure/CC-118.toml  | 144 +++++++++
+ 13 files changed, 1478 insertions(+), 15 deletions(-)
+
+$ .venv/Scripts/python.exe -m pytest -p no:cacheprovider -q api/tests/test_ask_loop.py \
+    api/tests/test_ask_tools.py -k "limit or twenty or margins or one_variable or second_table"
+17 passed, 1 skipped, 195 deselected, 1 warning in 1.37s
+
+Base tree for comparison: `git archive 181014c api/src | tar -x -C $SP/base`, selected with
+PYTHONPATH=$SP/base/api. Mutant tree: `git archive 5b6df00 api/src | tar -x -C $SP/head_mut`.
+The fake Census in the base/head sessions answers HTTP 400 past 50 get entries.
+
+The raw output of each probe run follows, unedited apart from dropped pytest warning lines.
+
+---- probes P1-P9 (head) ----
+$ cd $SP && python -m pytest -p no:cacheprovider -o asyncio_mode=auto -s -q test_probe_cc118.py
+--- P1 build(5) ok -> fetch -> build(30) over limit -> answer
+answer      : 'Here is the full table.'
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(12, 'E,B01001_005M&for=county:201&in=state:48')]
+legs        : [(True, 12)]
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+P1 url widths in the response: [12] retained on record: [12, 62]
+.
+--- P2 build(30) over -> build(49) over
+answer      : 'build_url failed twice'
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(62, 'E,B01001_030M&for=county:201&in=state:48'), (100, 'E,B01001_049M&for=county:201&in=state:48')]
+legs        : []
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '49 estimates need 100 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+P2 url widths: [62, 100]
+P2 warning detail: ['49 estimates need 100 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates']
+.
+--- P3 build(25) over -> model answers
+answer      : 'Here is the age breakdown.'
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(52, 'E,B01001_025M&for=county:201&in=state:48')]
+legs        : []
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '25 estimates need 52 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+.
+--- P4 build(30) over -> build(24) ok -> fetch
+answer      : 'Here are the age groups.\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nB01001_002E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nB01001_003E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nB01001_004E: 1 (margin of 
+table_id    : 'B01001'
+universe    : 'Total population'
+rows        : 1
+urls        : [(50, 'E,B01001_024M&for=county:201&in=state:48')]
+legs        : [(True, 50)]
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it")]
+plan        : B01001 ['B01001_001E', 'B01001_002E', 'B01001_003E'] [2024]
+alternatives: []
+P4 estimates returned: 24 of 30 first asked; warnings: ['geography_level_unverified']
+.
+P5 _how_differs: 472392 combinations, 0 differences from base 181014c
+.
+--- P6 build(30) over -> build(unknown variable) fails
+answer      : 'build_url failed twice'
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(62, 'E,B01001_030M&for=county:201&in=state:48')]
+legs        : []
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+.
+--- P7 over-limit build for state:26, then the repair re-resolves to state:01 + state:02
+answer      : ''
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(62, '30E,B01001_030M&for=county:*&in=state:26')]
+legs        : []
+warnings    : [('ambiguous_place', '2 matching geographies: a; b'), ('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estim
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+P7 shown in= ['state:26'] plan geographies in= ['state:01', 'state:02'] http sent: []
+.
+--- P8 comparison of two counties, build(30) over
+answer      : 'Too many.'
+table_id    : ''
+universe    : ''
+rows        : 0
+urls        : [(62, 'E,B01001_030M&for=county:201&in=state:48')]
+legs        : []
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+plan        :  [] []
+alternatives: [('B01001', 'related table')]
+P8 shown for= ['county:201'] plan geographies: ['county:201', 'county:113']
+.P9 24 estimates -> ok=True get=50 detail=''
+P9 25 estimates -> ok=False get=52 detail='25 estimates need 52 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates'
+P9 49 estimates -> ok=False get=100 detail='49 estimates need 100 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates'
+.
+9 passed, 1 warning in 4.28s
+
+---- base/head sessions A, B, C ----
+$ [PYTHONPATH=$SP/base/api] python -m pytest -p no:cacheprovider -o asyncio_mode=auto -s -q test_compare_base_head.py
+=== BASE 181014c ===
+--- [base] A build(30) -> fetch -> answer
+answer   : 'Here it is.'
+table_id : 'B01001' universe: 'Total population'
+rows     : 0
+urls     : [(62, 'county:201'), (62, 'county:201')]
+legs     : [(False, 400, 62), (False, 400, 62)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 30 variables ['county:201']
+alts     : []
+http sent: [62, 62]
+.
+--- [base] B comparison, build(30) -> fetch -> answer
+answer   : 'Here it is.'
+table_id : 'B01001' universe: 'Total population'
+rows     : 0
+urls     : [(62, 'county:201'), (62, 'county:113'), (62, 'county:201'), (62, 'county:113')]
+legs     : [(False, 400, 62), (False, 400, 62), (False, 400, 62), (False, 400, 62)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 30 variables ['county:201', 'county:113']
+alts     : []
+http sent: [62, 62, 62, 62]
+.
+--- [base] C build(5) -> fetch -> build(30) -> fetch -> answer
+answer   : 'Here is the full table.'
+table_id : 'B01001' universe: 'Total population'
+rows     : 0
+urls     : [(12, 'county:201'), (62, 'county:201'), (62, 'county:201')]
+legs     : [(True, 200, 12), (False, 400, 62), (False, 400, 62)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 30 variables ['county:201']
+alts     : []
+http sent: [12, 62, 62]
+.
+3 passed, 1 warning in 1.05s
+=== HEAD 5b6df00 ===
+--- [head] A build(30) -> fetch -> answer
+answer   : 'Here it is.'
+table_id : '' universe: ''
+rows     : 0
+urls     : [(62, 'county:201')]
+legs     : []
+warnings : ['geography_level_unverified', 'variable_limit_exceeded']
+plan     : '' 0 variables ['county:201']
+alts     : [('B01001', 'related table')]
+http sent: []
+.
+--- [head] B comparison, build(30) -> fetch -> answer
+answer   : 'Here it is.'
+table_id : '' universe: ''
+rows     : 0
+urls     : [(62, 'county:201')]
+legs     : []
+warnings : ['geography_level_unverified', 'variable_limit_exceeded']
+plan     : '' 0 variables ['county:201', 'county:113']
+alts     : [('B01001', 'related table')]
+http sent: []
+.
+--- [head] C build(5) -> fetch -> build(30) -> fetch -> answer
+answer   : 'Here is the full table.'
+table_id : '' universe: ''
+rows     : 0
+urls     : [(12, 'county:201')]
+legs     : [(True, 200, 12)]
+warnings : ['geography_level_unverified', 'variable_limit_exceeded']
+plan     : '' 0 variables ['county:201']
+alts     : [('B01001', 'related table')]
+http sent: [12]
+.
+3 passed, 1 warning in 0.97s
+
+---- probes P10, P11, P13 (head, then base) ----
+$ [PYTHONPATH=$SP/base/api] python -m pytest -p no:cacheprovider -o asyncio_mode=auto -s -q test_probe2_cc118.py
+=== HEAD 5b6df00 ===
+--- [head] P10 build(49) over -> [build(24), fetch] x2 -> [build(1), fetch] -> answer
+answer   : 'Here is the whole Sex by Age table.\n\nB01001_049E: 1 (margin of error 1), Harris County, Te'
+table_id : 'B01001' universe: 'Total population'
+rows     : 1 estimate columns: 1 ('B01001_049E', 'B01001_049E')
+urls     : [50, 50, 4]
+legs     : [(True, 200, 50), (True, 200, 50), (True, 200, 4)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 1 variables
+http sent: [50, 50, 4]
+.
+--- [head] P11 build(bad geography) fails -> build(30) over limit
+answer   : 'build_url failed twice'
+table_id : '' universe: ''
+rows     : 0 estimate columns: 0 ()
+urls     : [62]
+legs     : []
+warnings : ['geography_level_unverified', 'variable_limit_exceeded']
+plan     : '' 0 variables
+http sent: []
+P11 tool outputs the model was shown: ['resolve_geography before build_url, or pass a for_spec from its matches']
+P11 scripted turns left unread: 2
+.
+--- [head] P13 override plan with 30 estimates; model retries with 24
+answer   : 'build_url failed twice'
+table_id : '' universe: ''
+rows     : 0 estimate columns: 0 ()
+urls     : [62]
+legs     : []
+warnings : ['geography_level_unverified', 'variable_limit_exceeded']
+plan     : '' 0 variables
+http sent: []
+P13 scripted turns left unread: 1
+.
+3 passed, 1 warning in 1.22s
+=== BASE 181014c ===
+--- [base] P10 build(49) over -> [build(24), fetch] x2 -> [build(1), fetch] -> answer
+answer   : 'Here is the whole Sex by Age table.\n\nB01001_049E: 1 (margin of error 1), Harris County, Te'
+table_id : 'B01001' universe: 'Total population'
+rows     : 1 estimate columns: 1 ('B01001_049E', 'B01001_049E')
+urls     : [50, 50, 4]
+legs     : [(True, 200, 50), (True, 200, 50), (True, 200, 4)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 1 variables
+http sent: [50, 50, 4]
+.
+--- [base] P11 build(bad geography) fails -> build(30) over limit
+answer   : 'done\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024'
+table_id : 'B01001' universe: 'Total population'
+rows     : 1 estimate columns: 24 ('B01001_001E', 'B01001_024E')
+urls     : [50]
+legs     : [(True, 200, 50)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 24 variables
+http sent: [50]
+P11 tool outputs the model was shown: ['resolve_geography before build_url, or pass a for_spec from its matches', 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E,B01001_003M,B01001_004E,B01001_004M,B01001_005E,B01001_005M,B01001_006E,B01001_006M,B01001_007E,B
+P11 scripted turns left unread: 0
+.
+--- [base] P13 override plan with 30 estimates; model retries with 24
+answer   : 'done'
+table_id : 'B01001' universe: 'Total population'
+rows     : 0 estimate columns: 0 ()
+urls     : [62, 62]
+legs     : [(False, 400, 62), (False, 400, 62)]
+warnings : ['geography_level_unverified']
+plan     : 'B01001' 30 variables
+http sent: [62, 62]
+P13 scripted turns left unread: 0
+.
+3 passed, 1 warning in 0.98s
+
+---- probe P12 (head, then base) ----
+$ [PYTHONPATH=$SP/base/api] python -m pytest -p no:cacheprovider -o asyncio_mode=auto -s -q test_probe3_cc118.py
+=== HEAD 5b6df00 ===
+P12 [head] over.artifact.ok=False sent=[50] -> final `assert sent == [50]` holds
+1 passed, 1 warning in 1.31s
+=== BASE 181014c ===
+P12 [base] over.artifact.ok=True sent=[50] -> final `assert sent == [50]` holds
+1 passed, 1 warning in 1.22s
+
+---- mutant M5b (scratch copy of head, ask.py:128) ----
+        record.limit_detail = artifact.detail if artifact.url else ""  # MUTANT M5b
+$ PYTHONPATH=$SP/head_mut/api python -m pytest -p no:cacheprovider -q -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_guards.py
+346 passed, 1 deselected, 1 warning in 7.91s
+(a first, wrongly written mutant - limit_detail = artifact.detail with no condition - is not
+ the same change: it stores every build failure's detail, and 2 existing tests kill it:
+ FAILED api/tests/test_ask_loop.py::test_in_year_uses_that_vintage_not_latest
+ FAILED api/tests/test_ask_loop.py::test_answer_is_not_left_as_a_raw_tool_failure_after_recovery
+ 2 failed, 344 passed, 1 deselected, 1 warning in 13.20s
+ It is listed so the count of mutants tried is honest: 2 tried, 1 killed, 1 survived.)
+
+
+---- session P6 under mutant M5b (the consequence the surviving mutant hides) ----
+$ PYTHONPATH=$SP/head_mut/api python -m pytest -p no:cacheprovider -o asyncio_mode=auto -s -q test_probe_cc118.py -k p6
+--- P6 build(30) over -> build(unknown variable) fails
+answer      : 'Recovered B01001 data for Harris County, Texas after a retry; see the table and URL below.\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nUniverse: Total population'
+table_id    : 'B01001'
+universe    : 'Total population'
+rows        : 1
+urls        : [(4, 'E,B01001_001M&for=county:201&in=state:48')]
+legs        : [(True, 4)]
+warnings    : [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it")]
+plan        : B01001 ['B01001_001E'] [2024]
+alternatives: []
+(the probe's own assertion that the warning is present then fails, as it should under the mutant;
+ on the unmutated head P6 keeps the warning and builds no default URL - see P6 above)
+
+Full suite
+----------
+$ .venv/Scripts/python.exe -m pytest -p no:cacheprovider -q -m "not integration"     (at 5b6df00)
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 2485 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 571.68s (0:09:31)
+
+The one failure is a thread-timing test (a 0.05 s hedge racing a 0.8 s sleep) that calls only
+census_get; neither api/src/census_http.py nor api/tests/test_census_http.py is in the diff.
+The run took 9.5 minutes on a machine that was also running the probes above and other
+sessions' processes. Re-run of that file alone:
+  head: 10 passed | 1 failed, 9 passed | 2 failed, 8 passed   (three runs right after the suite)
+  head: 10 passed | 10 passed | 10 passed                     (three runs a minute later)
+  base: 10 passed | 10 passed | 10 passed                     (PYTHONPATH=$SP/base/api, same minute)
+Read: a load-sensitive test outside this diff, not a regression of it. It is reported, not
+excused: the suite was not green in this pass, and pass 2 should see `make check` green.
+
+Scratch files (not in the repo)
+-------------------------------
+SP = C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\a9d65c0d-4491-4239-8956-a05a6d8286c5\scratchpad\cc118
+  conftest.py                 scratch fixtures (label lookup off, Windows selector loop)
+  test_probe_cc118.py         P1-P9
+  test_compare_base_head.py   sessions A, B, C on base and head
+  test_probe2_cc118.py        P10, P11, P13
+  test_probe3_cc118.py        P12
+  old_ask_base.py             api/src/ask.py at 181014c, for P5
+  base/api/src                api/src at 181014c
+  head_mut/api/src            api/src at 5b6df00 with mutant M5b at ask.py:128
+  *_run.txt, mutant_*.txt     the raw outputs quoted above
+
+git status --short at the end: `?? evidence/cc-118/gate2-cold.txt` and nothing else.
+
+
+Addendum - read only after everything above was written
+-------------------------------------------------------
+evidence/cc-118/preflight.txt:39-53 and evidence/cc-118/live.txt were then read for the one
+premise this pass could not test (matrix row 4). preflight.txt records live results: get=50
+-> 200, get=51 and get=52 -> 400 with body "error: 'get' is limited to 50 variables"; dropping
+GEO_ID at 50 entries -> 200 (so GEO_ID counts); a for/in listing at get=50 -> 200; the same on
+acs1. That supports tools.py:112. It is the ticket's evidence, not re-run here.
+evidence/cc-118/gate1.txt lists 16 mutations. Two touch ask.py:128 (limit-detail-never-set,
+limit-detail-not-cleared); neither is mutant M5b (cleared by a later build failure of another
+kind), so F7(b) stands. The live mutation there (live-guard-removed) is killed by
+`over.artifact.ok is False`, consistent with F7(a): the final `sent == [50]` adds nothing.
+Nothing read in this addendum changed a finding or a severity.
+gate1.txt's last lines say the web lines of the check recipe were NOT RUN (npm ci EBUSY); that is
+pass 2's to weigh, noted here only because it was seen.
+Order, for the record: the findings F1-F8 and the probe outputs were in this file before any of
+the ticket's evidence was opened. Added after that reading: the text of the Full suite section
+(its runs predate the reading), the 'session P6 under mutant M5b' block (run afterwards, to
+reproduce the consequence F7(b) states), and corrections to four cited line numbers and to one
+sentence each in F1 and F2. No finding or severity was added, removed or changed.

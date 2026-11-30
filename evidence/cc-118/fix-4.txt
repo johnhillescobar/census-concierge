@@ -1,0 +1,204 @@
+CC-118 fix phase, round 4 (docs/playbooks/run-slice.md step 5)
+================================================================
+
+written        2026-11-30
+branch         fix/cc-118-variable-limit
+start HEAD     7e727df (rebased on origin/main 7da1cc0; not rebased, fetched or pushed in this round)
+fix commits    b13f8b7  fix: a refusal leaves the fetched answer; one limit warning carries every refused URL
+               609d767  test: live test expects the refusal to leave the 24-estimate URL standing
+tested head    609d7679a188f9607f3581488f7ce933dff8865f  (every closure row)
+input          evidence/cc-118/gate2-cold-r3.txt (F1-F4 MEDIUM, F5-F10 LOW)
+owner          decision 2026-11-30, narrow round: fix F1, F2, F3, F10 only; F4-F9 deferred to CC-159.
+               Do not change contract.py's line count (410/410) or the scorers in scripts/.
+
+------------------------------------------------------------------------------
+1. Changes
+------------------------------------------------------------------------------
+
+api/src/ask.py      _absorb: a build_url over the get limit appends its Refusal and returns at once.
+                    It no longer runs clear_series, appends a vintage, or touches built_table / url /
+                    rows / fetch / table_id / universe. It is still a failure to dispatch's two strikes
+                    (ok=False). The Refusal check now precedes everything in the build_url branch.
+api/src/guards.py   evaluate: one variable_limit_exceeded per answer. Its detail is every refusal's own
+                    entry, "<N> estimates need <G> get variables (NAME, GEO_ID and each margin); Census
+                    allows 50: request at most 24 estimates; not sent: <refused URL(s)>", joined with
+                    " | "; byte-identical entries (the same refusal repeated) are stated once.
+api/src/fetch.py    series_from_record: the two lines that appended refusal URLs to urls are removed;
+                    it is byte-identical to origin/main in that function again.
+api/src/contract.py AskResponse.urls description back to origin/main's text ("one per attempted
+                    request"). Line count 410 -> 410. packages/client regenerated (now equal to main).
+docs/requirements.md  line 12 (URLs row) and the variable_limit_exceeded row, edited in place.
+docs/ask-path.md      build_url row and the urls[] contract line, edited in place.
+api/tests/test_ask_loop.py  rewritten to the new behaviour (section 3).
+api/tests/test_ask_tools.py the live test's after-refusal assertion (section 3).
+
+Unchanged on purpose: tools.py (Refusal, BuildUrlTool), finish.py (its "built_table or no refusals"
+condition still guards the nothing-built case), scripts/ (url_grid.py, run_demo.py untouched).
+
+------------------------------------------------------------------------------
+2. Findings
+------------------------------------------------------------------------------
+
+Verified by re-running the reviewer's probes (scratchpad\probes\, run.sh) against a scratch copy of
+the b13f8b7 working tree (scratchpad\r4, tracked api/scripts/evals/data files) with the worktree
+.venv, no network and no keys.
+
+F1  MEDIUM  FIXED. A refusal never clears or replaces the fetched series, rows or URL; finish_tools
+            fetches no default in their place.
+            p1_refusal_after_fetch.py, 5 fetched then build(30):
+              tools run  : build_url ok, fetch_data ok, build_url FAIL      (no default build/fetch)
+              sent widths: [12]   urls: [(12, county:201)]   legs: [(12, True, 200)]
+              rows       : B01001_001E..005E  (= the no-widening control)   "rows changed: False"
+              answer     : the model's sentence plus 001E..005E; plan B01001 001E..005E
+            p1b_refusal_after_fetch_other_table.py, B19013B fetched (pool[0] is B19013), then
+            build(30) on B19013B:
+              sent       : [(4, 'B19013B_001E')]            (round 3: also (4, 'B19013_001E'))
+              table_id   : B19013B | universe: Households with a householder who is Black ... alone
+              answer     : '... for Black householders ...' above B19013B_001E   (= control)
+            Tests: test_a_refusal_after_a_fetch_leaves_that_fetch_as_the_answer (replaces
+            test_over_limit_url_is_shown_beside_an_earlier_fetch, which pinned [12, 4]),
+            test_a_refusal_after_fetching_another_table_keeps_that_table (new, the B19013B shape:
+            the fetched table is not the pool's first).
+            Consequence recorded for the reviewer: a build that succeeded and was NOT fetched also
+            stands after a later refusal, so a fetch_data after the refusal (model or finish_tools)
+            fetches that earlier URL. The live test shows it: sent [50, 50] (the 24-estimate URL
+            twice), never 52. That is the owner's "never replaces the URL"; the model is told the
+            refusal's numbers in the tool result. Not changed further in this narrow round.
+F2  MEDIUM  FIXED. At most one variable_limit_exceeded per answer; its detail states every refusal.
+            p11_duplicate_codes.py: 1500 fuzzed runs, "no invariant broken" (round 3 head: 30 of
+            1,000 runs repeated a code).
+            p6_dump_two_refusals.py: warning codes [geography_level_unverified,
+            variable_limit_exceeded], codes repeated [].
+            Web render (the reviewer's zz_gate2_dup_warning.test.tsx, run from the head scratch copy
+            whose web/ equals this tree's, GATE2_NEXT=limit, on the new body): first answer one limit
+            <li>; next answer renders only its own "NEXT ANSWER" warning; console.error calls: 0;
+            1 passed. (A junction to web/node_modules was created for the run and removed; GATE2_CACHE
+            was unset, so Vite's cache defaulted under web/node_modules, gitignored.)
+            Tests: test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuilds (now two
+            different refusals, 30 and 26 estimates: one warning naming both, widths [62, 54]);
+            test_a_pinned_over_limit_plan_ends_the_run_with_one_limit_warning (renamed from
+            ..._with_a_warning_per_refusal; two identical refusals, one warning, one entry).
+F3  MEDIUM  FIXED. AskResponse.urls holds only attempted URLs (origin/main semantics); every refused
+            key-redacted URL is in the one warning's detail.
+            p4_scorers_and_prose.py (a) url_grid cap: get sizes [50], cap check passes: True
+                                         (round 3: [50, 62], False)
+            p4b_level_scorer.py (b)    response.urls for= ['tract:*'] [50];
+                                         run_demo.level_problems ([], []); is_answered True
+                                         (round 3: ['tract:*', 'county:*'], (['county'], []), False)
+            Scorers in scripts/ unchanged. Tests: every limit test now asserts response.urls holds
+            no refused URL and that each refused URL appears, without key=, in the one warning
+            (helper _refused in test_ask_loop.py).
+F10 LOW     FIXED. docs/requirements.md:12 now says a URL build_url refused over the get limit is
+            never in urls[] and is in the variable_limit_exceeded detail; the variable_limit_exceeded
+            row says a refusal never clears or replaces the built URL, rows or series, a refusal after
+            a fetch leaves that fetch, no default is fetched in its place, and one warning per answer
+            states every refusal's counts and key-redacted URL. docs/ask-path.md: the build_url row
+            ("its URL only in the variable_limit_exceeded detail") and the urls[] contract line ("one
+            key-redacted URL per attempted request; never one build_url refused"). ask-path.md:69-70
+            ("Empty urls means no legal URL ...") is accurate again as written. Doc lines 1825 ->
+            1825 (2+/2- in each file).
+
+F4  MEDIUM  DEFERRED to CC-159 per owner (chunked retries keep the last chunk only).
+F5  LOW     DEFERRED to CC-159 per owner (refusal plan years).
+F6  LOW     DEFERRED to CC-159 per owner (refusal places after a geography repair).
+F7  LOW     DEFERRED to CC-159 per owner (geography_level_mismatch cannot see a refused URL).
+F8  LOW     DEFERRED to CC-159 per owner (refusal numbers repeated by the model read as invented;
+            p4 (c) still shows answer_figures_unverified "stated 30, 50").
+F9  LOW     DEFERRED to CC-159 per owner ('build_url failed twice' answer).
+
+------------------------------------------------------------------------------
+3. Tests
+------------------------------------------------------------------------------
+
+api/tests/test_ask_loop.py
+  helper   _refused(response, record): exactly one variable_limit_exceeded; every refusal's .detail
+           and every refused URL (no key=) in it; no refused URL in response.urls
+  changed  test_over_limit_build_is_shown_with_a_warning_and_never_fetched   (urls [], refused [52])
+  changed  test_model_reads_the_limit_and_retries_with_fewer_estimates       (urls [50], refused [62])
+  changed  test_a_geography_repair_after_a_fitting_retry_rebuilds_and_keeps_rows
+  replaced test_over_limit_url_is_shown_beside_an_earlier_fetch
+           -> test_a_refusal_after_a_fetch_leaves_that_fetch_as_the_answer   (sent [12], rows 001-005E)
+  new      test_a_refusal_after_fetching_another_table_keeps_that_table      (sent B19013 only)
+  changed  test_over_limit_comparison_shows_its_url_at_every_place           (in the warning)
+  changed  test_over_limit_url_outside_a_comparison_is_shown_as_built        (in the warning)
+  changed  test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+  changed  test_an_answer_from_another_table_keeps_its_table_beside_the_refusal (urls [4])
+  changed  test_limit_warning_survives_a_later_build_failure_of_another_kind (urls [])
+  changed  test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuilds (30 then 26)
+  renamed  test_a_pinned_over_limit_plan_ends_the_run_with_a_warning_per_refusal
+           -> test_a_pinned_over_limit_plan_ends_the_run_with_one_limit_warning
+api/tests/test_ask_tools.py
+  changed  test_live_census_serves_24_estimates_and_answers_400_to_the_25_the_loop_refused:
+           after the refused 25 build, fetch_data re-sends the standing 24 URL: sent == [50, 50],
+           record.url width 50 (it asserted sent == [50] and record.url is None, the replaced
+           behaviour); the out-of-loop 400 for the get=52 URL is unchanged.
+
+------------------------------------------------------------------------------
+4. Mutations (one at a time, each file restored byte for byte; scratchpad r4mutate*.py)
+------------------------------------------------------------------------------
+
+Unit (test_ask_loop.py + test_ask_tools.py, 225 tests):
+M1  refusal falls through to clear_series (F1)          GOOD  2 failed: refusal_after_a_fetch...,
+                                                              refusal_after_fetching_another_table...
+M2  refusal clears the series, then returns (F1)        GOOD  2 failed: the same two
+M3  refusal replaces record.url with its own (F1)       GOOD  9 failed (shown_with_a_warning...,
+                                                              finish_does_not_build..., names_its_table...,
+                                                              plan_strip..., refusal_after_a_fetch...,
+                                                              comparison..., outside_a_comparison...,
+                                                              survives..., pinned...)
+M4  one warning per refusal (F2)                        GOOD  2 failed: refusal_after_a_success...,
+                                                              pinned...
+M5  warning states only the latest refusal (F2)         GOOD  1 failed: refusal_after_a_success...
+M6  warning carries no refused URL (F3)                 GOOD  12 failed: every test using _refused
+M7  refused URLs back in AskResponse.urls (F3)          GOOD  12 failed: every test using _refused
+Live (uv run --env-file .env pytest api/tests/test_ask_tools.py -q -m integration):
+M8  tools.py ok=True only                               SURVIVED, by design: _absorb keys the refusal
+                                                              on get_count (Refusal.of), not on ok, so the
+                                                              52-column URL is still never record.url or
+                                                              sent. A partial mutant; M8b removes the limit.
+M8b limit removed (over=False and Refusal.of -> None)   GOOD  live: assert [50, 52] == [50, 50];
+                                                              unit: 20 failed
+M9  refusal falls through to clear_series (F1), live    GOOD  live: assert [50] == [50, 50]
+Every new or changed test is killed by at least one GOOD mutant (M6/M7 kill all twelve that use
+_refused; M1/M2 kill the two F1 tests; M8b/M9 kill the live test). 9 GOOD, 1 partial survived.
+
+------------------------------------------------------------------------------
+5. Checks (every `make check` recipe line; make is not installed)
+------------------------------------------------------------------------------
+
+At b13f8b7 (clean status; 609d767 changes only api/tests/test_ask_tools.py, re-linted there):
+$ uv run ruff check .                                   All checks passed!            exit 0
+$ uv run ruff format --check .                          318 files already formatted   exit 0
+$ uv run mypy api/src                                   no issues in 30 source files  exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+                                                        All invariants held; regex call sites 55
+                                                        (base 55, delta +0)           exit 0
+$ uv run python scripts/generate_client.py --check      packages/client is up to date exit 0
+$ uv run python scripts/check_budgets.py                All budgets met (2 excepted by the owner)
+$ npm --prefix web ci                                   first try EBUSY rmdir node_modules\@rolldown
+                                                        (environment, Dropbox lock); retry exit 0
+$ npm --prefix web test                                 9 files, 112 tests passed     exit 0
+$ npm --prefix web run typecheck                        exit 0
+At 609d767:
+$ uv run ruff check api/tests/test_ask_tools.py; ruff format --check   clean
+$ uv run pytest -q -m "not integration"   (alone)       2501 passed, 34 skipped, 1 deselected,
+                                                        8 xfailed in 425.61s          exit 0
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -m integration
+                                                        1 passed (live ACS5 2024)     exit 0
+
+Closure row commands re-run at 609d767, git status clean:
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -m integration   1 passed, 141 deselected (AC1, TC1)
+$ uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q       225 passed, 1 skipped (AC2, AC3, TC5)
+$ uv run pytest api/tests/test_ask_tools.py -q                                  141 passed, 1 skipped (AC4, TC2, TC3)
+$ uv run python scripts/check_budgets.py --structural-only                      All budgets met (AC5)
+$ uv run pytest api/tests -q                                                    2502 passed, 34 skipped, 8 xfailed in 405.03s, exit 0. test_census_http.py::test_the_first_response_back_wins passed on this run; it is the known wall-clock flake tracked as CC-158 (file untouched by this branch), so a later red TC4 run on that test alone is that flake, not this change (TC4)
+
+------------------------------------------------------------------------------
+6. Budgets
+------------------------------------------------------------------------------
+
+budgets.toml unchanged. Non-blank non-comment lines, 7e727df -> 609d767:
+  ask.py 404 -> 405 (410)   contract.py 410 -> 410 (410)   fetch.py 371 -> 369   guards.py 376 -> 378
+  api src LOC (budget count) 5088 -> 5089 / 5200 (+1)   largest file 410/410 (contract.py)
+  doc lines 1825 -> 1825 / 1825 (net 0)   web src 3350/3350 (untouched)
+No new re.* call (delta +0); no question-wording, URL-text or prose matching in api/src.

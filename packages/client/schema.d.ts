@@ -178,6 +178,11 @@ export interface components {
             /** @description Executed table, years, and geographies for this answer. */
             plan: components["schemas"]["ResultPlan"];
             /**
+             * Refused Urls
+             * @description Key-redacted URLs over the 50-variable limit; not sent.
+             */
+            refused_urls?: string[];
+            /**
              * Requested Years
              * @description Years asked of fetch_data.
              */

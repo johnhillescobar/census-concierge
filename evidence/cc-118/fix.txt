@@ -1,0 +1,241 @@
+CC-118 fix phase (docs/playbooks/run-slice.md step 5) - 2026-11-29
+==================================================================
+branch fix/cc-118-variable-limit; start HEAD 130fa78, base origin/main 181014c
+fix commit (tested head) 4ff7b589e53b33915593f91548a50c6db896e513
+Inputs: evidence/cc-118/gate2-cold.txt (F1-F8), evidence/cc-118/gate2.txt, CC-118 "Approved:" comment.
+Not read: sealed eval sets, E2E transcripts. No Jira writes. Nothing pushed.
+
+Findings
+--------
+F1 FIXED. ask._absorb sets table_id/universe from any build that carries a URL (ok or over the
+   limit); record.limit_url keeps the over-limit CensusURL; contract.plan_from_record falls back
+   to it. An over-limit answer now has table_id B01001, universe "Total population", plan
+   table B01001 with the 30 requested estimates, and B01001 is no longer listed as an
+   alternative. Test: test_over_limit_answer_names_its_table_universe_and_plan.
+F2 FIXED (AC3). fetch.series_from_record appends the over-limit URL(s) after any fetch legs,
+   so build(5) -> fetch -> build(30) shows urls widths [12, 62]. The 12-entry leg's rows are
+   still cleared by the new build (clear_series on every build; existing behaviour, cold F8 /
+   base identical) - not changed here. Test: test_over_limit_url_is_shown_beside_an_earlier_fetch.
+F4 FIXED. fetch._limit_urls shows the over-limit URL at each planned place, as fetch_data would
+   have fanned it out (compare legs, else the first geography), via CensusURL.with_geography.
+   Test: test_over_limit_comparison_shows_its_url_at_every_place (county:201, county:113).
+F5 FIXED (small; same helper as F4). Because the shown URL is placed at the record's current
+   planned geographies, a finish_tools multi-parent repair after an over-limit build shows
+   in=state:01 and in=state:02, not the replaced state:26. The over-limit URL is no longer
+   appended to retained_urls, so the stale parent's URL is not shown either.
+   Test: test_repaired_listing_shows_the_over_limit_url_at_the_new_parents.
+F6 NOT FIXED. Changing the two-strike breaker so an over-limit result does not spend a strike
+   (or so the model sees the detail first) changes the loop's failure semantics for every
+   tool and interacts with override-pinned build_url calls (F6c: without the breaker a pinned
+   over-limit plan would loop to MAX_TOOL_CALLS). That is a behaviour decision, not a small
+   fix, and ask.py has 3 LOC of headroom (407/410). Recorded for the owner / a follow-up.
+   Note: with the F1/F2 fixes, the breaker's answer now still carries the table, plan and URL.
+F7a FIXED. The live test now builds and then calls fetch_data after each build through
+   ask.dispatch on a record (fetch reads record.url, as in the loop), so `sent == [50]` fails
+   if the over-limit URL ever reaches fetch (mutations M8, M9 below are killed by exactly that
+   assertion: `assert [50, 52] == [50]`, test_ask_tools.py:2304). It also sends the over-limit
+   URL to Census directly and asserts get=52 -> HTTP 400 (the GET_LIMIT premise, live).
+F7b FIXED (test added). test_limit_warning_survives_a_later_build_failure_of_another_kind:
+   build(30) over limit, then a build with an unknown variable (second strike, RuntimeError as
+   in run_ask), then finish_tools: no HTTP, no default 001E build, the 62-entry URL shown,
+   variable_limit_exceeded present. Pins the "keep across a non-URL failure" half (M6, M7).
+   It passes on the pre-fix code too (it pins existing behaviour, as F7b asked).
+F3 LEFT AS IS (owner decision pending): a fitting retry still clears the warning.
+
+Pre-fix check: the four new F1/F2/F4/F5 tests run against api/src at 130fa78 (git stash of the
+src fix): 4 failed, 3 passed (the 3 = the two pre-existing limit tests selected by -k and F7b).
+
+Budgets (before -> after, check_budgets.py)
+-------------------------------------------
+api src LOC 5056 -> 5067 (<= 5200); largest file 409 -> 410 (<= 410; contract.py 409 -> 410,
+at the ceiling, not over); ask.py 407 -> 407; fetch.py 365 -> 375; doc lines 1820 -> 1820
+(requirements.md row edited in place); web 3350 -> 3350; regex delta +0; budgets.toml unchanged.
+
+Mutations at 4ff7b58 (one at a time, each restored with git checkout; script in scratchpad)
+----------------------------------------------------------------------------------------
+=== M1 over-limit build leaves table_id/universe blank  (api/src/ask.py)
+    - record.table_id, record.universe = artifact.table_id, artifact.universe
+    + record.table_id, record.universe = (artifact.table_id, artifact.universe) if artifact.ok else ("", "")
+    FAILED api/tests/test_ask_loop.py::test_over_limit_answer_names_its_table_universe_and_plan
+    1 failed, 350 passed, 1 deselected, 1 warning in 40.25s
+    verdict: GOOD (killed)
+=== M2 plan ignores the over-limit URL  (api/src/contract.py)
+    - url = getattr(record, "url", None) or getattr(record, "limit_url", None)  # over the get limit
+    + url = getattr(record, "url", None)
+    FAILED api/tests/test_ask_loop.py::test_over_limit_answer_names_its_table_universe_and_plan
+    1 failed, 350 passed, 1 deselected, 1 warning in 10.69s
+    verdict: GOOD (killed)
+=== M3 response urls omit the over-limit URL  (api/src/fetch.py)
+    - urls += [url for url in _limit_urls(record) if url not in urls]
+    + (line removed)
+    FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+    FAILED api/tests/test_ask_loop.py::test_over_limit_url_is_shown_beside_an_earlier_fetch
+    FAILED api/tests/test_ask_loop.py::test_over_limit_comparison_shows_its_url_at_every_place
+    FAILED api/tests/test_ask_loop.py::test_repaired_listing_shows_the_over_limit_url_at_the_new_parents
+    FAILED api/tests/test_ask_loop.py::test_limit_warning_survives_a_later_build_failure_of_another_kind
+    5 failed, 346 passed, 1 deselected, 1 warning in 9.11s
+    verdict: GOOD (killed)
+=== M4 comparison shows the first place only  (api/src/fetch.py)
+    - specs = geos[: int(status.get("compare_count") or 0)] if status.get("compare") else geos[:1]
+    + specs = geos[:1]
+    FAILED api/tests/test_ask_loop.py::test_over_limit_comparison_shows_its_url_at_every_place
+    FAILED api/tests/test_ask_loop.py::test_repaired_listing_shows_the_over_limit_url_at_the_new_parents
+    2 failed, 349 passed, 1 deselected, 1 warning in 8.53s
+    verdict: GOOD (killed)
+=== M5 over-limit URL kept at the geography it was built for  (api/src/fetch.py)
+    - return [str(url.with_geography(spec.for_spec, spec.in_spec)) for spec in specs] or [str(url)]
+    + return [str(url) for spec in specs] or [str(url)]
+    FAILED api/tests/test_ask_loop.py::test_over_limit_comparison_shows_its_url_at_every_place
+    FAILED api/tests/test_ask_loop.py::test_repaired_listing_shows_the_over_limit_url_at_the_new_parents
+    2 failed, 349 passed, 1 deselected, 1 warning in 9.15s
+    verdict: GOOD (killed)
+=== M6 limit_detail cleared by a later non-URL build failure  (api/src/ask.py)
+    - record.limit_detail = artifact.detail
+    + record.limit_detail = artifact.detail
+        record.limit_detail = record.limit_detail if artifact.url else ""
+    FAILED api/tests/test_ask_loop.py::test_limit_warning_survives_a_later_build_failure_of_another_kind
+    1 failed, 350 passed, 1 deselected, 1 warning in 8.88s
+    verdict: GOOD (killed)
+=== M7 limit_url cleared by a later non-URL build failure  (api/src/ask.py)
+    - record.limit_detail = artifact.detail
+    + record.limit_detail = artifact.detail
+        record.limit_url = record.limit_url if artifact.url else None
+    FAILED api/tests/test_ask_loop.py::test_limit_warning_survives_a_later_build_failure_of_another_kind
+    1 failed, 350 passed, 1 deselected, 1 warning in 10.14s
+    verdict: GOOD (killed)
+=== M8 over-limit URL becomes record.url (live test)  (api/src/ask.py)
+    - if artifact.ok:
+            record.consecutive_failures.pop("fetch_data", None)
+    + if artifact.url:
+            record.consecutive_failures.pop("fetch_data", None)
+    FAILED api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+    1 failed, 1 warning in 5.72s
+    verdict: GOOD (killed)
+=== M9 guard removed (live test)  (api/src/tools.py)
+    - if len(get_cols) > GET_LIMIT:
+    + if False:
+    FAILED api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+    1 failed, 1 warning in 4.34s
+    verdict: GOOD (killed)
+git status --short after restore: ''
+M8/M9 failing assertion (re-run with --tb=line): test_ask_tools.py:2304: assert [50, 52] == [50]
+
+Live run at 4ff7b58 (CENSUS_API_KEY from git-ignored .env; key never printed)
+----------------------------------------------------------------------------
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -rA -p no:cacheprovider -m integration
+PASSED api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+1 passed, 141 deselected, 1 warning in 2.24s
+
+make check recipe lines at 4ff7b58
+----------------------------------
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+$ uv run ruff format --check .
+318 files already formatted
+[exit 0]
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+[exit 0]
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+[exit 0]
+$ npm --prefix web test
+   ✓ App workspace > keeps the prior result and shows a later failure separately  562ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  564ms
+
+ Test Files  9 passed (9)
+      Tests  112 passed (112)
+   Start at  22:11:01
+   Duration  23.97s (transform 2.29s, setup 17.44s, collect 9.67s, tests 21.23s, environment 62.38s, prepare 3.70s)
+
+[exit 0]
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+[exit 0]
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpuvrtflzi\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpuvrtflzi\schema.d.ts [71.4ms]
+packages/client is up to date.
+[exit 0]
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5067 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+[exit 0]
+$ uv run pytest -q -m "not integration"
+NOT COMPLETED: the background run was stopped by Claude Code at ~25% because the machine was
+critically low on memory (not a test failure; no F in the 25% printed). Not restarted, per the
+harness instruction. In its place, foreground at 4ff7b58:
+$ uv run pytest -q -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py \
+    api/tests/test_chart.py api/tests/test_plan_override.py api/tests/test_finish.py api/tests/test_guards.py
+379 passed, 1 deselected, 1 warning in 10.04s
+The full suite at the fix head is owed before readiness.
+
+Pre-existing flaky test (not touched): api/tests/test_census_http.py, six runs of the file
+  1 failed, 9 passed | 1 failed, 9 passed | 1 failed, 9 passed | 10 passed | 10 passed | 10 passed
+  (failing name not printed in the first three runs; Gate 2 recorded it as
+  test_the_first_response_back_wins. census_http.py / test_census_http.py are not in the diff.)
+
+Owed next: Gate 2 re-run on 4ff7b58 (non-trivial fix: new function, changed error path), the
+full pytest suite, then pre-PR E2E (make eval, make demo --repeat 3).

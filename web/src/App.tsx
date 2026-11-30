@@ -72,17 +72,38 @@ function EstimatesTable({ rows }: { rows: DatasetRow[] }) {
   );
 }
 
+type UrlRowProps = { urls: string[]; noun: string; copied: string; onCopy: (text: string) => void };
+
+function UrlRow({ urls, noun, copied, onCopy }: UrlRowProps) {
+  const text = urls.join("\n");
+  return (
+    <div className="url-row">
+      <div className="census-urls">
+        {urls.map((item) => (
+          <pre key={item} className="census-url">
+            {item}
+          </pre>
+        ))}
+      </div>
+      <button type="button" onClick={() => onCopy(text)}>
+        {copied === text ? "Copied" : `Copy ${noun}${urls.length > 1 ? "s" : ""}`}
+      </button>
+    </div>
+  );
+}
+
 function ActiveDataset({
   result,
   copied,
   onCopyUrl,
 }: {
   result: AskResponse;
-  copied: boolean;
-  onCopyUrl: () => void;
+  copied: string;
+  onCopyUrl: (text: string) => void;
 }) {
   const dataset = normalizeActiveDataset(result);
   const urls = censusUrls(result);
+  const refused = censusUrls(result, true);
   const failed = censusFetchFailed(result);
   const incomplete = censusYearsIncomplete(result);
   const geoids = [...new Set(dataset.map((row) => row.geoid).filter(Boolean))];
@@ -95,9 +116,7 @@ function ActiveDataset({
   return (
     <>
       {failed ? (
-        <p className="notice" role="status">
-          Census fetch failed. The URL and table metadata are still shown.
-        </p>
+        <p className="notice" role="status">Census fetch failed. The URL and table metadata are still shown.</p>
       ) : null}
       {incomplete ? (
         <p className="notice" role="status">
@@ -126,24 +145,14 @@ function ActiveDataset({
         </button>
       ) : null}
       <h2>Census API URL</h2>
-      {urls.length > 0 ? (
-        <div className="url-row">
-          <div className="census-urls">
-            {urls.map((item) => (
-              <pre key={item} className="census-url">
-                {item}
-              </pre>
-            ))}
-          </div>
-          <button type="button" onClick={() => void onCopyUrl()}>
-            {copied ? "Copied" : urls.length > 1 ? "Copy URLs" : "Copy URL"}
-          </button>
-        </div>
-      ) : (
-        <p className="notice" role="status">
-          No Census URL was built.
-        </p>
-      )}
+      {urls.length > 0 ? <UrlRow urls={urls} noun="URL" copied={copied} onCopy={onCopyUrl} /> : null}
+      {urls.length || refused.length ? null : <p className="notice" role="status">No Census URL was built.</p>}
+      {refused.length > 0 ? (
+        <>
+          <p className="notice">Not sent: over the Census 50-variable limit.</p>
+          <UrlRow urls={refused} noun="unsent URL" copied={copied} onCopy={onCopyUrl} />
+        </>
+      ) : null}
       {result.warnings.length > 0 ? (
         <>
           <h2>Warnings</h2>
@@ -166,7 +175,7 @@ export function App({ askFn = askInThread, loadFn = loadLatestTurn }: AppProps) 
   const [error, setError] = useState("");
   const [result, setResult] = useState<AskResponse | null>(null);
   const [activeQuestion, setActiveQuestion] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState("");
   const [planError, setPlanError] = useState("");
   const [planField, setPlanField] = useState("");
   const loadingRef = useRef<HTMLParagraphElement>(null);
@@ -205,7 +214,7 @@ export function App({ askFn = askInThread, loadFn = loadLatestTurn }: AppProps) 
     const keepResult = result !== null;
     asked.current = true;
     setState("loading");
-    setCopied(false);
+    setCopied("");
     setPlanError("");
     setPlanField("");
     if (source === "question") {
@@ -236,16 +245,12 @@ export function App({ askFn = askInThread, loadFn = loadLatestTurn }: AppProps) 
     await runAsk(question.trim(), undefined, "question");
   }
 
-  async function onCopyUrl() {
-    const urlText = result ? censusUrls(result).join("\n") : "";
-    if (!urlText) {
-      return;
-    }
+  async function onCopyUrl(urlText: string) {
     try {
       await navigator.clipboard.writeText(urlText);
-      setCopied(true);
+      setCopied(urlText);
     } catch {
-      setCopied(false);
+      setCopied("");
     }
   }
 
@@ -263,15 +268,9 @@ export function App({ askFn = askInThread, loadFn = loadLatestTurn }: AppProps) 
             onChange={(event) => setQuestion(event.target.value)}
             placeholder="population of Harris County, Texas"
           />
-          <button type="submit" disabled={state === "loading"}>
-            Ask
-          </button>
+          <button type="submit" disabled={state === "loading"}>Ask</button>
         </form>
-        {error ? (
-          <p ref={errorRef} tabIndex={-1} role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <p ref={errorRef} tabIndex={-1} role="alert">{error}</p> : null}
         {result?.answer ? <p className="answer">{result.answer}</p> : null}
       </section>
       <section
@@ -285,11 +284,7 @@ export function App({ askFn = askInThread, loadFn = loadLatestTurn }: AppProps) 
         {state === "idle" ? (
           <p>Type a question to see the selected table, its URL, and alternatives.</p>
         ) : null}
-        {state === "loading" ? (
-          <p ref={loadingRef} tabIndex={-1}>
-            Looking up tables…
-          </p>
-        ) : null}
+        {state === "loading" ? <p ref={loadingRef} tabIndex={-1}>Looking up tables…</p> : null}
         {result ? (
           <>
             <PlanStrip

@@ -12,11 +12,7 @@ _CLAUSE = re.compile(r"(.+?):(\S+)")
 
 
 def clause_codes(*clauses: str) -> dict[str, str]:
-    parsed: dict[str, str] = {}
-    for clause in clauses:
-        for match in _CLAUSE.finditer(clause):
-            parsed[match.group(1).strip()] = match.group(2)
-    return parsed
+    return {m.group(1).strip(): m.group(2) for c in clauses for m in _CLAUSE.finditer(c)}
 
 
 _AFF = {
@@ -185,18 +181,20 @@ class ResultPlan(BaseModel):
 
 def plan_from_record(record: Any) -> ResultPlan:
     fetch, url = getattr(record, "fetch", None), getattr(record, "url", None)
+    # nothing built: the latest refusal's table, vintage and places, no variables (a strip edit)
+    refused = None if url else (getattr(record, "refusals", None) or [None])[-1]
+    built = url or getattr(refused, "url", None)
     table, suffixes = url.estimate_table() if url is not None else ("", [])
     if fetch is not None:
         years = list(fetch.attempted_years)
         requested = list(fetch.requested_years)
     else:
-        years = [url.year] if url is not None else []
-        requested = years
-    geos = list(getattr(record, "geographies", None) or [])
+        years = requested = [built.year] if built is not None else []
+    geos = list(getattr(refused, "places", None) or getattr(record, "geographies", None) or [])
     status = getattr(record, "geo_status", None) or {}
-    if status.get("compare"):
+    if status.get("compare") and refused is None:
         geos = geos[: int(status.get("compare_count") or 0)]
-    dataset = str(getattr(fetch, "dataset", "") or "") or (url.dataset if url else "")
+    dataset = str(getattr(fetch, "dataset", "") or "") or (built.dataset if built else "")
     vintages = getattr(record, "vintages", None) or []
     table_id = str(getattr(record, "table_id", "") or table)
     dataset = dataset or (vintages[0][0] if vintages else "acs5")
@@ -391,6 +389,9 @@ class AskResponse(BaseModel):
     combined_rows: list[dict[str, str | None]] = Field(default_factory=list)
     chart: ChartSpec | None = Field(default=None, description="Validated chart roles, or null.")
     chart_unavailable: bool = Field(default=False, description="Model chart failed validation.")
+    refused_urls: list[str] = Field(
+        default_factory=list, description="Key-redacted URLs over the 50-variable limit; not sent."
+    )
 
 
 def _warn_unverified(warnings: list[Any] | None, detail: str) -> None:

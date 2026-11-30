@@ -1,0 +1,278 @@
+Gate 2, pass 1 (generic bugs) - cold review, round 4
+===================================================
+
+Repo path     C:\Users\johnh\Dropbox\Python\census-concierge-cc118
+Branch        fix/cc-118-variable-limit
+HEAD          b8872a705a7d7a1d7deadd70851770b115bb87c5
+Review base   7da1cc0b7f444f5c05814c370402c6f3725ad013  (origin/main; also the merge-base)
+Review head   b8872a7  (b8872a705a7d7a1d7deadd70851770b115bb87c5)
+git status    clean before the review (`git status --short` printed nothing); after it, only this
+              file is new. No product, test or doc file was changed; nothing committed or pushed.
+Run           2026-11-30 UTC, Python 3.12.12 (uv 0.9.28), node v22.23.2, Windows 11
+
+VERDICT: no high. 2 medium, 4 low, 1 unreproduced. The limit itself holds under every probe
+(nothing over 50 `get` columns is ever fetched or listed); both mediums are in how a
+refusal-only answer is presented.
+
+
+What was read
+-------------
+Read: CLAUDE.md, docs/playbooks/run-slice.md section 4 (and 5 for the re-run rule),
+docs/process-evidence.md (matrix), `git diff 7da1cc0..b8872a7 -- api/src api/tests docs`, and the
+unchanged files that code calls into (census_url.py, fetch.py, figures.py, finish.py, guards.py,
+geo_level.py, contract.py, prompts.py, vintages.py, main.py, web/src/App.tsx, App.css, plan.ts,
+PlanStrip.tsx, ask.ts, display.ts, api/tests/ask_fixtures.py).
+
+Not read, before or after the findings were written: the slice plan, the ticket, the caller's
+explanation, and every other file under evidence/cc-118/ and evidence/closure/. Consequence:
+overlap with findings earlier rounds already fixed or deferred was NOT checked. Commit subjects
+were seen in `git log --oneline` when recording the head; nothing was taken from them.
+
+Diff under review (product, tests, docs): 10 files, +651 -29
+  api/src/ask.py contract.py fetch.py finish.py guards.py tools.py
+  api/tests/test_ask_loop.py test_ask_tools.py
+  docs/ask-path.md docs/requirements.md
+
+
+Method
+------
+Fakes only. No model call, no Census call, no database, no Jira. OPENAI_API_KEY, CENSUS_API_KEY
+and DATABASE_URL were unset for every run; the worktree's .env was never loaded; the harness
+replaces socket.create_connection with a function that raises.
+
+- Harness: the same shape as the branch's own helpers in api/tests/test_ask_loop.py
+  (`_limit_tools`, `_build_call`, `_scripted`, `_FETCH`): a real BuildUrlTool over a 49-estimate
+  B01001 and a 1-estimate B19013, a real FetchDataTool with a fake http_get, a scripted `complete`,
+  the real run_ask / dispatch / finish_tools / assemble. Every scenario below is written in that
+  vocabulary so it can be re-run from the repo's helpers: b5 / b24 / b30 = one build_url turn with
+  that many B01001 estimates, f = one fetch_data turn, then a final prose turn.
+- Base for comparison: `git archive 7da1cc0 api` unpacked into the scratchpad (a copy, not a
+  worktree) and loaded by sys.path; confirmed `src.tools` there has no `Refusal`.
+- Sequence fuzz: 12 scripted actions (b5, b24, b30, b26 at vintage 2022, a B19013 build, an
+  unknown-variable build, fetch, fetch with years, resolve one other county, resolve a two-county
+  comparison through the fixture geo tool, and two parallel build+fetch turns), every sequence of
+  length 1-3 plus 1,500 random ones of length 4-7 (seed 7), under two questions ("age by sex" and
+  "1-year ACS age by sex in Harris County", the second to drive finish_tools' re-resolve path).
+  6,768 runs on the head and the same 6,768 on the base copy. The fake http_get answers every URL
+  with a Harris County row, so row geography was not used as a check; table, variables, URLs
+  sent and tool timings were.
+- Web: `npx vite build --outDir <scratchpad>/dist` from the head's web/ (output outside the repo),
+  served on 127.0.0.1 by a scratch stand-in for the API that returns AskResponse JSON produced by
+  the head code with the fakes above; driven in Chromium (Playwright) at 1280x900.
+
+Scratch files (session scratchpad, may be cleaned up; nothing in the repo depends on them):
+  C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\a9d65c0d-4491-4239-8956-a05a6d8286c5\scratchpad\
+    harness.py probe_a.py probe_b.py probe_c.py fuzz.py analyze.py analyze2.py
+    make_payloads.py make_fit.py fake_api.py head.json base.json payloads.json dist\ base\
+  Screenshot: C:\Users\johnh\Dropbox\Python\census-concierge\.playwright-mcp\gate2-r4-refused-single-1280.png
+    (the browser tool can only write there; that folder is git-ignored in the primary checkout)
+
+Machines at b8872a7 (informational; pass 2 owns them):
+  uv run pytest -q -m "not integration"
+      2501 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 447.39s (0:07:27)
+  uv run ruff check . / ruff format --check .   All checks passed! / 318 files already formatted
+  uv run mypy api/src                           Success: no issues found in 30 source files
+  uv run python scripts/check_budgets.py        All budgets met (2 excepted by the owner);
+      three budgets sit exactly at their cap: largest file LOC 410 <= 410, web src LOC
+      3350 <= 3350, doc lines 1825 <= 1825.
+
+
+Adversarial matrix (docs/process-evidence.md)
+---------------------------------------------
+1. Identical inputs ranked by float noise (B/C twins).
+   The diff has no ranking, embedding or index code. The one piece of B/C-twin logic it touches is
+   the rewritten "collapsed table" test in `_how_differs` (api/src/ask.py:182). Probed by loading
+   the base's `_how_differs` beside the head's and comparing them over 16 ids x 16 ids x 16
+   member_of values x 3x3 universes x 3x3 titles:
+     _how_differs base vs head over 331776 argument sets: 0 mismatches
+   Result: nothing.
+
+2. A family returned by one member.
+   Probed on the code the diff adds: a pool hit B28009 published only as members B28009A/B28009B,
+   build_url on B28009A once within the limit (24) and once over it (30).
+     built (24):   table B28009A | universe 'White alone population in households' | urls [50]
+     refused (30): table B28009A | universe 'White alone population in households' | urls []
+     table/universe/alternatives identical between built and refused: True
+     alternatives: B28009 race iteration, B28009B race iteration, B28002 universe
+   Result: nothing. A refused member is labelled exactly as a built one.
+
+3. A ranking change measured on the tuning set alone.
+   Does not apply: the code diff changes no ranking and states no retrieval metric.
+
+4. "Expect the largest jump" checked against the number, not the intuition.
+   Applied to the diff's own numbers. 24 estimates -> 50 get columns -> ok; 25 -> 52 -> refused;
+   NAME + GEO_ID + 2x24 = 50 and (50 - 2) // 2 = 24 (api/src/tools.py:115-116, :372). Reproduced
+   offline. The other half of the claim - that live Census answers 200 at 50 and 400 at 52 - is
+   asserted only by the integration test the diff adds and was NOT run by this pass (see Not
+   verified). Result: nothing found; the live half is unverified here.
+
+
+Findings, most severe first
+---------------------------
+
+F1  MEDIUM  The refused URL is unreadable in the web page, which also says no URL was built
+    api/src/guards.py:443-446    the refused URL exists only inside the warning's `detail` prose
+    docs/requirements.md:12      "it is in the `variable_limit_exceeded` detail" (new in this diff)
+    web/src/App.tsx:129-146      URLs are rendered from `urls[]` only; empty -> "No Census URL was built."
+    web/src/App.tsx:150-154      a warning is one <li>: `{warning.code}: {warning.detail}`
+    web/src/App.css:44-46, 202   `.pane { overflow-x: hidden }`; `.warnings` has no wrapping rule
+                                 (`.census-url` at :177-182 has `word-break: break-all`)
+    Scenario: any answer that carries a refusal. The refused URL has no break opportunity after
+    `?get=` (commas, underscores, colons), so the browser lays it out on one line and the pane
+    clips it. With nothing built - the refusal-only answer this diff designs - that clipped text
+    is the only URL on the page, under a heading that says there is none, with no Copy URL button.
+    CLAUDE.md: "Every answer renders the full Census API URL - variables, geography, vintage".
+    Reproduced in Chromium 1280x900 against the built head frontend, response from the head code
+    for [b30, "Too many."]:
+      Census API URL section:        "No Census URL was built."   (0 .census-url blocks, no Copy URL button)
+      warning <li> client width:     843 px; its text runs to x = 6738 px (scrollWidth 6319)
+      pane overflow-x:               hidden
+      refused URL characters:        804; inside the pane: 145; clipped: 659
+    Two-county comparison ([b30] with compare_count 2): two refused URLs, each 804 characters, 143
+    inside the pane, and the `for=` clause - the only part that differs between them - visible in
+    neither. Control, fitting retry ([b30, b24, f]): the built 660-character URL is fully inside
+    the pane (660/660) with a Copy URL button, while the refused URL beside it is still 143/804.
+    Size is unbounded by anything but table width x places x refusals: one refusal of a
+    526-estimate build at 5 compared places gives a single warning of 63,672 characters.
+    No web test covers a warning that holds a URL; web/ is not in the diff.
+
+F2  MEDIUM  A refusal-only answer's plan says a vintage was requested and fetched; resubmitting
+            that plan narrows a multi-year question to it
+    api/src/contract.py:189-196  `built = url or refused.url`; `years = requested = [built.year]`
+    api/src/tools.py:134-143     Refusal.of builds one URL per place at build_url's vintage only
+    web/src/PlanStrip.tsx:266-267  prints `requested {plan.requested_years}; fetched {plan.years}`
+    docs/requirements.md:46      "its key-redacted URL as `fetch_data` would have sent it"
+    Scenario A (every refusal-only answer): [b30, "Too many."] on "age by sex".
+      response.attempted_years []   response.urls []   response.rows []
+      response.plan.years [2024]    response.plan.requested_years [2024]
+    `ResultPlan.years` is documented as "Vintages a request was issued for"; none was. The page
+    shows "Years  requested 2024; fetched 2024" (seen in the same Chromium run as F1).
+    Scenario B (a question naming years): "age by sex 2019-2023", [b30, "Too many."], with
+    fetch_data's question_years wired as default_tools wires it (api/src/ask.py:381-383).
+    build_url is called without a vintage, as the prompt's flow has it, so the refusal is at the
+    latest one:
+      first answer: plan.years [2024] plan.requested_years [2024] | attempted_years [] | urls []
+      refused URL shown: https://api.census.gov/data/2024/acs/acs5?...   (a year not asked for)
+      question alone (control):       years sent to Census ['2019', '2023'] | plan.years [2019, 2023]
+      the returned plan resubmitted:  years sent to Census ['2024']         | plan.years [2024]
+    The plan strip is the documented way forward from a refusal ("the plan without variables"), and
+    web/src/plan.ts:88-103 sends `...result.plan` back, so taking it drops the years the user asked
+    for. The requirements sentence above is also untrue for these questions: fetch_data would have
+    sent the question's years (the control sends 2019 and 2023), the warning shows one URL at 2024.
+    api/tests/test_ask_loop.py pins `plan.years == [2024]` for the refusal-only answer, so the
+    value is deliberate; the consequences above are what is reported.
+
+F3  LOW  After a refusal, a later geography or dataset change is dropped from the plan while
+         `geoid` follows it, and nothing is built for the new geography
+    api/src/contract.py:189, :197-199   plan geographies and dataset come from the refusal snapshot
+    api/src/ask.py:197-198, :229        table/universe from the refusal; geoid from record.geography
+    api/src/finish.py:395-396           no default build once a refusal exists and no build succeeded
+    Scenario A: [b30, resolve_geography "Wayne County, Michigan", prose] on "age by sex".
+      head: geoid 0500000US26163 | plan geos ['0500000US48201'] | refused URL at county:201 in state:48
+            urls [] rows 0; timings build_url False, resolve_geography True
+      base: resolves, builds the default at county:163, fetches, 1 row
+    Scenario B: "1-year ACS age by sex in Harris County", [b30, prose]. finish_tools re-resolves the
+    geography for acs1 (timings: build_url False, resolve_geography True) and then discards it:
+      head: plan dataset acs5, geos [('0500000US48201', 'acs5')], urls [], rows 0
+      base: plan dataset acs1, urls [/data/2024/acs/acs1], rows 1
+    Resubmitting the head's plan pins acs5 (apply_override keeps a dataset the plan states).
+    Scenario C: [b30, resolve a two-county comparison, prose]: plan lists one county, the refusal's.
+    In the fuzz, 141 head runs with nothing built end with `geoid` outside `plan.geographies`
+    where the base run does not. A branch test pins the plan to the refusal's geography after a
+    listing repair, so this too is deliberate; reported because the response then describes two
+    different places.
+
+F4  LOW  The refusal's vintage disappears from the plan when fetch_data follows the refused build
+    api/src/contract.py:192-196  `if fetch is not None:` wins over the refusal branch
+    docs/requirements.md:46      "the table, universe and plan are the latest refusal's"
+    Scenario: build_url at vintage 2019 refused, then fetch_data (what a parallel build+fetch turn
+    does): fetch_data fails with "call build_url before fetch_data" and its artifact, with no
+    years, becomes record.fetch.
+      [b30@2019, prose]      plan years [2019] requested [2019]
+      [b30@2019, f, prose]   plan years []     requested []        (refusal url year: 2019)
+    Same question, same refusal, different plan. 382 fuzz runs end this way.
+
+F5  LOW  The figures check deletes the model's explanation of the limit and adds a warning that
+         contradicts the limit warning
+    api/src/tools.py:146-150   the tool message the model reads carries four numbers
+    api/src/figures.py:132-168 `_allowed` knows rows, URLs, pool and geography, not the refusal
+    api/src/figures.py:16, :194
+    Scenario A: [b30, "B01001 has 30 age groups here; that needs 62 get variables and Census allows
+    50, so ask for at most 24 estimates at a time."]
+      answer:  'No figures were fetched for this request; see the warnings and the URL.'   (urls [])
+      warning: variable_limit_exceeded :: 30 estimates need 62 get variables ... allows 50 ... at most 24 ...
+      warning: answer_figures_unverified :: The model's text stated 24, 30, 50, 62, not in the fetched data; it was removed.
+    Scenario B: [b30, b24, f, "Census allows at most 24 estimates per request, so this shows the
+    first 24 of the 30 age groups asked for; the remaining 6 are not included."]
+      warning: answer_figures_unverified :: The model's text stated 30, 6, not in the fetched data; figures below replace it.
+    The sentence saying the answer is a subset is the one removed. Whether the live model writes
+    such a sentence is not reproduced here (no model); the prompt tells it to state "any
+    limitation" and to write no count, and this limitation is a count.
+
+F6  LOW  Two refusals after a successful fetch end the run with "Recovered ... after a retry"
+    api/src/ask.py:122-124   a refusal no longer clears rows
+    api/src/ask.py:449-450   rows + "<tool> failed twice" -> degraded_answer
+    Scenario: [b5, f, b30, b26]
+      answer: 'Recovered B01001 data for Harris County, Texas after a retry; see the table and URL below.'
+      timings: build_url True, fetch_data True, build_url False, build_url False   (nothing after)
+      sent widths [12]; rows are the 5-estimate fetch from before the refusals
+    Nothing was retried or recovered. On the base a failed build clears the rows, so for build_url
+    that text only ever followed finish_tools' own rebuild and fetch. 96 fuzz runs end this way
+    with no tool call after the last refusal.
+
+F7  LOW, UNREPRODUCED (model behaviour)  "request at most 24 estimates" invites splitting a wide
+         table into several builds, and the loop keeps only the last build's rows
+    api/src/tools.py:149; api/src/ask.py:128 (every accepted build clears the series)
+    Mechanics reproduced with fakes: [b49 refused, (b 1-24, f), (b 25-48, f), (b 49-49, f), prose]
+      sent widths [50, 50, 4]; urls [50, 50, 4]; rows hold 1 estimate: ['B01001_049E']; plan vars 1
+    The last-build-wins behaviour is the base's. What is not reproduced is whether the live model
+    splits; the E2E run is the place to look (a 49-cell table asked for whole).
+
+Notes, not findings
+- A pinned plan with more than 24 variables (API client) costs two model turns and returns the
+  answer text 'build_url failed twice' with the limit warning (timings: build_url False, False).
+  The outcome is decided before the first model call.
+- The model learns the limit only from the refusal: BuildUrlInput.variables' description
+  (api/src/tools.py:89-92) does not state it, so an over-limit ask costs one extra model turn.
+- For pass 2: CLAUDE.md ("The URL is the product") names one exception to a URL in every answer;
+  docs/requirements.md:12 now adds a second (a refused URL is never in `urls[]`). CLAUDE.md is not
+  in the diff.
+
+
+Nothing found
+-------------
+- The limit: across 6,768 head runs no URL wider than 50 `get` columns was sent by fetch_data or
+  appears in `urls[]` or `legs[]`. Boundary: 24 -> ok at 50 columns, 25 -> refused at 52; E+M,
+  M-only, duplicated and bare-suffix inputs all count unique columns (branch tests, re-run green).
+- No regression off the limit: of the fuzz sequences, 2,230 contain no over-limit build; for all
+  2,230 the head's response, URLs sent and tool timings are identical to the base copy's.
+- A lone refusal does not disturb an answer: 1,248 head runs end with a built URL and have every
+  refusal as a single strike; each equals the same run with the refused builds removed, bar the
+  one warning (response fields and URLs sent compared).
+- One warning per answer: `variable_limit_exceeded` appears exactly once iff a refusal happened,
+  and holds every refused URL, in all 6,768 runs. No run crashed.
+- With rows present, `table_id`, `plan.table_id` and `plan.variables` match the rows' table and
+  estimates in every run.
+- Key redaction: refused URLs are `str(CensusURL)`; no `key=` in any warning.
+- Comparison with a leftover ambiguity candidate: refused URLs and plan cover the 2 compared
+  places only.
+- Model failure after a refusal: no fetch, refusal shown; with a standing URL the recovery fetch
+  sends the standing 12-column URL, never the refused one.
+- `_how_differs` rewrite and family members: matrix rows 1 and 2 above.
+- `compared()` moved to fetch.py: same expression as the lambda it replaces; `assemble` has a
+  local of the same name but never calls the function.
+
+
+Not verified (blockers and limits of this pass)
+-----------------------------------------------
+- Live Census behaviour (200 at 50 `get` columns, 400 at 52; that for/in do not count) - not run.
+  This pass may not touch a live system; the diff's own integration test
+  (api/tests/test_ask_tools.py, marked `integration`) is the only check of it.
+- Live model behaviour after a refusal (retry with 24, stop, or split) - not run, same reason.
+  F5 and F7 depend on it and are marked accordingly.
+- `default_tools()` with the real availability matrix: index_store/availability.json.gz is absent
+  from both checkouts on this machine, so every run used fake table facts. How many real tables
+  exceed 24 estimates was not counted.
+- Other browsers and widths for F1: Chromium at 1280x900 only.
+- `make demo` / E2E: not this pass's.
+- scripts/check_invariants.py was not run (pass 2; it reads the closure file).

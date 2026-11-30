@@ -1,0 +1,238 @@
+GATE 2 - PASS 2 (PROJECT INVARIANTS, docs/playbooks/review-pr.md) - ROUND 5, FINAL
+==================================================================================
+
+Written 2026-11-30 by the 'Gate 2 invariants pass' agent (general-purpose, fresh context).
+This is the 7th and last Gate 2 transcript the owner's amendment gate2-cap-7 allows.
+
+1. STATE
+--------
+repo          C:\Users\johnh\Dropbox\Python\census-concierge-cc118, branch fix/cc-118-variable-limit
+review base   7da1cc0 (= origin/main)
+review head   e5c83e5 (evidence only after 551f190: fix-5.txt, gate2-cold-r5.txt, CC-118.toml)
+tested code   551f190 (git diff --stat 551f190 e5c83e5 touches only evidence/)
+bug pass      evidence/cc-118/gate2-cold-r5.txt (cold, at 18be0ad), not repeated here
+status cmds   scripts/jira_fetch.py issue CC-118 --md (In Progress, AC1-AC5, TC1-TC5 as approved);
+              scripts/closure.py check evidence/closure/CC-118.toml --pre-merge (section 8)
+read          AGENTS.md, CLAUDE.md, docs/playbooks/review-pr.md, run-slice.md, the CC-118 diff,
+              every DOC_PATTERNS file relevant to the response contract, the CC-118 closure file,
+              Jira CC-159 (read-only, via scripts/jira_fetch.py). No sealed set, no E2E transcript.
+
+2. MACHINES (all at e5c83e5, clean tree; raw output)
+----------------------------------------------------
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5088 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3343 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+318 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration"
+.......................                                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge-cc118\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2501 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 315.91s (0:05:15)
+exit 0
+
+Not run in this pass: npm --prefix web test / typecheck and generate_client --check (gate2-cold-r5
+ran all three at 18be0ad, whose code tree equals 551f190: 114 web tests passed, typecheck and client
+drift exit 0); the integration test (live Census; AC1/TC1 live run is in fix-5.txt); make demo / make
+eval (owed next, pre-PR, per Definition of done: the diff touches api/src and web/).
+
+3. THE CLAIM
+------------
+What a user can do now: ask for a table wider than 24 estimates and get, instead of a URL Census
+answers 400 to, a refusal before any HTTP call that names the limit (50 get variables, at most 24
+estimates), a key-redacted copy of the refused URL marked "not sent", and, when the model retries
+with 24 or fewer, the fetched answer with the limit warning kept. Real user-facing behaviour, not
+scaffolding.
+
+Evidence: unit + mutation (gate1.txt, fix*.txt), live 24/25 boundary (live.txt, fix-5.txt). The
+make demo scoreboard is not yet run for this head; it is owed before the PR (run-slice section 6).
+The ticket claims no answered-rate gain; 19 of 70 golden questions expect a table wider than 24
+estimates (preflight), so the E2E should be read for regressions on those, not for a gain.
+
+4. SCOPE
+--------
+Belongs to slice 6 (PLAN: "CC-118 | 100% limit/count fixtures and required live boundary cases").
+18 non-evidence files (over the ~15 guide): 6 api/src, 5 api/tests, 3 web/src, 2 generated client,
+2 docs. The explanation holds: the web and client files are the owner's round-5 decision to give
+refused URLs a structured field and a visible place (amendment gate2-cap-7), and the generated client
+must follow the contract. "While we were in there": _how_differs, clause_codes, the fetch lambda and
+JSX/doc line joins, all line offsets (judged under r5 F8 below). No splitting, no group(), no limit
+raised: CC-82 scope untouched.
+
+5. SILENT-WRONG-ANSWER REVIEW (docs/requirements.md and docs/ask-path.md read first)
+------------------------------------------------------------------------------------
+- URL: every refusal's URL reaches the response (refused_urls) and the page (labelled not sent, Copy
+  button); urls[] keeps only attempted URLs. CLAUDE.md "The URL is the product" holds: the URL is
+  rendered even though it is not fetched. 20-web-typescript.mdc "visible and copyable on every
+  answer that has one" holds.
+- MOE: the count pairs each E with its M (NAME, GEO_ID + 2 per estimate); the cap never drops an M
+  to fit. GEOID / universe: unchanged on fetched rows; a refusal-only answer has no rows.
+- Key: Refusal.url is a CensusURL; refused_urls are str(CensusURL); invariants "census key in
+  artifacts" and "key attached only via CensusURL" held.
+- Numbers through the model: none. The model reads counts (30, 62, 50, 24), never Census values.
+- Blocking question: none. The refusal is a tool failure and a warning; the answer ships.
+- Silent repair: none added. The model's retry with fewer estimates is the model's own, and the
+  variable_limit_exceeded warning stays on the answer after a fitting retry (owner F3 decision).
+- Residual narrowing on strip resubmission of a refusal-only plan (r5 F2 places, r5 F3 years): the
+  strip shows the narrowed years/places before resubmission, so it is visible, not silent; owner
+  deferred both to CC-159 (r3 F5/F6, r4 F2/F3). Not treated as blocking.
+
+6. SHAPE AND TESTS
+------------------
+No new tool, route, graph node or module; Refusal is a frozen dataclass in tools.py on the record,
+not a boundary model (domain models 11/15 per check_budgets). One response field
+(refused_urls), documented in docs/requirements.md and docs/ask-path.md. ARCHITECTURE.md does not
+list AskResponse fields, so no update owed there. Tests assert numbers in the tool detail and URL
+widths, not prose; no constant-return retrieval fake; no ticket-named test (invariants held).
+
+7. EVERY r5 FINDING, FIXED OR DEFERRED WITH A DESTINATION
+---------------------------------------------------------
+All eight are not fixed in code (round 5 ended at 551f190, before r5). Destinations:
+  r5 F1 (medium, figures check flags the limit numbers) = r3 F8 = r4 F5 -> CC-159 AC5.
+  r5 F2 (medium, comparison repair after a refusal: plan Cook, geoid Harris) = r3 F6 + r4 F3
+        -> CC-159 AC3 (and the 2026-11-30 r4 comment).
+  r5 F3 (low, refusal plan pins years) = r3 F5 + r4 F2/F4 -> CC-159 AC2.
+  r5 F4 (low, old refusal becomes table/universe after a later fetch is cleared) -> CC-159 comment
+        2026-11-30T03:19 (new item, no AC yet).
+  r5 F5 (low, refused_urls not fanned across years) -> CC-159 comment 03:19 (no AC yet).
+  r5 F6 (low, "Recovered ... after a retry" for rows no retry recovered) = r4 F6 -> CC-159 comment
+        02:08 (no AC yet); same root as r3 F9 -> CC-159 AC6.
+  r5 F7 (low, scripts/ask_one.py does not print refused_urls) -> CC-159 comment 03:19 (no AC yet).
+  r5 F8 (low, process: line packing) -> judged here (below); covered by owner Q7 and gate2-cap-7.
+Every r5 finding has a destination. Owner amendments gate2-cap-6 and gate2-cap-7 in
+evidence/closure/CC-118.toml record the deferral decisions for r3 F4-F9 and r4 F2-F7.
+
+Judgement of r5 F8 (line-packing offsets). Accepted, not blocking, with one follow-up.
+  - Authorised: owner Q7 (pre-flight, approved 2026-11-29) says "ask.py gets any added line offset in
+    the same file. Doc lines stay net zero. If either does not fit, stop and ask", and gate2-cap-7
+    names "offsetting lines first" for round 5. AC5's observed column records each offset
+    (web 3350 -> 3343, contract.py 410 -> 409). Nothing was hidden.
+  - No budget weakened: budgets.toml not in the diff; check_invariants "budget increases" ok.
+  - Behaviour-neutral: _how_differs 107,811 cases / clause_codes 12 cases, 0 differences (r5
+    appendix); the JSX joins are formatting only; the repo has no prettier/formatter step, so no tool
+    will silently re-expand them and break the web budget later.
+  - Cost, stated plainly for the owner: the headroom is gone. ask.py 406/410, contract.py 409/410,
+    web 3343/3350, doc lines 1825/1825. The next change to any of these must offset or ask. Two
+    offsets trade readability for a line: `for refused in record.refusals[-1:] if record.url is None
+    else []` used as an `if` (api/src/ask.py:197), and the unrelated CC-91 sentence joined at
+    docs/requirements.md:71. Follow-up (low): when CC-159 touches assemble(), write ask.py:197 as an
+    `if`; it is CC-159's code path (r5 F4 lives on that line).
+
+8. CONTRADICTIONS BETWEEN THE PRESCRIPTIVE RULE FILES (check_budgets.DOC_PATTERNS)
+--------------------------------------------------------------------------------
+Read: AGENTS.md, CLAUDE.md, .claude/DESIGN.md (section 4), .claude/PLAN.md, .cursor/rules/*.mdc
+(00, 10 URL/redaction, 20, 40 census facts), the review-pr and run-slice skill/command pointers,
+docs/playbooks/*.md, docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md.
+The limit fact agrees everywhere it appears (40-census-domain.mdc:60 "at most 50 names including
+NAME and GEO_ID (24 E+M pairs)"; requirements.md:46; ask-path.md:17). Contradictions:
+  C1 (new, low) docs/ask-path.md:151-152 "Empty urls[] means the loop stopped before build_url, or
+     the question was refused as incomplete" against docs/ask-path.md:17, :62-63, :69-70 and
+     docs/requirements.md:12, :46: a refusal-only answer has empty urls[] after build_url ran (its
+     URL is in refused_urls[]). :69-70 ("no legal URL was produced by build_url or an attempted
+     fetch") is consistent; :151-152 is not. r3 F10 fixed :62-63 and requirements :12 but missed
+     :151-152 (it was already loose on base for other build failures; this diff adds the common
+     case). No destination yet: recommend the owner adds it to CC-159 (a doc edit at the doc cap).
+  C2 (deferred) docs/ask-path.md:65 says the plan carries "attempted years", while
+     docs/requirements.md:46 makes a refusal-only plan "the latest refusal's": its years come from an
+     unsent URL. = r4 F2 -> CC-159 AC2.
+  C3 (deferred) docs/ask-path.md:54-58 says the "<tool> failed twice" text is replaced only "if
+     finish_tools went on to recover real rows", while requirements.md:46 keeps an earlier fetch's
+     rows after a refusal; together they produce "Recovered ... after a retry" for rows nobody
+     retried. = r4 F6 / r5 F6 -> CC-159 (comment).
+No other contradiction found between the files.
+
+9. OTHER FINDINGS OF THIS PASS
+------------------------------
+  P1 (low, process) CC-159's acceptance criteria name only r3 F4-F9. Items added later by comment,
+     r4 F6, r5 F4, r5 F5, r5 F7 (and C1 above if accepted), have no AC, so CC-159 could close
+     against its ACs without them. Recommend the owner adds ACs at CC-159's pre-flight.
+  P2 (low, process) AC5's expected column still reads "doc lines <= 1820 (1820 at pre-flight)";
+     the ceiling is 1825 since the owner's raise in #161 (on main before this branch's base
+     7da1cc0). The criterion itself, "No budget is raised", holds (budgets.toml not in the diff,
+     doc lines net 0 against base). CC-153 handled the same drift with an owner amendment; here the
+     observed column explains it. Not blocking.
+
+10. VERDICT: READY (Ship it with follow-ups)
+--------------------------------------------
+Every AC/TC row is PASS at tested_head 551f190 with linked evidence and mutation results; the code
+has not changed since (only evidence). All machines exit 0 at e5c83e5. No high finding in any
+round; the two r5 mediums and all lows have owner-recorded destinations (CC-159, amendments
+gate2-cap-6/7), and none is a silent wrong answer: nothing over 50 get columns is sent on any path,
+no key leaks, the refused URL is always shown.
+In my words: a user who asks for a table too wide for one Census call is told why before anything
+is sent, sees the exact URL that would have failed, and gets the narrower answer when the model
+retries.
+Follow-ups (none silent-wrong-answer): C1 and P1 to CC-159; ask.py:197 back to an `if` in CC-159;
+P2 for the owner's record. Still owed before Done: pre-PR make demo/make eval with the scoreboard in
+the PR, then post-merge E2E on main (closure [post_merge]).
+
+11. CLOSURE
+-----------
+Reviewer recorded on every closure row (AC1-AC5, TC1-TC5) in evidence/closure/CC-118.toml.
+$ uv run python scripts/closure.py check evidence/closure/CC-118.toml --pre-merge
+CLOSURE OK

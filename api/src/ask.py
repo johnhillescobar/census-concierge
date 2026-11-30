@@ -30,7 +30,7 @@ from src.contract import (
     rows_with_geoid,
     take_chart,
 )
-from src.fetch import FetchDataResult, FetchDataTool, clear_series, series_from_record
+from src.fetch import FetchDataResult, FetchDataTool, clear_series, compared, series_from_record
 from src.finish import degraded_answer, finish_tools, incomplete, split_beside
 from src.geo import ResolveGeographyTool, track_geo_query
 from src.geo_level import geo_status, note_intent
@@ -38,7 +38,7 @@ from src.geo_list import list_census_names
 from src.guards import finish_aggregation, response_pool, selected_hit
 from src.prompts import system_prompt
 from src.retrieval.metadata import family_id
-from src.tools import BuildUrlResult, BuildUrlTool, SearchTablesResult, SearchTablesTool
+from src.tools import BuildUrlResult, BuildUrlTool, Refusal, SearchTablesResult, SearchTablesTool
 from src.vintages import latest_vintages, moe_rows, requested_years, stamp_provenance
 
 MAX_TURNS = 8
@@ -74,6 +74,8 @@ class ExecutionRecord:
     table_facts: Any = None
     published_vintages: Any = None
     retained_urls: list[str] = field(default_factory=list)
+    # Every build_url over the Census get limit, append-only: shown, never fetched or cleared.
+    refusals: list[Refusal] = field(default_factory=list)
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
     # replays these as one `places` call when the model resolved legs of a
@@ -117,6 +119,9 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         elif query and record.geographies and record.geo_status["legal"]:
             record.geo_queries = track_geo_query(record.geo_queries, query)
     elif name == "build_url" and isinstance(artifact, BuildUrlResult):
+        if refused := Refusal.of(artifact, compared(record), record.geographies):
+            record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
+            return
         record.vintages.append((artifact.dataset, artifact.vintage))
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
@@ -174,14 +179,7 @@ def _how_differs(
     ):
         if _RACE.match(other_id):
             return "race iteration"
-        letters = {other_id[:1], selected_id[:1]}
-        collapsed = letters == {"B", "C"} or (
-            other_id.startswith("C")
-            and member_of.startswith("B")
-            or other_id.startswith("B")
-            and member_of.startswith("C")
-        )
-        if collapsed:
+        if {"B", "C"} in ({other_id[:1], selected_id[:1]}, {other_id[:1], member_of[:1]}):
             return "collapsed table"
     if selected_universe and other_universe and selected_universe != other_universe:
         return "universe"
@@ -196,6 +194,8 @@ def _how_differs(
 
 
 def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
+    for refused in record.refusals[-1:] if record.url is None else []:  # nothing built to show
+        record.table_id, record.universe = refused.table_id, refused.universe
     pool = response_pool(record)
     selected = selected_hit(pool, record.table_id)
     selected_universe = record.universe or str(selected.get("universe") or "")
@@ -251,6 +251,7 @@ def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
         alternatives=alternatives,
         comparisons=compared,
         warnings=warnings,
+        refused_urls=list(dict.fromkeys(url for item in record.refusals for url in item.urls)),
     )
 
 
@@ -374,11 +375,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
         ),
         "fetch_data": FetchDataTool(
             last_url=lambda: record.url,
-            last_geographies=lambda: (
-                record.geographies[: int((record.geo_status or {}).get("compare_count") or 0)]
-                if (record.geo_status or {}).get("compare")
-                else []
-            ),
+            last_geographies=lambda: compared(record),
             census_key=lambda: key,
             published=lambda dataset: {int(year) for year in matrix["datasets"].get(dataset, {})},
             table_facts=facts,

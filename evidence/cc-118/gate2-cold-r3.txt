@@ -1,0 +1,324 @@
+Gate 2, pass 1 (generic bugs, cold) - CC-118 - round 3
+======================================================
+
+Written 2026-11-30T06:40Z by the gate2-cold agent. Code diff only. Not read before the
+findings below were written: the slice plan, the ticket, the caller's explanation, and
+everything under evidence/ for this ticket (evidence/cc-118/*, evidence/closure/CC-118.toml).
+File names in evidence/cc-118/ were listed (names only) to check the output path was free.
+
+1. State
+--------
+repo         C:\Users\johnh\Dropbox\Python\census-concierge-cc118
+branch       fix/cc-118-variable-limit
+HEAD         7dd4ab7b0d3a81c765374bba2e50884af4496023
+review base  7da1cc0b7f444f5c05814c370402c6f3725ad013  (= origin/main = merge-base)
+review head  7dd4ab7b0d3a81c765374bba2e50884af4496023
+git status --short   (empty, before the review and again before this file was written)
+
+Diff reviewed (git diff 7da1cc0 7dd4ab7, evidence/ excluded): 12 files, +620 -30
+  api/src/ask.py  contract.py  fetch.py  finish.py  guards.py  tools.py
+  api/tests/test_ask_loop.py  test_ask_tools.py
+  docs/ask-path.md  docs/requirements.md
+  packages/client/openapi.json  schema.d.ts
+
+Method. Two scratch copies (git archive of base and of head) under the session scratchpad;
+every probe runs against a copy with fake tools and a fake Census (200 up to 50 get columns,
+400 past it). No live call was made by this pass: OPENAI_API_KEY and CENSUS_API_KEY are not
+set in its shell, and the probe and suite commands unset them as well. No product or test
+file was changed; nothing was committed.
+Probe scripts: <scratchpad>\probes\p*.py, run by probes\run.sh head|base <probe>.
+  <scratchpad> = C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\
+                 a9d65c0d-4491-4239-8956-a05a6d8286c5\scratchpad
+
+Verdict: NOT READY - no high; 4 medium, 6 low. The limit itself holds (section 4): nothing
+over 50 get columns is sent in 3,000 fuzzed runs. The findings are in what the response
+says around a refusal, and in who else reads it.
+
+2. Findings, most severe first
+------------------------------
+F1-F9 were reproduced; the transcript is under each one. F10 is a reading of doc lines.
+
+F1  MEDIUM  A refusal after a successful fetch discards that fetch and fetches something else;
+            docs/requirements.md:46 says it cannot.
+    Where   api/src/ask.py:125 (clear_series runs for every build_url artifact, before :126
+            recognises the refusal); api/src/finish.py:385-401 (table = pool[0]; :396 lets the
+            default build run once any build has succeeded); docs/requirements.md:46 ("It never
+            changes the fetched URL, rows or series."); pinned as intended by
+            api/tests/test_ask_loop.py:1897-1913 (`_widths(sent) == [12, 4]`).
+    Scenario  The model builds 5 estimates and fetches them (200), then tries the wider table
+            (30 estimates, refused) and answers from what it has. The 5 fetched estimates are
+            dropped, finish_tools issues a second Census request for the pool's first table at
+            001E, and the response carries that one row under the model's sentence. When the
+            table the model fetched is not pool[0] (a race iteration, an alternative), the
+            substituted row is another table and another universe: asked "median household
+            income of Black households", the user reads the model's "for Black householders"
+            above the all-households figure. On base the same model sequence returns no rows
+            and keeps the model's table (the 62-column fetch gets its 400).
+            The mechanism (a failed build clears the series, finish falls back to pool[0])
+            is on main for other build failures. New here: an over-limit build now enters it,
+            and the contract sentence added by this diff says the opposite.
+    Repro   probes/p1_refusal_after_fetch.py, probes/p1b_refusal_after_fetch_other_table.py
+      head, 5 fetched then build(30):
+        tools run : build_url ok, fetch_data ok, build_url FAIL, build_url ok, fetch_data ok
+        sent widths: [12, 4]
+        urls      : [12, 4, 62]   legs: [(12, ok, 200), (4, ok, 200)]
+        rows      : [['B01001_001E']]            (control without the build: 001E..005E)
+        answer    : 'Here are five age groups.\n\nB01001_001E: 100 (margin of error 101), ...'
+      base, same sequence:
+        sent widths: [12, 62]   legs: [(12, ok, 200), (62, FAIL, 400)]   rows: []
+      head, model fetched member B19013B (pool[0] is B19013), then build(30) on B19013B:
+        sent      : [(4, 'B19013B_001E'), (4, 'B19013_001E')]
+        table_id  : B19013 | universe: Households
+        answer    : 'Median household income for Black householders in Harris County is
+                     below.\n\nB19013_001E: 100 (margin of error 101), County 201
+                     (0500000US48201), acs5 2024.\nUniverse: Households'
+      base, same sequence: table_id B19013B, rows [], answer is the model's sentence alone.
+
+F2  MEDIUM  Two refusals in one answer give the web list two children with the same React key;
+            the next answer then shows a warning that is not its own.
+    Where   api/src/guards.py:443-444 (one variable_limit_exceeded warning per refusal; the
+            tests want two: api/tests/test_ask_loop.py:2053, :2071) against
+            web/src/App.tsx:152 (`<li key={warning.code}>`, not in the diff).
+    Scenario  Any run that ends on the two strikes for the limit carries the code twice (so
+            does a pinned over-limit plan, and a refusal repeated after a success). Until this
+            diff no response repeated a code: 0 of 1,000 fuzzed runs on base, 30 of 1,000 on
+            head, all variable_limit_exceeded (probes/p11_duplicate_codes.py). React reports
+            "Encountered two children with the same key ... the behavior is unsupported".
+            The user who was refused twice asks again and is refused once: the pane lists
+            two limit warnings, the first left over from the previous answer.
+    Repro   probes/p6_dump_two_refusals.py writes the head API body; the scratch web copy
+            (head tree, node_modules linked, cache outside the repo) renders it through <App>:
+            <scratchpad>\head\web\src\zz_gate2_dup_warning.test.tsx
+        warnings in the first API body: [geography_level_unverified, variable_limit_exceeded,
+                                         variable_limit_exceeded]
+        console.error calls: 19; distinct: ["Encountered two children with the same key, `%s`.
+          Keys should be unique ... Non-unique keys may cause children to be duplicated and/or
+          omitted - the behavior is unsupported ... variable_limit_exceeded"]
+        warnings in the next API body:
+          "variable_limit_exceeded: NEXT ANSWER: 49 estimates need 100 get variables"
+        <li> rendered, next answer:
+          "variable_limit_exceeded: 30 estimates need 62 get variables (NAME, GEO_ID and each
+           margin); Census allows 50: request at most 24 estimates"        <- previous answer's
+          "variable_limit_exceeded: NEXT ANSWER: 49 estimates need 100 get variables"
+        AssertionError: expected [ ...(2) ] to deeply equal [ Array(1) ]
+      A next answer with no limit warning rendered cleanly (same probe, GATE2_NEXT=none).
+
+F3  MEDIUM  AskResponse.urls now holds URLs that were never sent, and the two scorers still read
+            every entry as sent. Nothing in the response tells them apart.
+    Where   api/src/fetch.py:116-117 (refused URLs appended to urls); api/src/contract.py:376;
+            scripts/url_grid.py:97 (`cap`: every URL within 50) with its pinned meaning at
+            api/tests/test_url_grid.py:171 (one oversize URL among several fails cap);
+            scripts/run_demo.py:117 (level_problems: fetched = every entry of urls), which
+            is_answered uses and evals/metric_protocol.toml names as the scorer.
+    Scenario  a) URL grid, a "25" or "whole" cell: the model is refused once, retries with 24,
+            Census answers 200. urls = [50 columns, 62 columns]; `cap` is False. The check that
+            measures this ticket's subject fails on exactly the runs where the fix worked, and
+            cannot pass on any trial in which a refusal fired.
+            b) Demo scorer: the model lists counties (wrong level), is refused, lists tracts,
+            builds 24 and fetches. Only the tract URL goes to Census; the refused county URL is
+            in urls; level_problems reports a county fetch and is_answered is False for a
+            correct answer.
+            A URL in urls and not in legs is either refused or built-and-unfetched, so legs
+            does not separate them either. No question in evals/golden_questions.toml expects
+            variable_limit_exceeded, so `make demo` does not exercise this path at all.
+    Repro   probes/p4_scorers_and_prose.py, probes/p4b_level_scorer.py (functions lifted from
+            the two scripts by AST, so no .env is loaded and nothing is fetched)
+        a) url_grid CAP = 50 | get sizes [50, 62] | cap check passes: False   (sent: [50])
+        b) sent to Census (for=): ['tract:*'] [50]
+           response.urls (for=) : ['tract:*', 'county:*'] [50, 62]
+           legs                 : [('tract:*', True)]
+           run_demo.level_problems: (['county'], [])
+           run_demo.is_answered   : False
+           is_answered scored on the fetched URLs alone: True
+
+F4  MEDIUM  (design gap; the mechanism pre-dates the diff) The refusal tells the model to
+            "request at most 24 estimates". A model that wants all 30 sends two requests; the
+            loop holds one URL, so the answer keeps the last chunk only and says nothing.
+    Where   api/src/tools.py:145-150 (the message, which is all the model is told: neither
+            BuildUrlInput.variables at :89-92 nor api/src/prompts.py mentions a limit or that a
+            second build replaces the first); api/src/ask.py:125.
+    Scenario  build(30) refused; build(1-24), fetch 200; build(25-30), fetch 200; the model
+            writes "Here are all the age groups you asked for." Both legs are ok in the
+            response, the rows are estimates 25-30, and no warning says a fetched leg's rows
+            were dropped. 291 of the 1,199 ACS5 2024 tables in the availability matrix (402 of
+            1,440 ACS1) have more than 24 estimates, so this is the common shape of a
+            whole-table question. How often the model chunks is not knowable without live runs.
+    Repro   probes/p9_chunked_retry.py
+        sent widths: [50, 14]   legs: [(50, ok, 200), (14, ok, 200)]   urls: [50, 14, 62]
+        rows : [['B01001_025E', ..., 'B01001_030E']]
+        answer: 'Here are all the age groups you asked for.\n\nB01001_025E: 100 ...'
+        estimates fetched from Census: 30 (two 200s) | estimates in the response rows: 6
+        warnings: geography_level_unverified, variable_limit_exceeded (nothing about the drop)
+
+F5  LOW  The plan of a refusal carries a year nobody requested, loses it if fetch_data ran, and
+         pins a series question to one year.
+    Where   api/src/contract.py:189-196; pinned at api/tests/test_ask_loop.py:1864-1869.
+    Scenario  ResultPlan.years is "Vintages a request was issued for"; for a refusal no request
+            is issued, yet plan.years = plan.requested_years = [2024] while the response's own
+            requested_years is []. If the model calls fetch_data after the refusal (same turn
+            or next, both tried), the empty fetch artifact wins and the plan has no years.
+            For "age by sex in Harris County from 2015 to 2024" the plan says [2024]; sent back
+            from the plan strip, override_years outranks the question and only 2024 is fetched.
+    Repro   probes/p2_plan_after_refusal.py
+        plan.years a) refusal only / b) then fetch_data / c) same turn:  [2024] [] []
+        d) question years: [2015..2024] | plan.years: [2024] | plan.requested_years: [2024]
+           resubmitted plan fetched years: [2024] requested [2024]
+
+F6  LOW  The refusal keeps the places of the moment it was built; a geography repair after it
+         moves everything else.
+    Where   api/src/ask.py:126 with api/src/tools.py:141-143; api/src/contract.py:197-199;
+            api/src/finish.py:359-373 then :396 (the repair runs, the rebuild does not).
+    Scenario  "Compare age by sex in Harris County, Texas and Cook County, Illinois", legs
+            resolved one at a time, build refused, finish_tools repairs the pair into a
+            comparison. The response shows one URL and one plan place (Cook, the last leg
+            resolved) for a two-place comparison, and geoid is Harris.
+    Repro   probes/p3_geography_moves_after_refusal.py (b)
+        record.geographies now: Harris 0500000US48201, Cook 0500000US17031 | compare True 2
+        places in plan: ['Cook County, Illinois'] | urls: ['county:031&in=state:17']
+        geoid: 0500000US48201
+
+F7  LOW  geography_level_mismatch cannot see a refused URL.
+    Where   api/src/geo_level.py:114-116 (reads record.fetch.urls or record.url; a refusal is
+            neither), against api/src/fetch.py:116-117 which shows that URL.
+    Scenario  The model stated "tract"; the geography resolved is a county. Built with 24
+            estimates the answer warns that the URL is at county; built with 30 the same
+            for=county URL is shown with no level warning. The user who trims the get clause
+            (the ten-second fix the URL exists for) gets county rows for a tract question.
+    Repro   probes/p7_guards_and_members.py (a)
+        24 estimates: for=county:201 widths [50] | codes ['geography_level_mismatch']
+        30 estimates: for=county:201 widths [62] | codes ['variable_limit_exceeded']
+                      level warning: NONE
+
+F8  LOW  The numbers the refusal hands the model are treated as invented when the model repeats
+         them.
+    Where   api/src/tools.py:145-150 (four numbers in the tool content) against
+            api/src/figures.py:132-168 (_allowed does not count the response's own warnings).
+    Scenario  Refused at 30, retried at 24, the model explains "Census allows 50 get variables
+            per request, so of the 30 estimates you asked for I fetched the first 24." The
+            sentence is removed and the response adds answer_figures_unverified ("The model's
+            text stated 30, 50, not in the fetched data") beside the warning that states 30 and
+            50 itself. With nothing built the same happens and the answer is the stock line.
+    Repro   probes/p4_scorers_and_prose.py (c), probes/p10_model_relays_the_limit.py
+        tool content the model read : 30 estimates need 62 get variables (NAME, GEO_ID and
+                                      each margin); Census allows 50: request at most 24 ...
+        answer the user reads       : 'No figures were fetched for this request; see the
+                                      warnings and the URL.'
+        warning: answer_figures_unverified | The model's text stated 24, 50, 62, not in the
+                 fetched data; it was removed.
+
+F9  LOW  Struck out on the limit, the user's answer is the string "build_url failed twice".
+    Where   api/src/ask.py:445-449 with api/src/finish.py:396 (no default, so no rows, so
+            degraded_answer never replaces the string).
+    Scenario  The model repeats an over-limit build (a miscount of "at most 24" is enough).
+            answer = 'build_url failed twice', no rows, and the same warning text twice (F2).
+    Repro   probes/p2_plan_after_refusal.py (e)
+        tools: [('build_url', False), ('build_url', False)]
+        answer the user reads: 'build_url failed twice'
+
+F10 LOW  Catalog lines this diff left behind while changing the field they describe.
+    Where   docs/ask-path.md:62-63 ("urls[] (one key-redacted URL per attempted request)") and
+            :69-70 ("Empty urls means no legal URL was produced by build_url or an attempted
+            fetch"); docs/requirements.md:12 ("Full Census API URL per attempted request").
+            api/src/contract.py:376 now says "each attempted, then refused". Read, not run.
+
+Notes, no severity
+  - api/src/ask.py:181 rewrites _how_differs' collapsed-table test. Unrelated to the limit.
+    Behaviour is identical: 139,968 input combinations give the same sha256 on base and head
+    (probes/p5_how_differs.py, 291e6671...48aaf3 both). By check_budgets' own count (non-blank,
+    non-comment) ask.py was 410 of max_file_loc 410 on base and is 404 at head; contract.py
+    went 409 -> 410. So this reads as line recovery; the same goes for the `for refused in
+    record.refusals[-1:] if record.url is None else []` used as an if (ask.py:196) and the
+    two lines joined into one at docs/requirements.md:71 (71 lines before and after). For
+    the invariants pass to judge.
+  - api/src/ask.py:230 binds a local `compared` in assemble() that shadows the function
+    imported at :33. Harmless today (assemble never calls it).
+
+3. Adversarial matrix (docs/process-evidence.md), each row
+----------------------------------------------------------
+  Identical inputs ranked by float noise        Does not apply as written (no ranking or
+      embedding in the diff). Analogue tried: the byte-identical over-limit build twice, and
+      the same variables in reverse order (p7 c): 3 refusals, 2 URLs shown (the identical one
+      once), 3 warnings with one text. Nothing beyond F2.
+  A family returned by one member               Tried (p7 b): refusal on member B19013A of
+      pool hit B19013. table_id and plan.table_id are B19013A, its own universe, the member
+      is in the URL, B19013 and B19013B are listed as race iterations. Nothing.
+  A ranking change measured on the tuning set   Does not apply (no ranking change). Its
+      measurement point does: see F3, no eval question reaches this path.
+  "Expect the largest jump" against the number  The number here is the limit. Checked what
+      can be checked without Census: every one of the 65,331 variable suffixes in the
+      availability matrix ends in E, so the get count is always 2 + 2n and 50/52 is the exact
+      boundary (n = 24 / 25). The limit's value itself: see Blockers.
+
+4. Checked and found nothing
+----------------------------
+  - Limit arithmetic (api/src/tools.py:115-116, 366-386): 24 estimates build 50 columns and
+    pass; 25 build 52 and fail; E with M, M only, duplicates and bare suffixes count unique
+    columns. The diff's own tests agree.
+  - Nothing over the limit is sent. 3,000 random tool sequences through run_ask
+    (probes/p8_fuzz.py; builds of 0-60 estimates, E/M mixes, unknown tables, parallel calls,
+    geography changes, years, acs1, pinned plans of 1/24/30 variables):
+        head: 0 runs sent more than 50 get columns; 0 exceptions; warnings == refusals and
+              every refused URL shown in every run; no rows beside a nothing-built refusal;
+              plan.variables never over 24; a resubmitted plan never sent over 50
+        base: 384 runs sent more than 50; 294 plans over 24; 284 resubmitted plans sent over 50
+    The one exception both trees raise is not this diff's: a wildcard listing's plan cannot be
+    resubmitted ("geography override requires an executable GEOID"; head 92, base 98).
+  - Key redaction: refused URLs are CensusURL, shown without key= (also asserted by the tests).
+  - Comparison fan-out of a refused URL matches fetch_data's (one per compared place).
+  - ruff check, ruff format --check, mypy api/src: clean at head.
+  - Project rules read against the diff: no new re.* in api/src, no banned module name, no
+    module-level mutable state, no test named after a ticket, no budget file touched.
+
+5. Blockers and limits of this pass
+-----------------------------------
+  - The limit's value (50, NAME and GEO_ID counted) is NOT verified by this pass. It needs a
+    live Census call; this pass makes none. The diff's own check,
+    api/tests/test_ask_tools.py:2277, is integration-marked and was skipped here.
+  - index_store/availability.json.gz is absent from this worktree (gitignored). The suffix
+    and table counts above were read from the copy in the sibling worktree
+    census-concierge\.worktrees\cc-104\index_store (read only).
+  - No E2E (`make demo`, `make eval`) and no budget or invariant machine was run: pass 2.
+  - Unit suite at head, in the repo, no cache writes, integration deselected:
+        1 failed, 2499 passed, 34 skipped, 1 deselected, 8 xfailed in 459.95s
+    The failure is api/tests/test_census_http.py::test_the_first_response_back_wins, a
+    0.8 s-vs-hedge timing test in a file this diff does not touch (census_http.py and its
+    test are byte-identical on base and head). Alone from the repo path: failed 1 of 3;
+    from the scratch copies: passed 6 of 6 on head, 5 of 5 on base. A flake under load, not
+    this diff, but `make check` can go red on it.
+
+6. Process note for the caller
+------------------------------
+  This file is the fourth name in evidence/cc-118/ that closure.is_gate2_name matches
+  (gate2.txt, gate2-cold.txt, gate2-cold-rerun.txt, gate2-cold-r3.txt); GATE2_CAP is 4
+  unless an owner amendment sets gate2_cap (the closure file was not read by this pass).
+  An invariants transcript for this round would be the fifth.
+
+7. Addendum - written after sections 1-6, which it does not change
+-------------------------------------------------------------------
+With the findings on disk, three of the ticket's evidence files were opened for two questions
+only: is the limit's value pinned by a live run, and does a finding repeat a recorded decision.
+Read: evidence/cc-118/live.txt (whole), preflight.txt and fix-3.txt (grep and the lines quoted).
+
+  - The limit's value IS pinned live, so section 5's first item is a limit of this pass and
+    not a gap in the evidence. preflight.txt:39-53 (claim C2): get=50 -> 200, get=51 -> 400,
+    get=52 -> 400, NAME without GEO_ID at 50 -> 200, body "error: 'get' is limited to 50
+    variables", same on ACS1. fix-3.txt:190-194 records the head's renamed live test passing.
+    live.txt itself is the run at d2381bd of a test name that no longer exists at head
+    (test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five).
+  - F1: the behaviour is recorded as kept on purpose. fix-3.txt:112-117, "F-base NOT FIXED
+    (recorded, base behaviour) ... owner decision keeps base build semantics ... finish_tools
+    then rebuilds its default as on main". What that record does not cover, and F1 still
+    stands on: the sentence at docs/requirements.md:46 says the opposite of the recorded
+    behaviour, and the substituted row can be another table than the one the model fetched
+    (p1b), which the record's own case (same table, "rows 1") does not show.
+  - F8: recorded as not fixed and out of scope (fix-3.txt:97-102, its F9).
+  - F9: the 'build_url failed twice' answer appears in fix-3.txt:88-90 (its F7) as an expected output.
+  - The test_census_http flake is recorded the same way at fix-3.txt:198-206.
+  - F2, F3, F4, F5, F6, F7 and F10: no matching line was found in what was read. That is not
+    a search of the whole folder; gate2-cold.txt, gate2-cold-rerun.txt, gate2.txt, fix.txt,
+    fix-2.txt, check.txt, gate1.txt and the closure file were not opened.
+
+Side effect of this pass, outside git: the F2 probe ran vitest from the scratch web copy through
+a directory junction to web/node_modules (removed afterwards). Its cache went to the scratchpad,
+but Vite touched web/node_modules/.vite-temp (gitignored, empty). No tracked file changed;
+`git status --short` shows only this file, untracked.

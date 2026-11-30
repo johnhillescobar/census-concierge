@@ -72,8 +72,9 @@ export function formatCensusNumber(raw: string | null | undefined): string {
   return `${negative ? "-" : ""}${grouped}${fraction != null ? `.${fraction}` : ""}`;
 }
 
-export function censusUrls(response: AskResponse): string[] {
-  return [...new Set(response.urls.map(redactCensusUrl).filter(Boolean))];
+export function censusUrls(response: AskResponse, refused = false): string[] {
+  const urls = refused ? (response.refused_urls ?? []) : response.urls;
+  return [...new Set(urls.map(redactCensusUrl).filter(Boolean))];
 }
 
 export function censusFetchFailed(response: AskResponse): boolean {

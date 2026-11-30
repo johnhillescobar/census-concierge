@@ -93,6 +93,12 @@ _SERIES = (
 )
 
 
+def compared(record: Any) -> list[GeoSpec]:
+    """The places fetch_data fans one URL out to: a comparison's, else none (sent as built)."""
+    status, geos = record.geo_status or {}, record.geographies
+    return geos[: int(status.get("compare_count") or 0)] if status.get("compare") else []
+
+
 def series_from_record(record: Any) -> dict[str, Any]:
     kept = _kept_urls(record)
     artifact = getattr(record, "fetch", None)

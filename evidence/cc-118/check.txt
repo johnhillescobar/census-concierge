@@ -1,0 +1,145 @@
+CC-118 Gate 1 | the make check recipe, line by line, plus AC5's budget and invariant commands
+$ git rev-parse HEAD
+d2381bd97c7c59069e8f1334924b03e5dc35dfc8
+$ git status --short -- api scripts budgets.toml web
+[exit 0]
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+$ uv run ruff format --check .
+318 files already formatted
+[exit 0]
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+$ uv run pytest -q -m "not integration"
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2486 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 371.81s (0:06:11)
+[exit 0]
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+[exit 0]
+$ npm --prefix web ci
+npm error errno -4082
+npm error EBUSY: resource busy or locked, rmdir 'C:\Users\johnh\Dropbox\Python\census-concierge-cc118\web\node_modules\vega-parser\src\parsers\encode'
+npm error A complete log of this run can be found in: C:\Users\johnh\AppData\Local\npm-cache\_logs\2026-11-30T03_02_25_666Z-debug-0.log
+[exit 127]
+$ npm --prefix web test
+
+> test
+> vitest run
+
+'vitest' is not recognized as an internal or external command,
+operable program or batch file.
+[exit 1]
+$ npm --prefix web run typecheck
+
+'tsc' is not recognized as an internal or external command,
+operable program or batch file.
+[exit 1]
+$ uv run python scripts/generate_client.py --check
+openapi-typescript is not installed. Run: npm --prefix web ci
+[exit 1]
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5056 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+[exit 0]
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5056 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+[exit 0]
+$ git diff --stat origin/main...HEAD -- budgets.toml
+[exit 0]
+
+RE-RUN | npm --prefix web ci failed above with EBUSY (a file under web/node_modules locked, likely the Dropbox sync of this worktree), so the three web lines and generate_client --check that depend on it failed; re-run once:
+$ npm --prefix web ci
+npm error errno -4082
+npm error EBUSY: resource busy or locked, rmdir 'C:\Users\johnh\Dropbox\Python\census-concierge-cc118\web\node_modules\@redocly\ajv\dist\vocabularies\jtd'
+npm error A complete log of this run can be found in: C:\Users\johnh\AppData\Local\npm-cache\_logs\2026-11-30T03_03_06_506Z-debug-0.log
+[exit 127]
+$ npm --prefix web test
+
+> test
+> vitest run
+
+'vitest' is not recognized as an internal or external command,
+operable program or batch file.
+[exit 1]
+$ npm --prefix web run typecheck
+
+'tsc' is not recognized as an internal or external command,
+operable program or batch file.
+[exit 1]
+$ uv run python scripts/generate_client.py --check
+openapi-typescript is not installed. Run: npm --prefix web ci
+[exit 1]
+
+NOT RUN (environment) | web lines and generate_client --check: npm ci hit EBUSY twice on rmdir under web/node_modules (Dropbox lock); node_modules is now partly removed. The diff touches no web/, packages/ or api/src/contract.py (git diff --stat origin/main...HEAD -- web packages api/src/contract.py is empty) and AskWarning.code is a plain str, so no client drift can come from it; the lines are owed again before the PR.

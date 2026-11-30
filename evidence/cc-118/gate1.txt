@@ -1,0 +1,693 @@
+CC-118 Gate 1 | build_url fails past the Census 50-variable get limit
+Fresh general-purpose tester in the CC-118 worktree (census-concierge-cc118). Review base origin/main 181014c, head under test d2381bd.
+$ git branch --show-current
+fix/cc-118-variable-limit
+[exit 0]
+$ git rev-parse HEAD
+d2381bd97c7c59069e8f1334924b03e5dc35dfc8
+[exit 0]
+$ git rev-parse origin/main
+181014cd55150a76fd07dda79b0da549ff853949
+[exit 0]
+$ git status --short
+?? evidence/cc-118/gate1.txt
+[exit 0]
+$ git log --oneline origin/main..HEAD
+d2381bd fix(CC-118): build_url fails past the Census 50-variable get limit, keeping the URL
+8f0f8ea evidence(CC-118): owner approval row for criteria 5e6f24f3
+83c6234 evidence(CC-118): pre-flight facts and NOT RUN closure rows; limit is 50 get vars, guard absent on main
+[exit 0]
+
+BASELINE | the 16 new tests (15 unit + 1 integration, deselected here) on the tested HEAD
+$ uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q -p no:cacheprovider -m "not integration" -k "twenty or limit or margins_count or one_variable or over_limit or retries_with_fewer"
+...............                                                          [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_tools.py::test_twenty_four_estimates_fill_the_fifty_variable_get
+15 passed, 198 deselected, 1 warning in 1.23s
+[exit 0]
+
+BASELINE | the two touched test files whole
+$ uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q -p no:cacheprovider -m "not integration"
+212 passed, 1 deselected, 1 warning in 2.83s
+[exit 0]
+
+MUTATIONS | one at a time; each edit applied by a scratch runner, the listed tests run, the file restored byte-for-byte, git diff -- api checked empty. GOOD = every test expected to fail did fail.
+
+GOOD | guard-removed | reverts: build_url never checks the get limit (the pre-CC-118 behaviour)
+expected to fail (7): test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_a_second_table_hits_the_same_limit_at_twenty_five, test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m], test_over_limit_build_is_shown_with_a_warning_and_never_fetched, test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (7): test_a_second_table_hits_the_same_limit_at_twenty_five, test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m], test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_model_reads_the_limit_and_retries_with_fewer_estimates, test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 7 failed, 1 warning in 1.92s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..28fca53 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -330,7 +330,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if False:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52] api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62] api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m] api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert artifact.ok is False
+E       AssertionError: assert True is False
+E        +  where True = BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population').ok
+>       assert artifact.ok is False
+E       AssertionError: assert True is False
+E        +  where True = BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_029M', 'B01001_030E', 'B01001_030M'], dataset='acs5', vintage=2024, detail='', universe='Total population').ok
+>       assert over.artifact.ok is False
+E       AssertionError: assert True is False
+E        +  where True = BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B15003_001E,B15003_001M,B15003_...E', 'B15003_024M', 'B15003_025E', 'B15003_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population').ok
+E        +    where BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B15003_001E,B15003_001M,B15003_...E', 'B15003_024M', 'B15003_025E', 'B15003_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population') = ToolMessage(content='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B15003_001E,B15003_001M,B15003_002E,B15...', 'B15003_024M', 'B15003_025E', 'B15003_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population')).artifact
+>       assert message.artifact.ok is ok
+E       AssertionError: assert True is False
+E        +  where True = BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population').ok
+E        +    where BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population') = ToolMessage(content='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01...', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population')).artifact
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E...001_022M,B01001_023E,B01001_023M,B01001_024E,B01001_024M,B01001_025E,B01001_025M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E...001_027M,B01001_028E,B01001_028M,B01001_029E,B01001_029M,B01001_030E,B01001_030M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+>       assert {"30", "62", "50", "24"} <= set(first)
+E       AssertionError: assert {'24', '30', '50', '62'} <= {'001', '002'...', '006', ...}
+E         
+E         Extra items in the left set:
+E         '30'
+E         '50'
+E         '62'
+E         '24'
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52]
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+FAILED api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five
+FAILED api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m]
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+FAILED api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+7 failed, 1 warning in 1.92s
+
+GOOD | off-by-one | reverts: 50 get variables counted as over the limit (> becomes >=)
+expected to fail (8): test_twenty_four_estimates_fill_the_fifty_variable_get, test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[m-only], test_the_limit_counts_unique_columns_not_requested_ones[e-twice], test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes], test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m], test_a_second_table_hits_the_same_limit_at_twenty_five, test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (8): test_a_second_table_hits_the_same_limit_at_twenty_five, test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m], test_model_reads_the_limit_and_retries_with_fewer_estimates, test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes], test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[e-twice], test_the_limit_counts_unique_columns_not_requested_ones[m-only], test_twenty_four_estimates_fill_the_fifty_variable_get
+result: 8 failed, 1 warning in 1.52s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..88bd3cf 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -330,7 +330,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if len(get_cols) >= GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_twenty_four_estimates_fill_the_fifty_variable_get api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m] api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is ok
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert under.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B15003_001E,B15003_001M,B15003...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B15003_001E,B15003_001M,B15003...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert queue == []
+E       AssertionError: assert [{'content': ...l_calls': []}] == []
+E         
+E         Left contains 2 more items, first extra item: {'content': '', 'tool_calls': [{'id': '3', 'name': 'fetch_data', 'args': {}}]}
+E         Use -v to get more diff
+FAILED api/tests/test_ask_tools.py::test_twenty_four_estimates_fill_the_fifty_variable_get
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes]
+FAILED api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m]
+FAILED api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+8 failed, 1 warning in 1.52s
+
+GOOD | guard-fires-always | reverts: every build fails the limit (> GET_LIMIT becomes > 0)
+expected to fail (8): test_one_variable_request_is_unchanged_by_the_limit, test_twenty_four_estimates_fill_the_fifty_variable_get, test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[m-only], test_the_limit_counts_unique_columns_not_requested_ones[e-twice], test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes], test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m], test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m]
+failed (8): test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m], test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m], test_one_variable_request_is_unchanged_by_the_limit, test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes], test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[e-twice], test_the_limit_counts_unique_columns_not_requested_ones[m-only], test_twenty_four_estimates_fill_the_fifty_variable_get
+result: 8 failed, 1 passed, 1 warning in 1.56s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..0c78e25 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -330,7 +330,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if len(get_cols) > 0:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_one_variable_request_is_unchanged_by_the_limit api/tests/test_ask_tools.py::test_twenty_four_estimates_fill_the_fifty_variable_get api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m]
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=co...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=co...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='1 estimates need 4 get variables (NAME, GEO_ID and each margin); Census allows 50: request at mos...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is ok
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is ok
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='12 estimates need 26 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+FAILED api/tests/test_ask_tools.py::test_one_variable_request_is_unchanged_by_the_limit
+FAILED api/tests/test_ask_tools.py::test_twenty_four_estimates_fill_the_fifty_variable_get
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes]
+FAILED api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m]
+FAILED api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m]
+8 failed, 1 passed, 1 warning in 1.56s
+
+GOOD | count-normalized-as-pairs | reverts: count each normalised requested variable as an E/M pair, not unique get columns
+expected to fail (3): test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[m-only], test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m]
+failed (3): test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m], test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[m-only]
+result: 3 failed, 4 passed, 1 warning in 1.63s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..0ab3dda 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -330,7 +330,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if 2 + 2 * len(variables) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m]
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is ok
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only]
+FAILED api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m]
+3 failed, 4 passed, 1 warning in 1.63s
+
+GOOD | count-raw-request | reverts: count the raw requested list (before dedupe), each as an E/M pair
+expected to fail (2): test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[e-twice]
+failed (2): test_the_limit_counts_unique_columns_not_requested_ones[e-and-m], test_the_limit_counts_unique_columns_not_requested_ones[e-twice]
+result: 2 failed, 5 passed, 1 warning in 1.46s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..e3f3e35 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -269,6 +269,7 @@ class BuildUrlTool(BaseTool):
+         in_spec: str | None = None,
+     ) -> tuple[str, BuildUrlResult]:
+         variables = list(variables or [])
++        requested = list(variables)
+         year = vintage if vintage is not None else self.latest_vintage(dataset)
+         allowed = self.allowed_tables()
+         if not allowed or table_id not in allowed:
+@@ -330,7 +331,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if 2 + 2 * len(requested) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[m-only] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice] api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[bare-suffixes] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-their-own-m] api/tests/test_ask_tools.py::test_explicit_margins_count_as_estimate_pairs[twelve-e-thirteen-other-m]
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+>       assert message.artifact.ok is True
+E       AssertionError: assert False is True
+E        +  where False = BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population').ok
+E        +    where BuildUrlResult(ok=False, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001...variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population') = ToolMessage(content='24 estimates need 50 get variables (NAME, GEO_ID and each margin); Census allows 50: request at m...ariables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates', universe='Total population')).artifact
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-and-m]
+FAILED api/tests/test_ask_tools.py::test_the_limit_counts_unique_columns_not_requested_ones[e-twice]
+2 failed, 5 passed, 1 warning in 1.46s
+
+GOOD | url-dropped-on-failure | reverts: a failed build carries no URL (url='' as _build_fail does)
+expected to fail (4): test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_a_second_table_hits_the_same_limit_at_twenty_five, test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+failed (4): test_a_second_table_hits_the_same_limit_at_twenty_five, test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 4 failed, 1 warning in 1.40s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..9ecd584 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -338,7 +338,7 @@ class BuildUrlTool(BaseTool):
+             )
+         result = BuildUrlResult(
+             ok=not detail,
+-            url=str(url),
++            url="" if detail else str(url),
+             table_id=table_id,
+             variables=paired,
+             dataset=dataset,
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52] api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62] api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+>       assert len(_get_columns(artifact.url)) == sent
+>       return parse_qs(urlsplit(url).query)["get"][0].split(",")
+E       KeyError: 'get'
+>       assert len(_get_columns(artifact.url)) == sent
+>       return parse_qs(urlsplit(url).query)["get"][0].split(",")
+E       KeyError: 'get'
+>       assert len(_get_columns(over.artifact.url)) == 52
+>       return parse_qs(urlsplit(url).query)["get"][0].split(",")
+E       KeyError: 'get'
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52]
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+FAILED api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+4 failed, 1 warning in 1.40s
+
+GOOD | detail-without-limit | reverts: the failure detail drops the limit and the maximum
+expected to fail (4): test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_a_second_table_hits_the_same_limit_at_twenty_five, test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (4): test_a_second_table_hits_the_same_limit_at_twenty_five, test_model_reads_the_limit_and_retries_with_fewer_estimates, test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+result: 4 failed, 1 warning in 1.53s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..c3bd845 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -334,7 +334,7 @@ class BuildUrlTool(BaseTool):
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+-                f"margin); Census allows {GET_LIMIT}: request at most {MAX_ESTIMATES} estimates"
++                f"margin)"
+             )
+         result = BuildUrlResult(
+             ok=not detail,
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52] api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62] api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert {count, sent, 50, 24} <= _numbers(artifact.detail)
+E       assert {24, 25, 50, 52} <= {25, 52}
+E         
+E         Extra items in the left set:
+E         24
+E         50
+>       assert {count, sent, 50, 24} <= _numbers(artifact.detail)
+E       assert {24, 30, 50, 62} <= {30, 62}
+E         
+E         Extra items in the left set:
+E         24
+E         50
+>       assert {25, 52, 50, 24} <= _numbers(over.artifact.detail)
+E       assert {24, 25, 50, 52} <= {25, 52}
+E         
+E         Extra items in the left set:
+E         24
+E         50
+>       assert {"30", "62", "50", "24"} <= set(first)
+E       AssertionError: assert {'24', '30', '50', '62'} <= {'30', '62'}
+E         
+E         Extra items in the left set:
+E         '24'
+E         '50'
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52]
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+FAILED api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+4 failed, 1 warning in 1.53s
+
+GOOD | model-reads-url-not-detail | reverts: the tool message the model reads is the URL, not the limit detail
+expected to fail (3): test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (3): test_model_reads_the_limit_and_retries_with_fewer_estimates, test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+result: 3 failed, 1 warning in 1.26s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..c746578 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -346,4 +346,4 @@ class BuildUrlTool(BaseTool):
+             detail=detail,
+             universe=str(facts.get("universe") or ""),
+         )
+-        return detail or str(url), result
++        return str(url), result
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52] api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62] api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert message.content == artifact.detail
+E       AssertionError: assert 'https://api....1&in=state:48' == '25 estimates... 24 estimates'
+E         
+E         - 25 estimates need 52 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+E         + https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E,B01001_003M,B01001_004E,B01001_004M,B01001_005E,B01001_005M,B01001_006E,B01001_006M,B01001_007E,B01001_007M,B01001_008E,B01001_008M,B01001_009E,B01001_009M,B01001_010E,B01001_010M,B01001_011E,B01001_011M,B01001_012E,B01001_012M,B01001_013E,B01001_013M,B01001_014E,B01001_014M,B01001_015E,B01001_015M,B01001_016E,B01001_016M,B01001_017E,B0100...
+E         
+E         ...Full output truncated (1 line hidden), use '-vv' to show
+>       assert message.content == artifact.detail
+E       AssertionError: assert 'https://api....1&in=state:48' == '30 estimates... 24 estimates'
+E         
+E         - 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+E         + https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E,B01001_003M,B01001_004E,B01001_004M,B01001_005E,B01001_005M,B01001_006E,B01001_006M,B01001_007E,B01001_007M,B01001_008E,B01001_008M,B01001_009E,B01001_009M,B01001_010E,B01001_010M,B01001_011E,B01001_011M,B01001_012E,B01001_012M,B01001_013E,B01001_013M,B01001_014E,B01001_014M,B01001_015E,B01001_015M,B01001_016E,B01001_016M,B01001_017E,B0100...
+E         
+E         ...Full output truncated (1 line hidden), use '-vv' to show
+>       assert {"30", "62", "50", "24"} <= set(first)
+E       AssertionError: assert {'24', '30', '50', '62'} <= {'001', '002'...', '006', ...}
+E         
+E         Extra items in the left set:
+E         '62'
+E         '24'
+E         '30'
+E         '50'
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52]
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+3 failed, 1 warning in 1.26s
+
+GOOD | max-estimates-wrong | reverts: MAX_ESTIMATES ignores NAME and GEO_ID (GET_LIMIT // 2 = 25)
+expected to fail (4): test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62], test_a_second_table_hits_the_same_limit_at_twenty_five, test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (4): test_a_second_table_hits_the_same_limit_at_twenty_five, test_model_reads_the_limit_and_retries_with_fewer_estimates, test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52], test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+result: 4 failed, 1 warning in 1.52s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..2a5a277 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -110,7 +110,7 @@ UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks c
+ MAX_TOPIC = 200  # a measure phrase; longer text is the model pasting the question
+ SHOWN = 10  # the selector reads POOL_DEPTH; the answer lists its pick plus the best-ranked rest
+ GET_LIMIT = 50  # Census rejects a `get` of more entries; NAME and GEO_ID count, for/in do not
+-MAX_ESTIMATES = (GET_LIMIT - 2) // 2  # 24: each estimate travels with its margin
++MAX_ESTIMATES = GET_LIMIT // 2  # 24: each estimate travels with its margin
+ DescribeTable = Callable[[str], dict[str, Any] | None]
+ SearchFn = Callable[[str, int], list[str]]
+ SelectFn = Callable[[str, list[dict[str, Any]]], str]
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52] api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62] api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert (GET_LIMIT, MAX_ESTIMATES) == (50, 24)
+E       assert (50, 25) == (50, 24)
+E         
+E         At index 1 diff: 25 != 24
+E         Use -v to get more diff
+>       assert (GET_LIMIT, MAX_ESTIMATES) == (50, 24)
+E       assert (50, 25) == (50, 24)
+E         
+E         At index 1 diff: 25 != 24
+E         Use -v to get more diff
+>       assert {25, 52, 50, 24} <= _numbers(over.artifact.detail)
+E       assert {24, 25, 50, 52} <= {25, 50, 52}
+E         
+E         Extra items in the left set:
+E         24
+>       assert {"30", "62", "50", "24"} <= set(first)
+E       AssertionError: assert {'24', '30', '50', '62'} <= {'25', '30', '50', '62'}
+E         
+E         Extra items in the left set:
+E         '24'
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52]
+FAILED api/tests/test_ask_tools.py::test_more_than_twenty_four_estimates_fail_and_keep_the_url[30-62]
+FAILED api/tests/test_ask_tools.py::test_a_second_table_hits_the_same_limit_at_twenty_five
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+4 failed, 1 warning in 1.52s
+
+GOOD | retained-url-not-kept | reverts: _absorb does not retain the over-limit URL for display
+expected to fail (1): test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+failed (1): test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 1 failed, 1 warning in 1.24s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/ask.py b/api/src/ask.py
+index 3f4139f..0d4c051 100644
+--- a/api/src/ask.py
++++ b/api/src/ask.py
+@@ -124,7 +124,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
+             record.built_table, record.built_pool = artifact.table_id, []
+         clear_series(record)
+         if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
+-            record.retained_urls.append(artifact.url)
++            pass
+         record.limit_detail = artifact.detail if artifact.url else record.limit_detail
+         if artifact.ok:
+             record.consecutive_failures.pop("fetch_data", None)
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+>       assert len(response.urls) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = len([])
+E        +    where [] = AskResponse(answer='Here is the age breakdown.', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], ...state': '48', 'county': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False).urls
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+1 failed, 1 warning in 1.24s
+
+GOOD | failed-url-becomes-record-url | reverts: _absorb makes the over-limit URL record.url (fetchable)
+expected to fail (2): test_over_limit_build_is_shown_with_a_warning_and_never_fetched, test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+failed (2): test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 2 failed, 1 warning in 1.33s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/ask.py b/api/src/ask.py
+index 3f4139f..2701f56 100644
+--- a/api/src/ask.py
++++ b/api/src/ask.py
+@@ -126,7 +126,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
+         if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
+             record.retained_urls.append(artifact.url)
+         record.limit_detail = artifact.detail if artifact.url else record.limit_detail
+-        if artifact.ok:
++        if artifact.ok or artifact.url:
+             record.consecutive_failures.pop("fetch_data", None)
+             record.url = CensusURL(artifact.url)
+             record.table_id = artifact.table_id
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E...001_022M,B01001_023E,B01001_023M,B01001_024E,B01001_024M,B01001_025E,B01001_025M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E...001_027M,B01001_028E,B01001_028M,B01001_029E,B01001_029M,B01001_030E,B01001_030M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+FAILED api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+2 failed, 1 warning in 1.33s
+
+GOOD | limit-detail-never-set | reverts: _absorb never records limit_detail
+expected to fail (2): test_over_limit_build_is_shown_with_a_warning_and_never_fetched, test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+failed (2): test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 2 failed, 1 warning in 1.52s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/ask.py b/api/src/ask.py
+index 3f4139f..7b92295 100644
+--- a/api/src/ask.py
++++ b/api/src/ask.py
+@@ -125,7 +125,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
+         clear_series(record)
+         if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
+             record.retained_urls.append(artifact.url)
+-        record.limit_detail = artifact.detail if artifact.url else record.limit_detail
++        record.limit_detail = record.limit_detail
+         if artifact.ok:
+             record.consecutive_failures.pop("fetch_data", None)
+             record.url = CensusURL(artifact.url)
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+FAILED api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+2 failed, 1 warning in 1.52s
+
+GOOD | limit-detail-not-cleared | reverts: a later successful build does not clear limit_detail
+expected to fail (1): test_model_reads_the_limit_and_retries_with_fewer_estimates
+failed (1): test_model_reads_the_limit_and_retries_with_fewer_estimates
+result: 1 failed, 1 warning in 1.40s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/ask.py b/api/src/ask.py
+index 3f4139f..bbf812a 100644
+--- a/api/src/ask.py
++++ b/api/src/ask.py
+@@ -125,7 +125,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
+         clear_series(record)
+         if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
+             record.retained_urls.append(artifact.url)
+-        record.limit_detail = artifact.detail if artifact.url else record.limit_detail
++        record.limit_detail = artifact.detail or record.limit_detail
+         if artifact.ok:
+             record.consecutive_failures.pop("fetch_data", None)
+             record.url = CensusURL(artifact.url)
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+>       assert "variable_limit_exceeded" not in [warning.code for warning in response.warnings]
+E       AssertionError: assert 'variable_limit_exceeded' not in ['geography_level_unverified', 'variable_limit_exceeded']
+FAILED api/tests/test_ask_loop.py::test_model_reads_the_limit_and_retries_with_fewer_estimates
+1 failed, 1 warning in 1.40s
+
+GOOD | finish-fallback-restored | reverts: finish_tools builds and fetches a default URL after an over-limit failure
+expected to fail (2): test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+failed (2): test_finish_does_not_build_a_default_url_after_an_over_limit_failure, test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 2 failed, 1 warning in 1.48s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/finish.py b/api/src/finish.py
+index 783b304..b8af148 100644
+--- a/api/src/finish.py
++++ b/api/src/finish.py
+@@ -393,7 +393,6 @@ async def finish_tools(
+             and (not record.url or redo)
+             and status.get("nested") is not False
+             # never a default URL in place of one over the get limit (variable_limit_exceeded)
+-            and not getattr(record, "limit_detail", "")
+         ):
+             args = {"table_id": table}
+             if wants_acs1(question):
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+>       assert sent == []
+E       AssertionError: assert ['https://api...8&key=secret'] == []
+E         
+E         Left contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'
+E         Use -v to get more diff
+FAILED api/tests/test_ask_loop.py::test_finish_does_not_build_a_default_url_after_an_over_limit_failure
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+2 failed, 1 warning in 1.48s
+
+GOOD | warning-unregistered | reverts: guards.evaluate does not run variable_limit_exceeded
+expected to fail (1): test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+failed (1): test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+result: 1 failed, 1 warning in 1.75s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/guards.py b/api/src/guards.py
+index 32eb2cc..0e803ee 100644
+--- a/api/src/guards.py
++++ b/api/src/guards.py
+@@ -441,7 +441,6 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
+         geography_not_nested,
+         geography_level_mismatch,
+         geography_level_unverified,
+-        variable_limit_exceeded,
+     ):
+         warning = guard(record)
+         if warning is not None:
+$ uv run pytest -q -rf -p no:cacheprovider api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+>       assert codes.count("variable_limit_exceeded") == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = <built-in method count of list object at 0x00000204F174CA00>('variable_limit_exceeded')
+E        +    where <built-in method count of list object at 0x00000204F174CA00> = ['geography_level_unverified'].count
+FAILED api/tests/test_ask_loop.py::test_over_limit_build_is_shown_with_a_warning_and_never_fetched
+1 failed, 1 warning in 1.75s
+
+GOOD | live-guard-removed | reverts: build_url never checks the get limit, against live Census
+expected to fail (1): test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+failed (1): test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+result: 1 failed, 1 warning in 2.52s [exit 1]; restored clean: True
+$ git diff -- api
+diff --git a/api/src/tools.py b/api/src/tools.py
+index a9d40ea..28fca53 100644
+--- a/api/src/tools.py
++++ b/api/src/tools.py
+@@ -330,7 +330,7 @@ class BuildUrlTool(BaseTool):
+             query += f"&in={in_clause}"
+         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+         detail = ""
+-        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
++        if False:  # failed, but the URL is kept to show; it is never fetched
+             estimates = sum(1 for column in paired if column.endswith("E"))
+             detail = (
+                 f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+$ uv run --env-file .env pytest -q -rf -p no:cacheprovider -m integration api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+>       assert over.artifact.ok is False
+E       AssertionError: assert True is False
+E        +  where True = BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population').ok
+E        +    where BuildUrlResult(ok=True, url='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_...E', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population') = ToolMessage(content='https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01...', 'B01001_024M', 'B01001_025E', 'B01001_025M'], dataset='acs5', vintage=2024, detail='', universe='Total population')).artifact
+FAILED api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+1 failed, 1 warning in 2.52s
+
+REFACTOR CHECK | ask._how_differs collapsed-table condition rewritten in d2381bd to offset ask.py lines (no new test; behaviour must be identical)
+$ uv run python scratchpad/equiv.py   # old vs new condition over every first-letter combination, empty strings included
+343 (other, selected, member_of) triples; differing: []
+[exit 0]
+$ uv run pytest api/tests -q -p no:cacheprovider -m "not integration" -k "how_differs or collapsed"
+7 passed, 2522 deselected, 1 warning in 1.52s
+[exit 0]
+
+SUMMARY | 16 mutations, 16 GOOD, 0 BAD (15 unit-level, 1 live). Every new test is killed by at least one mutation:
+  test_twenty_four_estimates_fill_the_fifty_variable_get: off-by-one, guard-fires-always
+  test_more_than_twenty_four_estimates_fail_and_keep_the_url[25-52,30-62]: guard-removed, url-dropped-on-failure, detail-without-limit, model-reads-url-not-detail, max-estimates-wrong
+  test_a_second_table_hits_the_same_limit_at_twenty_five: guard-removed, off-by-one, url-dropped-on-failure, detail-without-limit, max-estimates-wrong
+  test_the_limit_counts_unique_columns_not_requested_ones[e-and-m]: off-by-one, guard-fires-always, count-normalized-as-pairs, count-raw-request
+  ...[m-only]: off-by-one, guard-fires-always, count-normalized-as-pairs; [e-twice]: off-by-one, guard-fires-always, count-raw-request; [bare-suffixes]: off-by-one, guard-fires-always
+  test_explicit_margins_count_as_estimate_pairs[twelve-e-twelve-other-m]: off-by-one, guard-fires-always, count-normalized-as-pairs; [twelve-e-their-own-m]: guard-fires-always; [twelve-e-thirteen-other-m]: guard-removed
+  test_one_variable_request_is_unchanged_by_the_limit: guard-fires-always
+  test_over_limit_build_is_shown_with_a_warning_and_never_fetched: guard-removed, url-dropped-on-failure, retained-url-not-kept, failed-url-becomes-record-url, limit-detail-never-set, finish-fallback-restored, warning-unregistered
+  test_finish_does_not_build_a_default_url_after_an_over_limit_failure: guard-removed, failed-url-becomes-record-url, limit-detail-never-set, finish-fallback-restored
+  test_model_reads_the_limit_and_retries_with_fewer_estimates: guard-removed, off-by-one, detail-without-limit, model-reads-url-not-detail, max-estimates-wrong, limit-detail-not-cleared
+  test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five: live-guard-removed (unmutated live pass: evidence/cc-118/live.txt)
+Full check recipe and AC5 budget/invariant lines: evidence/cc-118/check.txt (web lines NOT RUN: npm ci EBUSY).
+$ git status --short
+?? evidence/cc-118/check.txt
+?? evidence/cc-118/gate1.txt
+?? evidence/cc-118/live.txt

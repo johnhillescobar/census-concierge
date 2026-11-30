@@ -1,0 +1,150 @@
+CC-118 fix phase, round 5 (docs/playbooks/run-slice.md step 5)
+================================================================
+
+written        2026-11-30
+branch         fix/cc-118-variable-limit
+start HEAD     f5da11d (on origin/main 7da1cc0; not rebased, fetched or pushed in this round)
+fix commits    322dcbb  fix: refused URLs in AskResponse.refused_urls, shown in the web URL box
+               551f190  test: the mounted-UI /ask fixture carries refused_urls
+tested head    551f1904dc6c6e91093a9d765cf6197ba1736bfe  (every closure row)
+input          evidence/cc-118/gate2-cold-r4.txt (F1, F2 MEDIUM; F3-F6 LOW; F7 unreproduced)
+owner          decision 2026-11-30: fix only r4 F1 with a structured AskResponse.refused_urls
+               (key-redacted, never sent); urls[] keeps only sent/built URLs, so scripts/ scorers
+               are unchanged; the web URL box renders refused_urls with Copy buttons, labelled not
+               sent; the variable_limit_exceeded detail keeps counts only. Offset lines first,
+               never edit budgets.toml.
+deferred       r4 F2-F7 are deferred to CC-159 (comment posted on CC-159 by the coordinator);
+               not touched in this round.
+
+------------------------------------------------------------------------------
+1. Changes
+------------------------------------------------------------------------------
+
+api/src/contract.py  AskResponse.refused_urls: list[str], default empty (optional in the
+                     generated client, so a stored turn without it still loads). Added last, after
+                     chart_unavailable, with the other defaulted fields.
+api/src/ask.py       assemble: refused_urls = every Refusal's urls, first-seen order, deduplicated.
+                     Refusal.urls are str(CensusURL) (redacted in every string form), unchanged.
+api/src/guards.py    evaluate: one variable_limit_exceeded per answer, detail = the distinct
+                     refusals' own count sentences joined by " | " (estimates, get columns, limit 50,
+                     max 24). No URL, so its size no longer grows with table width x places.
+web/src/App.tsx      URL box: a UrlRow component (the existing url-row markup) renders urls[] with
+                     "Copy URL(s)" and, below a "Not sent: over the Census 50-variable limit."
+                     notice, refused_urls with "Copy unsent URL(s)". "No Census URL was built." only
+                     when both are empty. copied state is the copied text, so each button shows
+                     "Copied" for its own list only. The web reads the structured field; it parses
+                     no warning text.
+web/src/display.ts   censusUrls(response, refused = false): the same redaction and dedupe for
+                     refused_urls.
+packages/client      regenerated (openapi.json +8, schema.d.ts +5: refused_urls?: string[]).
+docs/requirements.md URLs row and the variable_limit_exceeded row, edited in place (0 net lines).
+docs/ask-path.md     build_url row and the urls[] contract line, edited in place (0 net lines).
+api/tests            test_ask_loop._refused rewritten (section 3); CONTRACT_FIELDS, REQUIRED_FIELDS,
+                     the schema field-order assertion and the empty-response fixtures gain
+                     refused_urls (test_ask_route, test_generated_client, test_static_frontend).
+web/src/App.test.tsx two new tests (section 3) and the askFor helper (offset, section 2).
+
+Unchanged: tools.py (Refusal), fetch.py, finish.py, scripts/ (url_grid.py, run_demo.py), App.css
+(.census-url already wraps with word-break: break-all).
+
+------------------------------------------------------------------------------
+2. Line offsets (no behaviour change in what was trimmed)
+------------------------------------------------------------------------------
+
+contract.py (max_file_loc 410): clause_codes' nested for-loop building `parsed` (5 lines) became
+  one dict comprehension over the same _CLAUSE.finditer matches in the same order (later keys
+  still win). -4; refused_urls field +3. 410 -> 409.
+ask.py: +1 (405 -> 406). guards.py: -1. api src LOC 5089 -> 5088.
+web/src (web_src_loc 3350, counts tests):
+  App.tsx joined onto one line each, same elements/attributes/text: the submit <button>Ask</button>,
+    the error <p role="alert">, the loading <p>Looking up tables…</p>, the "Census fetch failed"
+    notice. onCopyUrl lost its empty-text guard (UrlRow only renders for a non-empty list).
+  App.test.tsx: 18 identical type-question / click Ask / wait-for-result sequences folded into
+    askFor(user, text) (same three steps; 15 using getByLabelText, 3 using the same input element
+    after user.clear). Mutation W6 shows the helper is load-bearing.
+  Net web src 3350 -> 3343 (new UrlRow, refused rendering and two tests included).
+docs: 0 net (1825/1825).
+
+------------------------------------------------------------------------------
+3. Tests and mutation check (one at a time, each restored by git checkout; script in the
+   session scratchpad r5mutate.py)
+------------------------------------------------------------------------------
+
+New/changed tests
+  api  test_ask_loop._refused (used by 12 tests): the one limit warning equals the distinct
+       refusal details joined (counts, no URL); response.refused_urls equals every refusal's URLs,
+       is non-empty and holds no key=; none of them is in urls[].
+  api  contract field lists / fixtures (route, generated client, static frontend).
+  web  "shows a refused URL whole, labelled not sent, with its own Copy button": urls [] and
+       refused_urls [804-char 30-estimate URL]: the only .census-url is the full URL, the notice is
+       shown, "No Census URL was built." is absent, no "Copy URL", "Copy unsent URL" writes it.
+  web  "keeps a sent URL and a refused one apart, each copied by its own button": the built URL
+       and the refused one (with &key=secret) render separately, the refused one redacted; each
+       button copies only its own list.
+
+  GOOD  M1 limit warning carries the URLs again (pre-fix detail)
+        api/src/guards.py: 12 failed, 72 passed
+  GOOD  M2 assemble drops refused_urls (empty list)
+        api/src/ask.py: 12 failed, 72 passed (all 12 _refused tests)
+  GOOD  M3 AskResponse loses the refused_urls field
+        api/src/contract.py: 17 failed, 82 passed; re-run with test_static_frontend added at
+        551f190: 18 failed, 88 passed
+  GOOD  M4 committed client lacks refused_urls (stale schema.d.ts)
+        packages/client/schema.d.ts: 1 failed, 2 passed
+  GOOD  W1 web ignores refused_urls                         2 failed | 25 skipped
+  GOOD  W2 "No Census URL was built." whenever urls[] empty   1 failed | 26 skipped
+  GOOD  W3 refused Copy button copies the sent URLs           2 failed | 25 skipped
+  GOOD  W4 refused URLs not labelled as not sent              1 failed | 26 skipped
+  GOOD  W5 refused URLs skip key redaction                    1 failed | 26 skipped
+  GOOD  W6 askFor helper does not submit                      20 failed | 7 passed
+  restored; git status --short: '' after each.
+
+------------------------------------------------------------------------------
+4. Browser repro of r4 F1 (Chromium via Playwright, 1280x900)
+------------------------------------------------------------------------------
+
+As in gate2-cold-r4.txt: the 551f190-equivalent frontend (322dcbb web/; 551f190 touches only a
+test) built with `npx vite build --outDir <scratchpad>/dist5`, served by the reviewer's scratch
+fake_api.py with AskResponse JSON from the head code and fakes (make_payloads.py), [b30, "Too many."].
+  single:   Census API URL section: one .census-url, 804 chars, scrollWidth 685 == clientWidth 685
+            (wrapped, nothing clipped), inside the pane (x 401-1086 of 384-1265); button
+            "Copy unsent URL"; notice "Not sent: over the Census 50-variable limit."; "No Census
+            URL was built." absent. Limit warning li 116 chars (was 804+ URL text in r4).
+  compare:  two .census-url blocks, 804 chars each, for= county:201 and county:113 both visible,
+            no overflow; button "Copy unsent URLs".
+  Screenshot: <scratchpad>\gate2-r5-fix-refused-single-1280.png
+  The fitting-retry control (built + refused) is covered by the second web test, not re-run here.
+
+------------------------------------------------------------------------------
+5. Checks at 551f190 (every `make check` recipe line; make is not installed)
+------------------------------------------------------------------------------
+
+  uv run ruff check .                     All checks passed!
+  uv run ruff format --check .            318 files already formatted
+  uv run mypy api/src                     Success: no issues found in 30 source files
+  check_invariants.py --base origin/main  All invariants held; regex call sites 55 (delta +0)
+  npm --prefix web ci                     ok
+  npm --prefix web test                   9 files, 114 passed
+  npm --prefix web run typecheck          exit 0
+  generate_client.py --check              packages/client is up to date.
+  check_budgets.py                        All budgets met (2 excepted by the owner: p95 latency
+                                          CC-140, selector_at_1 CC-149, both pre-existing)
+  check_budgets.py --structural-only      All budgets met.
+  budgets.toml                            unchanged vs origin/main
+
+Budget deltas vs f5da11d: api src LOC 5089 -> 5088; largest file 410 -> 409 (contract.py);
+web src LOC 3350 -> 3343; doc lines 1825 -> 1825.
+
+Row commands at 551f190
+  AC2/AC3/TC5  pytest test_ask_tools.py test_ask_loop.py -q        225 passed, 1 skipped
+  AC4/TC2/TC3  pytest test_ask_tools.py -q                          141 passed, 1 skipped
+  AC1/TC1      uv run --env-file .env pytest test_ask_tools.py -q -m integration   1 passed (live)
+  contract     pytest test_ask_route.py test_generated_client.py test_static_frontend.py  25 passed
+  TC4          pytest api/tests -q                                  2502 passed, 34 skipped,
+                                                                    8 xfailed, exit 0
+               At 322dcbb the same command had 1 failed: test_static_frontend's mounted-UI
+               fixture lacked refused_urls (this round's own omission), fixed in 551f190.
+               test_the_first_response_back_wins (CC-158 wall-clock flake) passed in both runs.
+  AC5          check_budgets --structural-only all met; budgets.toml unchanged.
+  full         uv run pytest -q -m "not integration" (alone, last)  2501 passed, 34 skipped,
+               1 deselected, 8 xfailed, exit 0
