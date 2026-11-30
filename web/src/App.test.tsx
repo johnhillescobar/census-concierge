@@ -81,6 +81,12 @@ function pane(): HTMLElement {
   return document.querySelector(".pane") as HTMLElement;
 }
 
+async function askFor(user: ReturnType<typeof userEvent.setup>, text: string): Promise<void> {
+  await user.type(screen.getByLabelText("Question"), text);
+  await user.click(screen.getByRole("button", { name: "Ask" }));
+  await waitFor(() => expect(pane().dataset.state).toBe("result"));
+}
+
 describe("App pane states", () => {
   it("starts idle, with no Census URL", () => {
     render(<App askFn={() => Promise.resolve(harris)} />);
@@ -123,9 +129,7 @@ describe("App result", () => {
   it("renders URL, estimate with MOE, GEOID, universe, and an alternative", async () => {
     const user = userEvent.setup({ delay: null });
     render(<App askFn={() => Promise.resolve(harris)} />);
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     expect(document.querySelector(".census-url")?.textContent).toContain(
       "https://api.census.gov/data/2024/acs/acs5",
     );
@@ -159,9 +163,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     await user.click(screen.getByRole("button", { name: "Copy URL" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0][0] as string;
@@ -175,9 +177,7 @@ describe("App result", () => {
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
     const user = userEvent.setup({ delay: null });
     render(<App askFn={() => Promise.resolve(harris)} />);
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     await user.click(screen.getByRole("button", { name: "Copy URL" }));
     expect(pane().dataset.state).toBe("result");
     await waitFor(() => expect(screen.getByRole("button", { name: "Copy URL" })).toBeTruthy());
@@ -186,9 +186,7 @@ describe("App result", () => {
   it("keeps URL and table metadata on Census fetch failure, with a visible notice", async () => {
     const user = userEvent.setup({ delay: null });
     render(<App askFn={() => Promise.resolve(rentFailure)} />);
-    await user.type(screen.getByLabelText("Question"), "median rent in nowhere");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "median rent in nowhere");
     expect(pane().dataset.state).not.toBe("error");
     expect(screen.getByRole("status").textContent).toMatch(/census fetch failed/i);
     expect(screen.getByText("No estimates returned.")).toBeTruthy();
@@ -228,9 +226,7 @@ describe("App result", () => {
       ],
     };
     render(<App askFn={() => Promise.resolve(oregon)} />);
-    await user.type(screen.getByLabelText("Question"), "population of every county in Oregon");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of every county in Oregon");
     expect(screen.getByText("2 areas")).toBeTruthy();
     expect(screen.queryByText(/B01003_001E: 16668 ± 24/)).toBeNull();
     expect(document.querySelector("ul.estimates")).toBeNull();
@@ -275,9 +271,7 @@ describe("App result", () => {
       ],
     };
     render(<App askFn={() => Promise.resolve(mixed)} />);
-    await user.type(screen.getByLabelText("Question"), "sex by age in Oregon counties");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "sex by age in Oregon counties");
     expect(screen.getAllByText("B01001_001E")).toHaveLength(2);
     expect(screen.getAllByText("B01001_002E")).toHaveLength(2);
     expect(screen.getByText("8,401")).toBeTruthy();
@@ -297,9 +291,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     const row = [...document.querySelectorAll(".geo-table tbody tr td")].map(
       (td) => td.textContent || "",
     );
@@ -325,12 +317,43 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     expect(document.querySelector(".census-url")).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy URL" })).toBeNull();
     expect(screen.getByRole("status").textContent).toMatch(/no census url was built/i);
+  });
+
+  const cols = Array.from({ length: 30 }, (_, i) => `B01001_${String(i + 1).padStart(3, "0")}`);
+  const refusedUrl = harris.urls[0].replace("B01003_001E,B01003_001M", cols.map((c) => `${c}E,${c}M`).join());
+
+  it("shows a refused URL whole, labelled not sent, with its own Copy button", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const user = userEvent.setup({ delay: null });
+    const refusal = { ...harris, urls: [], rows: [], moe: [], attempted_years: [], refused_urls: [refusedUrl] };
+    render(<App askFn={() => Promise.resolve(refusal)} />);
+    await askFor(user, "age by sex");
+    const shown = [...document.querySelectorAll(".census-url")].map((node) => node.textContent);
+    expect(shown).toEqual([refusedUrl]);
+    expect(screen.getByText("Not sent: over the Census 50-variable limit.")).toBeTruthy();
+    expect(screen.queryByText(/no census url was built/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy URL" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy unsent URL" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(refusedUrl));
+  });
+
+  it("keeps a sent URL and a refused one apart, each copied by its own button", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const user = userEvent.setup({ delay: null });
+    const both = { ...harris, refused_urls: [`${refusedUrl}&key=secret`] };
+    render(<App askFn={() => Promise.resolve(both)} />);
+    await askFor(user, "age by sex");
+    const shown = [...document.querySelectorAll(".census-url")].map((node) => node.textContent || "");
+    expect(shown[0]).toBe(harris.urls[0]);
+    expect(shown[1]).toContain("B01001_030M");
+    expect(shown[1]).not.toMatch(/key=/i);
+    await user.click(screen.getByRole("button", { name: "Copy URL" }));
+    await user.click(screen.getByRole("button", { name: "Copy unsent URL" }));
+    await waitFor(() => expect(writeText.mock.calls.map((call) => call[0])).toEqual([shown[0], shown[1]]));
   });
 
   it("shows every attempted URL and copies them without a key", async () => {
@@ -351,9 +374,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population since 2019");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population since 2019");
     const shown = [...document.querySelectorAll(".census-url")].map((node) => node.textContent || "");
     expect(shown).toHaveLength(2);
     expect(shown.some((text) => text.includes("/2019/"))).toBe(true);
@@ -386,9 +407,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population since 2019");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population since 2019");
     expect(screen.getByRole("columnheader", { name: "Year" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "2024" })).toBeTruthy();
   });
@@ -412,9 +431,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population since 2019");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population since 2019");
     expect(screen.getByRole("status").textContent).toMatch(/some requested years were not fetched/i);
     expect(screen.queryByText(/census fetch failed/i)).toBeNull();
   });
@@ -449,9 +466,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "population since 2018");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population since 2018");
     expect(screen.getAllByText("acs5").length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "Period" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "2014-2018" })).toBeTruthy();
@@ -485,9 +500,7 @@ describe("App result", () => {
         }
       />,
     );
-    await user.type(screen.getByLabelText("Question"), "median household income Oregon counties");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "median household income Oregon counties");
     const body = document.querySelector(".geo-table tbody") as HTMLTableSectionElement;
     const texts = [...body.querySelectorAll("tr")].map((tr) =>
       [...tr.querySelectorAll("td")].map((td) => td.textContent || ""),
@@ -534,9 +547,7 @@ describe("App result", () => {
   it("keeps the estimates table keyboard-reachable with semantic headers", async () => {
     const user = userEvent.setup({ delay: null });
     render(<App askFn={() => Promise.resolve(harris)} />);
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     const scroller = document.querySelector(".table-scroll") as HTMLElement;
     expect(scroller.tabIndex).toBe(0);
     expect(scroller.getAttribute("aria-label")).toBe("Estimates");
@@ -551,9 +562,7 @@ describe("App result", () => {
     render(
       <App askFn={() => Promise.resolve({ ...harris, chart_unavailable: true })} />,
     );
-    await user.type(screen.getByLabelText("Question"), "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     expect(screen.getByRole("status").textContent).toMatch(/chart could not be drawn/i);
     expect(document.querySelector(".chart")).toBeNull();
     expect(screen.getByRole("cell", { name: "4,838,303" })).toBeTruthy();
@@ -590,9 +599,7 @@ describe("App workspace", () => {
       );
     render(<App askFn={askFn} />);
     const input = screen.getByLabelText("Question");
-    await user.type(input, "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     await user.clear(input);
     await user.type(input, "median rent in Houston");
     await user.click(screen.getByRole("button", { name: "Ask" }));
@@ -624,9 +631,7 @@ describe("App workspace", () => {
       expect(screen.getByText("Active question: population of Harris County")).toBeTruthy(),
     );
     await user.clear(input);
-    await user.type(input, "median rent in nowhere");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "median rent in nowhere");
     expect(screen.getByText("Active question: median rent in nowhere")).toBeTruthy();
     expect(screen.queryByText("Active question: population of Harris County")).toBeNull();
     expect(document.querySelector(".census-url")?.textContent).toContain("B25064_001E");
@@ -641,9 +646,7 @@ describe("App workspace", () => {
       .mockRejectedValueOnce(new Error("network down"));
     render(<App askFn={askFn} />);
     const input = screen.getByLabelText("Question");
-    await user.type(input, "population of Harris County");
-    await user.click(screen.getByRole("button", { name: "Ask" }));
-    await waitFor(() => expect(pane().dataset.state).toBe("result"));
+    await askFor(user, "population of Harris County");
     await user.clear(input);
     await user.type(input, "median rent in Houston");
     await user.click(screen.getByRole("button", { name: "Ask" }));

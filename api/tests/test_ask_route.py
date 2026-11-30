@@ -37,8 +37,9 @@ CONTRACT_FIELDS = (
     "combined_rows",
     "chart",
     "chart_unavailable",
+    "refused_urls",
 )
-REQUIRED_FIELDS = CONTRACT_FIELDS[:-3]
+REQUIRED_FIELDS = CONTRACT_FIELDS[:-4]
 
 
 def test_openapi_documents_post_ask() -> None:
@@ -63,7 +64,7 @@ def test_openapi_documents_post_ask() -> None:
     assert "plan" in request_props
     response = schema["components"]["schemas"]["AskResponse"]
     assert response["required"] == list(REQUIRED_FIELDS)
-    assert list(response["properties"])[-2:] == ["chart", "chart_unavailable"]
+    assert list(response["properties"])[-3:] == ["chart", "chart_unavailable", "refused_urls"]
     assert response["properties"]["alternatives"]["items"] == {
         "$ref": "#/components/schemas/Alternative"
     }
@@ -172,6 +173,7 @@ EMPTY_CONTRACT = {
     "combined_rows": [],
     "chart": None,
     "chart_unavailable": False,
+    "refused_urls": [],
 }
 
 

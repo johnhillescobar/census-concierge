@@ -251,6 +251,7 @@ def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
         alternatives=alternatives,
         comparisons=compared,
         warnings=warnings,
+        refused_urls=list(dict.fromkeys(url for item in record.refusals for url in item.urls)),
     )
 
 

@@ -12,11 +12,7 @@ _CLAUSE = re.compile(r"(.+?):(\S+)")
 
 
 def clause_codes(*clauses: str) -> dict[str, str]:
-    parsed: dict[str, str] = {}
-    for clause in clauses:
-        for match in _CLAUSE.finditer(clause):
-            parsed[match.group(1).strip()] = match.group(2)
-    return parsed
+    return {m.group(1).strip(): m.group(2) for c in clauses for m in _CLAUSE.finditer(c)}
 
 
 _AFF = {
@@ -393,6 +389,9 @@ class AskResponse(BaseModel):
     combined_rows: list[dict[str, str | None]] = Field(default_factory=list)
     chart: ChartSpec | None = Field(default=None, description="Validated chart roles, or null.")
     chart_unavailable: bool = Field(default=False, description="Model chart failed validation.")
+    refused_urls: list[str] = Field(
+        default_factory=list, description="Key-redacted URLs over the 50-variable limit; not sent."
+    )
 
 
 def _warn_unverified(warnings: list[Any] | None, detail: str) -> None:

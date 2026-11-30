@@ -1735,11 +1735,12 @@ def _build_call(call_id: str, count: int) -> dict[str, Any]:
 
 
 def _refused(response: Any, record: ExecutionRecord) -> list[str]:
-    """Each refused URL, stated (key-redacted) in the answer's one variable_limit_exceeded."""
+    """Each refused URL, key-redacted in `refused_urls`; the one variable_limit_exceeded holds
+    every refusal's counts and no URL, so its size does not grow with the URLs."""
     limit = [w.detail for w in response.warnings if w.code == "variable_limit_exceeded"]
     urls = list(dict.fromkeys(url for refusal in record.refusals for url in refusal.urls))
-    assert len(limit) == 1 and all(r.detail in limit[0] for r in record.refusals)
-    assert all(url in limit[0] and "key=" not in url for url in urls)
+    assert limit == [" | ".join(dict.fromkeys(r.detail for r in record.refusals))]
+    assert response.refused_urls == urls and urls and all("key=" not in url for url in urls)
     assert not set(urls) & set(response.urls)  # urls[] holds only what was sent or built
     return urls
 
@@ -2079,7 +2080,7 @@ async def test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuild
     assert queue == []
     assert _widths(sent) == [50, 50]
     assert response.rows
-    # one warning per answer, stating both refusals' own numbers and URLs
+    # one warning per answer, stating both refusals' own numbers; both URLs in refused_urls
     assert [(r.estimates, r.get_count) for r in record.refusals] == [(30, 62), (26, 54)]
     assert _widths(_refused(response, record)) == [62, 54]
 

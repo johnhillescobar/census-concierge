@@ -9,7 +9,7 @@ None of these block except an incomplete geography (below): warn (or decline a c
 
 | field | rule |
 |---|---|
-| **URLs** | Full Census API URL per attempted request (`urls[]`): variables, geography, vintage. Present even when the fetch fails, except for an incomplete geography (below). Every planned leg is listed, including one a guard refused to fetch. A URL `build_url` refused over the get limit is never in `urls[]`; it is in the `variable_limit_exceeded` detail. `&key=` redacted. |
+| **URLs** | Full Census API URL per attempted request (`urls[]`): variables, geography, vintage. Present even when the fetch fails, except for an incomplete geography (below). Every planned leg is listed, including one a guard refused to fetch. A URL `build_url` refused over the get limit is never in `urls[]`; it is in `refused_urls[]`, never sent. `&key=` redacted. |
 | **Margins of error** | Fetch `M` beside every `E`. Census missing sentinels are null, never zero. |
 | **GEOID** | AFFGEOID `GEO_ID` on fetched `rows[]`. Calculated totals have no Census GEOID and travel in `combined_rows[]`. |
 | **Universe** | Display the published universe. Households ≠ families ≠ population ≠ housing units. |
@@ -43,7 +43,7 @@ typed after an answer in the same chat; a question on its own is never one.
 | `ambiguous_place` | A named place can denote several geographies (same name, different states) and the user wrote no state. It is an incomplete question (Geography completeness, above): never guessed (no largest match, no population dominance), no table search, no URL, no fetch. Scope ("which counties?") is not ambiguity. Eval labels: `scripts/label_grid_ambiguity.py`. |
 | `universe_mismatch` | The question crosses households × families × population × housing units. |
 | `answer_figures_unverified` | The model's text or chart title stated a number the response does not carry; the rendered figures (or the table ID, for a title) replace it. |
-| `variable_limit_exceeded` | The `get` clause would pass Census's 50 (`NAME`, `GEO_ID`, each E and its M: at most 24 estimates). `build_url` fails before HTTP, an ordinary failure in its two strikes. A refusal is never fetched and never clears or replaces the built URL, rows or series: a refusal after a fetch leaves that fetch as the answer, and no default is fetched in its place. One warning per answer states every refusal's counts and its key-redacted URL as `fetch_data` would have sent it (at each place only in a comparison); `urls[]` never holds it. With nothing built, the table, universe and plan are the latest refusal's, the plan without variables, and no default URL replaces it unless a build succeeded. |
+| `variable_limit_exceeded` | The `get` clause would pass Census's 50 (`NAME`, `GEO_ID`, each E and its M: at most 24 estimates). `build_url` fails before HTTP, an ordinary failure in its two strikes. A refusal is never fetched and never clears or replaces the built URL, rows or series: a refusal after a fetch leaves that fetch as the answer, and no default is fetched in its place. One warning per answer states every refusal's counts only (no URL). `refused_urls[]` holds each key-redacted URL as `fetch_data` would have sent it (at each place only in a comparison); the page shows it labelled not sent, with a Copy button. With nothing built, the table, universe and plan are the latest refusal's, the plan without variables, and no default URL replaces it unless a build succeeded. |
 
 ## Slice 3 warning codes — years
 

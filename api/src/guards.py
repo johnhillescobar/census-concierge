@@ -440,8 +440,7 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
         warning = guard(record)
         if warning is not None:
             warnings.append(warning)
-    told = [f"{r.detail}; not sent: {' '.join(r.urls)}" for r in getattr(record, "refusals", [])]
-    if told:  # one warning per answer: every refusal's numbers and URL (never in `urls`)
-        detail = " | ".join(dict.fromkeys(told))
-        warnings.append(AskWarning(code="variable_limit_exceeded", detail=detail))
+    told = dict.fromkeys(r.detail for r in getattr(record, "refusals", []))
+    if told:  # one warning per answer: counts only; the URLs are `refused_urls`, never `urls`
+        warnings.append(AskWarning(code="variable_limit_exceeded", detail=" | ".join(told)))
     return warnings
