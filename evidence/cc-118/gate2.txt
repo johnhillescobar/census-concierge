@@ -1,0 +1,290 @@
+CC-118 Gate 2 - project invariants pass (docs/playbooks/review-pr.md)
+=====================================================================
+Repo: census-concierge-cc118 worktree, branch fix/cc-118-variable-limit
+Review base 181014c (origin/main); review head 14914f3 (code head d2381bd).
+git status at start: clean. Date 2026-11-29.
+Bug pass already recorded in evidence/cc-118/gate2-cold.txt (F1-F7); not repeated here.
+Read: AGENTS.md, CLAUDE.md, docs/playbooks/review-pr.md, docs/playbooks/run-slice.md, the
+brief (scripts/brief.py gate2 CC-118 --base origin/main), jira_fetch.py issue CC-118 --md,
+closure.py check --pre-merge (output: CLOSURE OK), the diff 181014c..d2381bd (api, docs, tests),
+d2381bd..14914f3 (--stat, evidence only), and every file in check_budgets.DOC_PATTERNS.
+Not read: sealed eval sets, E2E transcripts.
+
+1. Machines (raw output, in order)
+----------------------------------
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5056 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+[exit 0]
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+[exit 0]
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+$ uv run ruff format --check .
+318 files already formatted
+[exit 0]
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+$ uv run pytest -q -m "not integration"
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+.......F................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 25%]
+.....................................sssssssssssssssss..sss............. [ 28%]
+...................................................xxxxxxx...x.......... [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+.................................................................sssssss [ 91%]
+ssss..s.ss.............................................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+........                                                                 [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                time.sleep(0.8)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        response = census_get(URL, hedge_after=0.05, total=3, get=get)
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge-cc118\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 2485 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 612.25s (0:10:12)
+[exit 1]
+
+1a. The one red machine: pytest, test_census_http.py::test_the_first_response_back_wins
+---------------------------------------------------------------------------------------
+The test asserts that a hedge sent 0.05s after a primary that sleeps 0.8s wins. It is
+wall-clock dependent. Neither api/src/census_http.py nor api/tests/test_census_http.py is in
+the diff (git diff --stat 181014c HEAD on both: empty); census_http imports only stdlib,
+httpx and census_url (unchanged). Gate 1 check.txt at d2381bd recorded 2486 passed.
+Reruns on this host (same .venv):
+  worktree, test_census_http.py x3:                                1 failed, 9 passed (each)
+  worktree, the single test:                                       1 failed
+  git archive 181014c (base) in scratchpad, the single test:       1 passed
+  git archive 181014c (base) in scratchpad, test_census_http.py:   1 failed, 9 passed
+  git archive HEAD in scratchpad, test_census_http.py, run 1:      10 passed
+  git archive HEAD in scratchpad, test_census_http.py, run 2:      1 failed, 9 passed
+Reading: a host-timing flake that fails on base and passes on head intermittently; not caused
+by this diff. It is still a non-zero machine exit on this host, and the playbook says the
+review is over until it exits 0. Recorded, not waived; the owner decides.
+
+2. The claim
+------------
+A user who asks for more than 24 estimates gets a refused build that names the limit (50 get
+variables) and the maximum (24 estimates), with the over-limit URL shown, instead of a URL
+reported ok that Census then rejects with HTTP 400; the model can retry with 24.
+Evidence: unit tests + 16 mutations GOOD (gate1.txt); one live run (live.txt: 24 -> 200, 25
+never sent). Pre-PR make eval / make demo --repeat 3: NOT RUN yet (owed: api/src touched;
+next phase). No answered-rate gain is claimed (owner Q8).
+
+3. Scope
+--------
+10 files at the code head (4 api/src, 2 tests, 2 docs, 2 evidence); under 15.
+Not-in-slice: no splitting/group() (CC-82) added. Owner defaults Q1-Q8 matched by the diff.
+Unrelated edit: ask._how_differs rewrite (collapsed-table test), the Q7 line offset for ask.py
+(409/410). Gate 1 records it equivalent over all 343 first-letter triples; read here:
+{B,C} in ({other,selected},{other,member}) equals the old or-chain, including member_of == ""
+(the set {X,""} never equals {B,C}). Acceptable, noted.
+Doc-line offset: docs/requirements.md joins the two-line CC-91 sentence into one line to hold
+doc lines at 1820/1820. Content unchanged; a mechanical fit, not a removal. LOW.
+
+4. Silent-wrong-answer review (requirements.md and ask-path.md read first)
+-------------------------------------------------------------------------
+- Key redaction: the kept URL is str(CensusURL(...)) from build_url, and the response path goes
+  through series_from_record -> CensusURL; tests assert no key=. OK.
+- Numbers through the model: no. The model reads only the detail text (counts). OK.
+- Blocking question: none. The guard is the tool validating its own arguments (allowed by
+  10-api-python.mdc, "a guard that should prevent a doomed call"). OK.
+- Silent repair: finish_tools no longer substitutes a default 001E URL after an over-limit
+  failure (finish.py:395-396). OK.
+- URL on every branch: NOT met on one reachable branch. api/src/fetch.py:105-109
+  (series_from_record) replaces urls with the retained legs' URLs whenever any leg exists and
+  appends only record.url, which an over-limit build never sets; record.retained_urls is not
+  consulted there. So after an earlier successful fetch the over-limit URL is not in
+  AskResponse.urls (cold pass F2, reproduced there, confirmed here by reading the code). That is
+  AC3 ("The over-limit URL is shown with a warning, never silently dropped") failing on that
+  path, and the new requirements.md row ("the URL is shown") is false there. The warning still
+  fires, so the answer is not silent, but the URL rule and AC3 are not met.
+- Comparison legs: one over-limit URL for the first place only (cold F4), against
+  requirements.md "Every planned leg is listed, including one a guard refused to fetch".
+  LOW-MEDIUM here because of that contract row.
+- Table/universe/plan on the refused answer are blank (cold F1). No rows are returned, so MOE,
+  GEOID and universe do not strictly apply, but requirements.md "Plan" and "Alternatives ... on
+  every complete answer" are degraded: the pick shows only as an alternative and the plan strip
+  is empty. MEDIUM; a follow-up is acceptable if the owner agrees.
+
+5. Shape
+--------
+No new tool, route, node or Pydantic model (BuildUrlResult and AskWarning reused;
+ExecutionRecord gains one str field). The new warning code variable_limit_exceeded is added to
+the catalog in the same commit, as 40-census-domain.mdc and 10-api-python.mdc require (owner
+Q2). ARCHITECTURE.md: shape unchanged; ask-path.md updated. guards.variable_limit_exceeded and
+finish read getattr(record, "limit_detail", ""), defensive on a typed record; harmless.
+
+6. Tests
+--------
+Behaviour, not wording: the detail is checked by its numbers ({count, sent, 50, 24}), not
+prose; no prompt assertions. No same-table-for-every-input fake (the facts fakes key on
+table_id). Cold F7(a): the live test's final `sent == [50]` cannot fail. Cold F7(b): the
+"keep limit_detail across a later non-URL failure" half of ask.py:128 is unpinned (its mutant
+survives). Both stand.
+
+7. AC/TC reconciliation (closure.py check --pre-merge: CLOSURE OK; every row PASS at d2381bd,
+reviewer "pending Gate 2")
+---------------------------------------------------------------------------------------------
+AC1 PASS (live.txt). AC2 PASS. AC4 PASS. AC5 PASS (budgets met, budgets.toml untouched,
+budget-increase invariant held, regex delta +0).
+AC3 NOT VERIFIED as PASS: fails on the fetch-then-widen path (section 4, cold F2); the row's
+observed text covers only the fresh-record path.
+TC1-TC4 PASS as recorded. TC5 PASS as recorded; cold F3 stands: the successful retry clears the
+warning, so a cut-down request reads as complete. The owner should confirm that reading.
+Owed and not yet run: pre-PR E2E (make eval, make demo --repeat 3), then post-merge E2E.
+The make check web lines and generate_client --check were NOT RUN at Gate 1 (npm ci EBUSY); the
+diff touches no web/ or contract file.
+
+8. Contradictions between check_budgets.DOC_PATTERNS files
+----------------------------------------------------------
+Files read: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00, 10, 20,
+30, 40 .mdc, .cursor/commands/review-pr.md and run-slice.md, .claude/skills/{review-pr,run-slice}/
+SKILL.md, .agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/review-pr.md and
+run-slice.md, docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md.
+
+Introduced by this change: no contradiction. The new requirements.md row and the two ask-path.md
+edits agree with each other and with 40-census-domain.mdc ("get takes at most 50 names including
+NAME and GEO_ID (24 E+M pairs)") and 10-api-python.mdc (a doomed-call guard is the tool's own
+typed error; build_url's URL reaches the caller). One wording tension, introduced:
+requirements.md lede "None of these block except an incomplete geography" and ask-path.md "None
+of them block", against the new row "build_url fails before HTTP; ... never fetched". The code
+declines the fetch. 10-api-python.mdc's doomed-call exception covers it, but the requirements
+lede does not name it. LOW.
+
+Pre-existing (on base 181014c, not touched here):
+C1  Post-merge E2E: CLAUDE.md (Slice workflow "-> merge -> E2E again"; "post-merge E2E precedes
+    closure"), DESIGN.md section 8 ("post-merge E2E precedes Done"), PLAN.md (Every PR:
+    "post-merge E2E is recorded before the ticket closes") and 00-guardrails.mdc ("E2E before
+    and after merge") state it unconditionally. run-slice.md section 6 says a merge touching no
+    api/src, evals/ or run-harness file owes none. (CC-153, unmerged, aligns CLAUDE.md.)
+C2  Level-complete minimum: CLAUDE.md and 40-census-domain.mdc say "one county by number needs
+    the state"; requirements.md and ask-path.md say "one county or place by number". The rule
+    files omit place.
+C3  Evidence paths: CLAUDE.md ("evidence/slice-<N>/") and run-slice.md sections 3, 4 and 6
+    ("evidence/slice-<N>/cc-N/gate1.txt", ".../gate2.txt", "evidence/slice-<N>/cc-N-e2e-pre.txt")
+    against the brief and this ticket's manifest, which use evidence/cc-118/*.txt. This is docs
+    against script more than doc against doc.
+C4  Question-wording parsing: CLAUDE.md "Do not" (never interpret question wording with regex,
+    keyword or substring, including legacy fallbacks) against ask-path.md, which documents live
+    keyword paths (geo.split_comparison on "versus"/"compared to"; the capitalized name after
+    in/for/of; a query-word level scan). requirements.md line 3 frames such gaps as ticket work
+    (CC-104), so this is a declared transitional gap, not an unowned contradiction.
+
+9. Verdict
+----------
+Not yet. Single most important reason: AC3 is not met on a reachable path. After an earlier
+fetch, an over-limit build's URL is dropped from AskResponse.urls (fetch.py:105-109 ignores
+record.retained_urls when legs exist; cold F2), which also makes the new requirements.md row
+("the URL is shown") false there.
+Also outstanding before readiness: cold F1 (empty table/universe/plan on the refused answer),
+the owed pre-PR E2E, and a red pytest machine on this host (the test_census_http timing flake,
+untouched by the diff, which also fails on base).
+Follow-ups that need not block once AC3 holds: F3 (owner to confirm the cleared warning on a
+cut-down retry), F4 (comparison URLs), F5, F6, F7(a)(b), the requirements lede wording, and the
+pre-existing C1-C4.
