@@ -206,7 +206,7 @@ export interface components {
             universe: string;
             /**
              * Urls
-             * @description Key-redacted Census URLs: each attempted, then refused.
+             * @description Key-redacted Census API URLs, one per attempted request.
              */
             urls: string[];
             /**

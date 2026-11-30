@@ -14,7 +14,7 @@ Four tools:
 |---|---|---|
 | `search_tables` | `tools.py` | The app sets `POOL_DEPTH` (30) for `index.search` on the model's `topic` (the question if none). The tool filters by publication and uses `rerank.choose` over the full question, keeping the pick and up to nine other hits. An accepted URL retains the first pool containing its table for display and measure guards. The latest search governs permission to build another URL. |
 | `resolve_geography` | `geo.py` | ordered `GeoSpec` list from that vintage's `geography.json` |
-| `build_url` | `tools.py` | availability matrix; empty `variables` → `001E` paired with `001M`; over 50 `get` columns fails, URL kept (`variable_limit_exceeded`) |
+| `build_url` | `tools.py` | availability matrix; empty `variables` → `001E` paired with `001M`; over 50 `get` columns fails, its URL only in the `variable_limit_exceeded` detail |
 | `fetch_data` | `fetch.py` | live Census via `census_http.census_get` (60s wall clock, one identical hedge); fans `years` and comparison geos (cap 5 in flight, 12 years). Name listings use the same GET. |
 
 `assemble()` builds `AskResponse` from the execution record. `guards.evaluate()`
@@ -60,7 +60,7 @@ visible rather than being papered over.
 ## Contract
 
 `AskResponse`: `answer` (framing, then the figures code renders), `urls[]` (one key-redacted URL per
-attempted request), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
+attempted request; never one `build_url` refused), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
 `attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe`, `table_id`,
 `plan` (`ResultPlan`: selected table, estimate IDs from the built URL, attempted years, requested years,
 ordered `GeoSpec`s, `allow_overlapping_acs5`), `alternatives[]` (table ID, published title, universe,

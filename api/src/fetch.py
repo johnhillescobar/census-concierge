@@ -113,8 +113,6 @@ def series_from_record(record: Any) -> dict[str, Any]:
         if built and not years["legs"] and str(built) not in urls:
             urls.append(str(built))
         years["legs"] = list(record.retained_legs)
-    refused = [url for refusal in getattr(record, "refusals", []) for url in refusal.urls]
-    urls = [*urls, *(url for url in dict.fromkeys(refused) if url not in urls)]  # never fetched
     return {"urls": [str(CensusURL(url)) for url in urls if url], **years}
 
 

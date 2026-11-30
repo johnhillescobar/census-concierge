@@ -119,12 +119,13 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         elif query and record.geographies and record.geo_status["legal"]:
             record.geo_queries = track_geo_query(record.geo_queries, query)
     elif name == "build_url" and isinstance(artifact, BuildUrlResult):
+        if refused := Refusal.of(artifact, compared(record), record.geographies):
+            record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
+            return
         record.vintages.append((artifact.dataset, artifact.vintage))
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
         clear_series(record)
-        if refused := Refusal.of(artifact, compared(record), record.geographies):
-            record.refusals.append(refused)  # an ordinary failure to dispatch's two strikes
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)

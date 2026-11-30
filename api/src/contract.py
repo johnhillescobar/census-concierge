@@ -373,7 +373,7 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str = Field(description="Natural-language answer.")
-    urls: list[str] = Field(description="Key-redacted Census URLs: each attempted, then refused.")
+    urls: list[str] = Field(description="Key-redacted Census API URLs, one per attempted request.")
     requested_years: list[int] = Field(description="Years asked of fetch_data.")
     attempted_years: list[int] = Field(description="Vintages a Census request was issued for.")
     succeeded_years: list[int] = Field(description="Attempted vintages that returned rows.")
