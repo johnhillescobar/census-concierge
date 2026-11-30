@@ -48,8 +48,9 @@ write's own entry is not listed yet.
 Three things are not caught. While this write's entry is not listed, another entry with the same
 two texts is taken for it. A change that the text form leaves out cannot be compared. A change
 made after a ticket's last read is not seen, even while later tickets are still being written. Do
-not edit the listed tickets while --apply runs. Auth as in jira_transition.py: ATLASSIAN_EMAIL and
-ATLASSIAN_API_TOKEN in .env.
+not edit the listed tickets while --apply runs. --dry-run reads as the agent account
+(ATLASSIAN_AGENT_EMAIL, ATLASSIAN_AGENT_API_TOKEN). --apply is the owner's run and signs in with
+the owner's own pair, ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN; no other repo script reads them.
 """
 
 from __future__ import annotations
@@ -527,10 +528,12 @@ def _description_changes(key: str, api: ApiFn) -> dict[str, list[tuple[Any, Any]
             items = history["items"]
             if not isinstance(items, list):
                 raise ValueError("a history entry does not hold a list of items")
+            if not all(isinstance(item, dict) for item in items):
+                raise ValueError("a history item is not an object")
             changed = [
                 (item.get("fromString"), item.get("toString"))
                 for item in items
-                if item.get("fieldId") == "description"
+                if jira_fetch.is_description(item)
             ]
             if changed:
                 found[str(history["id"])] = changed
@@ -577,6 +580,22 @@ def _write(key: str, after: Doc, earlier: set[str], was: str, api: ApiFn) -> str
     return None
 
 
+def not_the_owner(api: ApiFn) -> str | None:
+    """Why the pair `api` signs in with is not shown to be JIRA_OWNER_ACCOUNT_ID's, or None.
+    Asked once, before Jira is read: --apply's edits must read as the owner's."""
+    owner = jira_fetch.owner_account_id()
+    if not owner:
+        return "JIRA_OWNER_ACCOUNT_ID is not set in .env: whose pair this is cannot be checked"
+    try:
+        me = api("GET", "/myself")
+    except (*UNUSABLE, *FAILED_REQUEST) as exc:
+        return f"Jira's /myself could not be read with the owner's pair: {_why(exc)}"
+    if not isinstance(me, dict) or me.get("accountId") != owner:
+        names = " and ".join(jira_fetch.OWNER_PAIR)
+        return f"{names} do not sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account"
+    return None
+
+
 def apply(folder: Path, api: ApiFn) -> int:
     try:
         snapshots, skipped = approved_snapshots(folder)
@@ -611,6 +630,11 @@ def _apply_approved(
             "the file",
             file=sys.stderr,
         )
+        return 2
+    # before Jira is read: one stop, not one refusal per ticket
+    who = not_the_owner(api)
+    if who:
+        print(f"nothing written: {who}", file=sys.stderr)
         return 2
     for key, why in skipped.items():
         print(f"REFUSED  {key}  at the dry run: {why}")
@@ -664,12 +688,13 @@ def _apply_approved(
 
 
 def _jira(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """jira_transition's client, plus the one read it has no path to."""
+    """jira_transition's client signed in with the owner's own pair, plus the one read it has no
+    path to. --apply is the owner's run: its edits must read as the owner's."""
     if not path.startswith(TEXT_API):
-        return jira_transition._api(method, path, body)
+        return jira_transition._api(method, path, body, owner=True)
     request = urllib.request.Request(
         f"https://{jira_transition._site()}{path}",
-        headers=jira_transition._auth_header(),
+        headers=jira_transition._auth_header(owner=True),
         method="GET",
     )
     with urllib.request.urlopen(request, timeout=30) as response:

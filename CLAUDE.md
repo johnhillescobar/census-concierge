@@ -100,8 +100,8 @@ with `_NEEDS` in `finish.py`. Never detect it by scanning the question's words.
 
 Project **`CC`** at `johnhillescobar.atlassian.net`. Ticket status lives in Jira, not
 chat. Close with `uv run python scripts/jira_transition.py CC-N --done --comment "…"`
-(needs `ATLASSIAN_EMAIL` + `ATLASSIAN_API_TOKEN` in `.env`). Use the script, not IDE
-MCP — same path in Claude Code and Cursor.
+(needs the agent account's `ATLASSIAN_AGENT_EMAIL` + `ATLASSIAN_AGENT_API_TOKEN` in `.env`).
+Use the script, not IDE MCP — same path in Claude Code and Cursor.
 
 What `.claude/PLAN.md` may hold: the rule at its top. Board: `docs/slices.md`. Every branch is
 `<conventional type>/...` naming one `CC-N`, whose closure file CI checks; name it in PRs (a

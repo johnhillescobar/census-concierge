@@ -1,0 +1,142 @@
+ticket = "CC-147"
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "TC1", "TC2", "TC3", "TC4"]
+# Pre-flight 2026-11-29 (evidence/cc-147/preflight.txt). Each phase's brief compares the live Jira
+# description with these two. The owner approved them on 2026-11-29 (pre-flight comment on CC-147).
+# No post-merge E2E is owed: no api/src, evals/ or run-harness change.
+# Fix phase 2026-11-29 (evidence/cc-147/fixes.txt): every row re-run at c1a266c after the Gate 2 fixes;
+# reviewers stay pending until the Gate 2 re-run reads the fix commits.
+# Fix phase 2 2026-11-29 (evidence/cc-147/fixes-r2.txt): every row re-run at c5461a0 after the
+# round-2 Gate 2 fixes; reviewers stay pending the Gate 2 invariants re-run.
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "TC1", "TC2", "TC3", "TC4"]
+approved_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70183"
+
+[[approval]]
+date = "2026-11-29"
+owner = "John Hill Escobar"
+criteria_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70183"
+
+[[row]]
+id = "AC1"
+status = "PASS"
+command = 'uv run python scripts/jira_fetch.py whoami'
+expected = "prints the agent account's display name; .env.example names the agent account and a separate owner account id setting; no credential or account id is committed"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed, 34 skipped, 8 xfailed; live whoami printed the agent account's display name, exit 0; whoami and every agent write now also refuse when /myself names no account (F3); jira_gate_line --apply asks /myself once with the owner pair and stops unless it is JIRA_OWNER_ACCOUNT_ID, and a missing owner pair stops once (F1, F8); mutations apply-owner-check-dropped, apply-any-account-passes, myself-without-id-passes GOOD. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed, 34 skipped, 8 xfailed; live whoami printed the agent account's display name (Johndataanalytics), exit 0; whoami now also exits 1 when JIRA_OWNER_ACCOUNT_ID is unset (Gate 2 bug-pass 9); every agent write refuses when the signed-in account is JIRA_OWNER_ACCOUNT_ID or it is unset (bug-pass 1); .env.example names ATLASSIAN_AGENT_EMAIL, ATLASSIAN_AGENT_API_TOKEN and JIRA_OWNER_ACCOUNT_ID with no value and no longer tells the owner to put their pair in the AGENT names; only jira_gate_line --apply reads the owner pair, by name. Owner decision 2026-11-29: bug-pass 2 (owner pair in the local git-ignored .env) accepted as is. Fix mutations whoami-ignores-unset-owner-id, owners-account-allowed, write-guard-dropped, owner-flag-ignored-in-header, gate-line-apply-signs-in-as-agent, token-url-dropped GOOD (fixes.txt); Gate 1 mutations GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/jira_fetch.py", "scripts/jira_transition.py", "scripts/jira_gate_line.py", ".env.example"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "AC2"
+status = "PASS"
+command = 'uv run python scripts/brief.py preflight CC-147'
+expected = "the phase-start comparison stops when the description's last editor (Jira changelog, else the issue creator) is not the owner's account"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; live brief.py preflight and gate1 CC-147 exit 0; brief.py and jira_gate_line.py now read a description change with one definition, jira_fetch.is_description (F7); mutation gate-line-reads-fieldId-only GOOD. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; live brief.py preflight CC-147 exit 0 and gate1 exit 0 (the owner last edited the description); fixes: a description edit with no readable time now stops every phase, an item naming the field without fieldId counts, and no brief starts when the scripts sign in as the owner's account; mutations signed-in-check-dropped, untimed-edit-ranked-latest, untimed-flag-dropped, field-alone-ignored GOOD (fixes.txt); Gate 1 mutations GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py", "scripts/jira_fetch.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "AC3"
+status = "PASS"
+command = 'uv run python scripts/brief.py implement CC-147'
+expected = "exits non-zero unless an Approved: comment by the owner's account was written after the last edit of the description"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; live brief.py implement CC-147 exit 0 (dry-run in-process first with every Jira write stubbed: exit 0, 0 writes); the approval is read from the first non-blank paragraph, heading or list item, and an owner comment holding Approved: elsewhere is named in the stop (F4a; F4b not fixed, contrived); mutations approval-read-from-the-first-block-only, misplaced-approval-not-named GOOD. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; live brief.py implement CC-147 exit 0 with the owner's Approved: comment (first dry-run in-process with every Jira write stubbed: exit 0, 0 writes); fixes: the approval is read from the comment's opening paragraph with struck text left out, an editor or author with no account id is nobody's, a setup gap posts no Blocked comment, and the stop names the edit that voided an approval; the rule after the last edit of the description is kept as approved (owner decision 2026-11-29, bug-pass 7); a later 'Not approved' comment is not read (AC3 wording); mutations approval-read-from-whole-text, editor-without-id-is-the-author, author-not-an-object-crashes, void-message-names-no-edit, setup-gap-posts-blocked, wrong-shape-approval-approves, preflight-omits-the-comment GOOD (fixes.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "AC4"
+status = "PASS"
+command = 'uv run python scripts/jira_fetch.py whoami'
+expected = "run in Claude Code, Cursor and Codex; each host's Jira connector is signed in as the agent account or disconnected, and the playbook's host table records which"
+observed = "re-run at c5461a0 (fix phase 2, fixes-r2.txt): live whoami in Claude Code printed the agent account, exit 0; the host-table test now requires each cell to state its connector's own status apart from the whoami clause and fails on signed in as the owner (F6); mutations host-cell-only-the-whoami-clause, host-cell-signs-in-as-the-owner GOOD; table unchanged. Earlier: 2026-11-29 at 40d8e1e (ac4-hosts.txt): Claude Code - whoami printed the agent account, exit 0; Atlassian Rovo and the re-authorized atlassian plugin both read back as the agent account via their user-info tools; Jira write tools denied in .claude/settings.json. Codex (owner-reported) - GitKraken's Jira not signed in; whoami printed the agent account. Cursor (owner-reported) - Atlassian plugin disconnected (uninstalled, MCP server disabled, stored login removed, its tools denied); whoami printed the agent account, exit 0. Host table row records each host; test_process host tests 2 passed (mutations host-row-says-disconnected, connector-write-not-denied GOOD, fixes.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/ac4-hosts.txt", sha256 = "f15402785bb6df2a22fbd3f69f1e6cc8bc29c4bf8bccaf5c1c56c687ccc6e3f2" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["docs/playbooks/run-slice.md", "scripts/jira_fetch.py"]
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "AC5"
+status = "PASS"
+command = 'uv run python scripts/jira_fetch.py can-edit CC-147'
+expected = "prints no where the plan allows removing edit permission; otherwise the plan limit is recorded as a comment on CC-147 and AC2 is the control"
+observed = "re-run at c5461a0 (fix phase 2, fixes-r2.txt): live can-edit CC-147 printed yes, exit 0 (plan FREE; AC2 the control). Earlier: owner decision 2026-11-29: PASS. The plan does not allow it: preflight.txt's live license probe reads plan = FREE; the 2026-11-29 pre-flight comment on CC-147 records the plan limit; AC2 (PASS) is the control. Live can-edit CC-147 at c1a266c printed yes, exit 0 (EDIT_ISSUES held, as the plan forces); can-edit mutations can-edit-truthy-not-true, can-edit-asks-other-permission GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/preflight.txt", sha256 = "7d37ef2d214b7c886bc936cc93fa07b7255546ed3d884bec639d99d9191676a4" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/jira_fetch.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "AC6"
+status = "PASS"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive doc lines at or under 1820; budgets.toml unchanged against origin/main"
+observed = "re-run at c5461a0 (fix phase 2, fixes-r2.txt): check_budgets --structural-only exit 0, doc lines 1820 <= 1820 (docs/ARCHITECTURE.md, not counted, changed one line in place); budgets.toml unchanged against origin/main; check_invariants 'All invariants held', regex delta +0. Earlier: re-run at 40d8e1e after the Cursor host-table cell (ac4-hosts.txt): check_budgets --structural-only exit 0, doc lines 1820 <= 1820, budgets.toml unchanged, invariants held. Earlier at c1a266c (fix phase): check_budgets.py exit 0, doc lines 1820 <= 1820 (run-slice.md's host-table row changed in place, no line added); git diff --quiet origin/main -- budgets.toml exit 0; full check_budgets.py 'All budgets met (2 excepted by the owner)'; check_invariants.py --base origin/main 'All invariants held', regex delta +0"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/ac4-hosts.txt", sha256 = "f15402785bb6df2a22fbd3f69f1e6cc8bc29c4bf8bccaf5c1c56c687ccc6e3f2" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["docs/playbooks/run-slice.md", "AGENTS.md", "CLAUDE.md", "budgets.toml"]
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "TC1"
+status = "PASS"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "a description last edited by the agent account fails the phase-start comparison"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; the TC1 tests pass with is_description moved to jira_fetch (F7). Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; test_a_description_last_edited_by_the_agent_account_stops_the_phase[preflight|gate1] pass, as do the fix tests for an untimed edit and an edit named by field alone; mutations untimed-edit-ranked-latest, untimed-flag-dropped, field-alone-ignored GOOD (fixes.txt); editor-check-dropped and changelog-read-one-page-only GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "TC2"
+status = "PASS"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an Approved: comment written by the agent account does not count: the implement brief exits non-zero"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; cases [agent] and [agent-owner-edited] exit 1; a /myself reply naming no account is refused (F3); mutation myself-without-id-passes GOOD. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; cases [agent] and [agent-owner-edited] exit 1; and with the scripts signed in as the owner's account (so an agent's comment would read as the owner's) no brief starts and nothing is posted; mutations signed-in-check-dropped, write-guard-dropped, owners-account-allowed GOOD (fixes.txt); any-author-approves, agent-written-approval-counts GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py", "scripts/jira_fetch.py", "scripts/jira_transition.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "TC3"
+status = "PASS"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an owner Approved: comment older than the last description edit does not count"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; case [before-edit] exit 1. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; case [before-edit] exit 1, and the stop now names the edit that voided the approval (test_an_approval_older_than_an_edit_says_which_edit_voided_it); mutation void-message-names-no-edit GOOD (fixes.txt); approval-before-edit-counts, approved-comment-check-dropped GOOD (gate1.txt)"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"
+
+[[row]]
+id = "TC4"
+status = "PASS"
+command = 'uv run pytest api/tests/test_brief.py -q'
+expected = "an owner Approved: comment after the last description edit lets the implement brief proceed"
+observed = "at c5461a0 (fix phase 2, fixes-r2.txt): check recipe's test line 2471 passed; [owner-after] exit 0; an approval after a blank paragraph, in a heading or in a bullet now counts (F4a); mutation approval-read-from-the-first-block-only GOOD; live implement exit 0. Earlier: at c1a266c (fix phase): check recipe's test line 2454 passed; case [owner-after] exit 0 and posts nothing; [plain] counts in test_only_an_approval_the_comment_opens_with_counts while a quoted or struck-through one does not; mutation approval-read-from-whole-text GOOD (fixes.txt); owner-approval-never-counts GOOD (gate1.txt); live brief.py implement CC-147 exit 0"
+evidence = [{ path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }, { path = "evidence/cc-147/fixes.txt", sha256 = "b788ff0dbb659f4abc47494c0d6187eb7f1601f42fc9ca93e30cd97679160039" }, { path = "evidence/cc-147/gate1.txt", sha256 = "5348bceab5fa86f17015620255abd63e6f6bf750955476e5f155c54899169710" }]
+tested_head = "c5461a0fa5fc46ea875d0e63776384838093169f"
+affects = ["scripts/brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-147/fixes-r2.txt", sha256 = "f50b4013bde5768d3cc3b432988da8a517c5ee60dab855d03274ab901c37776b" }
+reviewer = "evidence/cc-147/gate2-cold.txt (cold, gate2-cold on fable, 3fcf438) and evidence/cc-147/gate2.txt (invariants, 3fcf438), verdict Not yet, findings fixed or owner-decided in evidence/cc-147/fixes.txt (45a9437); the one re-run evidence/cc-147/gate2-cold-r2.txt (fable, 3fcf438..1ef0479), findings fixed in c5461a0 (evidence/cc-147/fixes-r2.txt, 9 mutations GOOD); final invariants pass evidence/cc-147/gate2-r2.txt at cd9d3c0, verdict Ready, every cold finding fixed, owner-decided or not fixed with a reason. No cold review has read c5461a0 (the cap of 4 is spent); it is mutation-checked and the full check recipe passes at c5461a0"

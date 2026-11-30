@@ -17,6 +17,8 @@ scripts/closure.py           AC/TC closure manifest check (evidence/closure/CC-N
                              reads the key from a <type>/...cc-N... branch for CI
 scripts/brief.py             one phase's brief for a ticket; opens with the two status commands,
                              stops when the Jira criteria differ from the ones approved at pre-flight
+                             or another account than JIRA_OWNER_ACCOUNT_ID last edited them;
+                             implement also needs the owner's `Approved:` comment after that edit
 scripts/fetch_metadata.py    ACS metadata → data/raw/ (no key)
 scripts/verify_golden.py     golden fixtures vs that metadata
 scripts/build_index.py       builds index_store/ (needs OPENAI_API_KEY)
@@ -25,7 +27,8 @@ scripts/run_demo.py          POST /ask scoreboard; --repeat, --tier
 scripts/e2e_capture.py       eval + demo transcript → evidence/slice-<N>/
 scripts/plot_e2e_latency.py  pre vs post demo latency histogram + ECDF
 scripts/score_synthetic.py   generated-question quality
-scripts/jira_fetch.py        read-only Jira; --md adds the last comments (.env, or the main checkout's)
+scripts/jira_fetch.py        read-only Jira; --md adds the last comments (.env, or the main checkout's);
+                             whoami, can-edit. Jira scripts sign in as the agent; jira_gate_line --apply, as the owner
 scripts/jira_transition.py   Jira status + comments
 scripts/generate_client.py   OpenAPI → packages/client; --check is the drift gate
 scripts/diagnose.py          BM25 vs semantic vs fused (not the live path)

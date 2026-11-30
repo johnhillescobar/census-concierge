@@ -1,0 +1,53 @@
+CC-147 AC4 - each host's own Jira connector, and the repo scripts' account, 2026-11-29
+Recorded by the coordinator (Claude Code). No account id, email or token appears here;
+accounts are named by display name. "agent account" = Johndataanalytics; "owner's account"
+= the account JIRA_OWNER_ACCOUNT_ID names.
+
+Command (each host): uv run python scripts/jira_fetch.py whoami
+Expected: prints the agent account's display name; each host's Jira connector signs in as
+the agent account or is disconnected; the playbook host table records which.
+
+== Claude Code (checked by the coordinator in this session)
+$ uv run python scripts/jira_fetch.py whoami      (HEAD 1ef0479)
+Johndataanalytics
+exit=0
+Connector identity, read with each connector's read-only user-info tool:
+- claude.ai Atlassian Rovo (atlassianUserInfo): agent account (display name Johndataanalytics).
+- atlassian plugin (atlassianUserInfo): first read = the owner's account (its id equalled
+  JIRA_OWNER_ACCOUNT_ID). The owner cleared and re-authenticated it via /mcp; after one
+  re-sign-in that reused the browser session (still the owner's account), a second sign-in
+  returned the agent account (its id equalled the one Rovo reports for Johndataanalytics).
+- Jira write tools of both connectors and GitKraken are denied in .claude/settings.json.
+Result: both connectors sign in as the agent account.
+
+== Codex (owner-reported, 2026-11-29)
+- GitKraken's Jira integration prompted for sign-in: it holds no Jira session (owner left
+  the prompt untouched, so it stays not connected).
+- uv run python scripts/jira_fetch.py whoami -> Johndataanalytics (succeeded).
+Result: connector not connected; scripts on the agent account.
+
+== Cursor (owner-reported from a Cursor session, 2026-11-29)
+- First report: whoami -> Johndataanalytics, exit 0; the Atlassian plugin was enabled with a
+  stored login whose account that session could not read.
+- Second report: the plugin was disconnected instead of re-authorized (re-authorization needs
+  a desktop sign-in prompt that session could not open):
+  removed from Cursor's installed-plugin lists (this repo and user-wide); added to the
+  disabled MCP server list; stored Atlassian login removed; CLI permissions deny
+  Mcp(plugin-atlassian-atlassian:*), so atlassianUserInfo is refused in that session.
+- whoami -> Johndataanalytics, exit 0.
+Result: connector disconnected; scripts on the agent account.
+
+== Host table
+docs/playbooks/run-slice.md "Jira connector" row: the Cursor cell was edited in the Cursor
+session to "Atlassian plugin disabled in Cursor settings (disconnected, 2026-11-29); whoami
+prints the agent account" and committed by the coordinator.
+$ uv run pytest api/tests/test_process.py -q -k host   -> 2 passed
+$ uv run python scripts/check_budgets.py --structural-only   -> doc lines 1820 <= 1820
+
+Verdict: AC4 PASS - every host's connector is the agent account or disconnected, the scripts
+sign in as the agent account in all three hosts, and the host table records each.
+
+== AC6 re-check at 40d8e1e (the Cursor cell touched run-slice.md, which AC6's row covers)
+$ uv run python scripts/check_budgets.py --structural-only   -> "All budgets met.", exit 0; doc lines 1820 <= 1820
+$ git diff --quiet origin/main -- budgets.toml               -> exit 0 (unchanged)
+$ uv run python scripts/check_invariants.py --base origin/main -> "All invariants held."

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Update Jira issue status and comments via the REST API.
 
-Host-agnostic: works the same in Claude Code and Cursor when
-ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN are in .env. MCP is optional.
+Host-agnostic: works the same in Claude Code and Cursor when the agent account's
+ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN are in .env. MCP is optional.
 
     python scripts/jira_transition.py CC-21 --status
     python scripts/jira_transition.py CC-21 --transitions
@@ -18,7 +18,6 @@ closure adds no comment and makes no transition. Exits non-zero on API, auth or 
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import sys
@@ -45,28 +44,25 @@ def _site() -> str:
     return os.environ.get("ATLASSIAN_SITE", DEFAULT_SITE).removeprefix("https://").rstrip("/")
 
 
-def _auth_header() -> dict[str, str]:
-    email = os.environ.get("ATLASSIAN_EMAIL", "")
-    token = os.environ.get("ATLASSIAN_API_TOKEN", "")
-    if not email or not token:
-        print(
-            "Missing ATLASSIAN_EMAIL or ATLASSIAN_API_TOKEN in .env\n"
-            "Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    encoded = base64.b64encode(f"{email}:{token}".encode()).decode()
-    return {"Authorization": f"Basic {encoded}", "Accept": "application/json"}
+def _auth_header(*, owner: bool = False) -> dict[str, str]:
+    return jira_fetch._auth_header(owner=owner)  # the agent account unless an owner-only script
 
 
-def _api(method: str, path: str, body: dict | None = None) -> dict:
+def _api(method: str, path: str, body: dict | None = None, *, owner: bool = False) -> dict:
+    """One Jira call. A write as the agent first asks Jira who the scripts sign in as and refuses
+    when that is JIRA_OWNER_ACCOUNT_ID (or it is unset): the write would read as the owner's.
+    `owner` is the owner-only script's own pair (jira_gate_line.py --apply)."""
+    if method != "GET" and not owner:
+        for line in jira_fetch.signed_in_problems():
+            print(f"Refused {method} {path}: {line}", file=sys.stderr)
+            sys.exit(1)
     url = f"https://{_site()}/rest/api/3{path}"
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(
         url,
         data=data,
         method=method,
-        headers={**_auth_header(), "Content-Type": "application/json"},
+        headers={**_auth_header(owner=owner), "Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:

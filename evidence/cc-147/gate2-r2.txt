@@ -1,0 +1,245 @@
+# CC-147 Gate 2 invariants pass, re-run (review-pr.md). base 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc head cd9d3c0716123867e7d5b92d529b01072961dcaf
+# date 2026-11-29T18:06:32-06:00; branch feat/cc-147-agent-jira-account; git status --short at start: (empty, clean)
+# bug pass: evidence/cc-147/gate2-cold.txt (3fcf438) and evidence/cc-147/gate2-cold-r2.txt (3fcf438..1ef0479); not repeated.
+# 4th and last Gate 2 transcript under the cap (gate2-cold.txt, gate2.txt, gate2-cold-r2.txt, this file).
+
+$ uv run python scripts/brief.py gate2 CC-147
+CC-147 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-147 --md
+  uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-147/gate2-cold-r2.txt.
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-147/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-147/gate2-r2.txt. Report the path, a verdict and the findings.
+This change touches a prescriptive rule file (CLAUDE.md, docs/playbooks/run-slice.md). Read every file in
+check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge   (before this file existed)
+CLOSURE OK
+exit=0
+
+$ uv run python scripts/jira_fetch.py issue CC-147 --md   (read; not pasted: state summarised in the review below)
+exit=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1820 <= 1820
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit=0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit=0
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+318 files already formatted
+exit=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+..................................................sssssssssss..s.ss..... [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+.................................................................        [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2471 passed, 34 skipped, 8 xfailed, 1 warning in 369.26s (0:06:09)
+exit=0
+
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1820 <= 1820
+All budgets met.
+exit=0
+$ git diff --quiet origin/main -- budgets.toml
+exit=0
+$ uv run python scripts/jira_fetch.py whoami
+Johndataanalytics
+exit=0
+$ uv run python scripts/jira_fetch.py can-edit CC-147
+yes
+exit=0
+$ git diff --stat c5461a0..HEAD
+ evidence/cc-147/fixes-r2.txt | 149 +++++++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-147.toml |  96 ++++++++++++++--------------
+ 2 files changed, 198 insertions(+), 47 deletions(-)
+
+# ---------------------------------------------------------------- review (review-pr.md, after the machines)
+# Machines: every one exited 0. check_budgets exit 0 (doc lines 1820 <= 1820, no headroom; 2 owner
+# exceptions unchanged); check_invariants --base origin/main exit 0 (regex delta +0, no budget weakened);
+# ruff check / format exit 0; mypy exit 0; pytest 2471 passed, 34 skipped, 8 xfailed, exit 0.
+# closure --pre-merge: CLOSURE OK, exit 0. budgets.toml unchanged vs origin/main.
+# The gate2 brief above asks for a cold pass and names gate2-cold-r2.txt: per run-slice.md section 5 the
+# one re-run is done (gate2-cold-r2.txt, 3fcf438..1ef0479). No cold pass was run and no gate2-cold* file
+# was written (finding 1 is why the brief says otherwise).
+# Not opened: any .env* file (including .env.example), .worktrees/, sealed eval sets, E2E transcripts.
+# No Jira write, no connector or MCP tool used, nothing committed or pushed.
+#
+# State (jira_fetch issue CC-147 --md + closure): Story, In Progress, epic CC-142. AC1-AC6, TC1-TC4 all PASS
+# at tested_head c5461a0; HEAD cd9d3c0 adds only evidence/cc-147/fixes-r2.txt and closure rows (git diff
+# --stat c5461a0..HEAD above), so the tested head stands for every row. Owner's "Approved:" comment
+# 2026-11-29T14:43 follows the pre-flight; live implement brief exit 0 at c5461a0 (fixes-r2.txt).
+# Final run: not required by the ticket (no api/src, evals/ or run-harness change); closure agrees.
+#
+# Claim: no user-facing change (no api/src). Harness: Jira history now separates the agent account's
+# writes from the owner's, any brief stops if another account last edited the description, and
+# implement also needs the owner's own "Approved:" comment. Response-path review (URL/MOE/GEOID/universe,
+# CensusURL redaction) not applicable: no response path touched. Scope: 21 files, of which 9 are
+# evidence/closure; 12 code, test and doc files.
+#
+# ---- Every cold-pass finding, by disposition
+# Round 1 (gate2-cold.txt, at 3fcf438) -> fixes.txt (at c1a266c), re-checked by gate2-cold-r2.txt 8c:
+#   1 HIGH   no check of the signed-in account          FIXED (brief.py signed-in stop; jira_transition write
+#            guard; whoami); mutations GOOD; re-confirmed by r2 8c case D and scenario B.
+#   2 MEDIUM owner pair in the same .env                ACCEPTED, owner decision 2026-11-29 (fixes.txt:16-17,
+#            fixes-r2.txt:13). Remaining exposure in scripts is r2 F1, now FIXED.
+#   3 MEDIUM test could no longer fail                  FIXED; both round-1 mutations killed (r2 8c).
+#   4 LOW    Approved: read from flattened text          (a)(b) FIXED; (c) later "Not approved" NOT FIXED,
+#            owner decision (fixes-r2.txt:14; AC3 wording; a word rule would read prose).
+#   5 LOW    last editor misread                        FIXED (untimed edit stops; field-only counts).
+#   6 LOW    .env gap posted to the ticket               FIXED (early stop, no Blocked comment).
+#   7 LOW    time rule coarser than fingerprint          KEPT by owner decision (fixes.txt:21-22); stop says why.
+#   8 LOW    briefs silent on the comment                FIXED (preflight brief names it; live above too).
+#   9 LOW    whoami passes with no owner id              FIXED.
+#  10 LOW    host table "disconnected"                   FIXED (per-host account facts; test tightened by r2 F6).
+#            Browser tools (claude-in-chrome, playwright): out of scope by owner (fixes-r2.txt:15,65-67).
+#  11 INFO   --apply as the agent                        FIXED (owner pair; then r2 F1).
+#  12 INFO   author not an object / editor without id    FIXED; empty shell ATLASSIAN_AGENT_EMAIL masking .env
+#            NOT CHANGED with reason (python-dotenv override=False; script exits 2 naming the setting).
+#  13 INFO   missing-credentials message                 FIXED.
+# Round 2 (gate2-cold-r2.txt, 3fcf438..1ef0479) -> fixes-r2.txt (at c5461a0):
+#   F1 MEDIUM --apply never asks whose pair it holds     FIXED (jira_gate_line.not_the_owner); mutations GOOD.
+#   F2 LOW    an existing cold file switches the pass off FIXED, but the fix creates finding 1 below.
+#   F3 LOW    /myself with no accountId                  FIXED; mutation GOOD.
+#   F4 LOW    which owner comments count                 (a) FIXED; (b) NOT FIXED with reason (coordinator:
+#            contrived - a lozenge/emoji/mention before "Approved:" in the first paragraph still counts).
+#   F5 LOW    "every script signs in as the agent"       FIXED (ARCHITECTURE.md:31, jira_fetch docstring).
+#   F6 LOW    host-table wording check too loose         FIXED; mutations GOOD.
+#   F7 LOW    two definitions of a description change    FIXED (jira_fetch.is_description); mutation GOOD.
+#   F8 NIT    --apply without the pair stops per ticket   FIXED with F1.
+# Every finding of both cold transcripts is fixed, accepted by a recorded owner decision, or not fixed
+# with a stated reason. I read the c5461a0 script diff for F1, F2, F3, F7: the code does what fixes-r2 says.
+#
+# ---- Findings of this pass, most severe first (none is a silent-wrong-answer finding; none fails an AC/TC)
+# 1. LOW-MEDIUM, introduced by c5461a0 (the F2 fix; no cold pass has read it). scripts/brief.py:364-374
+#    counted() drops a gate2-cold*.txt that does not contain HEAD's first 7 hex digits, and :400-446 then
+#    picks that round again and, because the cold file is "not taken", asks for the bug pass and names the
+#    existing file as its output. Scenario, live at HEAD cd9d3c0 (brief output above): gate2-cold-r2.txt
+#    names 1ef0479, the fix phase committed c5461a0 and cd9d3c0 after it, so `brief.py gate2 CC-147`
+#    says "First the gate2-cold agent ... evidence/cc-147/gate2-cold-r2.txt". A host that follows the
+#    brief runs a third cold pass, past run-slice.md:95 ("Stop after one re-run"), and overwrites a
+#    committed transcript, against run-slice.md:168-169 ("The caller edits neither afterward"). It is
+#    reached whenever any commit lands between a round's cold pass and its invariants pass (here: the
+#    second fix phase ran in between). After this file exists the brief moves to round r3 and asks for
+#    gate2-cold-r3.txt and gate2-r3.txt, which closure.py's cap of 4 would reject. Recommended follow-up
+#    ticket (a brief.py change now would be non-trivial code after the last Gate 2 the cap allows): count
+#    a cold file as done when it names any commit in base..HEAD, or when the round's fixes file exists,
+#    and never name an existing committed file as an output.
+# 2. LOW. The ticket's recorded AC4 owner decision is stale. Jira pre-flight comment 2026-11-29T13:54:
+#    "(owner) AC4: every host's own Jira connector is disconnected (Claude Code: Atlassian Rovo and the
+#    atlassian plugin; ...)". The repo now says Claude Code's two connectors sign in as the agent account
+#    (docs/playbooks/run-slice.md:158; closure AC4 observed; owner report in fixes.txt:26-35 and
+#    ac4-hosts.txt). AC4 accepts either state, so the row stands, but a fresh context rebuilding from
+#    jira_fetch reads the superseded decision. Record the owner's updated AC4 facts on CC-147 at close.
+#    Consistent with this session: the Atlassian Rovo and atlassian-plugin read tools are offered, their
+#    Jira write tools are absent (.claude/settings.json:65-81 denies them). Their Confluence/Compass write
+#    tools are offered; not Jira, outside AC4. None was called.
+# 3. INFO. A comment on CC-147 by the agent account, 2026-11-29T16:12, reads "who told you that I can't
+#    post comments?" with no PR or evidence link (CLAUDE.md:108). Who wrote it is not knowable from the
+#    repo. It does not affect AC3 (only the owner's account approves). The owner may want to remove it.
+# 4. INFO. Browser tools (mcp__claude-in-chrome__*, mcp__playwright__*) are offered in this session, are
+#    not in the host table and are not denied; out of scope for CC-147 by owner decision (fixes-r2.txt:15).
+#    fixes-r2.txt:65-67 asks for a follow-up ticket; none is cited.
+# 5. INFO. Doc lines 1820/1820, no headroom; any doc fix for 2 must delete a line elsewhere.
+#
+# ---- DOC_PATTERNS contradictions (all 21 files of check_budgets.DOC_PATTERNS read, 1820 lines).
+# docs/ARCHITECTURE.md is not in DOC_PATTERNS; read for this pass anyway: no contradiction with them.
+# Introduced by this branch: none. The changed lines (CLAUDE.md:103-104 agent pair; run-slice.md:16
+# trust step, :47-50 approval = row + owner's Approved: comment, :158 host row, :178-179 settings sentence)
+# were checked against every other file: no other prescriptive file names the Jira credentials, the
+# connectors or the approval comment; 00-guardrails.mdc:71-72 ("approval and amendment rows" in the
+# closure file) still holds, since the row remains and the comment lives in Jira, the status source.
+# Pre-existing (not from this diff):
+#  C7 (ticket CC-153) geography minimum: docs/requirements.md:24 and docs/ask-path.md:121 "one county or
+#     place by number, the state" vs CLAUDE.md:63-66 and .cursor/rules/40-census-domain.mdc:55 "one county
+#     by number" (place omitted).
+#  C8 (deferred to phase 2 by the owner) LangGraph: CLAUDE.md:144-145 "LangGraph only where durable
+#     checkpointing ... genuinely require it" vs .claude/DESIGN.md:50 and .cursor/rules/10-api-python.mdc:19
+#     "No LangGraph" (DESIGN.md:165-168 "Revisit LangGraph only when ..." softens it).
+#  C9 (ticket CC-153) definition of done: CLAUDE.md:14-21 and .cursor/rules/00-guardrails.mdc:44-48
+#     ("make demo"; "Done means a user got an answer") vs docs/playbooks/run-slice.md:111-112 (a merge
+#     touching no api/src, evals/ or run-harness file owes no post-merge E2E), which this ticket relies on.
+#  Not counted (scope, not contradiction): 00-guardrails.mdc:81 "Stop and ask" vs run-slice.md:11 "Run the
+#     steps it prescribes ... without asking; ask only the owner's decisions".
+#
+# Verdict: Ready - ship it with follow-ups. A Jira-using agent now leaves its own name in the ticket
+# history, and no phase starts on criteria another account edited or the owner did not approve in Jira.
+# Every machine exits 0, closure --pre-merge is OK with all ten rows PASS at c5461a0 (HEAD adds evidence
+# only), and every cold-pass finding of both rounds is fixed, owner-accepted, or not fixed with a reason.
+# Follow-ups (none silent-wrong-answer): 1 the gate2 brief's round logic after a fix commit (new ticket);
+# 2 record the updated AC4 owner facts on CC-147 at close; 4 the browser-tools ticket; C7/C9 are CC-153.
+# Still owed before Done (not readiness): PR, owner merge, closure check without --pre-merge.

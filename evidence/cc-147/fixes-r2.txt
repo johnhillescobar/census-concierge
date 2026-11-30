@@ -1,0 +1,149 @@
+CC-147 second FIX phase (run-slice.md section 5) - Gate 2 round-2 findings F1-F8, fixes, tests, mutations
+date 2026-11-29; host Claude Code, a delegated general-purpose subagent
+branch feat/cc-147-agent-jira-account; start HEAD e4eb615a434a9153f5a4bc5490ca7ddb0343b3fd
+answers evidence/cc-147/gate2-cold-r2.txt (cold re-review of 3fcf438..1ef0479)
+commits:
+  7440197 evidence(CC-147): gate2-cold-r2.txt committed unchanged
+  c5461a0 fix(CC-147): the fixes and their tests (tested head for every row below)
+Rules kept: no api/src change; no new re.* call (check_invariants regex delta +0); tests fake the
+Jira HTTP layer; no Jira write; no Jira comment; no connector/MCP tool used; live commands only
+read; jira_gate_line --apply not run live; no .env opened.
+
+== Owner decisions that stand (relayed by the coordinator)
+- Round-1 #2: the owner's pair stays in the local, git-ignored .env (accepted). Not changed.
+- Round-1 #4(c): a later "Not approved" comment is not read. Not changed.
+- Browser tools (claude-in-chrome, playwright) are out of scope for CC-147.
+- Docs at 1820/1820: every doc line here is changed in place; no budget raised or weakened.
+
+== Findings -> outcome (file:line at c5461a0)
+F1 MEDIUM FIXED. scripts/jira_gate_line.py:583 not_the_owner: --apply asks /myself once, with the
+          owner's pair, before it reads any ticket, and stops ("nothing written", exit 2) unless the
+          reply's accountId is JIRA_OWNER_ACCOUNT_ID; an unset owner id or an unreadable /myself
+          stops too. Called at :635, after the local stops (FAILED, APPLYING), before the loop.
+          Tests api/tests/test_jira_gate_line.py:2313 [another-account|no-account-id|no-owner-id]
+          (0 writes; /myself at most, once). The fake Jira now answers /myself (signed_in) and an
+          autouse fixture sets JIRA_OWNER_ACCOUNT_ID.
+F2 LOW    FIXED. scripts/brief.py:364 counted(): a gate2-cold*.txt counts as written only when it
+          is non-empty and names HEAD (its first 7 hex digits; git_head() at :356); otherwise the
+          gate2 brief asks for the bug pass again. main uses it at :554. Test
+          api/tests/test_brief.py:1087 [empty|another-head|this-head].
+          NOTE for the coordinator: at HEAD the live gate2 brief now asks for the cold pass again
+          at evidence/cc-147/gate2-cold-r2.txt (that file names 1ef0479). Section 5 says stop
+          after one re-run; the next step (invariants pass only, or a new cold pass) is the
+          coordinator's or owner's call. A re-run as briefed would overwrite the committed r2 file.
+F3 LOW    FIXED. scripts/jira_fetch.py:438 signed_in_problems: a /myself reply with no accountId
+          (or not an object) is a problem, "who signs in cannot be checked", as an unset owner id
+          is; whoami prints "?" and exits 1 (:452 no longer crashes on a list). Test
+          api/tests/test_jira_fetch.py:297 [empty|name|null|list].
+F4 LOW    (a) FIXED. scripts/brief.py:243 _first_text / :271 opening: the approval is read from
+          the first non-blank block that is a paragraph or heading, or the first such inside a
+          list; struck text left out; any other block with text first (a quote, a panel) still
+          approves nothing. :280 misplaced_approval + :533: when an owner comment holds
+          "Approved:" but not there, the stop says so. Tests api/tests/test_brief.py:1057
+          [empty-paragraph-first|blank-paragraph-first|a-heading|a-bullet], :1064; the existing
+          [a-quote] and [struck-through] cases still pass.
+          (b) NOT FIXED (coordinator: contrived). A status lozenge, emoji or mention before
+          " Approved:" in the first paragraph still counts; non-text inline nodes are dropped.
+F5 LOW    FIXED (doc correction, no behaviour to mutate). docs/ARCHITECTURE.md:31 and the
+          scripts/jira_fetch.py docstring (:15-17): the agent pair everywhere except
+          jira_gate_line.py --apply, which uses the owner's pair. ARCHITECTURE.md is not a counted
+          prescriptive doc; the line was changed in place.
+F6 LOW    FIXED. api/tests/test_process.py:704-710: each host cell, with the clause "`whoami`
+          prints the agent account" taken out, must state the connector's own status ("in as the
+          agent account", "not signed in", "disconnected", "disabled") and must not say "as the
+          owner" or "owner's account". The table is unchanged and passes.
+F7 LOW    FIXED. scripts/jira_fetch.py:109 is_description (fieldId, else field) is the one
+          definition; scripts/brief.py:210 and scripts/jira_gate_line.py:536 import it (no new
+          module). jira_gate_line keeps refusing a history item that is not an object (:532), as
+          its fieldId read did before. Test api/tests/test_jira_gate_line.py:2343 (a history whose
+          items carry field only: the write is confirmed, exit 0, no FAILED).
+F8 NIT    FIXED with F1: a missing owner pair now stops once at /myself (SystemExit from
+          _auth_header is a FAILED_REQUEST), not once per ticket. Test
+          api/tests/test_jira_gate_line.py:2326 (one request, no REFUSED line, exit 2).
+
+== Open notes (no code)
+- Browser tools: mcp__claude-in-chrome__* and mcp__playwright__* are offered in Claude Code and
+  are neither named in the host table nor denied; a signed-in browser could reach Jira as the
+  owner. Out of scope for CC-147 (coordinator); recorded here for a follow-up ticket.
+- Round-1 #2 and #4(c): owner decisions, unchanged.
+
+== Mutation check (scratchpad mutate2.py, at c5461a0). One mutation at a time: exact-string
+== replacement in one committed file, only the named test run, restore by git checkout, file
+== confirmed clean (git diff --quiet exit 0) after each. GOOD = the test failed.
+GOOD  apply-owner-check-dropped  (scripts/jira_gate_line.py; api/tests/test_jira_gate_line.py -k test_apply_signed_in_as_anyone_but_the_owner)
+      pytest exit 1: 3 failed, 430 deselected, 1 warning in 0.90s
+      FAILED api/tests/test_jira_gate_line.py::test_apply_signed_in_as_anyone_but_the_owner_reads_and_writes_nothing[another-account]
+      FAILED api/tests/test_jira_gate_line.py::test_apply_signed_in_as_anyone_but_the_owner_reads_and_writes_nothing[no-account-id]
+      FAILED api/tests/test_jira_gate_line.py::test_apply_signed_in_as_anyone_but_the_owner_reads_and_writes_nothing[no-owner-id]
+      restored, git diff --quiet scripts/jira_gate_line.py: exit 0
+GOOD  apply-owner-check-dropped  (scripts/jira_gate_line.py; api/tests/test_jira_gate_line.py -k test_apply_without_the_owners_pair_stops_once)
+      pytest exit 1: 1 failed, 432 deselected, 1 warning in 0.93s
+      FAILED api/tests/test_jira_gate_line.py::test_apply_without_the_owners_pair_stops_once_before_any_ticket
+      restored, git diff --quiet scripts/jira_gate_line.py: exit 0
+GOOD  apply-any-account-passes  (scripts/jira_gate_line.py; api/tests/test_jira_gate_line.py -k test_apply_signed_in_as_anyone_but_the_owner)
+      pytest exit 1: 1 failed, 2 passed, 430 deselected, 1 warning in 0.39s
+      FAILED api/tests/test_jira_gate_line.py::test_apply_signed_in_as_anyone_but_the_owner_reads_and_writes_nothing[another-account]
+      restored, git diff --quiet scripts/jira_gate_line.py: exit 0
+GOOD  cold-file-counted-by-name  (scripts/brief.py; api/tests/test_brief.py -k test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head)
+      pytest exit 1: 2 failed, 1 passed, 129 deselected, 1 warning in 0.39s
+      FAILED api/tests/test_brief.py::test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head[empty]
+      FAILED api/tests/test_brief.py::test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head[another-head]
+      restored, git diff --quiet scripts/brief.py: exit 0
+GOOD  myself-without-id-passes  (scripts/jira_fetch.py; api/tests/test_jira_fetch.py -k test_a_myself_reply_that_names_no_account_cannot_be_checked)
+      pytest exit 1: 4 failed, 33 deselected, 1 warning in 0.09s
+      FAILED api/tests/test_jira_fetch.py::test_a_myself_reply_that_names_no_account_cannot_be_checked[empty]
+      FAILED api/tests/test_jira_fetch.py::test_a_myself_reply_that_names_no_account_cannot_be_checked[name]
+      FAILED api/tests/test_jira_fetch.py::test_a_myself_reply_that_names_no_account_cannot_be_checked[null]
+      FAILED api/tests/test_jira_fetch.py::test_a_myself_reply_that_names_no_account_cannot_be_checked[list]
+      restored, git diff --quiet scripts/jira_fetch.py: exit 0
+GOOD  approval-read-from-the-first-block-only  (scripts/brief.py; api/tests/test_brief.py -k test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts)
+      pytest exit 1: 4 failed, 128 deselected, 1 warning in 0.22s
+      FAILED api/tests/test_brief.py::test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts[empty-paragraph-first]
+      FAILED api/tests/test_brief.py::test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts[blank-paragraph-first]
+      FAILED api/tests/test_brief.py::test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts[a-heading]
+      FAILED api/tests/test_brief.py::test_an_approval_after_a_blank_line_or_in_a_heading_or_a_list_item_counts[a-bullet]
+      restored, git diff --quiet scripts/brief.py: exit 0
+GOOD  misplaced-approval-not-named  (scripts/brief.py; api/tests/test_brief.py -k test_an_approval_the_comment_does_not_open_with_is_named_in_the_stop)
+      pytest exit 1: 1 failed, 131 deselected, 1 warning in 0.14s
+      FAILED api/tests/test_brief.py::test_an_approval_the_comment_does_not_open_with_is_named_in_the_stop
+      restored, git diff --quiet scripts/brief.py: exit 0
+GOOD  gate-line-reads-fieldId-only  (scripts/jira_gate_line.py; api/tests/test_jira_gate_line.py -k test_a_history_naming_the_description_by_field_alone)
+      pytest exit 1: 1 failed, 432 deselected, 1 warning in 0.17s
+      FAILED api/tests/test_jira_gate_line.py::test_a_history_naming_the_description_by_field_alone_still_shows_the_write
+      restored, git diff --quiet scripts/jira_gate_line.py: exit 0
+GOOD  host-cell-only-the-whoami-clause  (docs/playbooks/run-slice.md; api/tests/test_process.py -k test_the_host_table_records_each_hosts_jira_connector)
+      pytest exit 1: 1 failed, 93 deselected, 1 warning in 0.11s
+      FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_jira_connector
+      restored, git diff --quiet docs/playbooks/run-slice.md: exit 0
+GOOD  host-cell-signs-in-as-the-owner  (docs/playbooks/run-slice.md; api/tests/test_process.py -k test_the_host_table_records_each_hosts_jira_connector)
+      pytest exit 1: 1 failed, 93 deselected, 1 warning in 0.10s
+      FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_jira_connector
+      restored, git diff --quiet docs/playbooks/run-slice.md: exit 0
+BAD count: 0
+
+== Live, read-only, at c5461a0 (signed in as the agent account)
+$ uv run python scripts/jira_fetch.py whoami           -> Johndataanalytics, exit 0
+$ uv run python scripts/jira_fetch.py can-edit CC-147  -> yes, exit 0 (AC5: plan FREE, AC2 the control)
+$ uv run python scripts/brief.py preflight CC-147       -> brief printed, exit 0
+$ uv run python scripts/brief.py gate1 CC-147           -> brief printed, exit 0
+$ (dry run) brief.main() implement CC-147 in-process, jira_transition._add_comment and every
+  non-GET jira_transition._api call stubbed -> exit 0; writes that would have been sent: 0
+$ uv run python scripts/brief.py implement CC-147       -> brief printed, exit 0
+$ uv run python scripts/brief.py gate2 CC-147           -> exit 0; asks for the bug pass again at
+  evidence/cc-147/gate2-cold-r2.txt and the invariants pass at gate2-r2.txt (F2 note above)
+
+== make check recipe lines (make is not installed), at c5461a0
+$ uv run ruff check .                                   All checks passed!  exit=0
+$ uv run ruff format --check .                          318 files already formatted  exit=0
+$ uv run mypy api/src                                   Success: no issues found in 30 source files  exit=0
+$ uv run pytest -q -m "not integration"                 2471 passed, 34 skipped, 8 xfailed  exit=0
+$ uv run python scripts/check_invariants.py --base origin/main  All invariants held;
+      api/src regex call sites: 55 (base 55, delta +0)  exit=0
+$ npm --prefix web ci                                   first try EBUSY (a locked file under
+      web/node_modules); re-run exit=0
+$ npm --prefix web test                                 112 tests passed  exit=0
+$ npm --prefix web run typecheck                        exit=0
+$ uv run python scripts/generate_client.py --check      packages/client is up to date.  exit=0
+$ uv run python scripts/check_budgets.py                All budgets met (2 excepted by the owner)  exit=0
+$ uv run python scripts/check_budgets.py --structural-only   doc lines 1820 <= 1820; All budgets met.  exit=0
+$ git diff --quiet origin/main -- budgets.toml          exit=0

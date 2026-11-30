@@ -1,0 +1,1447 @@
+CC-147 Gate 2, pass 1 (cold bug pass), round 2 - transcript
+Agent: gate2-cold (.claude/agents/gate2-cold.md), running as claude-fable-5-2
+Date: 2026-11-29 (sections 1 to 7 written 23:22Z; section 8 added after them)
+
+Verdict: no blocking bug in 3fcf438..1ef0479. 1 medium, 6 low, 1 nit, all reproduced
+against fakes or a scratch copy. HEAD moved during the review (below): the two commits
+after 1ef0479 are NOT covered by this pass.
+
+--------------------------------------------------------------------------------------
+1. State recorded
+--------------------------------------------------------------------------------------
+
+Repo path     C:\Users\johnh\Dropbox\Python\census-concierge
+Branch        feat/cc-147-agent-jira-account
+HEAD at start 1ef0479a4c83a2346a7321d9da67ed0b822b1728
+Review base   3fcf4388b5f3398a6dc6a91c754219f225fda2d5
+Review head   1ef0479a4c83a2346a7321d9da67ed0b822b1728   <- the reviewed head
+git status --short at start: (empty - clean)
+
+$ git log --oneline 3fcf438..1ef0479
+1ef0479 evidence(CC-147): fix-phase transcript and closure rows re-run at c1a266c; AC5 PASS (owner, 2026-11-29)
+c1a266c docs(CC-147): host table - Cursor's Atlassian plugin is enabled, account not verified (owner, 2026-11-29)
+45a9437 fix(CC-147): Gate 2 fixes - no script acts as the agent while signed in as the owner
+e87270d evidence(CC-147): commit the two Gate 2 review transcripts the fixes answer
+
+$ git diff --stat 3fcf438 1ef0479
+ .env.example                     |   22 +-
+ api/tests/test_brief.py          |  161 +++++-
+ api/tests/test_jira_fetch.py     |   75 +++
+ api/tests/test_jira_gate_line.py |   12 +-
+ api/tests/test_process.py        |   12 +
+ docs/playbooks/run-slice.md      |    2 +-
+ evidence/cc-147/fixes.txt        |  228 ++++++++
+ evidence/cc-147/gate2-cold.txt   | 1142 ++++++++++++++++++++++++++++++++++++++
+ evidence/cc-147/gate2.txt        |  157 ++++++
+ evidence/closure/CC-147.toml     |   99 ++--
+ scripts/brief.py                 |  104 +++-
+ scripts/jira_fetch.py            |   42 +-
+ scripts/jira_gate_line.py        |   13 +-
+ scripts/jira_transition.py       |   15 +-
+ 14 files changed, 1976 insertions(+), 108 deletions(-)
+
+HEAD MOVED DURING THE REVIEW. This agent made no commit. Seen at about 23:13Z:
+
+$ git reflog -3 --date=iso
+e4eb615 HEAD@{2026-11-29 17:04:14 -0600}: commit: evidence(CC-147): AC4 PASS - every host's Jira connector is the agent account or disconnected; AC6 re-run at 40d8e1e
+40d8e1e HEAD@{2026-11-29 17:03:10 -0600}: commit: docs(CC-147): host table - Cursor's Atlassian plugin disconnected (owner, 2026-11-29)
+1ef0479 HEAD@{2026-11-29 16:51:18 -0600}: commit: evidence(CC-147): fix-phase transcript and closure rows re-run at c1a266c; AC5 PASS (owner, 2026-11-29)
+
+$ git diff --stat 1ef0479 e4eb615
+ docs/playbooks/run-slice.md   |  2 +-
+ evidence/cc-147/ac4-hosts.txt | 53 +++++++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-147.toml  | 15 +++++++-----
+ 3 files changed, 63 insertions(+), 7 deletions(-)
+
+HEAD at end   e4eb615a434a9153f5a4bc5490ca7ddb0343b3fd
+git status --short at end, before this file was written: (empty - clean)
+
+What that means for this transcript:
+- The review is of 3fcf438..1ef0479, as asked. 40d8e1e and e4eb615 are not reviewed. Their
+  only non-evidence change is one cell of the host table (docs/playbooks/run-slice.md:158,
+  the Cursor cell); it is quoted under finding 6 because it bears on it.
+- Every reproduction below ran on a scratch copy made with `git archive 1ef0479`, so it is
+  pinned to the reviewed head. The base copy is `git archive 3fcf438`.
+- The pytest and ruff runs ran in the repo's working tree, which was 1ef0479 or e4eb615
+  depending on the minute. The files they read are the same at both except run-slice.md:158:
+  scripts/brief.py, scripts/jira_fetch.py, scripts/jira_gate_line.py,
+  scripts/jira_transition.py, api/tests/test_process.py, docs/ARCHITECTURE.md,
+  .claude/settings.json and .env.example were each checked with
+  `git diff --quiet 1ef0479 HEAD -- <file>`: all "same at HEAD".
+
+--------------------------------------------------------------------------------------
+2. Scope, method, limits
+--------------------------------------------------------------------------------------
+
+Read before the findings were written: CLAUDE.md (the file on disk), section 4 and section
+5 of docs/playbooks/run-slice.md, docs/process-evidence.md (matrix), the code part of the
+diff (scripts/, api/tests/, .env.example, docs/playbooks/run-slice.md), the four scripts
+and scripts/closure.py in full or in the parts they call, .claude/settings.json,
+.claude/hooks/gate2.py, .claude/agents/gate2-cold.md, docs/ARCHITECTURE.md lines 10-40.
+
+NOT read before the findings were written: the slice plan, the ticket, the caller's
+explanation, and every file under evidence/ for this ticket, including the four evidence
+files in the diff range (fixes.txt, gate2-cold.txt, gate2.txt, closure/CC-147.toml). Only
+their names and line counts were seen, in the --stat above. Section 8 says what was looked
+at afterwards.
+
+No live system was used. Every Jira call in the reproductions goes to a fake installed over
+urllib.request.urlopen, on the host jira.invalid, with made-up credentials; the fake raises
+if a request names another host. Nothing was written to Jira or anywhere outside the repo
+and the scratchpad. No product or test file was changed, nothing was committed or pushed,
+and no approval file was created (finding 1 calls the write loop directly so that none is
+needed).
+
+Limits, each a thing this pass did not establish:
+- The host table's dated claims (which account the Claude Code connectors sign in as, that
+  `whoami` prints the agent account on each host) need a live call. Not made. They stand as
+  the owner's statements, unverified by this pass.
+- Whether Jira Cloud ever sends a changelog item without `fieldId`, or a comment with an
+  empty first paragraph, was not observed against Jira; the fakes produce those shapes.
+- mypy is not part of the gate for scripts/ (Makefile:89 checks api/src only). A run with
+  the project's settings over the four changed scripts reports 26 errors in 7 files, most
+  of them no-any-return and type-arg; the two on lines this diff changed (brief.py:215, 245)
+  are a list narrowing mypy cannot follow, not a runtime fault.
+- The copy of CLAUDE.md this session was started with differs from the file on disk in the
+  Jira section (it names ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN). The file on disk was
+  used.
+
+--------------------------------------------------------------------------------------
+3. Adversarial matrix (docs/process-evidence.md)
+--------------------------------------------------------------------------------------
+
+All four rows are about retrieval ranking. The diff touches no retrieval, index, eval or
+api/src file, so none applies as written. The nearest equivalent of each was tried:
+
+| Row | Applies | What was tried |
+| Identical inputs ranked by float noise | no (no embedding, no ranking) | the tie it stands for: two description edits at the same instant by different accounts. The later one in Jira's list wins (explore output, "same instant"). Deterministic for a given reply; not a finding. |
+| A family returned by one member | no | nothing equivalent in this diff |
+| A ranking change measured on the tuning set alone | no (no metric is claimed by the code diff) | nothing to measure |
+| "Expect the largest jump" checked against the number | no | the one place an expectation could stand in for a check: each claim in the changed prose was checked against the code (finding 5; section 5) |
+
+CLAUDE.md's trap "a fake that returns the same answer for any input tests nothing" was
+applied to the new tests: the /myself fakes answer one fixed account whatever pair signs
+the request, so no test ties the account that is checked to the pair that then writes. The
+code gives no way for the two to differ (signed_in_problems and the write both read the
+agent pair), so this is recorded here and not as a finding.
+
+--------------------------------------------------------------------------------------
+4. Findings, most severe first
+--------------------------------------------------------------------------------------
+
+Severity: high = a wrong write or a gate that passes when it must not, on a likely path;
+medium = the same on an unlikely path, or a silent mis-attribution; low = fail-closed
+defect, stale claim or weak test; nit = cosmetic.
+
+F1  MEDIUM  jira_gate_line.py --apply never asks Jira whose pair it signs in with
+    scripts/jira_gate_line.py:667-678 (_jira: always owner=True), :698-699
+    scripts/jira_transition.py:55 (the signed-in check is skipped when owner=True)
+    scripts/jira_fetch.py:77-83 (the pair is chosen by variable name alone)
+
+    This diff makes every write as the agent ask /myself first and refuse when the account
+    is JIRA_OWNER_ACCOUNT_ID. The owner path it adds has no counterpart: --apply reads and
+    writes with ATLASSIAN_EMAIL / ATLASSIAN_API_TOKEN and never asks /myself, so nothing
+    shows that pair is JIRA_OWNER_ACCOUNT_ID's, and the docstring's "its edits must read as
+    the owner's" (jira_gate_line.py:668-669) is asserted, not checked.
+
+    Failure, case A2: the two variables hold another account's pair (the agent's token
+    pasted into both pairs, a stale shell export, a shared token). --apply rewrites the
+    description of every approved ticket as that account, prints "written" and exits 0.
+    From then on scripts/brief.py stops every phase on each of those tickets ("the
+    description was last edited by The Agent, not the owner's account") until the owner
+    edits each description by hand. The write itself gives no sign.
+
+    Case A1, the design working as written: with the owner's pair in .env, whoever runs
+    --apply on an approved folder edits descriptions as the owner, and brief.py then takes
+    those edits for the owner's own. The script does not check who runs it. In Claude Code
+    the command is not on the allow list in .claude/settings.json, so by default it asks
+    first; nothing in the repo does the same for the other hosts. Recorded as the cost of
+    that design.
+
+    One /myself call with the owner pair before the first read, refused unless it answers
+    JIRA_OWNER_ACCOUNT_ID, would close A2.
+
+    Reproduced (fake Jira; the write loop called with jg._jira, no approval file):
+    $ python repro_apply_identity.py
+=== A1  ATLASSIAN_EMAIL/ATLASSIAN_API_TOKEN hold the owner's pair; whoever runs it writes as the owner, unasked
+written  CC-1  IDs unchanged: AC1, AC2, TC1
+1 written, 0 refused
+write loop exit 0
+writes: [('PUT', '/rest/api/3/issue/CC-1', 'The Owner')]
+reads signed by: ['The Owner']
+/myself asked: False
+Jira's history: description last edited by The Owner (owner-id)
+brief.who_edited(..., owner='owner-id') -> no stop
+
+=== A2  ATLASSIAN_EMAIL/ATLASSIAN_API_TOKEN hold a pair that is NOT the owner's (here: the agent's)
+written  CC-1  IDs unchanged: AC1, AC2, TC1
+1 written, 0 refused
+write loop exit 0
+writes: [('PUT', '/rest/api/3/issue/CC-1', 'The Agent')]
+reads signed by: ['The Agent']
+/myself asked: False
+Jira's history: description last edited by The Agent (agent-id)
+brief.who_edited(..., owner='owner-id') -> ["the description was last edited by The Agent, not the owner's account"]
+
+F2  LOW  brief.py gate2: a bug-pass file that merely exists switches the cold pass off
+    scripts/brief.py:340-344 (cold_done), :384-389 (the sentence it prints)
+
+    The round is now the first one with no gate2{suffix}.txt, and when gate2-cold{suffix}.txt
+    is in the folder the brief says "The bug pass is done (...); do not run it again." Only
+    the name is looked at. A file of 0 bytes, an interrupted transcript and a transcript
+    whose reviewed head is not HEAD all count. At the base a lone gate2-cold file moved both
+    passes to the next round, so a fresh cold pass was asked for; that is what the removed
+    test case {"gate2-cold.txt"} pinned (api/tests/test_brief.py:297 at the base).
+
+    Failure: a round's cold pass is written at head X, commits land, and `brief.py gate2`
+    is run again from a fresh context. It sends only the invariants pass, on a head the bug
+    pass never read, and the round's two transcripts name different heads. Nothing in
+    brief.py or closure.gate2_transcripts reads the head a transcript names.
+
+    This is the state of this very round: this file names 1ef0479 and HEAD is e4eb615
+    (section 1). Once this file exists, and while gate2-r2.txt does not, the brief calls
+    the bug pass done whatever HEAD is by then. The two later commits change one table
+    cell and evidence files, so little rides on it this time.
+
+    Reproduced (brief.main on a scratch tree, fake Jira):
+    $ python repro_rest.py        (case B)
+=== B  brief.py gate2: a bug-pass file that merely exists ends the bug pass
+no gate2 file yet: exit 0
+    First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-9/gate2-cold.txt.
+    Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings.
+an EMPTY gate2-cold.txt (0 bytes): exit 0
+    The bug pass is done (evidence/cc-9/gate2-cold.txt exists); do not run it again.
+    Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings.
+gate2-cold.txt naming another head: exit 0
+    The bug pass is done (evidence/cc-9/gate2-cold.txt exists); do not run it again.
+    Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings.
+
+F3  LOW  a /myself reply with no accountId reads as "not the owner"
+    scripts/jira_fetch.py:429-430 (signed_in_problems), :441-446 (whoami)
+
+    `me.get("accountId") == owner` is False when the reply has no accountId, so
+    signed_in_problems returns no problem, whoami prints "?" and exits 0, and a write goes
+    out. The same function refuses when JIRA_OWNER_ACCOUNT_ID is unset because "who signs
+    in cannot be checked"; a reply that does not say who signed in is that same case and
+    is let through. jira_fetch._api returns {} for a 200 with an empty body
+    (jira_fetch.py:98), so the shape is reachable from a proxy or sign-on page that answers
+    200. A reply that is a list raises AttributeError: a traceback, but nothing is sent.
+
+    Failure: behind such a reply every guard this diff adds passes without knowing the
+    account. Unlikely against Jira itself, which answers 401 without a valid pair.
+
+    Reproduced:
+    $ python repro_rest.py        (case C)
+=== C  /myself with no accountId: whoami exits 0 and a write goes out
+/myself -> {}: whoami exit 0, printed '?', stderr ''; _add_comment -> None, writes sent: [('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+/myself -> {"displayName": "x"}: whoami exit 0, printed 'x', stderr ''; _add_comment -> None, writes sent: [('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+for comparison, JIRA_OWNER_ACCOUNT_ID unset: ['JIRA_OWNER_ACCOUNT_ID is not set in .env: who signs in cannot be checked']
+
+F4  LOW  which owner comments count as the approval: a real one can now be missed, and
+    one shape that should not count still does
+    scripts/brief.py:233-249 (opening), :266; the stop message at :466-472
+
+    (a) The approval is now read from the comment's first block, and only when that block
+    is a paragraph. A comment whose first paragraph is empty (Enter pressed before typing),
+    or whose "Approved: ..." is a heading or a bullet, counted at the base and does not
+    count at the head. The stop message says only that no comment beginning "Approved:"
+    follows the last edit; the owner, looking at a comment that visibly begins "Approved:",
+    is not told what is wrong with it. Fail-closed: it costs a round trip, and the stopped
+    implement brief posts a Blocked comment on the ticket.
+
+    (b) Inline nodes that are not text are dropped before the prefix is tested, so a first
+    paragraph of a red status lozenge "NOT" followed by " Approved: see below" (or an emoji
+    or a mention first) is an approval, at the head as at the base. The docstring's "a
+    retracted line approves nothing" (brief.py:234-235) holds for strike marks only.
+    Contrived; recorded because the function's stated purpose is to refuse such comments.
+
+    Reproduced, base against head:
+    $ REVIEW_TREE=<scratch>/base python repro_opening.py; REVIEW_TREE=<scratch>/head python repro_opening.py
+tree: <scratch>/base
+  plain 'Approved: as written.'                        -> True
+  an empty first paragraph, then the approval          -> True
+  a first paragraph of one space, then the approval    -> True
+  a heading 'Approved: as written.'                    -> True
+  a bullet 'Approved: as written.'                     -> True
+  a red status lozenge NOT, then ' Approved: ...'      -> True
+  a quote of the agent, then 'No.'                     -> True
+  struck through                                       -> True
+tree: <scratch>/head
+  plain 'Approved: as written.'                        -> True
+  an empty first paragraph, then the approval          -> False
+  a first paragraph of one space, then the approval    -> False
+  a heading 'Approved: as written.'                    -> False
+  a bullet 'Approved: as written.'                     -> False
+  a red status lozenge NOT, then ' Approved: ...'      -> True
+  a quote of the agent, then 'No.'                     -> False
+  struck through                                       -> False
+
+F5  LOW  two statements that every Jira script signs in as the agent account are now false
+    docs/ARCHITECTURE.md:31   "Every Jira script signs in as the agent account"
+    scripts/jira_fetch.py:15-16   "(every repo Jira script signs in as it)"
+
+    Since 45a9437, jira_gate_line.py --apply signs in with ATLASSIAN_EMAIL and
+    ATLASSIAN_API_TOKEN (jira_gate_line.py:667-678). The same commit corrected .env.example
+    and the jira_gate_line docstring and left these two, one of them in a file it edits.
+    CLAUDE.md: docs/ARCHITECTURE.md "describes the system as it is. If you change the
+    shape, update it in the same commit." (ARCHITECTURE.md does not list jira_gate_line.py
+    at all; that omission is older than this diff.)
+
+    Reproduced:
+    $ git show 1ef0479:docs/ARCHITECTURE.md | sed -n '30,31p'
+    scripts/jira_fetch.py        read-only Jira; --md adds the last comments (.env, or the main checkout's);
+                                 whoami, can-edit. Every Jira script signs in as the agent account
+    $ git show 1ef0479:scripts/jira_fetch.py | sed -n '15,16p'
+      Requires the agent account's ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN in `.env`
+      (every repo Jira script signs in as it); JIRA_OWNER_ACCOUNT_ID names the owner's account.
+    $ git show 1ef0479:scripts/jira_gate_line.py | sed -n '670,671p'
+        if not path.startswith(TEXT_API):
+            return jira_transition._api(method, path, body, owner=True)
+    $ git diff --stat 3fcf438 1ef0479 -- docs/ARCHITECTURE.md
+    (empty: not changed in the range)
+
+F6  LOW  the new wording check on the host table passes on the claim its comment rejects
+    api/tests/test_process.py:704-708
+
+    Each host's cell must hold one of "agent account", "owner's account", "none
+    configured", "not verified". The comment says a cell that says only "disconnected" is
+    the claim two sessions contradicted. But the Cursor and Codex cells both carry the
+    clause "`whoami` prints the agent account", which is about the scripts (the row's label
+    already says it), not about the connector. That clause alone satisfies the check: the
+    Codex cell, whose connector statement is "not signed in", passes only through it, and
+    so would "disconnected (owner, 2026-11-29); `whoami` prints the agent account" and
+    "signs in as the owner; `whoami` prints the agent account".
+
+    CLAUDE.md, Do not: "Assert on prompt wording or LLM prose. Those tests break on edits
+    and survive regressions." This is that pattern on a doc table, and it survives the
+    regression it names.
+
+    Outside the reviewed range, for the reader: 40d8e1e changed the Cursor cell to
+    "Atlassian plugin disabled in Cursor settings (disconnected, 2026-11-29); `whoami`
+    prints the agent account". That is the "disconnected" claim, and it passes this check
+    through the whoami clause.
+
+    Reproduced (the test's own lines and helpers, on copies of the reviewed head's row):
+    $ python repro_host_row.py
+reviewed head, cell by cell, and which of the four phrases each holds:
+  Claude Code: ['agent account']  <- Atlassian Rovo and the `atlassian` plugin sign in as the agent account (owner, 2026-11-29); `.c
+  Cursor: ['agent account', 'not verified']  <- Atlassian plugin enabled in Cursor's settings, account not verified; `whoami` prints the agent
+  Codex: ['agent account']  <- Codex: GitKraken's Jira not signed in; `whoami` prints the agent account (owner, 2026-11-29)
+as committed: passes
+Claude Code cell says only 'disconnected (owner, 2026-11-29)': FAILS on: disconnected (owner, 2026-11-29)
+Claude Code cell says 'disconnected (owner, 2026-11-29); `whoami` prints the agent account': passes
+Claude Code cell says 'signs in as the owner; `whoami` prints the agent account': passes
+
+F7  LOW  brief.py and jira_gate_line.py now disagree on what a description change is
+    scripts/brief.py:195-197 (is_description: fieldId, else field)
+    scripts/jira_gate_line.py:534 (_description_changes: fieldId only)
+
+    The diff teaches brief.py to count a changelog item named by `field` alone and adds a
+    test for that shape. jira_gate_line.py reads the same changelog and still needs
+    `fieldId`. On such a changelog --apply sends its PUT, cannot find its own write in the
+    history, prints FAILED and leaves DIR/FAILED behind; before the write, `earlier` misses
+    any field-only edit. It fails closed, but after the write is made. If the shape cannot
+    occur, the new branch in brief.py is dead; if it can, the two readers should agree.
+
+    Reproduced:
+    $ python repro_field_only.py
+written  CC-1  IDs unchanged: AC1
+1 written, 0 refused
+items carry fieldId (control): exit 0; PUT sent: 1; stderr:
+   brief.who_edited sees the write: ('owner-id', 'The Owner')
+items carry field only: exit 1; PUT sent: 1; stderr: FAILED   CC-1: the history does not show this write, so an overlapping edit cannot be ruled out; check the ticket and its History in Jira against C:\U
+   brief.who_edited sees the write: ('owner-id', 'The Owner')
+
+F8  NIT  --apply without the owner pair refuses ticket by ticket instead of stopping once
+    scripts/jira_fetch.py:79-81 (sys.exit(2)); scripts/jira_gate_line.py:131 (SystemExit is
+    a FAILED_REQUEST), :627-630
+
+    With ATLASSIAN_EMAIL or ATLASSIAN_API_TOKEN missing, each ticket prints "Missing ... in
+    .env" and "REFUSED CC-N the request to Jira failed (SystemExit: 2)", and the run ends
+    "0 written, N refused", exit 1. Nothing is sent. One check before the loop would say it
+    once.
+
+    Reproduced:
+    $ python repro_rest.py        (case E)
+=== E  control: --apply with no owner pair writes nothing; --dry-run needs the agent pair
+REFUSED  CC-1  the request to Jira failed (SystemExit: 2)
+0 written, 1 refused
+write loop exit 1; requests sent: []; stderr: Missing ATLASSIAN_EMAIL or ATLASSIAN_API_TOKEN in .env (token: https://id.atlassian.com/ma
+
+--------------------------------------------------------------------------------------
+5. Checked, nothing found
+--------------------------------------------------------------------------------------
+
+- A write as the agent while signed in as the owner: jira_transition.py run end to end as
+  a command (--comment, --transition), the agent pair holding the owner's credentials.
+  Refused before any write, exit 1. Nothing.
+  $ python repro_rest.py        (case D)
+=== D  control: jira_transition.py end to end, the agent pair holding the owner's credentials
+['--comment', 'Approved: as written.']: exit ('exit', 1); writes sent: []; stderr: Refused POST /issue/CC-9/comment: the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; ATLASSIAN
+['--transition', 'In Progress']: exit ('exit', 1); writes sent: []; stderr: Refused POST /issue/CC-9/transitions: the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; ATLAS
+- brief.main stops on the signed-in check before it reads the ticket and posts nothing
+  (scripts/brief.py:442-447; read, and pinned by the new parametrized test). Nothing.
+- description_editor / who_edited over owner-then-agent, agent-then-owner, field-only,
+  fieldId-only, a custom field named "description", author null, an unreadable time, the
+  same instant in both orders, newest-first order: each stops or passes as its docstring
+  says (explore output, section 7). Nothing.
+- owner_approved over author / updateAuthor / created shapes, including updateAuthor {} and
+  the -0600 and Z time forms (explore output). Nothing.
+- brief('gate2') over ten combinations of files already in the folder never names an
+  existing file as its output (explore output). Nothing beyond F2.
+- The deny loop added to the host-table test (api/tests/test_process.py:709-715) pins 3 of
+  7 tools per Atlassian server and any one GitKraken tool; removing a comment tool or
+  executeWrite leaves it passing (repro_deny_test output, section 7). The exact set is
+  pinned by test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  (test_process.py:670-672), so nothing is lost. Nothing.
+- .claude/settings.json's deny list against the run-slice.md cell that cites it: all 16
+  names are write tools of the three servers. The tool list this session was given is
+  consistent with it (none of the 16 is offered; the read tools are). Nothing.
+- .env.example's "Only scripts/jira_gate_line.py --apply ... reads it; no other repo
+  script does": `git grep ATLASSIAN_EMAIL 1ef0479` finds the name only in
+  scripts/jira_fetch.py:69 (OWNER_PAIR), the jira_gate_line docstring, .env.example and two
+  tests; owner=True is passed only at jira_gate_line.py:671 and :674. True. Nothing.
+- Secrets in the code diff: none. _auth_header prints variable names and the token page's
+  URL, never a value; the tests use made-up pairs. Nothing.
+- Tests reaching Jira or reading this machine's .env: the four test files pass with every
+  ATLASSIAN_* and JIRA_* variable unset and again with junk values (section 6). Nothing.
+
+--------------------------------------------------------------------------------------
+6. Commands run in the repo (read-only; pytest with -p no:cacheprovider)
+--------------------------------------------------------------------------------------
+
+$ uv run pytest -p no:cacheprovider -q api/tests/test_brief.py api/tests/test_jira_fetch.py api/tests/test_jira_gate_line.py api/tests/test_process.py
+679 passed, 1 warning in 31.51s
+
+$ env -u JIRA_OWNER_ACCOUNT_ID -u ATLASSIAN_EMAIL -u ATLASSIAN_API_TOKEN -u ATLASSIAN_AGENT_EMAIL -u ATLASSIAN_AGENT_API_TOKEN -u ATLASSIAN_SITE uv run pytest -p no:cacheprovider -q api/tests/test_brief.py api/tests/test_jira_fetch.py api/tests/test_jira_gate_line.py api/tests/test_closure_gate.py
+789 passed, 1 warning in 209.67s (0:03:29)
+
+$ JIRA_OWNER_ACCOUNT_ID=junk-owner ATLASSIAN_EMAIL=junk@example.invalid ATLASSIAN_API_TOKEN=junk ATLASSIAN_AGENT_EMAIL=junk2@example.invalid ATLASSIAN_AGENT_API_TOKEN=junk2 ATLASSIAN_SITE=jira.invalid uv run pytest -p no:cacheprovider -q (the same four files)
+789 passed, 1 warning in 213.98s (0:03:33)
+
+(the one warning in each run is pytest-asyncio's event_loop_policy deprecation)
+
+$ uv run ruff check <the 4 scripts and 4 test files in the diff>
+All checks passed!
+$ uv run ruff format --check <the same 8 files>
+8 files already formatted
+
+Scratch copy of the head, three of those test files, conftest left out:
+$ python -m pytest -p no:cacheprovider --noconftest -q api/tests/test_jira_fetch.py api/tests/test_brief.py api/tests/test_jira_gate_line.py
+2 failed, 583 passed in 28.96s
+(the two failures are test_brief tests that need a git repository and the doc-budget files,
+which a `git archive` of four directories does not have; not findings)
+
+Runtime: Python 3.12.12 (.venv), uv 0.9.28, Windows 11, Git Bash.
+
+--------------------------------------------------------------------------------------
+7. Exploration output (shapes tried; fake Jira; the head's scripts)
+--------------------------------------------------------------------------------------
+
+$ python explore.py
+=== signed_in_problems / whoami / a write, by what /myself answers (owner id set)
+/myself -> the agent                          problems=[] write=None posts=[('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+/myself -> {} (no accountId)                  problems=[] write=None posts=[('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+/myself -> accountId null                     problems=[] write=None posts=[('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+/myself -> a list                             problems="TRACEBACK AttributeError: 'list' object has no attribute 'get'" write="TRACEBACK AttributeError: 'list' object has no attribute 'g posts=[]
+/myself -> accountId with a trailing space    problems=[] write=None posts=[('POST', '/rest/api/3/issue/CC-9/comment', 'The Agent')]
+
+=== owner_approved by the shape of the owner's comment (author/editor the owner, after the edit)
+plain                                      -> True
+leading empty paragraph                    -> False
+leading empty paragraph (content [])       -> False
+heading first                              -> False
+mention then text                          -> True
+status lozenge NOT then text               -> True
+emoji :x: then text                        -> True
+struck 'Not ' then text                    -> True
+struck all                                 -> False
+struck 'Approved:' then 'Approved: x'      -> True
+underline+strike mark list                 -> False
+marks not a list (a dict)                  -> True
+marks a string                             -> True
+text not a string (number)                 -> False
+hardBreak then text                        -> True
+second line of first paragraph             -> False
+quote then paragraph                       -> False
+body a plain string                        -> True
+body None                                  -> False
+content not a list                         -> False
+first block a string                       -> False
+paragraph content a dict                   -> False
+
+=== owner_approved by the comment's author / updateAuthor / created
+as Jira sends it                           -> True
+no updateAuthor key                        -> True
+updateAuthor null                          -> True
+updateAuthor {}                            -> False
+updateAuthor the agent                     -> False
+author the agent, updateAuthor the owner   -> False
+created naive (no offset)                  -> False
+created equal to the edit                  -> False
+created -0600 offset form                  -> True
+created Z form                             -> True
+
+=== description_editor / who_edited by the changelog's shape
+never edited (creator the owner)                 -> ([], datetime.datetime(2026, 11, 29, 10, 1, tzinfo=datetime.timezone.utc))
+owner then agent                                 -> (["the description was last edited by The Agent, not the owner's account"], None)
+agent then owner                                 -> ([], datetime.datetime(2026, 11, 29, 10, 5, tzinfo=datetime.timezone.utc))
+agent edit with fieldId only                     -> (["the description was last edited by The Agent, not the owner's account"], None)
+agent edit with field only                       -> (["the description was last edited by The Agent, not the owner's account"], None)
+agent edit, field 'Description' no fieldId       -> ([], datetime.datetime(2026, 11, 29, 10, 1, tzinfo=datetime.timezone.utc))
+agent edit, fieldId '' field description         -> (["the description was last edited by The Agent, not the owner's account"], None)
+custom field NAMED description                   -> ([], datetime.datetime(2026, 11, 29, 10, 1, tzinfo=datetime.timezone.utc))
+agent edit, items a dict not a list              -> ([], datetime.datetime(2026, 11, 29, 10, 1, tzinfo=datetime.timezone.utc))
+agent edit, author null                          -> (["the description was last edited by ?, not the owner's account"], None)
+agent edit, created an int (epoch ms)            -> (["a description edit in Jira's history has no readable time: its last editor cannot be told"], None)
+same instant: owner listed first, agent second   -> (["the description was last edited by The Agent, not the owner's account"], None)
+same instant: agent listed first, owner second   -> ([], datetime.datetime(2026, 11, 29, 10, 5, tzinfo=datetime.timezone.utc))
+newest first order (agent newest, listed first)  -> (["the description was last edited by The Agent, not the owner's account"], None)
+
+=== brief('gate2') by the files already in the evidence folder
+[]                                                             -> First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and e/gate2-cold.txt. | Capture raw output to e/gate2.txt. Report the path, a verdict and the findings.
+['gate2-cold.txt']                                             -> The bug pass is done (e/gate2-cold.txt exists); do not run it again. | Capture raw output to e/gate2.txt. Report the path, a verdict and the findings.
+['gate2.txt']                                                  -> First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and e/gate2-cold-r2.txt. | Capture raw output to e/gate2-r2.txt. Report the path, a verdict and the findings.
+['gate2-cold.txt', 'gate2.txt']                                -> First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and e/gate2-cold-r2.txt. | Capture raw output to e/gate2-r2.txt. Report the path, a verdict and the findings.
+['gate2-cold-r2.txt', 'gate2-cold.txt', 'gate2.txt']           -> The bug pass is done (e/gate2-cold-r2.txt exists); do not run it again. | Capture raw output to e/gate2-r2.txt. Report the path, a verdict and the findings.
+['gate2-cold-r2.txt']                                          -> First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and e/gate2-cold.txt. | Capture raw output to e/gate2.txt. Report the path, a verdict and the findings.
+['gate2-cold-r2.txt', 'gate2.txt']                             -> The bug pass is done (e/gate2-cold-r2.txt exists); do not run it again. | Capture raw output to e/gate2-r2.txt. Report the path, a verdict and the findings.
+['gate2-cold-r2.txt', 'gate2-cold.txt']                        -> The bug pass is done (e/gate2-cold.txt exists); do not run it again. | Capture raw output to e/gate2.txt. Report the path, a verdict and the findings.
+['gate2-cold.txt', 'gate2-r2.txt', 'gate2.txt']                -> First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and e/gate2-cold-r3.txt. | Capture raw output to e/gate2-r3.txt. Report the path, a verdict and the findings.
+['gate2-cold-r3.txt', 'gate2-r2.txt', 'gate2.txt']             -> The bug pass is done (e/gate2-cold-r3.txt exists); do not run it again. | Capture raw output to e/gate2-r3.txt. Report the path, a verdict and the findings.
+
+$ python repro_deny_test.py
+as committed (16 denied tools): passes
+without mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue: passes
+without mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment: passes
+without mcp__plugin_atlassian_atlassian__executeWrite: passes
+without mcp__plugin_atlassian_atlassian__executeDestructive: passes
+without mcp__GitKraken__issues_add_comment: passes
+without mcp__claude_ai_Atlassian_Rovo__editJiraIssue: FAILS (('claude_ai_Atlassian_Rovo', 'editJiraIssue'))
+without every comment tool and both execute tools: passes
+
+--------------------------------------------------------------------------------------
+8. After the findings were written
+--------------------------------------------------------------------------------------
+
+Sections 1 to 7 were written to this file at 23:22Z with nothing under evidence/ for this
+ticket read. This section was added afterwards and changes none of them. Read after 23:22Z:
+the names in evidence/cc-147/, a pattern search over the ticket's evidence files, lines
+89-260 and 1071-1142 of evidence/cc-147/gate2-cold.txt (round 1's findings and its
+mutate.py), and the output of the closure check. Not opened: fixes.txt, gate2.txt,
+gate1.txt, preflight.txt, ac4-hosts.txt, the closure record itself (the pattern search ran
+over them and printed only its matches; the closure check read the record), the ticket,
+the slice plan.
+
+8a. Secrets in the ticket's committed evidence (e4eb615): none of the patterns below
+matches anything but example addresses.
+
+$ git grep -h -o -E <pattern> e4eb615 -- evidence/cc-147 evidence/closure/CC-147.toml | sort | uniq -c
+pattern: ATATT[0-9A-Za-z_=-]{10,}
+pattern: Authorization: Basic [A-Za-z0-9+/=]{12,}
+pattern: Basic [A-Za-z0-9+/]{24,}={0,2}
+pattern: [?&]key=[0-9a-f]{20,}
+pattern: [0-9]{6}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+pattern: [A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}
+      7 owner@example.com
+      4 agent@example.com
+      1 agent@example.invalid
+
+8b. What the gate2 brief says for this folder now, and the transcript cap (the head's
+brief.brief and closure.is_gate2_name on the folder's file names; no Jira call):
+
+files: ['ac4-hosts.txt', 'fixes.txt', 'gate1.txt', 'gate2-cold-r2.txt', 'gate2-cold.txt', 'gate2.txt', 'preflight.txt']
+counted as Gate 2 transcripts: ['gate2-cold-r2.txt', 'gate2-cold.txt', 'gate2.txt'] cap 4
+brief: The bug pass is done (evidence/cc-147/gate2-cold-r2.txt exists); do not run it again.
+brief: Capture raw output to evidence/cc-147/gate2-r2.txt. Report the path, a verdict and the findings.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge
+CLOSURE OK
+(exit 0, at e4eb615, with this file present and untracked)
+
+So F2 is live for this round: the brief calls the bug pass done on the strength of this
+file, which names 1ef0479, while HEAD is e4eb615. This file is the third counted Gate 2
+transcript; gate2-r2.txt will be the fourth, which is the cap.
+
+8c. Round 1's findings against the reviewed head, by round 1's numbers. Only what this
+pass ran or read is stated; "not re-run" means exactly that.
+
+ 1 HIGH   no check of who the scripts sign in as          fixed: section 5, case D; and its
+          scenario B (the owner id holding the agent's own id) now refuses (output below)
+ 2 MEDIUM the owner's token sits in the same .env         unchanged by this diff, and the pair
+          is now read by name by jira_gate_line.py --apply: F1 is what is left of it in the
+          scripts. A direct HTTP call with that pair is outside anything the repo checks.
+          Not re-run.
+ 3 MEDIUM a test that could no longer fail                fixed: both of round 1's mutations
+          are now killed by the test it named (output below)
+ 4 LOW    "Approved:" read off flattened text             (a) quote and (b) strike fixed (F4
+          output: False at the head). (c) an approval followed by the owner's later "Not
+          approved" comment still approves (output below); F4 covers what the fix changed
+ 5 LOW    last editor misread                             fixed: an unreadable time stops,
+          a field-only item counts (explore output). F7 is the other reader of that shape
+ 6 LOW    a local .env gap written onto the ticket        fixed by the early stop
+          (brief.py:442-447); pinned by a new test in the passing run. Not re-run by hand
+ 7 LOW    the time rule is coarser than the fingerprint   unchanged, now said in the stop
+          message (brief.py:466-472)
+ 8 LOW    the briefs do not mention the comment           the preflight brief now does
+          (brief.py:367-368)
+ 9 LOW    whoami passes with no owner id                  fixed (F3 output, last line; new whoami test)
+10 LOW    the host table's "disconnected"                 reworded at the head; F6 is what the
+          new assertion does and does not hold. Round 1's unreproduced note still describes
+          this session: mcp__claude-in-chrome__* and mcp__playwright__* tools are offered
+          here, the row says nothing about them, and nothing denies them. Not exercised.
+11 INFO   --apply signed in as the agent                  now the owner pair: F1
+12 INFO   author not an object, editor without an id      fixed (new test cases; explore
+          output, "updateAuthor {}")
+13 INFO   missing-credentials message                     the token page is named again
+          (jira_fetch.py:80)
+
+$ python recheck_r1.py <scratch>/mut        (a second copy of 1ef0479; restored afterwards)
+Refused POST /issue/CC-9/comment: the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN must be the agent account's own pair
+mutation=none: pytest exit 1; 2 failed, 122 passed in 22.30s
+    FAILED api/tests/test_brief.py::test_the_change_is_read_from_git_and_an_unknown_base_is_not_an_empty_change
+    FAILED api/tests/test_brief.py::test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_counts
+mutation=any-approval-value-approves: pytest exit 1; 8 failed, 116 passed in 12.06s
+    FAILED api/tests/test_brief.py::test_the_change_is_read_from_git_and_an_unknown_base_is_not_an_empty_change
+    FAILED api/tests/test_brief.py::test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_counts
+    FAILED api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-date]
+    FAILED api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-owner]
+    FAILED api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[no-sha]
+    FAILED api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[bad-date]
+    FAILED api/tests/test_brief.py::test_an_approval_that_is_not_whole_or_names_other_criteria_does_not_count[other-text]
+    FAILED api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback[a-list-for-the-fingerprint]
+mutation=a-list-of-fingerprints-approves: pytest exit 1; 3 failed, 121 passed in 11.87s
+    FAILED api/tests/test_brief.py::test_the_change_is_read_from_git_and_an_unknown_base_is_not_an_empty_change
+    FAILED api/tests/test_brief.py::test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_counts
+    FAILED api/tests/test_brief.py::test_an_approval_of_the_wrong_shape_stops_with_a_reason_not_a_traceback[a-list-for-the-fingerprint]
+JIRA_OWNER_ACCOUNT_ID = the agent's own id: signed_in_problems -> ["the scripts sign in as JIRA_OWNER_ACCOUNT_ID, the owner's account; ATLASSIAN_AGENT_EMAIL and ATLASSIAN_AGENT_API_TOKEN must be the agent account's own pair"]
+    a comment as the agent -> ('exit', 1); writes sent: []
+(the two failures under mutation=none are the scratch copy's own: no git repository, no
+doc-budget files. "Refused POST ..." on the first line is stderr from the last case.)
+
+an approval, then the owner's later "Not approved after all: stop." -> True
+
+--------------------------------------------------------------------------------------
+9. Helper scripts (scratchpad; reproduced here so the runs above can be repeated)
+--------------------------------------------------------------------------------------
+
+Run each from one folder, with REVIEW_TREE pointing at a `git archive` of the commit to
+test (default: ../head) and the repo's .venv Python. `<scratch>` in the outputs above is
+the scratchpad folder.
+
+  git archive 1ef0479 scripts api/tests .env.example docs/playbooks .claude budgets.toml pyproject.toml | tar -x -C <scratch>/head
+  git archive 3fcf438 scripts api/tests .env.example docs/playbooks | tar -x -C <scratch>/base
+
+----- fakejira.py -----
+"""A fake Jira at the urlopen level for the Gate 2 cold pass (CC-147, r2). No test here reaches
+a live system: urllib.request.urlopen is replaced before any script call, the site is
+jira.invalid, and every credential is a made-up string.
+
+Usage: python fakejira.py is not run directly; the repro_*.py scripts import it.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import io
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+TREE = Path(os.environ.get("REVIEW_TREE", HERE.parent / "head"))
+sys.path.insert(0, str(TREE / "scripts"))
+
+AGENT = ("agent@example.com", "agent-token", "agent-id", "The Agent")
+OWNER = ("owner@example.com", "owner-token", "owner-id", "The Owner")
+
+
+def set_env(*, agent: tuple[str, ...] = AGENT, owner: tuple[str, ...] | None = OWNER,
+            owner_id: str | None = "owner-id") -> None:
+    for name in ("ATLASSIAN_AGENT_EMAIL", "ATLASSIAN_AGENT_API_TOKEN", "ATLASSIAN_EMAIL",
+                 "ATLASSIAN_API_TOKEN", "JIRA_OWNER_ACCOUNT_ID"):
+        os.environ.pop(name, None)
+    os.environ["ATLASSIAN_SITE"] = "jira.invalid"
+    os.environ["ATLASSIAN_AGENT_EMAIL"], os.environ["ATLASSIAN_AGENT_API_TOKEN"] = agent[:2]
+    if owner:
+        os.environ["ATLASSIAN_EMAIL"], os.environ["ATLASSIAN_API_TOKEN"] = owner[:2]
+    if owner_id is not None:
+        os.environ["JIRA_OWNER_ACCOUNT_ID"] = owner_id
+
+
+def para(text: str) -> dict[str, Any]:
+    return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+
+def doc(*blocks: Any) -> dict[str, Any]:
+    return {"type": "doc", "version": 1,
+            "content": [para(b) if isinstance(b, str) else b for b in blocks]}
+
+
+def as_text(node: Any) -> str:
+    if isinstance(node, str):
+        return node
+    if not isinstance(node, dict):
+        return ""
+    if node.get("type") == "text":
+        return str(node.get("text") or "")
+    inner = "".join(as_text(c) for c in node.get("content") or [])
+    return inner + "\n" if node.get("type") == "paragraph" else inner
+
+
+class FakeJira:
+    """Issues, changelog and comments; every request is logged with the account whose pair
+    signed it. `myself` can be overridden to return an odd payload."""
+
+    def __init__(self) -> None:
+        self.people = {f"{p[0]}:{p[1]}": {"accountId": p[2], "displayName": p[3]}
+                       for p in (AGENT, OWNER)}
+        self.issues: dict[str, dict[str, Any]] = {}
+        self.history: dict[str, list[dict[str, Any]]] = {}
+        self.comments: dict[str, list[dict[str, Any]]] = {}
+        self.log: list[tuple[str, str, str]] = []
+        self.myself_override: Any = None
+        self.clock = 0
+        self.entry = 10000
+
+    def now(self) -> str:
+        self.clock += 1
+        return f"2026-11-29T10:{self.clock:02d}:00.000+0000"
+
+    def add_issue(self, key: str, description: Any, creator: tuple[str, ...] = OWNER) -> None:
+        self.issues[key] = {
+            "description": description,
+            "status": {"name": "To Do", "statusCategory": {"key": "new"}},
+            "created": self.now(),
+            "creator": {"accountId": creator[2], "displayName": creator[3]},
+            "summary": "s", "issuetype": {"name": "Story"},
+        }
+        self.history[key] = []
+        self.comments[key] = []
+
+    def edit(self, key: str, who: dict[str, Any], description: Any) -> None:
+        was = as_text(self.issues[key]["description"])
+        self.issues[key]["description"] = copy.deepcopy(description)
+        self.entry += 1
+        self.history[key].append({
+            "id": str(self.entry), "author": who, "created": self.now(),
+            "items": [{"field": "description", "fieldtype": "jira", "fieldId": "description",
+                       "from": None, "fromString": was, "to": None,
+                       "toString": as_text(description)}],
+        })
+
+    def urlopen(self, request: Any, timeout: float = 0) -> Any:
+        auth = str(request.get_header("Authorization") or "").removeprefix("Basic ")
+        pair = base64.b64decode(auth).decode() if auth else ""
+        who = self.people.get(pair)
+        method = request.get_method()
+        url = urllib.parse.urlsplit(request.full_url)
+        assert url.netloc == "jira.invalid", f"a request left the fake: {request.full_url}"
+        path = url.path + (f"?{url.query}" if url.query else "")
+        self.log.append((method, path, who["displayName"] if who else f"UNKNOWN({pair})"))
+        if who is None:
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", None,  # type: ignore[arg-type]
+                                         io.BytesIO(b"{}"))
+        body = json.loads(request.data) if request.data else None
+        return io.BytesIO(json.dumps(self.answer(method, url, who, body)).encode())
+
+    def answer(self, method: str, url: Any, who: dict[str, Any], body: Any) -> Any:
+        parts = url.path.split("/")  # '', 'rest', 'api', '3', ...
+        version, rest = parts[3], parts[4:]
+        query = urllib.parse.parse_qs(url.query)
+        if rest == ["myself"]:
+            return who if self.myself_override is None else self.myself_override
+        if rest == ["search", "jql"]:
+            return {"issues": [{"id": "1", "key": k, "fields": {}} for k in self.issues]}
+        assert rest[0] == "issue", url.path
+        key = rest[1]
+        issue = self.issues[key]
+        if len(rest) == 2 and method == "GET":
+            fields = dict(issue)
+            if version == "2":
+                fields["description"] = as_text(issue["description"])
+            asked = query.get("fields", ["*all"])[0]
+            if asked != "*all":
+                fields = {k: fields[k] for k in asked.split(",")}
+            return {"id": "1", "key": key, "fields": copy.deepcopy(fields)}
+        if len(rest) == 2 and method == "PUT":
+            self.edit(key, who, body["fields"]["description"])
+            return {}
+        if rest[2] == "changelog":
+            start = int(query.get("startAt", ["0"])[0])
+            size = int(query.get("maxResults", ["100"])[0])
+            rows = self.history[key]
+            page = rows[start:start + size]
+            return {"startAt": start, "maxResults": size, "total": len(rows),
+                    "isLast": start + len(page) >= len(rows), "values": copy.deepcopy(page)}
+        if rest[2] == "comment" and method == "GET":
+            start = int(query.get("startAt", ["0"])[0])
+            rows = self.comments[key]
+            return {"startAt": start, "total": len(rows), "comments": copy.deepcopy(rows[start:])}
+        if rest[2] == "comment" and method == "POST":
+            self.comments[key].append({"author": who, "updateAuthor": who, "created": self.now(),
+                                       "body": body["body"]})
+            return {}
+        raise AssertionError(f"unhandled {method} {url.path}")
+
+
+def install() -> FakeJira:
+    fake = FakeJira()
+    urllib.request.urlopen = fake.urlopen  # type: ignore[assignment]
+    return fake
+
+
+def run(fn: Any, *args: Any) -> Any:
+    """Call fn; a SystemExit is returned as ('exit', code) instead of ending the script."""
+    try:
+        return fn(*args)
+    except SystemExit as stop:
+        return ("exit", stop.code)
+
+----- repro_apply_identity.py -----
+"""Repro: jira_gate_line.py --apply signs in with ATLASSIAN_EMAIL / ATLASSIAN_API_TOKEN and
+never asks Jira whose pair that is. Fake Jira only (jira.invalid). No approval file is written:
+the write loop (_apply_approved, what `apply` runs once the approval is read) is called with the
+snapshots built in memory and the script's own client, jg._jira."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+import fakejira as fj
+
+import brief  # noqa: E402
+import jira_gate_line as jg  # noqa: E402
+
+CONTRACT = "Metric progression and non-regression contract\nNo observed decrease against A."
+CLEARANCE = "Mandatory AC/TC clearance before shipping\nEvery merged change owes a run."
+
+
+def stand_ins() -> None:
+    """As the repo's own test fixture does: stand-in pasted paragraphs, so the rule runs."""
+    known = {jg.fingerprint(fj.para(CONTRACT)): "metric contract",
+             jg.fingerprint(fj.para(CLEARANCE)): "AC/TC clearance"}
+    jg.PASTED = known
+    jg.SENTENCES = frozenset(jg._sentence_mark(s) for b in (CONTRACT, CLEARANCE)
+                             for s in jg._sentences(fj.para(b)))
+
+
+def case(title: str, owner_pair: tuple[str, ...]) -> None:
+    print(f"\n=== {title}")
+    fake = fj.install()
+    fj.set_env(owner=owner_pair)
+    before = fj.doc("Owned outcome", CONTRACT, "AC1. a\nAC2. b", CLEARANCE, "TC1. c")
+    fake.add_issue("CC-1", before)
+    after = jg.edit(before)[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        code = fj.run(jg._apply_approved, Path(tmp), {"CC-1": (before, after)}, {}, jg._jira)
+    print(f"write loop exit {code}")
+    print(f"writes: {[(m, p, w) for m, p, w in fake.log if m != 'GET']}")
+    print(f"reads signed by: {sorted({w for m, _, w in fake.log if m == 'GET'})}")
+    print(f"/myself asked: {any('/myself' in p for _, p, _ in fake.log)}")
+    last = fake.history["CC-1"][-1]["author"]
+    print(f"Jira's history: description last edited by {last['displayName']} ({last['accountId']})")
+    stop = brief.who_edited("CC-1", fake.issues["CC-1"], "owner-id")[0]
+    print(f"brief.who_edited(..., owner='owner-id') -> {stop or 'no stop'}")
+
+
+if __name__ == "__main__":
+    stand_ins()
+    case("A1  ATLASSIAN_EMAIL/ATLASSIAN_API_TOKEN hold the owner's pair; whoever runs it writes "
+         "as the owner, unasked", fj.OWNER)
+    case("A2  ATLASSIAN_EMAIL/ATLASSIAN_API_TOKEN hold a pair that is NOT the owner's "
+         "(here: the agent's)", fj.AGENT)
+    sys.exit(0)
+
+----- repro_rest.py -----
+"""Repros B-E for the Gate 2 cold pass (CC-147, r2). Fake Jira only (jira.invalid); files are
+written only under the scratch copy of the tree (REVIEW_TREE), never the repo."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import fakejira as fj
+
+import brief  # noqa: E402
+import closure  # noqa: E402
+import jira_fetch as jf  # noqa: E402
+import jira_gate_line as jg  # noqa: E402
+import jira_transition as jt  # noqa: E402
+
+DESCRIPTION = fj.doc("Why.", "AC1. The thing works.", "TC1. A test.")
+
+
+def section(title: str) -> None:
+    print(f"\n=== {title}")
+
+
+def call_main(module: object, argv: list[str]) -> tuple[object, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    old = sys.argv
+    sys.argv = argv
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fj.run(module.main)  # type: ignore[attr-defined]
+    finally:
+        sys.argv = old
+    return code, out.getvalue(), err.getvalue()
+
+
+def b_cold_file() -> None:
+    section("B  brief.py gate2: a bug-pass file that merely exists ends the bug pass")
+    root = Path(tempfile.mkdtemp(prefix="cc147-r2-"))
+    try:
+        (root / "evidence" / "closure").mkdir(parents=True)
+        folder = root / "evidence" / "cc-9"
+        folder.mkdir()
+        sha = closure.criteria_fingerprint(DESCRIPTION)
+        ids = closure.required_ids(closure.adf_text(DESCRIPTION))
+        (root / "evidence" / "closure" / "CC-9.toml").write_text(
+            f"approved_ids = {json.dumps(ids)}\napproved_sha256 = \"{sha}\"\n", encoding="utf-8")
+        brief.ROOT = root
+        brief.jira_fetch.load_env = lambda root=None: None  # never read a real .env
+        brief.changed_files = lambda base: []
+        for label, make in [("no gate2 file yet", lambda: None),
+                            ("an EMPTY gate2-cold.txt (0 bytes)",
+                             lambda: (folder / "gate2-cold.txt").write_bytes(b"")),
+                            ("gate2-cold.txt naming another head",
+                             lambda: (folder / "gate2-cold.txt").write_text(
+                                 "reviewed head: 0000000 (not HEAD)\n", encoding="utf-8"))]:
+            make()
+            fake = fj.install()
+            fj.set_env()
+            fake.add_issue("CC-9", DESCRIPTION)
+            code, out, err = call_main(brief, ["brief.py", "gate2", "CC-9"])
+            lines = [ln.strip() for ln in out.splitlines() if "bug pass" in ln or "Capture" in ln]
+            print(f"{label}: exit {code}\n    " + "\n    ".join(lines or [err.strip()]))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def c_myself() -> None:
+    section("C  /myself with no accountId: whoami exits 0 and a write goes out")
+    for label, payload in [("{}", {}), ('{"displayName": "x"}', {"displayName": "x"})]:
+        fake = fj.install()
+        fj.set_env()
+        fake.add_issue("CC-9", DESCRIPTION)
+        fake.myself_override = payload
+        jf.load_env = lambda root=None: None
+        code, out, err = call_main(jf, ["jira_fetch.py", "whoami"])
+        fake.log.clear()
+        wrote = fj.run(jt._add_comment, "CC-9", "hello")
+        posts = [x for x in fake.log if x[0] != "GET"]
+        print(f"/myself -> {label}: whoami exit {code}, printed {out.strip()!r}, stderr "
+              f"{err.strip()!r}; _add_comment -> {wrote!r}, writes sent: {posts}")
+    fake = fj.install()
+    fj.set_env(owner_id=None)
+    fake.add_issue("CC-9", DESCRIPTION)
+    print(f"for comparison, JIRA_OWNER_ACCOUNT_ID unset: {jf.signed_in_problems()}")
+
+
+def d_transition_cli() -> None:
+    section("D  control: jira_transition.py end to end, the agent pair holding the owner's "
+            "credentials")
+    jt._load_env = lambda: None
+    for argv in (["CC-9", "--comment", "Approved: as written."],
+                 ["CC-9", "--transition", "In Progress"]):
+        fake = fj.install()
+        fj.set_env(agent=fj.OWNER)
+        fake.add_issue("CC-9", DESCRIPTION)
+        real = fake.answer
+
+        def answer(method, url, who, body, real=real):  # transitions list
+            if url.path.endswith("/transitions") and method == "GET":
+                return {"transitions": [{"id": "1", "to": {"name": "In Progress",
+                                                           "statusCategory": {"key": "indeterminate"}}}]}
+            return real(method, url, who, body)
+
+        fake.answer = answer  # type: ignore[method-assign]
+        code, out, err = call_main(jt, ["jira_transition.py", *argv])
+        print(f"{argv[1:]}: exit {code}; writes sent: {[x for x in fake.log if x[0] != 'GET']}; "
+              f"stderr: {err.strip()[:110]}")
+
+
+def e_missing_pairs() -> None:
+    section("E  control: --apply with no owner pair writes nothing; --dry-run needs the agent pair")
+    contract = "Metric progression and non-regression contract\nNo observed decrease against A."
+    jg.PASTED = {jg.fingerprint(fj.para(contract)): "metric contract"}
+    jg.SENTENCES = frozenset(jg._sentence_mark(s) for s in jg._sentences(fj.para(contract)))
+    before = fj.doc("Owned outcome", contract, "AC1. a")
+    fake = fj.install()
+    fj.set_env(owner=None)
+    fake.add_issue("CC-1", before)
+    err = io.StringIO()
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(err):
+        code = fj.run(jg._apply_approved, Path(tmp), {"CC-1": (before, jg.edit(before)[0])}, {},
+                      jg._jira)
+    print(f"write loop exit {code}; requests sent: {fake.log}; stderr: {err.getvalue().strip()[:90]}")
+
+
+if __name__ == "__main__":
+    for fn in (b_cold_file, c_myself, d_transition_cli, e_missing_pairs):
+        fn()
+
+----- repro_opening.py -----
+"""Repro G: which owner comments count as the approval, at the review base and at the head.
+Run with REVIEW_TREE=<scratch>/base and again with REVIEW_TREE=<scratch>/head. No Jira call."""
+
+from __future__ import annotations
+
+import os
+
+import fakejira as fj  # noqa: F401  (puts REVIEW_TREE/scripts on sys.path)
+
+import brief  # noqa: E402
+
+OWNER = {"accountId": "owner-id", "displayName": "The Owner"}
+
+
+def text(value: str, *marks: str) -> dict:
+    return {"type": "text", "text": value, **({"marks": [{"type": m} for m in marks]} if marks else {})}
+
+
+def p(*nodes: dict) -> dict:
+    return {"type": "paragraph", "content": list(nodes)} if nodes else {"type": "paragraph"}
+
+
+def adf(*blocks: dict) -> dict:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+SHAPES = {
+    "plain 'Approved: as written.'": adf(p(text("Approved: as written."))),
+    "an empty first paragraph, then the approval": adf(p(), p(text("Approved: as written."))),
+    "a first paragraph of one space, then the approval": adf(p(text(" ")), p(text("Approved: as written."))),
+    "a heading 'Approved: as written.'": adf({"type": "heading", "attrs": {"level": 3},
+                                               "content": [text("Approved: as written.")]}),
+    "a bullet 'Approved: as written.'": adf({"type": "bulletList", "content": [
+        {"type": "listItem", "content": [p(text("Approved: as written."))]}]}),
+    "a red status lozenge NOT, then ' Approved: ...'": adf(p(
+        {"type": "status", "attrs": {"text": "NOT", "color": "red"}}, text(" Approved: see below"))),
+    "a quote of the agent, then 'No.'": adf({"type": "blockquote", "content": [
+        p(text("Approved: as written."))]}, p(text("No."))),
+    "struck through": adf(p(text("Approved: as written.", "strike"))),
+}
+
+if __name__ == "__main__":
+    since = brief.jira_time("2026-11-29T10:00:00.000+0000")
+    print(f"tree: {os.environ.get('REVIEW_TREE', 'head')}")
+    for label, body in SHAPES.items():
+        comment = {"body": body, "author": OWNER, "updateAuthor": OWNER,
+                   "created": "2026-11-29T11:00:00.000+0000"}
+        print(f"  {label:52} -> {brief.owner_approved([comment], 'owner-id', since)}")
+
+----- repro_field_only.py -----
+"""Repro H: a changelog whose description items carry `field` and no `fieldId` - the shape the
+head's brief.is_description now counts - as jira_gate_line.py reads it. Fake Jira only."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import tempfile
+from pathlib import Path
+
+import fakejira as fj
+
+import brief  # noqa: E402
+import jira_gate_line as jg  # noqa: E402
+
+CONTRACT = "Metric progression and non-regression contract\nNo observed decrease against A."
+
+if __name__ == "__main__":
+    jg.PASTED = {jg.fingerprint(fj.para(CONTRACT)): "metric contract"}
+    jg.SENTENCES = frozenset(jg._sentence_mark(s) for s in jg._sentences(fj.para(CONTRACT)))
+    for label, strip in (("items carry fieldId (control)", False), ("items carry field only", True)):
+        fake = fj.install()
+        fj.set_env()
+        before = fj.doc("Owned outcome", CONTRACT, "AC1. a")
+        fake.add_issue("CC-1", before)
+        if strip:
+            real = fake.edit
+
+            def edit(key, who, description, real=real, fake=fake):
+                real(key, who, description)
+                for item in fake.history[key][-1]["items"]:
+                    del item["fieldId"]
+
+            fake.edit = edit  # type: ignore[method-assign]
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(err):
+            code = fj.run(jg._apply_approved, Path(tmp), {"CC-1": (before, jg.edit(before)[0])},
+                          {}, jg._jira)
+        puts = [x for x in fake.log if x[0] == "PUT"]
+        print(f"{label}: exit {code}; PUT sent: {len(puts)}; stderr: {err.getvalue().strip()[:150]}")
+        print(f"   brief.who_edited sees the write: "
+              f"{brief.description_editor('CC-1', fake.issues['CC-1'])[:2]}")
+
+----- repro_host_row.py -----
+"""Repro I: the wording check added to test_the_host_table_records_each_hosts_jira_connector
+(api/tests/test_process.py:700-708 at the reviewed head), run on the reviewed head's row and on
+copies whose connector statement is the one the test's comment says it rejects. The rows are
+read with the test's own helpers (api/tests/docs_helpers.py from the scratch copy); the loop is
+the test's own lines. Nothing in the repo is changed."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+TREE = Path(os.environ.get("REVIEW_TREE", Path(__file__).resolve().parent.parent / "head"))
+sys.path.insert(0, str(TREE / "api" / "tests"))
+
+from docs_helpers import cells, table_rows  # noqa: E402
+
+HOST_TABLE = "| | Claude Code | Cursor | Codex / other hosts |"  # test_process.py:689
+
+
+def the_tests_wording_check(text: str) -> str:
+    rows = {cells(r)[0]: cells(r) for r in table_rows(text, HOST_TABLE)}
+    connector = [row for name, row in rows.items() if name.startswith("Jira connector")]
+    try:
+        assert len(connector) == 1 and len(connector[0]) == 4 and all(connector[0]), connector
+        stated = ("agent account", "owner's account", "none configured", "not verified")
+        for cell in connector[0][1:]:
+            assert any(s in cell for s in stated), cell
+    except AssertionError as exc:
+        return f"FAILS on: {str(exc)[:90]}"
+    return "passes"
+
+
+if __name__ == "__main__":
+    text = (TREE / "docs" / "playbooks" / "run-slice.md").read_text("utf-8")
+    row = next(r for r in table_rows(text, HOST_TABLE) if cells(r)[0].startswith("Jira connector"))
+    held = cells(row)
+    print("reviewed head, cell by cell, and which of the four phrases each holds:")
+    stated = ("agent account", "owner's account", "none configured", "not verified")
+    for host, cell in zip(("Claude Code", "Cursor", "Codex"), held[1:]):
+        print(f"  {host}: {[s for s in stated if s in cell]}  <- {cell[:95]}")
+    print(f"as committed: {the_tests_wording_check(text)}")
+    for label, cell in [
+        ("Claude Code cell says only 'disconnected (owner, 2026-11-29)'",
+         "disconnected (owner, 2026-11-29)"),
+        ("Claude Code cell says 'disconnected (owner, 2026-11-29); `whoami` prints the agent account'",
+         "disconnected (owner, 2026-11-29); `whoami` prints the agent account"),
+        ("Claude Code cell says 'signs in as the owner; `whoami` prints the agent account'",
+         "signs in as the owner; `whoami` prints the agent account"),
+    ]:
+        mutated = text.replace(held[1], cell)
+        assert mutated != text
+        print(f"{label}: {the_tests_wording_check(mutated)}")
+
+----- repro_deny_test.py -----
+"""Repro F: the deny assertions added to test_the_host_table_records_each_hosts_jira_connector
+(api/tests/test_process.py:709-715), run against copies of .claude/settings.json's deny list with
+one Jira write tool removed. The three loops below are the test's own lines."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+TREE = Path(os.environ.get("REVIEW_TREE", Path(__file__).resolve().parent.parent / "head"))
+
+
+def the_tests_assertions(deny: dict[str, list[str]]) -> str:
+    try:
+        for server in ("claude_ai_Atlassian_Rovo", "plugin_atlassian_atlassian", "GitKraken"):
+            assert any(t.startswith(f"mcp__{server}__") for t in deny["deny"]), server
+        for server in ("claude_ai_Atlassian_Rovo", "plugin_atlassian_atlassian"):
+            for write in ("editJiraIssue", "createJiraIssue", "transitionJiraIssue"):
+                assert f"mcp__{server}__{write}" in deny["deny"], (server, write)
+    except AssertionError as exc:
+        return f"FAILS ({exc})"
+    return "passes"
+
+
+if __name__ == "__main__":
+    held = json.loads((TREE / ".claude" / "settings.json").read_text("utf-8"))["permissions"]["deny"]
+    print(f"as committed ({len(held)} denied tools): {the_tests_assertions({'deny': held})}")
+    for gone in ("mcp__claude_ai_Atlassian_Rovo__addCommentToJiraIssue",
+                 "mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment",
+                 "mcp__plugin_atlassian_atlassian__executeWrite",
+                 "mcp__plugin_atlassian_atlassian__executeDestructive",
+                 "mcp__GitKraken__issues_add_comment",
+                 "mcp__claude_ai_Atlassian_Rovo__editJiraIssue"):
+        assert gone in held, gone
+        left = [t for t in held if t != gone]
+        print(f"without {gone}: {the_tests_assertions({'deny': left})}")
+    both = [t for t in held if "omment" not in t and "execute" not in t]
+    print(f"without every comment tool and both execute tools: {the_tests_assertions({'deny': both})}")
+
+----- explore.py -----
+"""Exploration against the fake: which shapes pass or stop. Fake Jira only."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import traceback
+
+import fakejira as fj
+
+import brief  # noqa: E402
+import jira_fetch as jf  # noqa: E402
+import jira_transition as jt  # noqa: E402
+
+OWNER_P = {"accountId": "owner-id", "displayName": "The Owner"}
+AGENT_P = {"accountId": "agent-id", "displayName": "The Agent"}
+
+
+def text(value: str, *marks: str) -> dict:
+    node = {"type": "text", "text": value}
+    if marks:
+        node["marks"] = [{"type": m} for m in marks]
+    return node
+
+
+def p(*nodes: dict) -> dict:
+    return {"type": "paragraph", "content": list(nodes)}
+
+
+def adf(*blocks: dict) -> dict:
+    return {"type": "doc", "version": 1, "content": list(blocks)}
+
+
+def section(title: str) -> None:
+    print(f"\n=== {title}")
+
+
+def myself_shapes() -> None:
+    section("signed_in_problems / whoami / a write, by what /myself answers (owner id set)")
+    for label, payload in [("the agent", None), ("{} (no accountId)", {}),
+                           ("accountId null", {"accountId": None, "displayName": "x"}),
+                           ("a list", []), ("accountId with a trailing space", {"accountId": "owner-id "})]:
+        fake = fj.install()
+        fj.set_env()
+        fake.add_issue("CC-9", fj.doc("AC1. a"))
+        fake.myself_override = payload
+        try:
+            got = fj.run(jf.signed_in_problems)
+        except Exception as exc:  # noqa: BLE001
+            got = f"TRACEBACK {type(exc).__name__}: {exc}"
+        fake.log.clear()
+        try:
+            wrote = fj.run(jt._add_comment, "CC-9", "hello")
+        except Exception as exc:  # noqa: BLE001
+            wrote = f"TRACEBACK {type(exc).__name__}: {exc}"
+        posts = [x for x in fake.log if x[0] == "POST"]
+        print(f"/myself -> {label!s:34} problems={got!r:.80} write={wrote!r:.60} posts={posts}")
+
+
+def opening_shapes() -> None:
+    section("owner_approved by the shape of the owner's comment (author/editor the owner, after the edit)")
+    since = brief.jira_time("2026-11-29T10:00:00.000+0000")
+    mention = {"type": "mention", "attrs": {"id": "agent-id", "text": "@The Agent"}}
+    status = {"type": "status", "attrs": {"text": "NOT", "color": "red"}}
+    emoji = {"type": "emoji", "attrs": {"shortName": ":x:", "text": "x"}}
+    shapes = {
+        "plain": adf(p(text("Approved: as written."))),
+        "leading empty paragraph": adf({"type": "paragraph"}, p(text("Approved: as written."))),
+        "leading empty paragraph (content [])": adf(p(), p(text("Approved: as written."))),
+        "heading first": adf({"type": "heading", "attrs": {"level": 3}, "content": [text("Approved: yes")]}),
+        "mention then text": adf(p(mention, text(" Approved: as written."))),
+        "status lozenge NOT then text": adf(p(status, text(" Approved: see my note"))),
+        "emoji :x: then text": adf(p(emoji, text(" Approved: no, not yet"))),
+        "struck 'Not ' then text": adf(p(text("Not ", "strike"), text("Approved: as written."))),
+        "struck all": adf(p(text("Approved: as written.", "strike"))),
+        "struck 'Approved:' then 'Approved: x'": adf(p(text("Approved: v1", "strike"), text(" Approved: v2"))),
+        "underline+strike mark list": adf(p(text("Approved: as written.", "underline", "strike"))),
+        "marks not a list (a dict)": adf(p({"type": "text", "text": "Approved: x", "marks": {"type": "strike"}})),
+        "marks a string": adf(p({"type": "text", "text": "Approved: x", "marks": "strike"})),
+        "text not a string (number)": adf(p({"type": "text", "text": 7}, text("Approved: x"))),
+        "hardBreak then text": adf(p({"type": "hardBreak"}, text("Approved: x"))),
+        "second line of first paragraph": adf(p(text("Re AC2"), {"type": "hardBreak"}, text("Approved: x"))),
+        "quote then paragraph": adf({"type": "blockquote", "content": [p(text("Approved: x"))]}, p(text("no"))),
+        "body a plain string": "Approved: as written.",
+        "body None": None,
+        "content not a list": {"type": "doc", "content": "Approved: x"},
+        "first block a string": {"type": "doc", "content": ["Approved: x"]},
+        "paragraph content a dict": {"type": "doc", "content": [{"type": "paragraph", "content": {"type": "text", "text": "Approved: x"}}]},
+    }
+    for label, body in shapes.items():
+        comment = {"body": body, "author": OWNER_P, "updateAuthor": OWNER_P,
+                   "created": "2026-11-29T11:00:00.000+0000"}
+        try:
+            got = brief.owner_approved([comment], "owner-id", since)
+        except Exception as exc:  # noqa: BLE001
+            got = f"TRACEBACK {type(exc).__name__}: {exc}"
+        print(f"{label:42} -> {got}")
+
+
+def comment_fields() -> None:
+    section("owner_approved by the comment's author / updateAuthor / created")
+    since = brief.jira_time("2026-11-29T10:00:00.000+0000")
+    body = adf(p(text("Approved: as written.")))
+    base = {"body": body, "author": OWNER_P, "updateAuthor": OWNER_P,
+            "created": "2026-11-29T11:00:00.000+0000"}
+    shapes = {
+        "as Jira sends it": base,
+        "no updateAuthor key": {k: v for k, v in base.items() if k != "updateAuthor"},
+        "updateAuthor null": {**base, "updateAuthor": None},
+        "updateAuthor {}": {**base, "updateAuthor": {}},
+        "updateAuthor the agent": {**base, "updateAuthor": AGENT_P},
+        "author the agent, updateAuthor the owner": {**base, "author": AGENT_P},
+        "created naive (no offset)": {**base, "created": "2026-11-29T11:00:00.000"},
+        "created equal to the edit": {**base, "created": "2026-11-29T10:00:00.000+0000"},
+        "created -0600 offset form": {**base, "created": "2026-11-29T05:00:00.352-0600"},
+        "created Z form": {**base, "created": "2026-11-29T11:00:00Z"},
+    }
+    for label, comment in shapes.items():
+        try:
+            got = brief.owner_approved([comment], "owner-id", since)
+        except Exception as exc:  # noqa: BLE001
+            got = f"TRACEBACK {type(exc).__name__}: {exc}"
+        print(f"{label:42} -> {got}")
+
+
+def editor_shapes() -> None:
+    section("description_editor / who_edited by the changelog's shape")
+
+    def entry(who: dict | None, when: object, items: object) -> dict:
+        return {"id": "1", "author": who, "created": when, "items": items}
+
+    desc = [{"field": "description", "fieldId": "description"}]
+    shapes = {
+        "never edited (creator the owner)": [],
+        "owner then agent": [entry(OWNER_P, "2026-11-29T10:00:00.000+0000", desc), entry(AGENT_P, "2026-11-29T10:05:00.000+0000", desc)],
+        "agent then owner": [entry(AGENT_P, "2026-11-29T10:00:00.000+0000", desc), entry(OWNER_P, "2026-11-29T10:05:00.000+0000", desc)],
+        "agent edit with fieldId only": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", [{"fieldId": "description"}])],
+        "agent edit with field only": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", [{"field": "description"}])],
+        "agent edit, field 'Description' no fieldId": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", [{"field": "Description"}])],
+        "agent edit, fieldId '' field description": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", [{"fieldId": "", "field": "description"}])],
+        "custom field NAMED description": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", [{"fieldId": "customfield_10050", "field": "description"}])],
+        "agent edit, items a dict not a list": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", desc[0])],
+        "agent edit, author null": [entry(None, "2026-11-29T10:05:00.000+0000", desc)],
+        "agent edit, created an int (epoch ms)": [entry(AGENT_P, 1795946700000, desc)],
+        "same instant: owner listed first, agent second": [entry(OWNER_P, "2026-11-29T10:05:00.000+0000", desc), entry(AGENT_P, "2026-11-29T10:05:00.000+0000", desc)],
+        "same instant: agent listed first, owner second": [entry(AGENT_P, "2026-11-29T10:05:00.000+0000", desc), entry(OWNER_P, "2026-11-29T10:05:00.000+0000", desc)],
+        "newest first order (agent newest, listed first)": [entry(AGENT_P, "2026-11-29T10:09:00.000+0000", desc), entry(OWNER_P, "2026-11-29T10:05:00.000+0000", desc)],
+    }
+    for label, rows in shapes.items():
+        fake = fj.install()
+        fj.set_env()
+        fake.add_issue("CC-9", fj.doc("AC1. a"))
+        fake.history["CC-9"] = rows
+        try:
+            got = brief.who_edited("CC-9", fake.issues["CC-9"], "owner-id")
+        except Exception as exc:  # noqa: BLE001
+            got = f"TRACEBACK {type(exc).__name__}: {exc}"
+        print(f"{label:48} -> {got}")
+
+
+def rounds() -> None:
+    section("brief('gate2') by the files already in the evidence folder")
+    for taken in [set(), {"gate2-cold.txt"}, {"gate2.txt"}, {"gate2.txt", "gate2-cold.txt"},
+                  {"gate2.txt", "gate2-cold.txt", "gate2-cold-r2.txt"},
+                  {"gate2-cold-r2.txt"}, {"gate2.txt", "gate2-cold-r2.txt"},
+                  {"gate2-cold.txt", "gate2-cold-r2.txt"},
+                  {"gate2.txt", "gate2-cold.txt", "gate2-r2.txt"},
+                  {"gate2.txt", "gate2-r2.txt", "gate2-cold-r3.txt"}]:
+        out = brief.brief("gate2", "CC-9", [], "e", existing=taken)
+        lines = [ln for ln in out.splitlines() if "bug pass" in ln or "Capture raw output" in ln]
+        print(f"{sorted(taken)!s:62} -> {' | '.join(s.strip() for s in lines)}")
+
+
+if __name__ == "__main__":
+    for fn in (myself_shapes, opening_shapes, comment_fields, editor_shapes, rounds):
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+----- recheck_r1.py -----
+"""After the findings were written: two of round 1's findings re-run at the reviewed head.
+(1) Round 1's two mutations of brief.approved_by_owner (its mutate.py, in
+evidence/cc-147/gate2-cold.txt) applied to a second scratch copy of 1ef0479, whole
+test_brief.py run each time. (2) Round 1's scenario B: JIRA_OWNER_ACCOUNT_ID holding the
+agent's own id. Usage: python recheck_r1.py <scratch>/mut   (a copy of <scratch>/head)"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+COPY = Path(sys.argv[1])
+NL = chr(10)
+ROWS_OLD = "    return isinstance(rows, list) and any(" + NL
+ROWS_NEW = "    return bool(rows) or isinstance(rows, list) and any(" + NL
+LIST_OLD = (
+    '        and isinstance(a.get("criteria_sha256"), str)  # a list would not even hash' + NL
+    + '        and a.get("criteria_sha256") in covered' + NL
+)
+LIST_NEW = (
+    '        and bool(covered & set([a.get("criteria_sha256")] if isinstance('
+    'a.get("criteria_sha256"), str) else a.get("criteria_sha256")))' + NL
+)
+MUTATIONS = {
+    "none": [],
+    "any-approval-value-approves": [(ROWS_OLD, ROWS_NEW)],
+    "a-list-of-fingerprints-approves": [(LIST_OLD, LIST_NEW)],
+}
+
+
+def mutations() -> None:
+    target = COPY / "scripts" / "brief.py"
+    original = target.read_text(encoding="utf-8")
+    for name, swaps in MUTATIONS.items():
+        mutated = original
+        for old, new in swaps:
+            assert mutated.count(old) == 1, (name, mutated.count(old))
+            mutated = mutated.replace(old, new)
+        target.write_text(mutated, encoding="utf-8", newline=NL)
+        try:
+            done = subprocess.run(
+                [sys.executable, "-m", "pytest", "api/tests/test_brief.py", "-q", "-p",
+                 "no:cacheprovider", "--noconftest", "--no-header", "-rf", "--tb=no"],
+                capture_output=True, text=True, cwd=COPY, check=False,
+                env={**os.environ, "ATLASSIAN_SITE": "blocked.invalid"},
+            )
+        finally:
+            target.write_text(original, encoding="utf-8", newline=NL)
+        lines = [ln for ln in done.stdout.strip().splitlines() if ln.strip()]
+        failed = [ln.split(" - ")[0] for ln in lines if ln.startswith("FAILED")]
+        print(f"mutation={name}: pytest exit {done.returncode}; {lines[-1]}")
+        for line in failed:
+            print(f"    {line}")
+
+
+def scenario_b() -> None:
+    os.environ["REVIEW_TREE"] = str(COPY)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fakejira as fj
+
+    import jira_fetch as jf
+    import jira_transition as jt
+
+    fake = fj.install()
+    fj.set_env(owner_id="agent-id")  # the id /myself answers with the agent pair
+    fake.add_issue("CC-9", fj.doc("AC1. a"))
+    print(f"JIRA_OWNER_ACCOUNT_ID = the agent's own id: signed_in_problems -> {jf.signed_in_problems()}")
+    fake.log.clear()
+    print(f"    a comment as the agent -> {fj.run(jt._add_comment, 'CC-9', 'Approved: x')!r}; "
+          f"writes sent: {[x for x in fake.log if x[0] != 'GET']}")
+
+
+if __name__ == "__main__":
+    mutations()
+    scenario_b()

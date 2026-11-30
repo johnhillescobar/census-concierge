@@ -64,6 +64,10 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a test tried to open a connection")
 
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", OWNER_ID)  # the account Jira.signed_in names
+
+
+OWNER_ID = "the-owner"
 
 
 # the inline formatting real Jira's text was seen to show, as its wiki markup writes it
@@ -111,6 +115,7 @@ class Jira:
         self.history: dict[str, list[dict[str, Any]]] = {key: [] for key in self.tickets}
         self.page = 100  # how many history entries one request returns
         self.entries = 10000  # history ids are numbers, never reused
+        self.signed_in: Any = {"accountId": OWNER_ID}  # what /myself answers
 
     def _status(self, key: str) -> dict[str, Any]:
         return {"statusCategory": {"key": "done" if key in self.closed else "indeterminate"}}
@@ -125,6 +130,8 @@ class Jira:
 
     def api(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         self.calls.append(method)
+        if path == "/myself":
+            return copy.deepcopy(self.signed_in)
         key = path.split("/")[2].split("?")[0]
         if method == "GET" and "/changelog?" in path:
             start = int(path.split("startAt=")[1].split("&")[0])
@@ -636,13 +643,19 @@ def test_the_apply_command_writes_what_the_printed_hash_approves(
         path = request.full_url.removeprefix("https://jira.invalid")
         return io.BytesIO(json.dumps(jira.api("GET", path)).encode())
 
-    def v3_only(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-        assert path.startswith("/issue/"), path
+    def v3_only(
+        method: str, path: str, body: dict[str, Any] | None = None, *, owner: bool = False
+    ) -> dict[str, Any]:
+        assert path.startswith("/issue/") or path == "/myself", path
+        assert owner, "--apply is the owner's run: its reads and writes use the owner's pair"
         return jira.api(method, path, body)
+
+    def header(*, owner: bool = False) -> dict[str, str]:
+        return {"Authorization": "owner-pair" if owner else "agent-pair"}
 
     monkeypatch.setattr(urllib.request, "urlopen", serving)
     monkeypatch.setattr(jg.jira_transition, "_site", lambda: "jira.invalid")
-    monkeypatch.setattr(jg.jira_transition, "_auth_header", lambda: {"Authorization": "stand-in"})
+    monkeypatch.setattr(jg.jira_transition, "_auth_header", header)
     monkeypatch.setattr(jg.jira_transition, "_load_env", lambda: loaded.append(True))
     monkeypatch.setattr(jg.jira_transition, "_api", v3_only)
     monkeypatch.setattr(jg.jira_fetch, "_api", never)
@@ -651,7 +664,7 @@ def test_the_apply_command_writes_what_the_printed_hash_approves(
     assert jira.writes == ["CC-1"]
     assert loaded == [True]
     text_read = "https://jira.invalid/rest/api/2/issue/CC-1?fields=description"
-    assert opened == [("GET", text_read, "stand-in")] * 2  # before the write, and after it
+    assert opened == [("GET", text_read, "owner-pair")] * 2  # before the write, and after it
 
 
 def test_a_dry_run_and_an_apply_asked_at_once_write_nothing(
@@ -2286,3 +2299,60 @@ def test_a_folder_the_caller_named_is_never_removed(
 
     assert jg.main(["--dry-run", "--out", str(out)]) == 0
     assert out.is_dir()
+
+
+@pytest.mark.parametrize(
+    ("answer", "owner_id"),
+    [
+        ({"accountId": "the-agent"}, OWNER_ID),
+        ({"displayName": "no id"}, OWNER_ID),
+        ({"accountId": OWNER_ID}, ""),
+    ],
+    ids=["another-account", "no-account-id", "no-owner-id"],
+)
+def test_apply_signed_in_as_anyone_but_the_owner_reads_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: dict[str, Any], owner_id: str
+) -> None:
+    jira = Jira(CC_1=ticket(), CC_2=doc("AC1. a", AUDIT))
+    snapshot(jira, tmp_path)
+    approve(tmp_path)
+    jira.calls.clear()
+    jira.signed_in = answer
+    monkeypatch.setenv("JIRA_OWNER_ACCOUNT_ID", owner_id)
+    assert jg.apply(tmp_path, jira.api) == 2
+    assert jira.writes == [] and jira.calls in ([], ["GET"])  # /myself at most, asked once
+
+
+def test_apply_without_the_owners_pair_stops_once_before_any_ticket(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    jira = Jira(CC_1=ticket(), CC_2=doc("AC1. a", AUDIT))
+    snapshot(jira, tmp_path)
+    approve(tmp_path)
+    capsys.readouterr()
+    asked: list[str] = []
+
+    def no_pair(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        asked.append(path)
+        raise SystemExit(2)  # what jira_fetch._auth_header does with the pair missing
+
+    assert jg.apply(tmp_path, no_pair) == 2
+    assert asked == ["/myself"] and "REFUSED" not in capsys.readouterr().out
+
+
+def test_a_history_naming_the_description_by_field_alone_still_shows_the_write(
+    tmp_path: Path,
+) -> None:
+    jira = Jira(CC_1=ticket())
+    snapshot(jira, tmp_path)
+    approve(tmp_path)
+
+    def field_only(method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        reply = jira.api(method, path, body)
+        for entry in reply.get("values", []):
+            for item in entry["items"]:
+                del item["fieldId"]  # the shape brief.py also counts as a description change
+        return reply
+
+    assert jg.apply(tmp_path, field_only) == 0
+    assert jira.writes == ["CC-1"] and not (tmp_path / "FAILED").exists()

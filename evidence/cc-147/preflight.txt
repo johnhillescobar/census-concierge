@@ -1,0 +1,135 @@
+CC-147 pre-flight - facts, each with the command that settled it and its output
+Checkout: main at 5afc8ac23ac6e5f6a0a2b4c93eac1bd391ed92dc, clean. Date 2026-11-29.
+Read-only Jira probes were small scripts in the session scratchpad that call
+scripts/jira_fetch.py's _api with the .env credentials; they print display names and
+booleans only, never an account id, email or token.
+
+== F1. Status commands ==
+$ uv run python scripts/brief.py preflight CC-147
+  -> preflight brief printed; approved_ids = ["AC1".."AC6","TC1".."TC4"],
+     approved_sha256 = "078b7da271e97159ac2d1c84bed714802fc016e9e3896df4fda11942dae70183"
+$ uv run python scripts/jira_fetch.py issue CC-147 --md
+  -> Story, To Do, Epic CC-142, AC1-AC6 and TC1-TC4 as listed; no comments.
+$ uv run python scripts/closure.py check evidence/closure/CC-147.toml --pre-merge   (before this phase)
+  -> BLOCKED  CC-147.toml: malformed manifest (FileNotFoundError ...)  exit 1
+
+== F2. Names the ticket uses ==
+scripts/jira_fetch.py exists (432 lines). Subcommands today: `issue`, `epic` only
+  (main(): sub.add_parser("issue"...), sub.add_parser("epic"...)).
+  -> `whoami` (AC1, AC4) and `can-edit` (AC5) do not exist; the ticket marks both "(new)". Correct.
+scripts/brief.py exists (367 lines). .env.example exists; today it names ATLASSIAN_EMAIL,
+  ATLASSIAN_API_TOKEN and optional ATLASSIAN_SITE; no owner-account-id setting.
+$ grep -n "ATLASSIAN_\|import jira_fetch" scripts/*.py
+  -> credentials are read by scripts/jira_fetch.py (_auth_header) AND, separately, by
+     scripts/jira_transition.py:49-50 (its own _auth_header/_api); scripts/jira_gate_line.py
+     and scripts/brief.py import jira_fetch. CORRECTION to Scope: "the repo's Jira scripts"
+     (AC1) are four files, not only jira_fetch.py and brief.py. Because all read the same two
+     env vars, swapping the .env values needs no code change in jira_transition.py.
+
+== F3. The "phase-start comparison" (CC-145) as it is today ==
+scripts/brief.py compare(manifest, description, phase): compares the live description's
+  criteria ids (closure.required_ids) and fingerprint (closure.criteria_fingerprint) with
+  approved_ids / approved_sha256 in the closure TOML; an [[amendment]] row with the new
+  criteria_sha256 and approved_ids lets it pass. It reads NO Jira history and NO author:
+  who edited the description is not checked anywhere. AC2 adds that. Claim holds.
+
+== F4. How the implement brief checks approval today ==
+scripts/brief.py approved_by_owner(manifest, sha): passes when a whole [[approval]] row
+  (date, owner, criteria_sha256; closure.approval_problems) in the closure TOML names the
+  live or the pre-flight fingerprint. `owner` is free text written into a repo file; no Jira
+  comment and no Jira account is read. When blocked, report_blocked() POSTS a Blocked comment
+  to Jira (jira_transition._add_comment) - so the implement brief is not read-only.
+$ (probe) every comment on CC-143..CC-147, CC-150..CC-152, first text "Approved:"
+  -> 0 on every ticket. No "Approved:" comment convention exists yet; CC-146.toml records
+     "Approved by the owner in chat". AC3 creates the convention.
+  Comment objects carry: author, body, created, id, jsdPublic, self, updateAuthor, updated.
+  -> an edited comment keeps `author` but changes `updateAuthor`/`updated`; AC3 must read those.
+
+== F5. Jira changelog exposes the description's last editor ==
+$ (probe) GET /rest/api/3/issue/CC-145/changelog?startAt=0&maxResults=100
+  -> keys isLast, maxResults, self, startAt, total, values; total 6, 2 description edits;
+     each history has `created` and `author` (displayName, accountId); each item has
+     field, fieldtype, fieldId ("description"), from, fromString, to, toString.
+     Last edit 2026-11-26T13:15:00.428-0600 by John Hill Escobar (the token's account: True).
+$ (probe) same for CC-146 -> total 4, 1 description edit (2026-11-24T21:28:00), token's account: True.
+$ (probe) same for CC-147 -> total 1, 0 description edits.
+$ (probe) GET /rest/api/3/issue/CC-147?fields=created,creator -> created 2026-11-24T21:27:54.432-0600,
+     creator is the token's account: True.
+  -> Claim holds, with a gap the ticket does not state: a description never edited since
+     creation (CC-147 itself, CC-144) has no changelog entry, so "last editor" must fall
+     back to the issue creator (fields.creator). Changelog is paginated (isLast/startAt).
+
+== F6. A user-permission check for `can-edit` ==
+$ (probe) GET /rest/api/3/mypermissions?issueKey=CC-147&permissions=EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES,ADMINISTER_PROJECTS,ADMINISTER
+  -> every one havePermission = True for the current (.env) account.
+  -> the endpoint exists and answers per issue for the calling account. EDIT_ISSUES is
+     issue-level: Jira has no permission for "edit the description field" alone, so
+     `can-edit` can report EDIT_ISSUES, which also covers summary, labels and other fields.
+$ (probe) GET /rest/api/3/instance/license -> jira-software plan = FREE
+$ (probe) GET /rest/api/3/project/CC -> style next-gen (team-managed), simplified True, software
+$ (probe) GET /rest/api/3/project/CC/role -> Administrator, Member, Viewer,
+     atlassian-addons-project-access, jira-guest-member (no custom role).
+  -> AC5's "if the Jira plan allows it" is live: the site is on the Free plan with a
+     team-managed project and only default roles. Member can edit; Viewer cannot comment.
+     Whether Free allows a role that comments and transitions but cannot edit is not
+     settled by the API; the owner checks it in Jira's project access settings (question batch).
+
+== F7. Prescriptive-docs budget (AC6) ==
+$ uv run python scripts/check_budgets.py --structural-only
+  -> ok    doc lines                 1820 <= 1820   ... All budgets met.  exit 0
+budgets.toml:16  doc_lines = 1820   # PRESCRIPTIVE docs only ...
+scripts/check_budgets.py:149 DOC_PATTERNS include AGENTS.md, CLAUDE.md, docs/playbooks/*.md,
+  .claude/skills/*/SKILL.md, .agents/skills/*/SKILL.md, .cursor/commands/*.md ...
+  -> zero headroom. The "one playbook line" and any host-table row (AC4) must be offset by
+     removing as many lines from prescriptive docs. .env.example is not prescriptive.
+
+== F8. The playbook "host table" (AC4) ==
+docs/playbooks/run-slice.md "## Delegating the phases" (line 149) holds the table with
+  columns Claude Code | Cursor | Codex / other hosts and rows: every phase, isolated checkout,
+  owner prompts, compaction, memory setting. It has NO Jira-connector row today; AC4 adds one
+  (a table row is one line, inside the AC6 budget).
+Connectors seen from this checkout (names only, none called):
+  - Claude Code: this session lists the claude.ai "Atlassian Rovo" connector and the
+    `atlassian` plugin connector; .claude/settings.json:66-81 denies their Jira write tools
+    (editJiraIssue, addCommentToJiraIssue, transitionJiraIssue, executeWrite, ...) and
+    GitKraken issues_add_comment/issues_create. Which account they are signed in as: NOT
+    checked (Jira MCP use is out of bounds in pre-flight). A deny list is not a sign-in.
+  - Cursor: .cursor/mcp.json servers: docs-langchain, playwright (no Atlassian); no
+    ~/.cursor/mcp.json. Cursor's built-in integrations not inspectable from here.
+  - Codex: ~/.codex/config.toml mcp_servers: node_repl, GitKraken, cua_repl. GitKraken
+    exposes Jira issue tools (issues_add_comment, issues_create) through the GitKraken
+    account's own Jira link; that is a host connector AC4 must cover.
+
+== F9. CC-144 note vs AC1 ==
+The ticket's note says the CC-144 bulk edit (scripts/jira_gate_line.py) runs with the
+  owner's own credentials. If .env holds the agent account (AC1), that script would run as
+  the agent. python-dotenv does not override variables already set in the shell:
+$ X_PROBE=fromshell uv run python -c "...load_dotenv(probe.env with X_PROBE=fromfile)..."
+  -> X_PROBE = fromshell
+  -> an owner can run an owner-only script with ATLASSIAN_EMAIL/ATLASSIAN_API_TOKEN set in
+     their own shell, without the owner's token being in .env. CC-144 is Done, so this is
+     only about future owner runs.
+
+== F10. Duplicates ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list
+  -> CC-143 Done, CC-144 Done, CC-145 Done, CC-146 Done, CC-147 To Do, CC-150 To Do
+     (E2E index/metadata), CC-151 Done, CC-152 Done. None covers agent identity.
+$ (probe) JQL project = CC AND (text ~ "agent account" OR text ~ "service account" OR
+     text ~ "last editor" OR text ~ "changelog" OR summary ~ "Jira account")
+  -> CC-147, CC-146 (Done; its AC3 approval-row check, which CC-147 strengthens), CC-142
+     (the epic), CC-102 (unrelated geography bug). No duplicate.
+
+== F11. Final run ==
+Scope names no api/src, evals/ or run-harness file -> no post-merge E2E owed, as the
+  ticket says. The closure check will judge this from what is merged.
+
+== Corrections to the ticket ==
+C1 (F2) "The repo's Jira scripts" are jira_fetch.py, jira_transition.py (own auth),
+   jira_gate_line.py and brief.py; only the .env values change for all of them.
+C2 (F5) A description with no edit since creation has no changelog entry; the last editor
+   is then the issue's creator. AC2/TC1 must cover that case.
+C3 (F4) AC3 approval today is a repo [[approval]] row, not a Jira comment; no "Approved:"
+   comment exists on any epic ticket. Whether the comment replaces or adds to the row is open.
+C4 (F6) Jira has no description-only edit permission; `can-edit` reports EDIT_ISSUES. Site
+   plan is FREE, project team-managed with default roles only.
+C5 (F7) Prescriptive docs are at 1820/1820: every added line needs an equal removal.

@@ -697,6 +697,27 @@ def test_the_host_table_has_a_row_per_host_for_owner_prompts_compaction_and_memo
         assert not any("not yet run" in cell for cell in rows[wanted]), rows[wanted]
 
 
+def test_the_host_table_records_each_hosts_jira_connector() -> None:
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    connector = [row for name, row in rows.items() if name.startswith("Jira connector")]
+    assert len(connector) == 1 and len(connector[0]) == 4 and all(connector[0]), connector
+    # each host states its own connector's status, apart from what the scripts' whoami prints
+    # (the row's label): it signs in as the agent account, is not signed in, or is disconnected
+    # or disabled. Signed in as the owner is never a status this row may record.
+    stated = ("in as the agent account", "not signed in", "disconnected", "disabled")
+    for cell in connector[0][1:]:
+        own = cell.replace("`whoami` prints the agent account", "")
+        assert any(s in own for s in stated), cell
+        assert "as the owner" not in own and "owner's account" not in own, cell
+    # the denial the Claude Code cell states holds: every connector it names writes nothing
+    deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
+    for server in ("claude_ai_Atlassian_Rovo", "plugin_atlassian_atlassian", "GitKraken"):
+        assert any(t.startswith(f"mcp__{server}__") for t in deny["deny"]), server
+    for server in ("claude_ai_Atlassian_Rovo", "plugin_atlassian_atlassian"):
+        for write in ("editJiraIssue", "createJiraIssue", "transitionJiraIssue"):
+            assert f"mcp__{server}__{write}" in deny["deny"], (server, write)
+
+
 def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
     rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     first = rows[0].lower()
