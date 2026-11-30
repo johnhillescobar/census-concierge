@@ -1,0 +1,220 @@
+CC-118 fix phase, round 3 (docs/playbooks/run-slice.md step 5)
+================================================================
+
+written        2026-11-29
+branch         fix/cc-118-variable-limit
+start HEAD     bd0e3f6 (on origin/main 7a26ea1; not rebased, fetched or pushed in this round)
+fix commit     17b6259f1ce95a8efa08796f13f8c806baac36e3  = tested head for every closure row
+input          evidence/cc-118/gate2-cold-rerun.txt (F1 HIGH, F2-F6 MEDIUM, F7-F9 LOW, F10-F11 nits, A1)
+owner          decisions 2026-11-29: simplify to one append-only list of refusals; the plan strip
+               shows what was fetched (see "Design as built")
+
+------------------------------------------------------------------------------
+1. Design as built
+------------------------------------------------------------------------------
+
+Removed: ExecutionRecord.limit_url, ExecutionRecord.limit_detail, the build_url strike seeding
+(same-URL comparison) in ask._absorb, fetch._limit_urls, guards.variable_limit_exceeded's
+"delivers N estimates" clause, and the limit condition in finish_tools.
+
+Added:
+- tools.Refusal (frozen dataclass, not a BaseModel): estimates, get_count, url (as built,
+  CensusURL), urls (key-redacted strings), places, table_id, universe, limit=GET_LIMIT (50),
+  maximum=MAX_ESTIMATES (24); .detail renders those numbers; Refusal.of(result, places, geos)
+  returns None within the limit.
+- BuildUrlResult.estimates and .get_count (structured numbers; no parsing of the URL).
+- ExecutionRecord.refusals: list[Refusal], append-only. _absorb appends Refusal.of(...) on every
+  build_url artifact over the limit. Nothing ever clears it.
+- fetch.compared(record): the places fetch_data fans one URL out to (a comparison's, else none).
+  One function, two callers: fetch_data's last_geographies and Refusal.of. A refusal's urls are
+  therefore what fetch_data would have sent for that build: per compared place in a comparison,
+  exactly as built otherwise. They are computed when the refusal happens, never re-fanned.
+
+Behaviour:
+- A refusal is never fetched, never becomes record.url, and never adds rows or series. The base
+  clear_series on every build_url artifact is unchanged (see F-base below).
+- Strikes: a refusal is an ordinary build_url failure in dispatch's two-strike rule. No special
+  handling.
+- finish_tools skips its default build only when record.refusals is non-empty and no build
+  ever succeeded (record.built_table is set only by an ok build). Otherwise it behaves as on
+  origin/main.
+- Shown URLs: series_from_record appends each refusal's urls after the attempted ones,
+  de-duplicated, into a new list (the record's retained_urls is not touched).
+- Warnings: one variable_limit_exceeded per refusal, detail = that refusal's own numbers
+  ("30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request
+  at most 24 estimates"). No delivered count.
+- Plan strip: plan_from_record uses record.url (the last successful build still standing). With
+  nothing built and a refusal present, the plan carries the latest refusal's table, vintage
+  (years), dataset and places, and no variables; assemble names the latest refusal's table and
+  universe on the response, so that table is not listed as its own alternative.
+
+------------------------------------------------------------------------------
+2. Findings
+------------------------------------------------------------------------------
+
+Verified by re-running the reviewer's probe sources (appendix of gate2-cold-rerun.txt, extracted
+unchanged except P22's `record.limit_url` -> `record.refusals[-1].url`) against a scratch copy of
+the working tree with the worktree .venv: 27 probes ran, 27 passed (they print, they do not
+assert). Output excerpts below are from that run.
+
+F1  HIGH    FIXED. A repair after a fitting retry keeps its rows. finish builds whenever a build
+            has ever succeeded.
+            P1e (1-year question, refused 30 -> fit 20 -> fetch): timings ... resolve_geography ok,
+            build_url ok, fetch_data ok; sent [('acs5',42),('acs1',4)]; rows 1; table/univ
+            'B01001' 'Total population'; alternatives []  (= base and = the no-refusal control).
+            P16e: rows 2 (= control). P1: rows 1. P2 (multi-parent listing repair): rows 1, build
+            and fetch after the repair (= P2b control).
+            Test: test_a_geography_repair_after_a_fitting_retry_rebuilds_and_keeps_rows (real
+            _geo_tool, so the geography repair clears record.url as in the reviewer's scenario).
+F2  MEDIUM  FIXED. Outside a comparison the refused URL is shown as built.
+            P5: urls [('/data/2024/acs/acs5', 62, ['county:113'], ['state:48'])].
+            Test: test_over_limit_url_outside_a_comparison_is_shown_as_built.
+F3  MEDIUM  FIXED. The same refused URL after a success is a first strike again; the model
+            rebuilds. P6: build FAIL, ok, fetch ok, build FAIL, build ok, fetch ok; rows 1.
+            Test: test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuilds.
+F4  MEDIUM  FIXED. No delivered count is claimed. P8/P8b: warning is the refused numbers only.
+            Test: test_model_reads_the_limit_and_retries_with_fewer_estimates ("24" once).
+F5  MEDIUM  FIXED. With nothing built, table_id/universe come from the latest refusal at assemble,
+            so a later clear_series cannot blank them. P9: 'B01001' 'Total population', plan
+            B01001, alternatives []. P15b: same, alternatives [].
+            Tests: test_limit_warning_survives_a_later_build_failure_of_another_kind (table_id,
+            plan.table_id), test_over_limit_answer_names_its_table_and_a_plan_without_variables.
+F6  MEDIUM  FIXED per owner decision 2. The refused answer's plan has no variables, so a strip
+            resubmission pins none and the model picks a fitting set. P18 turn 1: plan B01001,
+            0 variables, [2024]; turn 2 (year edited to 2023): rows 1, sent [50].
+            Test: test_a_plan_strip_resubmission_of_an_over_limit_answer_lets_the_model_pick.
+            A user-supplied plan that itself lists 30 variables still ends after two refusals
+            (test_a_pinned_over_limit_plan_ends_the_run_with_a_warning_per_refusal).
+F7  LOW     FIXED. Alternating refusals, and a failure of another kind followed by a refusal,
+            end at the second consecutive strike. P7: 2 x build_url FAIL, answer 'build_url
+            failed twice'. P7b: raised at the second call.
+            Test: test_an_over_limit_refusal_is_an_ordinary_build_url_strike.
+F8  LOW     FIXED. A refusal no longer claims the answer is a cut of it; it states only its own
+            numbers. An answer from another table keeps that table. P3: table 'B19013'
+            'Households', plan B19013 1 variable, urls widths [4, 62], one warning with the
+            B01001 refusal's numbers; B01001 is listed as an alternative (it is not the answer).
+            Test: test_an_answer_from_another_table_keeps_its_table_beside_the_refusal.
+F9  LOW     NOT FIXED (recorded). figures._allowed does not count refusal numbers, so model prose
+            stating 20/24/30 is replaced by the rendered figures with answer_figures_unverified
+            (P17, unchanged from base). Reason: the fix belongs to the figure verifier (letting a
+            warning's numbers verify prose is a validator reading another component's output and
+            widens what prose may claim); out of this ticket's scope and not in the owner's
+            round-3 decisions. The response no longer contradicts itself about a delivered count.
+F10 NIT     FIXED. series_from_record builds a new list; P21: retained_urls after assemble [].
+            Refusal URLs are fixed at refusal time, so a later assemble shows the same ones by
+            design. Test: test_over_limit_url_outside_a_comparison_is_shown_as_built
+            (record.retained_urls == [] after a second assemble).
+F11 NIT     FIXED. "1 estimates" cannot occur (a refusal has >= 25 estimates and the text has no
+            delivered clause). AskResponse.urls description: "Key-redacted Census URLs: each
+            attempted, then refused." (packages/client regenerated). The live test is renamed
+            test_live_census_serves_24_estimates_and_answers_400_to_the_25_the_loop_refused and
+            comments that the 400 check sends the refused URL outside the loop.
+F-base      NOT FIXED (recorded, base behaviour): a fitting build followed by a refused build
+            discards the rows already fetched, because clear_series runs on every build_url
+            artifact (unchanged from origin/main). Reason: owner decision keeps base build
+            semantics; the refusal itself adds nothing to record.url/rows. finish_tools then
+            rebuilds its default as on main (P11: rows 1; test_over_limit_url_is_shown_beside_an_
+            earlier_fetch now expects sent widths [12, 4]).
+A1  MEDIUM  FIXED. Every closure row's tested_head is 17b6259, a commit on this branch, and every
+            row's command was re-run at it (section 5).
+
+------------------------------------------------------------------------------
+3. Tests
+------------------------------------------------------------------------------
+
+api/tests/test_ask_loop.py (rewritten to the new behaviour, none deleted without replacement):
+  changed  test_model_reads_the_limit_and_retries_with_fewer_estimates   ("24" once, not twice)
+  replaced test_a_repair_rebuild_still_runs_after_a_fitting_retry
+           -> test_a_geography_repair_after_a_fitting_retry_rebuilds_and_keeps_rows
+  replaced test_over_limit_answer_names_its_table_universe_and_plan
+           -> test_over_limit_answer_names_its_table_and_a_plan_without_variables
+  changed  test_over_limit_url_is_shown_beside_an_earlier_fetch          (finish rebuilds, [12,4])
+  replaced test_repaired_listing_shows_the_over_limit_url_at_the_new_parents
+           -> test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+  changed  test_limit_warning_survives_a_later_build_failure_of_another_kind (+ table_id, plan)
+  replaced test_over_limit_refusal_reaches_the_model_after_a_failure_of_another_kind
+           -> test_an_over_limit_refusal_is_an_ordinary_build_url_strike
+  replaced test_a_pinned_over_limit_plan_ends_the_run_with_its_table_plan_url_and_warning
+           -> test_a_pinned_over_limit_plan_ends_the_run_with_a_warning_per_refusal
+  new      test_a_plan_strip_resubmission_of_an_over_limit_answer_lets_the_model_pick
+  new      test_over_limit_url_outside_a_comparison_is_shown_as_built
+  new      test_a_refusal_after_a_success_is_a_first_strike_and_the_model_rebuilds
+  new      test_an_answer_from_another_table_keeps_its_table_beside_the_refusal
+  helper   _limit_tools also knows B19013 (one 001E)
+api/tests/test_ask_tools.py:
+  changed  the live test (renamed; reads record.refusals[-1].url)
+
+------------------------------------------------------------------------------
+4. Mutations (one at a time, each file restored byte for byte; scratchpad mutate.py)
+------------------------------------------------------------------------------
+
+M1  finish ignores a past success                     GOOD  geography_repair..., beside_an_earlier_fetch
+M2  finish never blocks the default build             GOOD  finish_does_not_build..., repaired_listing..., limit_warning_survives...
+M3  refused URL moved to the first match              GOOD  outside_a_comparison_is_shown_as_built
+M4  refused URLs not shown                            GOOD  shown_with_a_warning..., comparison..., model_reads...
+M5  one warning for the last refusal only             GOOD  refusal_after_a_success..., pinned...
+M6  nothing built: refused table not named            GOOD  names_its_table..., limit_warning_survives...
+M7  refused table named over a built one              GOOD  answer_from_another_table...
+M8  plan carries the refused variables                GOOD  names_its_table..., pinned..., plan_strip...
+M9  plan years ignore the refusal                     GOOD  names_its_table...
+M10 plan places from the record, not the refusal      GOOD  repaired_listing...
+M11 a refusal resets the strike count                 GOOD  ordinary_build_url_strike
+M12 assemble stores the refused URLs on the record    GOOD  outside_a_comparison...
+M13 warning claims a delivered count                  GOOD  model_reads..., answer_from_another_table...
+M14 refusal numbers lost                              GOOD  ordinary_build_url_strike
+M15 guard removed (ok=True)                           GOOD  more_than_twenty_four_estimates..., shown_with_a_warning...
+M16 live: guard removed (ok=True), live Census        GOOD  live test failed: assert [50, 52] == [50]
+16 of 16 GOOD; every new or changed test is killed by at least one.
+
+------------------------------------------------------------------------------
+5. Checks (every `make check` recipe line; make is not installed)
+------------------------------------------------------------------------------
+
+Run on the working tree that was committed unchanged as 17b6259; the closure-row commands were
+then re-run at 17b6259 with a clean status.
+
+$ uv run ruff check .                                   All checks passed!            exit 0
+$ uv run ruff format --check .                          already formatted             exit 0
+$ uv run mypy api/src                                   no issues in 30 source files  exit 0
+$ uv run pytest -q -m "not integration"   (alone)       2498 passed, 34 skipped, 1 deselected,
+                                                        8 xfailed in 317.47s          exit 0
+$ uv run python scripts/check_invariants.py --base origin/main    All invariants held; regex
+                                                        call sites 55 (base 55, delta +0)  exit 0
+  (also --base 7a26ea1: all held, delta +0)
+$ npm --prefix web ci                                   exit 0
+$ npm --prefix web test                                 9 files, 112 tests passed     exit 0
+$ npm --prefix web run typecheck                        exit 0
+$ uv run python scripts/generate_client.py --check      exit 0 (after regenerating for the
+                                                        AskResponse.urls description)
+$ uv run python scripts/check_budgets.py                All budgets met (2 excepted by owner)
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -m integration
+                                                        1 passed (live ACS5 2024)     exit 0
+
+Closure row commands re-run at 17b6259, git status clean:
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -m integration   1 passed     (AC1, TC1)
+$ uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q       224 passed, 1 skipped (AC2, AC3, TC5)
+$ uv run pytest api/tests/test_ask_tools.py -q                                  141 passed, 1 skipped (AC4, TC2, TC3)
+$ uv run python scripts/check_budgets.py --structural-only                      all met      (AC5)
+$ uv run pytest api/tests -q                                                    (TC4), run twice:
+    1 failed, 2498 passed, 34 skipped, 8 xfailed (468s) and the same again (441s). The one failure
+    both times is test_census_http.py::test_the_first_response_back_wins (expected the 0.05s hedge
+    'fast', got the 0.8s 'slow'): a wall-clock race. Neither file is touched by this branch (last
+    change a51e2eb, before 7a26ea1). It passes alone at 17b6259 (3 of 3) and passed in the full
+    check-recipe run above; at 7a26ea1 (scratch copy) its file fails 2 of 3 runs the same way, so
+    it is pre-existing and load-dependent on this low-memory machine. Every TC4-scoped test (the
+    1-variable build, test_ask_loop, test_ask_tools, test_chart, test_plan_override) passed in
+    both runs.
+
+------------------------------------------------------------------------------
+6. Budgets
+------------------------------------------------------------------------------
+
+budgets.toml unchanged. Per-file non-blank non-comment lines, bd0e3f6 -> 17b6259:
+  ask.py 408 -> 404 (410)   contract.py 410 -> 410 (410)   tools.py 307 -> 337
+  fetch.py 375 -> 371       guards.py 382 -> 376           finish.py 349 -> 349
+  api src LOC (budget count) 5072 -> 5088 / 5200 (+16): the owner expected net fewer; the
+  Refusal type (structured numbers, places, table, universe, Refusal.of, .detail) costs +30 in
+  tools.py against -14 elsewhere. Every limit holds.
+  doc lines 1820 -> 1820 / 1825; delta vs 7a26ea1 is 0 (docs/ask-path.md and
+  docs/requirements.md edited in place, 2+/2- each).
+No new re.* call; no question-wording, URL-text or prose matching.
