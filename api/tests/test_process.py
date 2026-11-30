@@ -851,7 +851,7 @@ def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_co
         assert "one county or place by its number" in text, (site, text)
         assert "county or place by number" not in text, (site, text)
     for rel, text in prescriptive_docs().items():
-        assert "one county by number" not in flat(text), rel
+        assert "one county by number" not in flat(text).lower(), rel
 
 
 E2E_EXEMPTION = "owes neither the pre-PR `make demo` nor the post-merge E2E"
@@ -878,4 +878,4 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
     assert "**E2E** when owed" in workflow and "post-merge E2E, when owed, precedes" in workflow
     assert "E2E before and after merge when owed" in flat(guardrails)
     for rel, text in prescriptive_docs().items():
-        assert "or run-harness file owes none" not in flat(text), rel
+        assert "or run-harness file owes none" not in flat(text).lower(), rel
