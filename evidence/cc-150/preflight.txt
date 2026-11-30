@@ -196,3 +196,17 @@ make check (no `make` on this machine: `which make` -> not found; recipe lines r
   rc=0 uv run python scripts/generate_client.py --check   packages/client is up to date.
   rc=0 uv run python scripts/check_budgets.py   All budgets met (2 excepted by the owner).
   Note: pytest alone took 7m52s on this machine, far over the Makefile's "under 60 seconds".
+
+== Owner answers and approval (2026-11-30) ==
+Pre-flight CC-150 decisions (branch fix/cc-150-e2e-setup-guard; facts in evidence/cc-150/preflight.txt, rows in evidence/closure/CC-150.toml). The owner answered the question batch with all six defaults (2026-11-30), reworded the criteria to match and approved.
+
+- D1 (owner, Q3): one setup check, scripts/e2e_setup.py check, is the first step of the make eval and make demo recipes and runs at the start of scripts/e2e_capture.py (make e2e), before verify_golden_places.py's Census calls and npm ci. It is added to closure.E2E_PATHS.
+- D2 (owner, Q4): make eval requires index_store/{lexical.json.gz, semantic.npz, availability.json.gz}; make demo and make e2e also require data/raw/acs5/, data/raw/acs1/ and data/raw/census_ref/counties.zip (make metadata does not fetch counties.zip; run_grid reads it mid-run).
+- D3 (owner, Q1): neither CI nor make check uses the eval stub. The stub fallback is removed with no offline flag; with no index eval_retrieval.py exits non-zero and leaves evidence/latest.json unchanged.
+- D4 (owner, Q2): provisioning is a byte copy, scripts/e2e_setup.py provision [--from PATH], default source .worktrees/cc-104; it prints index_hash and fails unless it is 377cd59fe62a. Rebuild is not a provisioning path (built_at and gzip mtime change the hash; paid embeddings).
+- D5 (owner, Q6): the e2e_capture.py header records index_hash and the presence of the metadata cache; AC4 is checked with head -n 12 only, never a transcript Read.
+- D6 (default): the run-slice.md section 6 line naming the provision command is net zero (doc lines 1825/1825).
+- D7 (default): pre-PR and post-merge E2E are owed (Makefile and run-harness scripts are in closure.E2E_PATHS).
+- D8 (owner, Q5): the build-index.yml --vintages/--out mismatch and index_hash ignoring availability.json.gz are noted only; no ticket filed.
+- D9 (owner, from the ticket): API startup serving every question as geography_unsupported without the metadata cache stays out of this epic (api/src); the owner decides whether to file it.
+Re-run brief preflight CC-150 after the rewording: criteria_sha256 f67de9487de207f268765f7603ce39914b2a1cf21c164c79aebbf094147f1c19 (was 7bd3d82a...); closure file updated with the [[approval]] row and reworded expectations.
