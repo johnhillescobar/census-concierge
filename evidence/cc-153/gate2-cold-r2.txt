@@ -1,0 +1,237 @@
+GATE 2 - PASS 1 (GENERIC BUGS, COLD) - RE-RUN ON THE FIX COMMITS
+=================================================================
+
+Written 2026-11-30T04:02Z (UTC) by the gate2-cold agent. Procedure: docs/playbooks/run-slice.md
+section 4; adversarial matrix: docs/process-evidence.md.
+
+1. STATE RECORDED AT START
+--------------------------
+repo         C:\Users\johnh\Dropbox\Python\census-concierge
+branch       docs/cc-153-rule-file-alignment
+HEAD         18b5c1a94233ceca11c48b46f2852773ad7b6ffe
+review base  0d40fb7562ae4061ea1049fbeba84246ea164b1b
+review head  18b5c1a94233ceca11c48b46f2852773ad7b6ffe   (= HEAD)
+git status --short    (empty: clean) at start; empty again after the last probe, before this file
+tools        git 2.52.0.windows.1, uv 0.9.28, the repo's .venv (Python 3.12)
+
+Commits in the range (git log --oneline base..head):
+  18b5c1a evidence(CC-153): pin the fix-phase evidence by the bytes git stores (LF)
+  1925472 evidence(CC-153): fix phase - F2-F5, N1, N2 fixed, 22 mutations GOOD at 614a6fe; F1 to a CC-142 follow-up
+  614a6fe fix(CC-153): one E2E exemption sentence at three sites; tests read its direction, groups and minimum
+  58233d2 evidence(CC-153): Gate 2 transcripts - cold bug pass and invariants pass at 0d40fb7
+
+Files in the range (git diff --stat base head):
+  reviewed (code and rule prose):
+    .cursor/rules/00-guardrails.mdc   10 +-
+    CLAUDE.md                         12 +-
+    api/tests/test_process.py         78 +-
+    docs/ask-path.md                   2 +-
+    docs/playbooks/run-slice.md       24 +-
+    docs/requirements.md               2 +-
+  not read (this ticket's evidence; excluded until findings are written, and not read after):
+    evidence/cc-153/check-fix.txt, fixes.txt, gate2-cold.txt, gate2.txt
+    evidence/closure/CC-153.toml
+
+What I did not read: the slice plan (.claude/PLAN.md), anything under evidence/ for this
+ticket, the ticket, any explanation from the caller. The only intent visible to me was the
+four commit subjects above, which `git log` prints; I did not act on them.
+
+2. WHAT THE DIFF IS
+-------------------
+Rule prose: one sentence saying which change owes the E2E and which does not, at CLAUDE.md:16-20,
+.cursor/rules/00-guardrails.mdc:45-49 and docs/playbooks/run-slice.md:110-112; "when owed" on
+pipeline steps 6 and 9 (run-slice.md:24, :28) and on CLAUDE.md:116; "by its number" in
+docs/requirements.md:24 and docs/ask-path.md:121.
+Tests: two tests in api/tests/test_process.py (lines 838-936) that compare that prose with
+finish._NEEDS, closure.E2E_PATHS, the Makefile and `git ls-files`.
+No product code (api/src, web, evals, scripts) changes in the range.
+
+3. MACHINES AT THE REVIEW HEAD (real checkout, read-only)
+---------------------------------------------------------
+$ uv run pytest -q api/tests/test_process.py -p no:cacheprovider
+  96 passed, 1 warning in 8.63s
+$ uv run ruff check api/tests/test_process.py ; uv run ruff format --check api/tests/test_process.py
+  All checks passed! / 1 file already formatted
+$ uv run python scripts/check_budgets.py
+  ok    doc lines                 1820 <= 1820        <- at the ceiling, see F1
+  (every other row ok or excepted by the owner; "All budgets met (2 excepted by the owner).")
+$ uv run python scripts/check_invariants.py --base origin/main
+  All invariants held.  (exit 0; api/src regex call sites: 55, base 55, delta +0)
+
+4. HOW THE FINDINGS WERE REPRODUCED
+-----------------------------------
+Nothing ran against a live system and no product or test file in the checkout was changed.
+- A scratch clone (git clone --no-hardlinks, detached at 18b5c1a) in the session scratchpad,
+  tests run with the repo's .venv interpreter. Baseline there: the two changed tests pass.
+- One probe at a time: replace one string in one file of the clone, run
+  `pytest api/tests/test_process.py -k "numbered_place or owes_e2e"`, then
+  `git reset --hard` + `git clean` and assert the clone is clean. 20 probes; the clone ended
+  clean and green.
+- `scripts/brief.py` called in process (`brief.brief(...)`, a pure function: no Jira, no network).
+- Line and character counts read from git objects (`git show <rev>:<file>`), not the working tree.
+Helper scripts (scratchpad only, not in the repo): widths.py, doclines.py, rewrap.py, mutate.py,
+brief_probe.py.
+
+5. FINDINGS, MOST SEVERE FIRST
+------------------------------
+
+F1  MEDIUM  The new prose fits under the doc-line ceiling only because three paragraphs were
+            re-wrapped wider. At the widths they had, the head needs 1823 lines against 1820.
+    Where   CLAUDE.md:16-20; .cursor/rules/00-guardrails.mdc:45-49;
+            docs/playbooks/run-slice.md:103-112 (and :24). Guard that names the move:
+            api/tests/test_process.py:759-765.
+    Facts (measured from git objects):
+      prescriptive doc lines   main 1820   base 1820   head 1820     (ceiling 1820)
+      prescriptive doc chars   main 110875 base 111503 head 111807   (+304 in the range, +0 lines)
+      CLAUDE.md "Definition of done"        base 5 lines, widest 101 -> head 5 lines, widest 116
+      00-guardrails.mdc "Definition of done" base 5 lines, widest 97 -> head 5 lines, widest 117
+      run-slice.md section 6, first paragraph base 10 lines, widest 92 -> head 10 lines, widest 99
+      run-slice.md non-table lines wider than 92 columns: base 15 -> head 24 (wider than 95: 8 -> 16)
+      head text re-wrapped at each paragraph's base width: 6, 6 and 11 lines = +3 lines = 1823
+    Failure  budgets.toml counts lines. The repo's own test says why width matters
+            ("Lines are the doc budget's unit; a wider wrap would fit more text under the same
+            count", test_process.py:760), but it bounds only run-slice.md and only above 100
+            columns, so a 92 -> 99 re-wrap of the playbook and a 101 -> 116 re-wrap of the two
+            rule files both pass. CLAUDE.md: "Never raise a budget. If a change does not fit, say
+            so and ask." No number in budgets.toml moved and every machine is green; the text
+            grew anyway. This is the owner's call: accept it in writing, or cut text elsewhere.
+    Repro   widths.py, doclines.py, rewrap.py (output quoted above).
+
+F2  MEDIUM  The final-phase brief, the review playbook and the PR template still ask for both
+            scoreboards from every change; the three sites the test reads now say a change
+            outside closure.E2E_PATHS owes neither.
+    Where   scripts/brief.py:467 (not in the diff; the prose in the diff is what it now
+            contradicts); docs/playbooks/review-pr.md:38 and :94; .github/pull_request_template.md:11-18.
+            The rule: CLAUDE.md:18-19, 00-guardrails.mdc:47-48, run-slice.md:111-112.
+    Repro   brief.brief("final", "CC-000", [CLAUDE.md, 00-guardrails.mdc, run-slice.md,
+            api/tests/test_process.py], "evidence/slice-9/cc-000") - a change touching no path
+            of closure.E2E_PATHS (checked with closure's own predicate: none) - prints, with
+            after_merge False and True alike:
+              "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;"
+            The text contains neither "owed" nor "E2E_PATHS". brief() takes `changed` and reads
+            it for the gate2 brief only; main() passes [] for every other phase (brief.py:552).
+    Failure  run-slice.md:10-11 says "Each phase starts from its brief ... Run the steps it
+            prescribes (gates, E2E) without asking". A fresh context given `brief.py final CC-N`
+            for a docs-only ticket is told to run both live suites (keys, credit) that the rule
+            files say are not owed; a reviewer following review-pr.md:38 ("`make eval` and
+            `make demo` scoreboard quoted") finds none on an exempt PR and has grounds for "Not
+            yet". The contradiction grew in this range: at the base the exemption named the
+            pre-PR `make demo` only, so review-pr.md:38 and the template still agreed with the
+            rule about `make eval`. The new test (test_process.py:876) reads three sites and
+            none of these. The direction of the error is extra runs and a blocked review, not a
+            missed run.
+
+F3  MEDIUM if the owner did not decide it, otherwise nothing  The range widens what is exempt.
+    Where   CLAUDE.md:18-19, 00-guardrails.mdc:47-48, run-slice.md:111-112.
+    Facts   base:  "a change touching none owes neither the pre-PR `make demo` nor the
+                    post-merge E2E"
+            head:  "a change touching none of them owes neither the pre-PR E2E (`make eval` and
+                    `make demo`) nor the post-merge E2E"
+            origin/main (run-slice.md:111-112 there): only the post-merge re-run is exempt
+            ("a merge that touched no `api/src`, `evals/` or run-harness file owes none
+            (`closure.py`)"); step 6 is unconditional. scripts/closure.py:50-53 ties E2E_PATHS
+            to the post-merge run, and closure.problems (closure.py:510-527) enforces only that.
+            This branch against origin/main touches 15 files, none in closure.E2E_PATHS, so it is
+            the first change the wider sentence exempts.
+    Status  Not a defect I can reproduce: the diff lines above are the reproduction. A commit
+            titled as a fix removes an obligation (`make eval` before the PR) for a class of
+            changes. I have not read the ticket, so I cannot say whether the approved criteria
+            ask for it. The invariants pass should check it against the criteria.
+
+F4  LOW  The "direction" check reads two words. A reversed rule survives.
+    Where   api/tests/test_process.py:913-914
+              assert not before.rstrip().endswith(("not", "never"))
+    Repro   A1  CLAUDE.md "..., no longer owed by a change touching a path"     test PASSES
+            A3  run-slice.md "E2E isn't owed by a change touching a path"        test PASSES
+            A4  00-guardrails.mdc "..., seldom owed by a change touching a path" test PASSES
+            A2  control, CLAUDE.md "..., not owed by ..."                        test FAILS (caught)
+    Failure  The rule files can say the opposite of closure.py and this test stays green; only
+            the spellings "not owed" and "never owed" are caught.
+
+F5  LOW  The words between and after the pinned literals are not read, so a condition added to
+         the exemption, or to one site only, survives.
+    Where   api/tests/test_process.py:912-923. `named` (the text between E2E_OWED and
+            E2E_EXEMPTION) is read only for backticked paths and three group names; nothing
+            anchors the end of the sentence.
+    Repro   B1  CLAUDE.md "... `scripts/closure.py check` plus a quoted `make demo` scoreboard."  PASSES
+            B2  run-slice.md "... nor the post-merge E2E, unless it touches a test (CLAUDE.md, ..."  PASSES
+            B3  00-guardrails.mdc "...run-harness scripts); unless the owner objects, a change
+                touching none of them owes neither ..."                                            PASSES
+            B4  run-slice.md alone: "...`closure.E2E_PATHS`; once merged, a change touching none
+                of them ..."  (the three sites now disagree)                                      PASSES
+    Failure  The test is named for "only" and for "every host"; it holds a substring at each
+            site, not one sentence. CLAUDE.md's own rule on tests of wording ("break on edits and
+            survive regressions") describes B1-B4.
+
+F6  LOW  "every group is whole" is not checked for the run-harness scripts: that group is built
+         from the list it is compared with.
+    Where   api/tests/test_process.py:888 (`{p for p in paths if p.startswith("scripts/")}`),
+            :891-894 (the comment and the both-ways assert), :896-900 (the recipe check).
+    Repro   C1  closure.E2E_PATHS without "scripts/budget_log.py" (closure.py:69;
+                run_demo -> metric_compare imports it)                           test PASSES
+            C6  closure.E2E_PATHS without "scripts/label_grid_ambiguity.py" (closure.py:64;
+                run_grid.py:34 imports it)                                       test PASSES
+            C2  closure.E2E_PATHS with "scripts/closure.py" added                test PASSES
+            C3  control, without "scripts/run_demo.py"                           test FAILS (caught)
+            C4  control, without "uv.lock"                                       test FAILS (caught)
+    Failure  Only the five scripts written in the `eval:` and `demo:` recipes are held; the four
+            the list adds for what they import or build can be dropped, and any script can be
+            added, with the test green. The both-ways check is real for the Makefile and the pins.
+
+F7  LOW  "the dependency pins" are found by file name anywhere in the tree, so a legitimate new
+         file fails the test.
+    Where   api/tests/test_process.py:885-887, :892.
+    Repro   C5  a tracked web/tools/pyproject.toml - a path closure's own predicate already
+                counts (under "web/")                                            test FAILS
+                AssertionError: {'web/tools/pyproject.toml'}
+            C7  a tracked experiments/probe/pyproject.toml (the throwaway group the root
+                pyproject.toml keeps out of the app)                             test FAILS
+                AssertionError: {'experiments/probe/pyproject.toml'}
+    Failure  The only ways to green are a redundant entry in E2E_PATHS (C5), an entry that makes
+            every experiments dependency edit owe a live E2E (C7), or an edit to the test.
+
+NITS (no failure scenario)
+N1  api/tests/test_process.py:848  `minimum` is built from _NEEDS, but :844 has already asserted
+    that tuple equals ("state",); it can only ever be "the state". By inspection.
+N2  api/tests/test_process.py:898 and :927  the local `steps` shadows the module's `steps()`
+    (line 114) and is reused for two unrelated lists in one test (the file already has a
+    local `steps` at :443).
+N3  D3  docs/ask-path.md "never one county or place by its number, the state": test PASSES. The
+    text before NUMBERED is not read. Contrived; recorded because it ran.
+Not counted: E2 ("**E2E** when owed or not") passed, but the mutant is not a plausible edit.
+
+6. CHECKED, NOTHING FOUND
+-------------------------
+- The prose against the code it cites: finish._NEEDS (api/src/finish.py:202-209) gives a
+  numbered county and a numbered place ("state",), as all four sites say; closure.problems
+  (scripts/closure.py:510-527) owes no post-merge run when the merge touches no E2E_PATHS entry,
+  as the sentence says; the path list in both rule files equals the directories of
+  closure.E2E_PATHS and names its three groups; the imports of every harness script stay inside
+  E2E_PATHS (run_demo -> metric_compare -> budget_log; run_grid -> label_grid_ambiguity).
+- Anchors: "## Definition of done", "## Geography is level-complete", "## 6. E2E, before the PR
+  and after the merge" and "## The pipeline" each resolve to the heading, not an earlier mention.
+- Makefile parsing (test_process.py:895-900): recipes are tab-indented, each ends at a blank
+  line, `eval:` and `demo:` are whole lines; a renamed target or a prerequisite raises, loud.
+- `git ls-files` failing returns an empty list and the test fails on `all(groups.values())`: loud.
+- Controls a sound test must catch, all caught: A2, C3, C4, D1 (a numbered place given state
+  and county), D2 (requirements.md back to "by number"), E1 (step 9 without "when owed").
+- No lookalike characters in the new prose (the existing test passes); no new `re.*` call.
+- Ruff, budgets and invariants: green (section 3).
+
+7. ADVERSARIAL MATRIX (docs/process-evidence.md), ROW BY ROW
+------------------------------------------------------------
+1  Identical inputs ranked by float noise            does not apply: no retrieval, index or embedding code in the diff
+2  A family returned by one member                   does not apply: no table selection in the diff
+3  A ranking change measured on the tuning set alone  does not apply: no ranking or metric change; no eval was run or owed to this pass
+4  "Expect the largest jump" checked against the number  applied in spirit to the prose: every countable claim was counted
+   (doc lines, widths, the path list, _NEEDS, the import closure). F1 is what the count found.
+
+8. BLOCKERS
+-----------
+None. No runtime, credential or permission was missing; nothing was skipped.
+
+9. VERDICT
+----------
+Not clean: no defect in product code (the range has none), three findings for the owner or the
+fix phase (F1 doc budget met by re-wrapping, F2 brief/review-pr/template still unconditional,
+F3 exemption widened to `make eval`), four low findings on what the two new tests do not hold.
