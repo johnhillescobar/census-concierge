@@ -17,6 +17,7 @@ import pytest
 from ask_fixtures import ENTRIES, _describe, _geo_tool, _harris, _list_geographies, _search
 from pydantic import ValidationError
 from src import fetch
+from src.ask import ExecutionRecord, dispatch
 from src.census_url import CensusURL
 from src.contract import GeoSpec, clause_codes
 from src.fetch import FetchDataTool
@@ -2287,19 +2288,20 @@ async def test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty
         return live_get(url)
 
     monkeypatch.setattr(fetch, "_census_get", counting_get)
-    built: list[CensusURL | None] = [None]
+    record = ExecutionRecord(geography=_harris(), geographies=[_harris()])
     tool = _limit_tool()
-    fetch_tool = FetchDataTool(last_url=lambda: built[0], census_key=lambda: key)
-    under = await _build(tool, "B01001", _estimates("B01001", 1, 24))
-    assert under.artifact.ok is True
-    built[0] = CensusURL(under.artifact.url)
-    fetched = await fetch_tool.ainvoke(
-        {"type": "tool_call", "name": "fetch_data", "args": {"years": [2024]}, "id": "f1"}
-    )
-    assert fetched.artifact.ok is True, fetched.artifact.detail
-    assert fetched.artifact.status_code == 200
-    assert fetched.artifact.rows
-    assert sent == [50]
-    over = await _build(tool, "B01001", _estimates("B01001", 1, 25))
-    assert over.artifact.ok is False
-    assert sent == [50]
+    fetch_tool = FetchDataTool(last_url=lambda: record.url, census_key=lambda: key)
+    for count in (24, 25):  # build then fetch each, as the loop does; fetch reads record.url
+        variables = _estimates("B01001", 1, count)
+        await dispatch(
+            tool, {"id": "b", "args": {"table_id": "B01001", "variables": variables}}, record
+        )
+        await dispatch(fetch_tool, {"id": "f", "args": {"years": [2024]}}, record)
+        if count == 24:
+            assert record.fetch is not None and record.fetch.ok, record.fetch
+            assert record.fetch.status_code == 200
+            assert record.rows
+    assert sent == [50]  # fetch_data ran after the 25-estimate build and sent nothing
+    assert record.url is None and record.limit_url is not None
+    status, _payload = live_get(record.limit_url.with_key(key))  # Census itself refuses 52
+    assert (len(_get_columns(str(record.limit_url))), status) == (52, 400)

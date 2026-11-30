@@ -184,7 +184,8 @@ class ResultPlan(BaseModel):
 
 
 def plan_from_record(record: Any) -> ResultPlan:
-    fetch, url = getattr(record, "fetch", None), getattr(record, "url", None)
+    fetch = getattr(record, "fetch", None)
+    url = getattr(record, "url", None) or getattr(record, "limit_url", None)  # over the get limit
     table, suffixes = url.estimate_table() if url is not None else ("", [])
     if fetch is not None:
         years = list(fetch.attempted_years)

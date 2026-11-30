@@ -93,6 +93,17 @@ _SERIES = (
 )
 
 
+def _limit_urls(record: Any) -> list[str]:
+    """The over-limit URL at each planned place, as fetch_data would have fanned it out."""
+    url = getattr(record, "limit_url", None)
+    if url is None:
+        return []
+    status = getattr(record, "geo_status", None) or {}
+    geos = list(getattr(record, "geographies", None) or [])
+    specs = geos[: int(status.get("compare_count") or 0)] if status.get("compare") else geos[:1]
+    return [str(url.with_geography(spec.for_spec, spec.in_spec)) for spec in specs] or [str(url)]
+
+
 def series_from_record(record: Any) -> dict[str, Any]:
     kept = _kept_urls(record)
     artifact = getattr(record, "fetch", None)
@@ -107,6 +118,7 @@ def series_from_record(record: Any) -> dict[str, Any]:
         if built and not years["legs"] and str(built) not in urls:
             urls.append(str(built))
         years["legs"] = list(record.retained_legs)
+    urls += [url for url in _limit_urls(record) if url not in urls]
     return {"urls": [str(CensusURL(url)) for url in urls if url], **years}
 
 

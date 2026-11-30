@@ -74,8 +74,9 @@ class ExecutionRecord:
     table_facts: Any = None
     published_vintages: Any = None
     retained_urls: list[str] = field(default_factory=list)
-    # The last build_url over the Census get limit; "" once a URL builds (variable_limit_exceeded).
+    # The last build_url over the Census get limit, shown never fetched; cleared once a URL builds.
     limit_detail: str = ""
+    limit_url: CensusURL | None = None
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
     # replays these as one `places` call when the model resolved legs of a
@@ -123,14 +124,13 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
         clear_series(record)
-        if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
-            record.retained_urls.append(artifact.url)
-        record.limit_detail = artifact.detail if artifact.url else record.limit_detail
+        if artifact.url:  # built, or over the get limit: named and shown, never record.url
+            record.table_id, record.universe = artifact.table_id, artifact.universe
+            record.limit_url = None if artifact.ok else CensusURL(artifact.url)
+            record.limit_detail = artifact.detail
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
-            record.table_id = artifact.table_id
-            record.universe = artifact.universe
             if selected_hit(record.pool, artifact.table_id):
                 record.built_pool = record.pool.copy()
     elif name == "fetch_data" and isinstance(artifact, FetchDataResult):
