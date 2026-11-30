@@ -1,0 +1,1220 @@
+GATE 2 - PASS 1 (GENERIC BUGS, COLD) - ROUND 5
+==============================================
+
+Written 2026-11-30T09:10Z (UTC) by the gate2-cold agent. Procedure: docs/playbooks/run-slice.md
+section 4; adversarial matrix: docs/process-evidence.md. Reviewed head: 18be0ad.
+
+1. STATE RECORDED AT START
+--------------------------
+repo         C:\Users\johnh\Dropbox\Python\census-concierge-cc118
+branch       fix/cc-118-variable-limit
+HEAD         18be0adf933188cb143106b70f0e03238f96c71e
+review base  7da1cc0b7f444f5c05814c370402c6f3725ad013   (= origin/main = git merge-base base head)
+review head  18be0adf933188cb143106b70f0e03238f96c71e   (= HEAD)
+git status --short    (empty: clean) at start; empty again after the last probe, before this file
+tools        git 2.52.0.windows.1, uv 0.9.28, the repo's .venv (Python 3.12.12), node v22.23.2
+
+Commits in the range (git log --oneline base..head), 28:
+  18be0ad evidence(CC-118): fix round 5 at 551f190 - r4 F1 fixed (refused_urls), r4 F2-F7 deferred to CC-159, 10 mutants GOOD
+  551f190 test(CC-118): the mounted-UI /ask fixture carries refused_urls
+  322dcbb fix(CC-118): refused URLs in AskResponse.refused_urls, shown in the web URL box
+  f5da11d evidence(CC-118): owner amendment raises the Gate 2 transcript cap to 7 for round 5
+  ffab81c evidence(CC-118): Gate 2 cold review r4 at b8872a7 - no high, 2 medium (refused URL unreadable in web; refusal plan years)
+  b8872a7 evidence(CC-118): fix round 4 at 609d767 - F1 F2 F3 F10 fixed, F4-F9 deferred to CC-159, 9 mutants GOOD
+  609d767 test(CC-118): live test expects the refusal to leave the 24-estimate URL standing
+  b13f8b7 fix(CC-118): a refusal leaves the fetched answer; one limit warning carries every refused URL
+  7e727df evidence(CC-118): owner amendment raises the Gate 2 transcript cap to 6 for round 4
+  ab30a72 evidence(CC-118): Gate 2 cold final review at 7dd4ab7 - no high, 4 medium, 6 low
+  7dd4ab7 evidence(CC-118): fix round 3 at 17b6259 - one refusal list per owner, F1-F8 F10 F11 A1 fixed, 16 mutations GOOD
+  e480c98 fix(CC-118): refusals are one append-only list; finish and the plan behave as on main otherwise
+  c55a40e evidence(CC-118): Gate 2 cold re-run at 6c0606b - not ready, 1 high (repair after fitting retry drops rows)
+  222510b evidence(CC-118): fix round 2 at 6a1be7b - F3 and F6 fixed per owner, 10 mutations GOOD
+  e99204e fix(CC-118): an over-limit refusal always reaches the model; the same one twice ends the run
+  bb7cea1 test(CC-118): the fitting retry stays at the 24-estimate boundary TC5 names
+  1372366 fix(CC-118): a fitting retry keeps the limit warning and the refused URL
+  8129974 evidence(CC-118): fix phase at 4ff7b58 - F1, F2, F4, F5, F7 fixed, 9 mutations GOOD; F6 not fixed, F3 owner-pending
+  d016d48 fix(CC-118): an over-limit answer keeps its table, plan and a URL per planned place
+  be586aa evidence(CC-118): Gate 2 invariants pass at 14914f3 - not yet, AC3 fails after an earlier fetch
+  4585171 evidence(CC-118): Gate 2 cold bug pass at 5b6df00 - no high, 2 medium findings
+  20a98e9 evidence(CC-118): pin Gate 1 transcripts at their LF bytes, as git stores them
+  5f4a475 evidence(CC-118): Gate 1 - 16 mutations GOOD at d2381bd, live 24-estimate run 200, every row PASS pending Gate 2
+  4606929 fix(CC-118): build_url fails past the Census 50-variable get limit, keeping the URL
+  c81ee5e evidence(CC-118): owner approval row for criteria 5e6f24f3
+  49bc5cf evidence(CC-118): pre-flight facts and NOT RUN closure rows; limit is 50 get vars, guard absent on main
+
+Files in the range (git diff --numstat base head):
+  reviewed (code, tests and the doc prose that rides with them), 18 files, +778 -138:
+    api/src/ask.py            +12 -15      api/tests/test_ask_loop.py          +413 -0
+    api/src/contract.py       +11 -10      api/tests/test_ask_route.py           +4 -2
+    api/src/fetch.py           +6  -0      api/tests/test_ask_tools.py         +154 -0
+    api/src/finish.py          +2  -0      api/tests/test_generated_client.py    +4 -1
+    api/src/guards.py          +3  -0      api/tests/test_static_frontend.py     +1 -0
+    api/src/tools.py          +49  -3      docs/ask-path.md                      +3 -3
+    web/src/App.tsx           +40 -45      docs/requirements.md                  +3 -3
+    web/src/App.test.tsx      +57 -54      packages/client/openapi.json          +8 -0
+    web/src/display.ts         +3  -2      packages/client/schema.d.ts           +5 -0
+  not read (this ticket's evidence; excluded until the findings below were written):
+    evidence/cc-118/ check.txt fix.txt fix-2.txt fix-3.txt fix-4.txt fix-5.txt gate1.txt gate2.txt
+      gate2-cold.txt gate2-cold-rerun.txt gate2-cold-r3.txt gate2-cold-r4.txt live.txt preflight.txt
+    evidence/closure/CC-118.toml
+
+What I did not read: the slice plan (.claude/PLAN.md), anything under evidence/ for this ticket,
+the ticket, any explanation from the caller (the brief held the repo path, base, head and this
+file's path only). Intent that reached me anyway, disclosed:
+  - the 28 commit subjects above, which `git log` prints. They say earlier rounds found things
+    and that some were fixed or deferred to CC-159. I opened none of those transcripts and did
+    not use the subjects to keep or drop a finding, so a finding below may repeat an earlier one.
+  - the changed lines of docs/requirements.md and docs/ask-path.md, which are in the code diff
+    and state the intended behaviour; where a finding below is behaviour those lines or a test in
+    the diff describe, it says so.
+  - evidence/cc-153/gate2-cold-r2.txt lines 1-45 (another ticket), for this file's layout only.
+
+2. WHAT THE DIFF IS
+-------------------
+build_url counts the `get` columns it would send (NAME, GEO_ID, each E and its M) and, past 50
+(GET_LIMIT, MAX_ESTIMATES 24; api/src/tools.py:115-116, :371-386), returns ok False with the URL
+still on the artifact and a counts-only detail as the tool content. ask._absorb turns that
+artifact into a frozen `Refusal` (tools.py:119-150) appended to `record.refusals` and returns
+before the vintage append and clear_series, so a refusal is a strike that leaves what was built
+or fetched standing (ask.py:121-124). assemble() takes the latest refusal's table and universe
+when record.url is None (ask.py:197-198) and puts every refusal's URLs in the new response field
+`refused_urls` (ask.py:254; contract.py:392-394); plan_from_record builds the plan from the
+latest refusal in the same case (contract.py:185-197); finish_tools builds no default URL when a
+refusal exists and no build ever succeeded (finish.py:395-396); guards.evaluate adds one
+`variable_limit_exceeded` warning (guards.py:443-445). The web shows refused URLs under the URL
+heading, labelled not sent, each row with its own Copy button (web/src/App.tsx:75-93, :147-155;
+web/src/display.ts:75-78). Riding along with no behaviour intended: `_how_differs` and
+`clause_codes` rewritten shorter, the fetch fan-out lambda named `compared`, JSX and doc lines
+joined (see F8).
+
+3. MACHINES RUN (all at 18be0ad, working tree clean)
+----------------------------------------------------
+  uv run ruff check .                                   exit 0  All checks passed
+  uv run ruff format --check .                          exit 0  318 files already formatted
+  uv run mypy api/src                                   exit 0  no issues in 30 source files
+  uv run pytest -q -m "not integration"                 exit 0  2501 passed, 34 skipped,
+                                                                1 deselected, 8 xfailed
+      skips: every skip line printed with -rs gives one reason, "DATABASE_URL unset; start
+      Postgres per the README to run store tests" (section 7); wall time 319-323 s here
+  uv run python scripts/check_budgets.py                exit 0  all met, 2 owner exceptions
+      api src LOC 5088 <= 5200; largest file LOC 409 <= 410; web src LOC 3343 <= 3350;
+      doc lines 1825 <= 1825
+  uv run python scripts/check_invariants.py --base origin/main   exit 0  all held; regex call
+      sites 55 (base 55, delta +0)
+  uv run python scripts/generate_client.py --check      exit 0  packages/client is up to date
+  npm --prefix web run typecheck                        exit 0
+  npm --prefix web test                                 exit 0  9 files, 114 tests passed
+The one deselected test is the diff's own integration test (section 7).
+
+4. ADVERSARIAL MATRIX (docs/process-evidence.md, 4 rows)
+--------------------------------------------------------
+Row 1, identical inputs ranked by float noise. No ranking, embedding or retrieval code is in the
+  diff (nothing under api/src/retrieval), so the row does not apply as written. Its analog here,
+  identical inputs that must not double: probe M1, the same 30-estimate build refused twice with
+  a success between. Result: 2 refusals on the record, 1 warning, no " | " in its detail, 1 URL
+  in refused_urls, every warning code unique (the web keys <li> by code). Nothing.
+Row 2, a family returned by one member. The diff rewrites the B/C "collapsed table" condition
+  in ask._how_differs (ask.py:182), the code that labels family members. Probe: base and head
+  `_how_differs` run on 107,811 combinations of ids, member_of, universes and titles: 0
+  differences. Probe M2: a refused build of a member (B19013A, parent B19013 in the pool) keeps
+  its own id and universe ("White alone householders"), the parent is offered as an alternative
+  ("race iteration") and nothing is sent. Nothing.
+Row 3, a ranking change measured on the tuning set alone. Does not apply: no ranking change and
+  no metric claim in the diff.
+Row 4, "expect the largest jump" checked against the number. The diff's numbers, checked rather
+  than believed: MAX_ESTIMATES = (50 - 2) // 2 = 24; 24 estimates -> 50 get columns, sent; 25 ->
+  52, refused; 30 -> 62 (unit tests re-run, and probe M3 through run_ask: count=24 sent [50],
+  count=25 sent [] refused [52]). That Census itself serves 50 and rejects 52 is asserted only by
+  the integration test, which this pass did not run (section 7). The budget numbers the change
+  sits under were measured at base and head (F8).
+
+5. FINDINGS, MOST SEVERE FIRST
+------------------------------
+No high. 2 medium, 6 low. F1-F7 were reproduced with fakes (scripted model, fake Census GET, the
+repo's own geography fake) and F8 is a measurement; commands, raw output and sources are in the
+appendix. Where a sentence rests on reading the code and not on a run, it says so. Severity: high =
+a wrong URL sent, wrong data shown as right, a leaked key or a crash; medium = misleading output
+a user sees in a flow the model is likely to take; low = contrived, cosmetic or process.
+
+F1 (medium) The limit numbers build_url hands the model are then flagged as unverified figures,
+   and the model's explanation of the limit is deleted.
+   Where: api/src/tools.py:145-150 (the refusal detail; returned as the tool content at :386) and
+   api/src/guards.py:443-445 (the same text put on the response) against
+   api/src/figures.py:132-168 `_allowed`, unchanged, which has no entry for a refusal's text or
+   URL; docs/ARCHITECTURE.md:103-108 lists what the response "carries" and was not extended.
+   Scenario: "age by sex in Harris County, Texas". The model asks for 30 estimates and is told
+   "30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request
+   at most 24 estimates". It then answers the way the prompt asks ("any limitation",
+   api/src/prompts.py:40) by repeating the limit. Reproduced (probe S8):
+     refusal only, answer text "B01001 (Sex by Age) was selected, but the request needs 62 get
+       variables and Census allows 50, so nothing was fetched. Ask for at most 24 estimates."
+       -> response.answer "No figures were fetched for this request; see the warnings and the
+          URL."
+       -> warning variable_limit_exceeded: "30 estimates need 62 get variables (NAME, GEO_ID and
+          each margin); Census allows 50: request at most 24 estimates"
+       -> warning answer_figures_unverified: "The model's text stated 24, 50, 62, not in the
+          fetched data; it was removed."
+     fitting retry (30 refused, 24 built and fetched), answer text "... Census allows 50
+       variables per request, so only the first 24 of the 30 estimates asked for are shown."
+       -> framing dropped, figures only
+       -> warning answer_figures_unverified: "The model's text stated 30, 50, not in the fetched
+          data; figures below replace it."
+     control, same flow, framing with no number: framing kept, no answer_figures_unverified.
+   Why it matters: one response states 62/50/24 as fact in one warning and calls the same numbers
+   unverified model output in the next, and the only prose telling the user why fewer estimates
+   came back is removed. figures.py is not in the diff, but the diff creates the case: before it
+   the model was never given these numbers. No test in the diff asserts on the answer text or
+   on answer_figures_unverified in a refusal flow; one scripted answer does say "Here are 24
+   age groups." (api/tests/test_ask_loop.py:1798) and what becomes of it is not checked (24
+   happens to pass there: the rendered figures line reads "20 of 24 figures shown").
+
+F2 (medium) After finish_tools repairs the geography of a refused run, the response names two
+   different geographies, and resubmitting its plan drops a compared place.
+   Where: api/src/finish.py:359-373 (the repair still dispatches resolve_geography) with :396
+   (the build that would use it is skipped); api/src/contract.py:193 (the plan takes the
+   refusal's places); api/src/ask.py:229 (geoid falls back to record.geography, which the repair
+   replaced); web/src/plan.ts:51-70, unchanged (the strip offers only plan.geographies and warning
+   candidates).
+   Scenario: "compare age by sex in Harris County, Texas and Cook County, Illinois". The model
+   resolves the two places in two calls (the case finish._wrong_comparison exists for), asks for
+   30 estimates, is refused and stops. Reproduced (probes S3b, S10):
+     timings   resolve_geography ok, resolve_geography ok, build_url FAILED, resolve_geography ok
+     record    geographies [Harris County, Texas; Cook County, Illinois], compare True
+     response  geoid 0500000US48201 (Harris)
+               plan.geographies [Cook County, Illinois]
+               refused_urls: one URL, for=county:031 in=state:17 (Cook)
+               urls [], nothing sent
+     strip resubmission of that plan unchanged: one GET, county:031/state:17; rows 1,
+       comparisons 0. Harris is not among the strip's choices, so it cannot be put back there.
+     control (S11), same flow with a fitting first build: plan [Harris, Cook], both fetched.
+   By design in part: api/tests/test_ask_loop.py
+   test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default asserts the plan
+   is the refusal's after a repair. Not covered by it: `geoid` reads the repaired geography
+   (reproduced) and so, by reading, do the guards (guards.evaluate works from
+   record.geographies and geo_status) while the plan and the URL read the old one; and the
+   repair runs (a model-free resolve_geography, live Census name listings in production) for a
+   result nothing can use.
+
+F3 (low) A refusal-only plan carries years = [the build vintage]; resubmitting it pins a
+   multi-year question to that one year with no warning.
+   Where: api/src/contract.py:185-192 (`years = requested = [built.year]`, built being the
+   refusal's URL); the pin is contract.py:233-236 and :290-302, and ask.py:382-384.
+   Reproduced (probe S1), "age by sex in Harris County, Texas from 2021 through 2024":
+     question years                         [2021, 2022, 2023, 2024]
+     refusal answer plan.years / requested  [2024] / [2024]
+     control, no plan, fitting build        years sent 2021, 2022, 2023, 2024
+     resubmitted with the refusal's plan    years sent 2024; warnings []
+   Before the diff an answer with no URL carried years [] and pinned nothing. Low because the
+   strip shows the year and lets the user edit it; the same class as F2 (a plan taken from a
+   refusal's snapshot narrows the question when resubmitted).
+
+F4 (low) An old refusal becomes the answer's table, universe and plan whenever record.url is
+   None at assemble, including after a later build was fetched and then cleared.
+   Where: api/src/ask.py:197-198 and api/src/contract.py:185 (both take refusals[-1] on
+   `record.url is None`; the comment and docs/requirements.md:46 say "nothing built").
+   Reproduced (probe S4): resolve Harris; build_url(B01001, 30 estimates) refused;
+   build_url(B19013) ok; fetch_data ok; resolve_geography("Atlantis County, Nowhere") finds
+   nothing, which clears the series (base behaviour), and finish cannot rebuild without a
+   geography (probe S4d: record.geographies [], record.url None, built_table B19013). Response:
+     table_id / universe   B01001 / Total population      (the refused table, never fetched)
+     plan                  B01001, variables [], years [2024], [Harris County, Texas]
+     urls                  [.../2024/acs/acs5?get=NAME,GEO_ID,B19013_001E,B19013_001M&for=...]
+     rows 0
+   The header names a table and a universe that belong to no URL in urls[]. On base the same
+   state answers with table_id "". Low: it needs a failed geography step after a good fetch.
+
+F5 (low) refused_urls shows one vintage where fetch_data would have sent one per year;
+   docs/requirements.md:46 says it "holds each key-redacted URL as `fetch_data` would have sent
+   it".
+   Where: api/src/tools.py:140-143 (fans places only).
+   Reproduced (probe S2), same question as F3: refused_urls years ['2024']; a fitting URL for
+   the same question is sent for ['2021', '2022', '2023', '2024']. By reading, not run: the
+   dataset switch fetch_data can make for a series (acs5 to acs1, api/src/fetch.py:330-349) is
+   not shown either. The user can still change the year in the URL by hand; the doc sentence is
+   wider than the code.
+
+F6 (low) "Recovered <table> data ... after a retry" is now said about rows no retry recovered.
+   Where: api/src/ask.py:122-124 (a refusal no longer clears rows) with ask.py:450-451 and
+   api/src/finish.py:117-120.
+   Reproduced (probe S9), question "age by sex": build_url(B19013) ok, fetch ok, then two
+   over-limit builds of B01001 (30 and 26 estimates), which end the loop on two strikes.
+     answer   "Recovered B19013 data for Harris County, Texas after a retry; see the table and
+              URL below. ..."
+     sent     one GET (the first fetch); table B19013; warnings [variable_limit_exceeded, ...]
+   The rows are the first fetch, from a table the model had moved on from; nothing was retried.
+   On base a failed build cleared the rows, so this sentence only followed a real re-fetch by
+   finish_tools. Keeping the earlier fetch is the documented design (requirements.md:46, and
+   test_a_refusal_after_fetching_another_table_keeps_that_table); the sentence is what is wrong.
+   Related, same root, not new: with nothing fetched the answer is the literal string
+   "build_url failed twice" (probe S7), which two over-limit builds or a pinned over-limit plan
+   now reach.
+
+F7 (low) scripts/ask_one.py prints `urls` only; a refusal-only answer prints "urls : 0" and the
+   refused URL nowhere.
+   Where: scripts/ask_one.py:106-108 (not in the diff; the new field has no line there).
+   Reproduced (probe C1): the response carries 1 refused URL; the CLI summary shows
+   "urls         : 0" and the warning text, and "B01001_030E" appears nowhere in its output.
+
+F8 (low, process) The change fits its budgets only because unrelated code and prose were packed
+   tighter; the owner may want to know that rather than read it as headroom.
+   Measured with check_budgets' own counting rule, from git objects (appendix, loc.py):
+     base 7da1cc0   web src LOC 3350/3350   ask.py 410/410   contract.py 409/410
+     head 18be0ad   web src LOC 3343/3350   ask.py 406/410   contract.py 409/410
+     doc lines: 1825/1825 at head; the two docs the diff touches have the same physical
+     line count at base and head (requirements.md 71, ask-path.md 178) and no other counted
+     doc is in the diff, so the base was at the cap too.
+   A feature that adds code to ask.py, contract.py, App.tsx, App.test.tsx and two docs left each
+   at or under its base count. What paid for it: ask._how_differs' condition and
+   contract.clause_codes rewritten as one-liners (ask.py:182, contract.py:14-15; both verified
+   equivalent, section 4 and appendix); four JSX blocks unrelated to the feature joined onto one
+   line each (web/src/App.tsx:119, :271, :273, :287; lines over 100 columns in that file went from
+   3 to 6); the test helper `askFor` (web/src/App.test.tsx:84-88); `for ... in
+   record.refusals[-1:] if record.url is None else []` used as an `if` (ask.py:197); doc lines
+   joined or widened in place (docs/requirements.md:71, docs/ask-path.md:17, :30, :63, now
+   132-164 columns). No budget was raised and every machine passes. CLAUDE.md: "If a change
+   does not fit, say so and ask."
+
+6. TRIED, NOTHING
+-----------------
+  - Any path that sends more than 50 get columns. build_url is the only place a URL enters
+    record.url (ask.py:131); fetch_data only swaps year, dataset and for/in
+    (api/src/census_url.py:75-152, api/src/vintages.py:283-330 drops years, never adds columns).
+    24 and 25 estimates through run_ask, E-and-M, M-only, duplicate and bare-suffix inputs (the
+    diff's unit tests, re-run): nothing over 50 is sent.
+  - The key. Refusal.url is a CensusURL, Refusal.urls are str(CensusURL); refused_urls never
+    carries key= (asserted by the diff's tests, and the web redacts again). check_invariants
+    "census key in artifacts" and "key attached only via CensusURL" hold.
+  - Strikes. A refusal is a failure like any other in dispatch (ask.py:283-285): the second
+    consecutive one raises; a success between resets; a refusal after a non-refusal failure is
+    the second strike. Matches the diff's tests.
+  - [build_url(30), fetch_data] in one model turn after a fetched answer (probe S5): the refusal
+    text reaches the model, fetch_data re-sends the standing URL (a second identical GET) and
+    reports it by URL. Documented design ("what was fetched stands"); a duplicate GET, no wrong
+    output.
+  - A plan that pins more than 24 variables (probe S6): refused in finish_tools' default build,
+    one warning, no URL sent. The request is not rejected at the boundary
+    (contract.reject_unknown_override checks names, not the count); the web cannot produce such a
+    plan (it only echoes variables from a built URL).
+  - The three refactors: `_how_differs` 107,811 cases, 0 differences; `clause_codes` 12 inputs,
+    values and key order equal; `compared(record)` is the removed lambda verbatim.
+  - assemble() called twice on one record (the diff's test): no second mutation, same response.
+  - Stored turns written before the field existed: AskResponse.refused_urls defaults to [],
+    display.ts reads `?? []`; schema marks it optional; client drift check passes.
+  - Web: two Copy buttons share one `copied` string and each compares it with its own text; a new
+    ask clears it; an empty refused list renders nothing; "No Census URL was built." shows only
+    when both lists are empty; long URLs wrap (.census-url: pre-wrap, break-all).
+  - The test helper `_refused` (api/tests/test_ask_loop.py:1737-1745) computes its expectation
+    with the implementation's own expressions, so alone it would pass on wrong URLs; every caller
+    then asserts widths or for= values on what it returns, and the detail's numbers are asserted
+    elsewhere. Nothing, noted so a later edit does not lean on the helper alone.
+  - CLAUDE.md "Do not" list against the diff: no new regex (delta +0), no question-word scan, no
+    new module, no ticket-named test, no assertion on LLM prose (tests read numbers out of the
+    tool detail), no module-level mutable state, no raw URL string built around a key.
+
+7. NOT VERIFIED BY THIS PASS
+----------------------------
+  - That the Census API serves a 50-column get and answers 400 to 52. The only check is the
+    diff's integration test (api/tests/test_ask_tools.py
+    test_live_census_serves_24_estimates_and_answers_400_to_the_25_the_loop_refused), which calls
+    the live API with CENSUS_API_KEY. This pass reproduces with fakes and does not touch a live
+    system, so the test was deselected, not run. Blocker for that one claim only; whoever runs
+    the E2E should confirm it there.
+  - The Postgres store tests. Every skip pytest printed (-rs) gives one reason, "DATABASE_URL
+    unset; start Postgres per the README to run store tests"; no database was available to this
+    pass. The diff adds a field to the response a stored turn holds (it defaults to []), so the
+    risk is small, but the store round-trip of `refused_urls` was not exercised here. CI sets
+    DATABASE_URL and fails rather than skips (api/tests/conftest.py:32-35).
+  - `make demo` / `make eval` (live model and Census): not this pass's to run.
+
+8. VERDICT
+----------
+No high. 2 medium (F1, F2), 6 low (F3-F8). The guard itself holds: nothing over 50 get columns is
+sent on any path tried, and no key leaks. The mediums are both about what a refusal answer says,
+not about data fetched: F1 makes the product contradict its own limit warning in the flow the
+feature exists for; F2 gives a comparison's refusal a plan for one place and a GEOID for the
+other.
+
+APPENDIX - REPRODUCTIONS
+------------------------
+All in a scratch directory outside the repo; nothing in the repo was changed and nothing live
+was called. Run from the repo root with the scratch directory on PYTHONPATH, for example:
+  uv run pytest <scratch>/repro_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+Results: repro_test.py 7 passed, 1 failed (S3: my own expectation of the scenario was wrong; F2
+quotes the S3b and S10 output instead); repro2_test.py 6 passed; repro3_test.py 4 passed;
+repro4_test.py 1 passed; repro5_test.py 1 passed; equiv.py exit 0; loc.py as quoted in F8.
+The S3 note in full: a second single-place resolve_geography after the refusal is read by
+finish._wrong_comparison as a comparison leg and repaired into [Harris, Cook], so the response
+there was geoid Harris, plan [Harris], refused URL Harris; the mismatch F2 reports is the S3b/S10
+flow, where the refusal happens after both legs were resolved.
+
+RAW OUTPUT OF THE PROBES
+------------------------
+$ uv run pytest <scratch>/repro_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+S1 question years: [2021, 2022, 2023, 2024]
+S1 first.plan years/requested: [2024] [2024]
+S1 first.refused_urls years: ['2024'] urls: []
+S1 control (no plan) years sent: ['2021', '2022', '2023', '2024']
+S1 resubmitted with the refusal plan, years sent: ['2024']
+S1 second warnings: []
+.
+S2 refused_urls years: ['2024']
+S2 what fetch_data sends for a fitting URL: ['2021', '2022', '2023', '2024']
+.
+S3 timings: [('resolve_geography', True), ('build_url', False), ('resolve_geography', True), ('resolve_geography', True)]
+S3 record.geography: Harris County, Texas
+S3 response.geoid: 0500000US48201
+S3 plan.geographies: [('Harris County, Texas', '0500000US48201')]
+S3 urls: []
+S3 refused_urls for/in: [['county:201', 'state:48']]
+S3 table_id: B01001 | sent: []
+S3 warnings: [('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+F
+S3b timings: [('resolve_geography', True), ('resolve_geography', True), ('build_url', False), ('resolve_geography', True)]
+S3b geo_status: {'legal': True, 'detail': '', 'nested': True, 'compare': True, 'compare_count': 2, 'inferred': False, 'refused': False, 'wider': False}
+S3b record.geographies: ['Harris County, Texas', 'Cook County, Illinois']
+S3b response.geoid: 0500000US48201
+S3b plan.geographies: ['Cook County, Illinois']
+S3b refused for: [['county:031', 'state:17']]
+S3b urls: [] sent: []
+.
+S4 timings: [('resolve_geography', True), ('build_url', False), ('build_url', True), ('fetch_data', True), ('resolve_geography', True), ('resolve_geography', True)]
+S4 table_id/universe: B01001 / Total population
+S4 plan: B01001 [] [2024] ['Harris County, Texas']
+S4 urls: ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B19013_001E,B19013_001M&for=county:201&in=state:48']
+S4 refused widths: [62]
+S4 rows: 0 warnings: ['variable_limit_exceeded']
+.
+S5 tool outputs seen by the model:
+    https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B19013_001E,B19013_001M&for=county:201&in=state:48
+    1 rows; 1/1 legs; URLs https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B19013_001E,B19013_001M&for=county:201&in=state:48
+    30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+    1 rows; 1/1 legs; URLs https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B19013_001E,B19013_001M&for=county:201&in=state:48
+S5 sent widths: [4, 4] table: B19013 rows: 1
+S5 timings: [('build_url', True), ('fetch_data', True), ('build_url', False), ('fetch_data', True)]
+.
+S6 timings: [('build_url', False)]
+S6 urls: [] refused widths: [62]
+S6 answer: done | warnings: ['geography_level_unverified', 'variable_limit_exceeded']
+.
+S7 answer: 'build_url failed twice'
+S7 warnings: [('geography_level_unverified', "the level was never stated by the model; check the URL's for= level before relying on it"), ('variable_limit_exceeded', '30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates | 26 estimates need 54 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates')]
+S7 urls: [] refused widths: [62, 54]
+.
+================================== FAILURES ===================================
+E   AssertionError: assert '0500000US48201' == '0500000US17031'
+
+      - 0500000US17031
+      + 0500000US48201
+<scratch>/repro_test.py:190: AssertionError: assert '0500000US48201' == '0500000US17031'
+=========================== short test summary info ===========================
+FAILED ::test_s3_refusal_snapshot_disagrees_with_the_later_geography - Assert...
+1 failed, 7 passed in 1.31s
+
+$ uv run pytest <scratch>/repro2_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+S8 [refusal only]
+   tool output the model was given: 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+   answer (first 160): 'No figures were fetched for this request; see the warnings and the URL.'
+   warning: geography_level_unverified | the level was never stated by the model; check the URL's for= level before relying on it
+   warning: variable_limit_exceeded | 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+   warning: answer_figures_unverified | The model's text stated 24, 50, 62, not in the fetched data; it was removed.
+.
+S8 [fitting retry]
+   tool output the model was given: 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+   answer (first 160): 'B01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nB01001_002E: 1 (margin of error 1), Harris County, Texas (0500000US48201),'
+   warning: geography_level_unverified | the level was never stated by the model; check the URL's for= level before relying on it
+   warning: variable_limit_exceeded | 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+   warning: answer_figures_unverified | The model's text stated 30, 50, not in the fetched data; figures below replace it.
+.
+S8 [control: same prose shape, no numbers]
+   tool output the model was given: 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+   answer (first 160): 'B01001 (Sex by Age) for Harris County, Texas; some estimates were left out.\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 202'
+   warning: geography_level_unverified | the level was never stated by the model; check the URL's for= level before relying on it
+   warning: variable_limit_exceeded | 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+.
+S9 timings: [('build_url', True), ('fetch_data', True), ('build_url', False), ('build_url', False)]
+S9 answer: 'Recovered B19013 data for Harris County, Texas after a retry; see the table and URL below.\n\nB19013_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.\nUniverse: Households'
+S9 table: B19013 | rows: 1 | sent widths: [4]
+S9 warnings: ['geography_level_unverified', 'variable_limit_exceeded']
+.
+S10 first: geoid 0500000US48201 | plan ['Cook County, Illinois']
+S10 first: refused for ['county:031']
+S10 first: record.geographies ['Harris County, Texas', 'Cook County, Illinois'] compare True
+S10 first warnings: ['variable_limit_exceeded']
+S10 resubmitted: sent for ['county:031/state:17']
+S10 resubmitted: rows 1 comparisons 0
+.
+S11 control: geoid '0500000US48201' | plan ['Harris County, Texas', 'Cook County, Illinois']
+S11 control: sent for ['county:201/state:48', 'county:031/state:17']
+S11 control: widths [4, 4] timings [('resolve_geography', True), ('resolve_geography', True), ('build_url', True), ('resolve_geography', True), ('build_url', True), ('fetch_data', True)]
+.
+6 passed in 1.49s
+
+$ uv run pytest <scratch>/repro3_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+M1 refusals: 2 | warnings: 1 | ' | ' in detail: False
+M1 refused_urls: 1 [62] | codes: ['geography_level_unverified', 'variable_limit_exceeded']
+.
+M2 table/universe: B19013A / White alone householders | plan table: B19013A
+M2 alternatives: [('B19013', 'race iteration')]
+M2 refused get head: NAME,GEO_ID,B19013A_001E,B19013A_001M,B1
+.
+M3 count=24: sent widths [50] urls [50] refused []
+.
+M3 count=25: sent widths [] urls [] refused [52]
+.
+4 passed in 1.27s
+
+$ uv run pytest <scratch>/repro4_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+== response ==
+answer       : done
+table        : B01001   universe: Total population
+geoid        : 0500000US48201
+plan         : acs5 [2024] []
+               for=county:201  in=state:48
+urls         : 0
+years        : requested []  attempted []  succeeded []
+rows         : 0  (moe rows: 0)
+warning      : geography_level_unverified: the level was never stated by the model; check the URL's for= level before relying on it
+warning      : variable_limit_exceeded: 30 estimates need 62 get variables (NAME, GEO_ID and each margin); Census allows 50: request at most 24 estimates
+alternatives : -
+timings      : build_url 14.9 ms FAILED
+C1 refused_urls on the response: 1
+C1 'B01001_030E' anywhere in the CLI output: False
+.
+1 passed in 2.08s
+
+$ uv run python <scratch>/equiv.py
+_how_differs: 107811 cases, 0 differences
+clause_codes: 12 cases, 0 differences (values and key order)
+
+$ uv run python <scratch>/loc.py
+7da1cc0 web src LOC 3350 | api src LOC 5045 | largest [('api/src/ask.py', 410), ('api/src/contract.py', 409), ('api/src/geo.py', 406), ('api/src/guards.py', 374)]
+   App.tsx 299 App.test.tsx 654 display.ts 115
+   docs/requirements.md physical lines 71
+   docs/ask-path.md physical lines 178
+18be0ad web src LOC 3343 | api src LOC 5088 | largest [('api/src/contract.py', 409), ('api/src/ask.py', 406), ('api/src/geo.py', 406), ('api/src/guards.py', 377)]
+   App.tsx 292 App.test.tsx 653 display.ts 116
+   docs/requirements.md physical lines 71
+   docs/ask-path.md physical lines 178
+
+$ uv run pytest <scratch>/repro5_test.py -c pyproject.toml --rootdir . -p no:cacheprovider -q -s
+S4d last resolve_geography output to the model: no county matched 'Atlantis County, Nowhere'
+S4d record.geographies: [] | geo_status: {'legal': True, 'detail': "no place matched 'median household income'", 'nested': True, 'compare': False, 'compare_count': 0, 'inferred': True, 'refused': False, 'wider': False}
+S4d record.url: None | built_table: B19013 | refusals: 1
+S4d response table/universe: B01001 / Total population | urls: 1 | rows: 0
+S4d retained_legs: [('ME,GEO_ID,B19013_001E,B19013_001M&for=county:201&in=state:48', True)]
+.
+1 passed in 1.13s
+
+SOURCE: <scratch>/repro_test.py
+-------------------------------
+"""Gate 2 cold r5 scratch reproductions. Fakes only: no live Census, no live model."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+REPO = Path(r"C:/Users/johnh/Dropbox/Python/census-concierge-cc118")
+sys.path.insert(0, str(REPO / "api" / "tests"))
+
+from ask_fixtures import _geo_tool, _harris  # noqa: E402
+from src import figures  # noqa: E402
+from src.ask import ExecutionRecord, assemble, dispatch, run_ask  # noqa: E402
+from src.contract import ResultPlan, override_years  # noqa: E402
+from src.fetch import FetchDataTool, compared  # noqa: E402
+from src.finish import finish_tools  # noqa: E402
+from src.tools import BuildUrlTool  # noqa: E402
+from src.vintages import requested_years  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+def _tools(record: ExecutionRecord, sent: list[str], *, seed: bool = True) -> dict[str, Any]:
+    suffixes = [f"{i:03d}E" for i in range(1, 50)]
+    facts = {
+        "B01001": {"universe": "Total population", "variables": suffixes},
+        "B19013": {"universe": "Households", "variables": ["001E"]},
+    }
+    record.pool = [{"table_id": "B01001", "universe": "Total population", "members": []}]
+    if seed:
+        record.geography = _harris()
+        record.geographies = [_harris()]
+        record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent.append(url)
+        header = parse_qs(urlsplit(url).query)["get"][0].split(",")
+        values = ["Harris County, Texas", "0500000US48201", *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, "48", "201"]]
+
+    return {
+        "resolve_geography": _geo_tool(),
+        "build_url": BuildUrlTool(
+            allowed_tables=lambda: set(facts),
+            latest_vintage=lambda dataset: 2024,
+            table_facts=lambda dataset, year, table_id: facts.get(table_id),
+            last_geography=lambda: record.geography,
+            allowed_geographies=lambda: {
+                (geo.for_spec, geo.in_spec, geo.dataset) for geo in record.geographies
+            },
+        ),
+        "fetch_data": FetchDataTool(
+            last_url=lambda: record.url,
+            last_geographies=lambda: compared(record),
+            census_key=lambda: "secret",
+            http_get=http_get,
+            # wired as ask.default_tools wires it
+            question_years=lambda: (
+                override_years(record.override) or requested_years(record.question, 2024)
+            ),
+            published=lambda dataset: set(range(2016, 2025)),
+            allow_overlapping_acs5=True,
+        ),
+    }
+
+
+def _build(call_id: str, count: int, **extra: Any) -> dict[str, Any]:
+    variables = [f"B01001_{i:03d}E" for i in range(1, count + 1)]
+    args = {"table_id": "B01001", "variables": variables, **extra}
+    return {"content": "", "tool_calls": [{"id": call_id, "name": "build_url", "args": args}]}
+
+
+def _call(call_id: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    return {"content": "", "tool_calls": [{"id": call_id, "name": name, "args": args}]}
+
+
+def _scripted(queue: list[dict[str, Any]]) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> Any:
+        return queue.pop(0) if openai_tools else {"content": ""}
+
+    return complete
+
+
+def _years(urls: list[str]) -> list[str]:
+    return [urlsplit(u).path.split("/")[2] for u in urls]
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(u).query)["get"][0].split(",")) for u in urls]
+
+
+FETCH = {"content": "", "tool_calls": [{"id": "f", "name": "fetch_data", "args": {}}]}
+DONE = {"content": "done", "tool_calls": []}
+
+
+# --- S1: a refusal-only plan pins a multi-year question to the built vintage on resubmission ---
+async def test_s1_refusal_plan_years_pin_a_series_question() -> None:
+    question = "age by sex in Harris County, Texas from 2021 through 2024"
+    assert requested_years(question, 2024)  # the question itself names years
+    print("\nS1 question years:", requested_years(question, 2024))
+
+    first_record, sent1 = ExecutionRecord(), []
+    first = await run_ask(
+        question,
+        complete=_scripted([_build("1", 30), dict(DONE)]),
+        tools=_tools(first_record, sent1),
+        record=first_record,
+    )
+    print("S1 first.plan years/requested:", first.plan.years, first.plan.requested_years)
+    print("S1 first.refused_urls years:", _years(first.refused_urls), "urls:", first.urls)
+
+    # control: same question, model asks 24 from the start, no plan -> all question years go out
+    control_record, control_sent = ExecutionRecord(), []
+    await run_ask(
+        question,
+        complete=_scripted([_build("1", 24), dict(FETCH), dict(DONE)]),
+        tools=_tools(control_record, control_sent),
+        record=control_record,
+    )
+    print("S1 control (no plan) years sent:", sorted(set(_years(control_sent))))
+
+    # the strip resubmits the refusal answer's plan unchanged (e.g. the user toggles a place)
+    again, sent2 = ExecutionRecord(), []
+    second = await run_ask(
+        question,
+        complete=_scripted([_build("2", 24), dict(FETCH), dict(DONE)]),
+        tools=_tools(again, sent2),
+        record=again,
+        override=ResultPlan.model_validate(first.plan.model_dump()),
+    )
+    print("S1 resubmitted with the refusal plan, years sent:", sorted(set(_years(sent2))))
+    print("S1 second warnings:", [w.code for w in second.warnings])
+    assert first.plan.years == [2024] and first.plan.requested_years == [2024]
+    assert sorted(set(_years(sent2))) == ["2024"]
+    assert len(set(_years(control_sent))) > 1
+
+
+# --- S2: refused_urls shows one vintage where fetch_data would have sent one per year ---
+async def test_s2_refused_urls_are_not_fanned_across_years() -> None:
+    question = "age by sex in Harris County, Texas from 2021 through 2024"
+    record, sent = ExecutionRecord(), []
+    refused = await run_ask(
+        question,
+        complete=_scripted([_build("1", 30), dict(DONE)]),
+        tools=_tools(record, sent),
+        record=record,
+    )
+    ok_record, ok_sent = ExecutionRecord(), []
+    await run_ask(
+        question,
+        complete=_scripted([_build("1", 24), dict(FETCH), dict(DONE)]),
+        tools=_tools(ok_record, ok_sent),
+        record=ok_record,
+    )
+    print("\nS2 refused_urls years:", _years(refused.refused_urls))
+    print("S2 what fetch_data sends for a fitting URL:", _years(ok_sent))
+    assert _years(refused.refused_urls) == ["2024"]
+    assert len(ok_sent) > 1
+
+
+# --- S3: geography changes after the refusal; plan/URL keep the old place, geoid the new one ---
+async def test_s3_refusal_snapshot_disagrees_with_the_later_geography() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _build("1", 30),
+        _call("g2", "resolve_geography", {"query": "Cook County, Illinois", "level": "county"}),
+        dict(DONE),
+    ]
+    response = await run_ask(
+        "age by sex in Cook County, Illinois", complete=_scripted(queue), tools=tools, record=record
+    )
+    print("\nS3 timings:", [(t["tool"], t["ok"]) for t in record.timings])
+    print("S3 record.geography:", record.geography.name if record.geography else None)
+    print("S3 response.geoid:", response.geoid)
+    print("S3 plan.geographies:", [(g.name, g.geoid) for g in response.plan.geographies])
+    print("S3 urls:", response.urls)
+    print("S3 refused_urls for/in:", [parse_qs(urlsplit(u).query)["for"] + parse_qs(urlsplit(u).query)["in"] for u in response.refused_urls])
+    print("S3 table_id:", response.table_id, "| sent:", sent)
+    print("S3 warnings:", [(w.code, w.detail) for w in response.warnings])
+    assert response.urls == [] and sent == []
+    assert response.geoid == "0500000US17031"  # Cook, the geography the record ended on
+    assert [g.geoid for g in response.plan.geographies] == ["0500000US48201"]  # Harris
+
+
+# --- S3b: finish_tools' own comparison repair after a refusal: the repair result is dropped ---
+async def test_s3b_comparison_repair_after_refusal() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _call("g2", "resolve_geography", {"query": "Cook County, Illinois", "level": "county"}),
+        _build("1", 30),
+        dict(DONE),
+    ]
+    response = await run_ask(
+        "compare age by sex in Harris County, Texas and Cook County, Illinois",
+        complete=_scripted(queue),
+        tools=tools,
+        record=record,
+    )
+    print("\nS3b timings:", [(t["tool"], t["ok"]) for t in record.timings])
+    print("S3b geo_status:", record.geo_status)
+    print("S3b record.geographies:", [g.name for g in record.geographies])
+    print("S3b response.geoid:", response.geoid)
+    print("S3b plan.geographies:", [g.name for g in response.plan.geographies])
+    print("S3b refused for:", [parse_qs(urlsplit(u).query)["for"] + parse_qs(urlsplit(u).query)["in"] for u in response.refused_urls])
+    print("S3b urls:", response.urls, "sent:", sent)
+
+
+# --- S4: an old refusal becomes the answer's table/plan after a later, fetched build is cleared ---
+async def test_s4_superseded_refusal_resurfaces() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _build("1", 30),  # refused
+        {"content": "", "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "B19013"}}]},
+        dict(FETCH),
+        _call("g2", "resolve_geography", {"query": "Atlantis County, Nowhere", "level": "county"}),
+        dict(DONE),
+    ]
+    response = await run_ask(
+        "median household income", complete=_scripted(queue), tools=tools, record=record
+    )
+    print("\nS4 timings:", [(t["tool"], t["ok"]) for t in record.timings])
+    print("S4 table_id/universe:", response.table_id, "/", response.universe)
+    print("S4 plan:", response.plan.table_id, response.plan.variables, response.plan.years, [g.name for g in response.plan.geographies])
+    print("S4 urls:", response.urls)
+    print("S4 refused widths:", _widths(response.refused_urls))
+    print("S4 rows:", len(response.rows), "warnings:", [w.code for w in response.warnings])
+
+
+# --- S5: a refusal between a fetched answer and the end; what the answer text/table says ---
+async def test_s5_refusal_then_same_turn_fetch_refetches_the_old_url() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    both = {
+        "content": "",
+        "tool_calls": [
+            {"id": "b2", "name": "build_url", "args": {"table_id": "B01001", "variables": [f"B01001_{i:03d}E" for i in range(1, 31)]}},
+            {"id": "f2", "name": "fetch_data", "args": {}},
+        ],
+    }
+    seen: list[str] = []
+
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> Any:
+        if not openai_tools:
+            return {"content": ""}
+        seen[:] = [str(m["output"]) for m in messages if m.get("type") == "function_call_output"]
+        return queue.pop(0)
+
+    queue = [
+        {"content": "", "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "B19013"}}]},
+        dict(FETCH),
+        both,
+        dict(DONE),
+    ]
+    response = await run_ask("age by sex", complete=complete, tools=tools, record=record)
+    print("\nS5 tool outputs seen by the model:")
+    for out in seen:
+        print("   ", out[:150])
+    print("S5 sent widths:", _widths(sent), "table:", response.table_id, "rows:", len(response.rows))
+    print("S5 timings:", [(t["tool"], t["ok"]) for t in record.timings])
+
+
+# --- S6: over-limit plan variables are accepted at the boundary and burn the loop ---
+async def test_s6_over_limit_plan_default_build_in_finish() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    plan = ResultPlan(table_id="B01001", variables=[f"B01001_{i:03d}E" for i in range(1, 31)])
+    response = await run_ask(
+        "age by sex", complete=_scripted([dict(DONE)]), tools=tools, record=record, override=plan
+    )
+    print("\nS6 timings:", [(t["tool"], t["ok"]) for t in record.timings])
+    print("S6 urls:", response.urls, "refused widths:", _widths(response.refused_urls))
+    print("S6 answer:", response.answer, "| warnings:", [w.code for w in response.warnings])
+
+
+# --- S7: answer text when the loop ends on two refusals with nothing fetched ---
+async def test_s7_two_refusals_answer_text() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    response = await run_ask(
+        "age by sex", complete=_scripted([_build("1", 30), _build("2", 26), dict(DONE)]), tools=tools, record=record
+    )
+    print("\nS7 answer:", repr(response.answer))
+    print("S7 warnings:", [(w.code, w.detail) for w in response.warnings])
+    print("S7 urls:", response.urls, "refused widths:", _widths(response.refused_urls))
+
+SOURCE: <scratch>/repro2_test.py
+--------------------------------
+"""Gate 2 cold r5 scratch reproductions, part 2. Fakes only."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from repro_test import DONE, FETCH, _build, _call, _scripted, _tools, _widths, _years  # noqa: F401
+from src import figures
+from src.ask import ExecutionRecord, run_ask
+from src.contract import ResultPlan
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+def _say(text: str) -> dict[str, Any]:
+    return {"content": json.dumps({"answer": text, "chart": None}), "tool_calls": []}
+
+
+# --- S8: the model repeats the limit the tool told it; the figure check strips its answer ---
+@pytest.mark.parametrize(
+    ("label", "queue_factory"),
+    [
+        (
+            "refusal only",
+            lambda: [
+                _build("1", 30),
+                _say(
+                    "B01001 (Sex by Age) was selected, but the request needs 62 get variables and "
+                    "Census allows 50, so nothing was fetched. Ask for at most 24 estimates."
+                ),
+            ],
+        ),
+        (
+            "fitting retry",
+            lambda: [
+                _build("1", 30),
+                _build("2", 24),
+                dict(FETCH),
+                _say(
+                    "B01001 (Sex by Age) for Harris County, Texas. Census allows 50 variables per "
+                    "request, so only the first 24 of the 30 estimates asked for are shown."
+                ),
+            ],
+        ),
+        (
+            "control: same prose shape, no numbers",
+            lambda: [
+                _build("1", 30),
+                _build("2", 24),
+                dict(FETCH),
+                _say("B01001 (Sex by Age) for Harris County, Texas; some estimates were left out."),
+            ],
+        ),
+    ],
+)
+async def test_s8_limit_numbers_in_the_answer_are_flagged_unverified(
+    label: str, queue_factory: Any
+) -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    seen: list[str] = []
+    queue = queue_factory()
+
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> Any:
+        if not openai_tools:
+            return {"content": ""}
+        seen[:] = [str(m["output"]) for m in messages if m.get("type") == "function_call_output"]
+        return queue.pop(0)
+
+    response = await run_ask(
+        "age by sex in Harris County, Texas", complete=complete, tools=tools, record=record
+    )
+    print(f"\nS8 [{label}]")
+    print("   tool output the model was given:", seen[0][:140])
+    print("   answer (first 160):", repr(response.answer[:160]))
+    for w in response.warnings:
+        print("   warning:", w.code, "|", w.detail[:170])
+
+
+# --- S9: two refusals after a fetched answer: "Recovered ... after a retry" for stale rows ---
+async def test_s9_degraded_answer_text_for_rows_that_were_never_recovered() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    queue = [
+        {"content": "", "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "B19013"}}]},
+        dict(FETCH),
+        _build("2", 30),
+        _build("3", 26),
+        dict(DONE),
+    ]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    print("\nS9 timings:", [(t["tool"], t["ok"]) for t in record.timings])
+    print("S9 answer:", repr(response.answer[:200]))
+    print("S9 table:", response.table_id, "| rows:", len(response.rows), "| sent widths:", _widths(sent))
+    print("S9 warnings:", [w.code for w in response.warnings])
+
+
+# --- S10: strip resubmission of the S3b answer drops one side of the comparison ---
+async def test_s10_strip_resubmission_of_a_repaired_comparison_refusal() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _call("g2", "resolve_geography", {"query": "Cook County, Illinois", "level": "county"}),
+        _build("1", 30),
+        dict(DONE),
+    ]
+    question = "compare age by sex in Harris County, Texas and Cook County, Illinois"
+    first = await run_ask(question, complete=_scripted(queue), tools=tools, record=record)
+    print("\nS10 first: geoid", first.geoid, "| plan", [g.name for g in first.plan.geographies])
+    print("S10 first: refused for", [parse_qs(urlsplit(u).query)["for"][0] for u in first.refused_urls])
+    print("S10 first: record.geographies", [g.name for g in record.geographies], "compare", (record.geo_status or {}).get("compare"))
+    print("S10 first warnings:", [w.code for w in first.warnings])
+    again, sent2 = ExecutionRecord(), []
+    second = await run_ask(
+        question,
+        complete=_scripted([_build("2", 24), dict(FETCH), dict(DONE)]),
+        tools=_tools(again, sent2, seed=False),
+        record=again,
+        override=ResultPlan.model_validate(first.plan.model_dump()),
+    )
+    print("S10 resubmitted: sent for", [parse_qs(urlsplit(u).query)["for"][0] + "/" + parse_qs(urlsplit(u).query)["in"][0] for u in sent2])
+    print("S10 resubmitted: rows", len(second.rows), "comparisons", len(second.comparisons))
+
+
+# --- S11: control for S10 on the same flow when the first build fits (what the repair gives) ---
+async def test_s11_control_same_flow_with_a_fitting_build() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _call("g2", "resolve_geography", {"query": "Cook County, Illinois", "level": "county"}),
+        _build("1", 24),
+        dict(DONE),
+    ]
+    question = "compare age by sex in Harris County, Texas and Cook County, Illinois"
+    first = await run_ask(question, complete=_scripted(queue), tools=tools, record=record)
+    print("\nS11 control: geoid", repr(first.geoid), "| plan", [g.name for g in first.plan.geographies])
+    print("S11 control: sent for", [parse_qs(urlsplit(u).query)["for"][0] + "/" + parse_qs(urlsplit(u).query)["in"][0] for u in sent])
+    print("S11 control: widths", _widths(sent), "timings", [(t["tool"], t["ok"]) for t in record.timings])
+
+SOURCE: <scratch>/repro3_test.py
+--------------------------------
+"""Gate 2 cold r5 scratch probes, part 3 (matrix analogs). Fakes only."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from repro_test import DONE, FETCH, _build, _scripted, _tools, _widths
+from src import figures
+from src.ask import ExecutionRecord, run_ask
+from src.tools import BuildUrlTool
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+# matrix row 1 analog: identical inputs. Two identical refusals must not double anything.
+async def test_m1_identical_refusals_collapse() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    queue = [_build("1", 30), _build("2", 24), dict(FETCH), _build("3", 30), dict(DONE)]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    limit = [w.detail for w in response.warnings if w.code == "variable_limit_exceeded"]
+    print("\nM1 refusals:", len(record.refusals), "| warnings:", len(limit), "| ' | ' in detail:", " | " in limit[0])
+    print("M1 refused_urls:", len(response.refused_urls), _widths(response.refused_urls), "| codes:", [w.code for w in response.warnings])
+    assert len(record.refusals) == 2 and len(limit) == 1 and " | " not in limit[0]
+    assert len(response.refused_urls) == 1
+    assert len({w.code for w in response.warnings}) == len(response.warnings)  # web keys <li> by code
+
+
+# matrix row 2 analog: a family member. A refused member keeps its own id and universe.
+async def test_m2_refused_family_member_keeps_its_own_table() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    suffixes = [f"{i:03d}E" for i in range(1, 50)]
+    facts = {
+        "B19013": {"universe": "Households", "variables": ["001E"]},
+        "B19013A": {"universe": "White alone householders", "variables": suffixes},
+    }
+    record.pool = [
+        {"table_id": "B19013", "title": "Median Household Income", "universe": "Households", "members": ["B19013A"]}
+    ]
+    tools["build_url"] = BuildUrlTool(
+        allowed_tables=lambda: {"B19013", "B19013A"},
+        latest_vintage=lambda dataset: 2024,
+        table_facts=lambda dataset, year, table_id: facts.get(table_id),
+        last_geography=lambda: record.geography,
+        allowed_geographies=lambda: {(g.for_spec, g.in_spec, g.dataset) for g in record.geographies},
+    )
+    variables = [f"B19013A_{i:03d}E" for i in range(1, 31)]
+    call = {"content": "", "tool_calls": [{"id": "1", "name": "build_url", "args": {"table_id": "B19013A", "variables": variables}}]}
+    response = await run_ask("income", complete=_scripted([call, dict(DONE)]), tools=tools, record=record)
+    print("\nM2 table/universe:", response.table_id, "/", response.universe, "| plan table:", response.plan.table_id)
+    print("M2 alternatives:", [(a.table_id, a.reason) for a in response.alternatives])
+    print("M2 refused get head:", parse_qs(urlsplit(response.refused_urls[0]).query)["get"][0][:40])
+    assert (response.table_id, response.universe) == ("B19013A", "White alone householders")
+    assert "B19013A" not in [a.table_id for a in response.alternatives]
+    assert sent == []
+
+
+# boundary: exactly at the limit through every entrance (model args, plan pin)
+@pytest.mark.parametrize("count", [24, 25])
+async def test_m3_boundary_through_run_ask(count: int) -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent)
+    response = await run_ask(
+        "age by sex", complete=_scripted([_build("1", count), dict(FETCH), dict(DONE)]), tools=tools, record=record
+    )
+    print(f"\nM3 count={count}: sent widths {_widths(sent)} urls {_widths(response.urls)} refused {_widths(response.refused_urls)}")
+    assert all(width <= 50 for width in _widths(sent))
+    assert (count == 24) == bool(sent)
+
+SOURCE: <scratch>/repro4_test.py
+--------------------------------
+"""Gate 2 cold r5 scratch probes, part 4: the ask_one CLI summary. Fakes only."""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+from repro_test import DONE, REPO, _build, _scripted, _tools
+from src import figures
+from src.ask import ExecutionRecord
+
+sys.path.insert(0, str(REPO / "scripts"))
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+async def test_c1_ask_one_summary_of_a_refusal_only_answer() -> None:
+    import ask_one
+
+    record, sent, lines = ExecutionRecord(), [], []
+    response = await ask_one.ask_one(
+        "age by sex",
+        record=record,
+        complete=_scripted([_build("1", 30), dict(DONE)]),
+        tools=_tools(record, sent),
+        out=lines.append,
+    )
+    text = "\n".join(str(line) for line in lines)
+    start = text.index("== response ==")
+    print("\n" + text[start:])
+    print("C1 refused_urls on the response:", len(response.refused_urls))
+    print("C1 'B01001_030E' anywhere in the CLI output:", "B01001_030E" in text)
+    assert response.refused_urls and "B01001_030E" not in text
+
+SOURCE: <scratch>/repro5_test.py
+--------------------------------
+"""Gate 2 cold r5 scratch probes, part 5: the record state behind S4. Fakes only."""
+
+from __future__ import annotations
+
+import pytest
+from repro_test import DONE, FETCH, _build, _call, _scripted, _tools
+from src import figures
+from src.ask import ExecutionRecord, run_ask
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+async def test_s4_detail_record_state() -> None:
+    record, sent = ExecutionRecord(), []
+    tools = _tools(record, sent, seed=False)
+    seen: list[str] = []
+
+    async def complete(messages, openai_tools):  # type: ignore[no-untyped-def]
+        if not openai_tools:
+            return {"content": ""}
+        seen[:] = [str(m["output"]) for m in messages if m.get("type") == "function_call_output"]
+        return queue.pop(0)
+
+    queue = [
+        _call("g1", "resolve_geography", {"query": "Harris County, Texas", "level": "county"}),
+        _build("1", 30),
+        {"content": "", "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "B19013"}}]},
+        dict(FETCH),
+        _call("g2", "resolve_geography", {"query": "Atlantis County, Nowhere", "level": "county"}),
+        dict(DONE),
+    ]
+    response = await run_ask("median household income", complete=complete, tools=tools, record=record)
+    print("\nS4d last resolve_geography output to the model:", seen[-1][:160])
+    print("S4d record.geographies:", [g.name for g in record.geographies], "| geo_status:", record.geo_status)
+    print("S4d record.url:", record.url, "| built_table:", record.built_table, "| refusals:", len(record.refusals))
+    print("S4d response table/universe:", response.table_id, "/", response.universe, "| urls:", len(response.urls), "| rows:", len(response.rows))
+    print("S4d retained_legs:", [(leg.url[-60:], leg.ok) for leg in record.retained_legs])
+
+SOURCE: <scratch>/equiv.py
+--------------------------
+"""Base-vs-head equivalence of the three refactors that ride in the diff (no behaviour intended)."""
+
+from __future__ import annotations
+
+import ast
+import itertools
+import subprocess
+import sys
+from typing import Any
+
+REPO = r"C:/Users/johnh/Dropbox/Python/census-concierge-cc118"
+BASE = "7da1cc0"
+
+
+def base_source(path: str) -> str:
+    return subprocess.run(
+        ["git", "-C", REPO, "show", f"{BASE}:{path}"], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def base_function(path: str, name: str, env: dict[str, Any]) -> Any:
+    tree = ast.parse(base_source(path))
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    module = ast.Module(body=[node], type_ignores=[])
+    scope = dict(env)
+    exec(compile(module, f"<base {path}:{name}>", "exec"), scope)  # noqa: S102
+    return scope[name]
+
+
+def main() -> int:
+    import src.ask as ask
+    import src.contract as contract
+
+    old_how = base_function("api/src/ask.py", "_how_differs", vars(ask))
+    ids = ["B19013", "C19013", "B19013A", "C19013A", "B19013APR", "B01001", "C01001", "S1901", "", "X", "b19013"]
+    universes = ["", "Households", "Families"]
+    titles = ["", "Median Household Income", "Household Income"]
+    checked = diffs = 0
+    for other, selected, member in itertools.product(ids, ids, ids):
+        for ou, su in itertools.product(universes, universes):
+            for ot, st in itertools.product(titles, titles):
+                kwargs = dict(member_of=member, other_universe=ou, selected_universe=su, other_title=ot, selected_title=st)
+                checked += 1
+                if old_how(other, selected, **kwargs) != ask._how_differs(other, selected, **kwargs):
+                    diffs += 1
+                    if diffs <= 5:
+                        print("DIFF _how_differs", other, selected, kwargs)
+    print(f"_how_differs: {checked} cases, {diffs} differences")
+
+    old_clause = base_function("api/src/contract.py", "clause_codes", vars(contract))
+    samples = [
+        (), ("",), ("state:48",), ("state:48", "county:201"), ("state:48+county:201",),
+        ("state:48 county:201",), ("zip code tabulation area:90210",), ("state:48", "state:06"),
+        ("county:*",), ("a:b:c",), (" metropolitan division (or part):12345 ",), ("x:1", "x:2", "y:3"),
+    ]
+    cdiff = sum(1 for s in samples if old_clause(*s) != contract.clause_codes(*s) or list(old_clause(*s)) != list(contract.clause_codes(*s)))
+    print(f"clause_codes: {len(samples)} cases, {cdiff} differences (values and key order)")
+    return 1 if diffs or cdiff else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+SOURCE: <scratch>/loc.py
+------------------------
+"""Counted LOC (check_budgets._loc rule) at base and head, from git objects only."""
+
+from __future__ import annotations
+
+import subprocess
+
+REPO = r"C:/Users/johnh/Dropbox/Python/census-concierge-cc118"
+BASE, HEAD = "7da1cc0", "18be0ad"
+
+
+def git(*args: str) -> str:
+    out = subprocess.run(["git", "-C", REPO, *args], capture_output=True, check=True)
+    return out.stdout.decode("utf-8", errors="replace")
+
+
+def loc(text: str) -> int:
+    total = 0
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("//"):
+            continue
+        total += 1
+    return total
+
+
+def files(rev: str, prefix: str, suffixes: tuple[str, ...]) -> list[str]:
+    names = git("ls-tree", "-r", "--name-only", rev, prefix).splitlines()
+    return [n for n in names if n.endswith(suffixes)]
+
+
+for rev in (BASE, HEAD):
+    web = {n: loc(git("show", f"{rev}:{n}")) for n in files(rev, "web/src", (".ts", ".tsx", ".js", ".jsx"))}
+    api = {n: loc(git("show", f"{rev}:{n}")) for n in files(rev, "api/src", (".py",))}
+    top = sorted(api.items(), key=lambda kv: -kv[1])[:4]
+    print(rev, "web src LOC", sum(web.values()), "| api src LOC", sum(api.values()), "| largest", top)
+    print("   App.tsx", web["web/src/App.tsx"], "App.test.tsx", web["web/src/App.test.tsx"], "display.ts", web["web/src/display.ts"])
+    for name in ("docs/requirements.md", "docs/ask-path.md"):
+        print("  ", name, "physical lines", len(git("show", f"{rev}:{name}").splitlines()))
