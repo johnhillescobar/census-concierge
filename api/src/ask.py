@@ -74,6 +74,8 @@ class ExecutionRecord:
     table_facts: Any = None
     published_vintages: Any = None
     retained_urls: list[str] = field(default_factory=list)
+    # The last build_url over the Census get limit; "" once a URL builds (variable_limit_exceeded).
+    limit_detail: str = ""
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
     # replays these as one `places` call when the model resolved legs of a
@@ -121,6 +123,9 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
         clear_series(record)
+        if artifact.url and not artifact.ok:  # over the get limit: shown, never record.url
+            record.retained_urls.append(artifact.url)
+        record.limit_detail = artifact.detail if artifact.url else record.limit_detail
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
@@ -174,14 +179,7 @@ def _how_differs(
     ):
         if _RACE.match(other_id):
             return "race iteration"
-        letters = {other_id[:1], selected_id[:1]}
-        collapsed = letters == {"B", "C"} or (
-            other_id.startswith("C")
-            and member_of.startswith("B")
-            or other_id.startswith("B")
-            and member_of.startswith("C")
-        )
-        if collapsed:
+        if {"B", "C"} in ({other_id[:1], selected_id[:1]}, {other_id[:1], member_of[:1]}):
             return "collapsed table"
     if selected_universe and other_universe and selected_universe != other_universe:
         return "universe"

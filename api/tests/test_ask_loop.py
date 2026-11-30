@@ -1686,3 +1686,120 @@ async def test_finish_searches_the_dataset_the_question_asks_for() -> None:
     record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
     await finish_tools(dispatch, tools, record)
     assert seen and set(seen) == {"acs1"}
+
+
+def _limit_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
+    suffixes = [f"{i:03d}E" for i in range(1, 50)]
+    facts = {"universe": "Total population", "variables": suffixes}
+    record.pool = [{"table_id": "B01001", "universe": "Total population", "members": []}]
+    record.geography = _harris()
+    record.geographies = [_harris()]
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent.append(url)
+        header = parse_qs(urlsplit(url).query)["get"][0].split(",")
+        values = ["Harris County, Texas", "0500000US48201", *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, "48", "201"]]
+
+    return {
+        "build_url": BuildUrlTool(
+            allowed_tables=lambda: {"B01001"},
+            latest_vintage=lambda dataset: 2024,
+            table_facts=lambda dataset, year, table_id: facts if table_id == "B01001" else None,
+            last_geography=lambda: record.geography,
+            allowed_geographies=lambda: {
+                (geo.for_spec, geo.in_spec, geo.dataset) for geo in record.geographies
+            },
+        ),
+        "fetch_data": FetchDataTool(
+            last_url=lambda: record.url, census_key=lambda: "secret", http_get=http_get
+        ),
+    }
+
+
+def _build_call(call_id: str, count: int) -> dict[str, Any]:
+    variables = [f"B01001_{i:03d}E" for i in range(1, count + 1)]
+    return {
+        "content": "",
+        "tool_calls": [
+            {
+                "id": call_id,
+                "name": "build_url",
+                "args": {"table_id": "B01001", "variables": variables},
+            }
+        ],
+    }
+
+
+async def test_over_limit_build_is_shown_with_a_warning_and_never_fetched() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    queue = [
+        _build_call("1", 25),
+        {"content": "", "tool_calls": [{"id": "2", "name": "fetch_data", "args": {}}]},
+        {"content": "Here is the age breakdown.", "tool_calls": []},
+    ]
+
+    async def complete(
+        messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        _ = messages
+        return queue.pop(0) if openai_tools else {"content": ""}  # the split call has no tools
+
+    response = await run_ask("age by sex", complete=complete, tools=tools, record=record)
+    assert queue == []
+    assert sent == []
+    assert record.url is None
+    assert response.rows == []
+    assert len(response.urls) == 1
+    assert "key=" not in response.urls[0]
+    assert len(parse_qs(urlsplit(response.urls[0]).query)["get"][0].split(",")) == 52
+    codes = [warning.code for warning in response.warnings]
+    assert codes.count("variable_limit_exceeded") == 1
+
+
+async def test_finish_does_not_build_a_default_url_after_an_over_limit_failure() -> None:
+    record = ExecutionRecord(question="age by sex")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    variables = [f"B01001_{i:03d}E" for i in range(1, 31)]
+    await dispatch(
+        tools["build_url"],
+        {"id": "1", "args": {"table_id": "B01001", "variables": variables}},
+        record,
+    )
+    await finish_tools(dispatch, tools, record, None)
+    assert sent == []
+    assert record.url is None
+    assert [t["tool"] for t in record.timings] == ["build_url"]
+
+
+async def test_model_reads_the_limit_and_retries_with_fewer_estimates() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    seen: list[str] = []
+    queue = [
+        _build_call("1", 30),
+        _build_call("2", 24),
+        {"content": "", "tool_calls": [{"id": "3", "name": "fetch_data", "args": {}}]},
+        {"content": "Here are 24 age groups.", "tool_calls": []},
+    ]
+
+    async def complete(
+        messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        if not openai_tools:
+            return {"content": ""}  # the split call beside the loop
+        seen.extend(str(m["output"]) for m in messages if m.get("type") == "function_call_output")
+        return queue.pop(0)
+
+    response = await run_ask("age by sex", complete=complete, tools=tools, record=record)
+    assert queue == []
+    first = "".join(c if c.isdigit() else " " for c in seen[0]).split()
+    assert {"30", "62", "50", "24"} <= set(first)
+    assert [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in sent] == [50]
+    assert response.rows
+    assert len(parse_qs(urlsplit(response.urls[0]).query)["get"][0].split(",")) == 50
+    assert "variable_limit_exceeded" not in [warning.code for warning in response.warnings]

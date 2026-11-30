@@ -109,6 +109,8 @@ class BuildUrlResult(ToolResult):
 UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks can be dropped
 MAX_TOPIC = 200  # a measure phrase; longer text is the model pasting the question
 SHOWN = 10  # the selector reads POOL_DEPTH; the answer lists its pick plus the best-ranked rest
+GET_LIMIT = 50  # Census rejects a `get` of more entries; NAME and GEO_ID count, for/in do not
+MAX_ESTIMATES = (GET_LIMIT - 2) // 2  # 24: each estimate travels with its margin
 DescribeTable = Callable[[str], dict[str, Any] | None]
 SearchFn = Callable[[str, int], list[str]]
 SelectFn = Callable[[str, list[dict[str, Any]]], str]
@@ -327,14 +329,21 @@ class BuildUrlTool(BaseTool):
         if in_clause:
             query += f"&in={in_clause}"
         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
+        detail = ""
+        if len(get_cols) > GET_LIMIT:  # failed, but the URL is kept to show; it is never fetched
+            estimates = sum(1 for column in paired if column.endswith("E"))
+            detail = (
+                f"{estimates} estimates need {len(get_cols)} get variables (NAME, GEO_ID and each "
+                f"margin); Census allows {GET_LIMIT}: request at most {MAX_ESTIMATES} estimates"
+            )
         result = BuildUrlResult(
-            ok=True,
+            ok=not detail,
             url=str(url),
             table_id=table_id,
             variables=paired,
             dataset=dataset,
             vintage=year,
-            detail="",
+            detail=detail,
             universe=str(facts.get("universe") or ""),
         )
-        return str(url), result
+        return detail or str(url), result

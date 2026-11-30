@@ -43,6 +43,7 @@ typed after an answer in the same chat; a question on its own is never one.
 | `ambiguous_place` | A named place can denote several geographies (same name, different states) and the user wrote no state. It is an incomplete question (Geography completeness, above): never guessed (no largest match, no population dominance), no table search, no URL, no fetch. Scope ("which counties?") is not ambiguity. Eval labels: `scripts/label_grid_ambiguity.py`. |
 | `universe_mismatch` | The question crosses households × families × population × housing units. |
 | `answer_figures_unverified` | The model's text or chart title stated a number the response does not carry; the rendered figures (or the table ID, for a title) replace it. |
+| `variable_limit_exceeded` | The `get` clause would pass Census's 50 (`NAME`, `GEO_ID`, each E and its M: at most 24 estimates). `build_url` fails before HTTP; the URL is shown, never fetched, and no default URL replaces it. |
 
 ## Slice 3 warning codes — years
 
@@ -67,5 +68,4 @@ typed after an answer in the same chat; a question on its own is never one.
 | `shared_sample` | Place-vs-parent (and other nested pairs) share ACS sample. |
 
 Trap questions for these codes live in `evals/golden_questions.toml`.
-Some codes exist on the contract but do not yet fire on every trial; residual
-work is epic [CC-91](https://johnhillescobar.atlassian.net/browse/CC-91).
+Some codes exist on the contract but do not yet fire on every trial; residual work is epic [CC-91](https://johnhillescobar.atlassian.net/browse/CC-91).

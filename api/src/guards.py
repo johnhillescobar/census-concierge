@@ -417,6 +417,11 @@ def finish_aggregation(
     return warnings, combine_additive(rows)[1], extra, compared
 
 
+def variable_limit_exceeded(record: GuardRecord) -> AskWarning | None:
+    detail = str(getattr(record, "limit_detail", "") or "")
+    return AskWarning(code="variable_limit_exceeded", detail=detail) if detail else None
+
+
 def evaluate(record: GuardRecord) -> list[AskWarning]:
     warnings: list[AskWarning] = []
     for guard in (
@@ -436,6 +441,7 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
         geography_not_nested,
         geography_level_mismatch,
         geography_level_unverified,
+        variable_limit_exceeded,
     ):
         warning = guard(record)
         if warning is not None:

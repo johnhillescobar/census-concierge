@@ -14,7 +14,7 @@ Four tools:
 |---|---|---|
 | `search_tables` | `tools.py` | The app sets `POOL_DEPTH` (30) for `index.search` on the model's `topic` (the question if none). The tool filters by publication and uses `rerank.choose` over the full question, keeping the pick and up to nine other hits. An accepted URL retains the first pool containing its table for display and measure guards. The latest search governs permission to build another URL. |
 | `resolve_geography` | `geo.py` | ordered `GeoSpec` list from that vintage's `geography.json` |
-| `build_url` | `tools.py` | availability matrix; empty `variables` → `001E` paired with `001M` |
+| `build_url` | `tools.py` | availability matrix; empty `variables` → `001E` paired with `001M`; over 50 `get` columns fails, URL kept (`variable_limit_exceeded`) |
 | `fetch_data` | `fetch.py` | live Census via `census_http.census_get` (60s wall clock, one identical hedge); fans `years` and comparison geos (cap 5 in flight, 12 years). Name listings use the same GET. |
 
 `assemble()` builds `AskResponse` from the execution record. `guards.evaluate()`
@@ -27,7 +27,7 @@ Model failure returns collected artifacts and fetches an unattempted accepted pl
 level, an incomplete comparison, or an ACS1 request that never built `/acs/acs1`.
 It retries search (only if the pool is empty), then resolves geography
 (listing rewrite; ACS1 dataset; nationwide fallback on universe mismatch);
-build, unless `geo_status.nested` is False; then fetch. Non-expressible
+build, unless `geo_status.nested` is False or a build exceeded the get limit; then fetch. Non-expressible
 containment stops — it does not invent nested `for`/`in`.
 
 A listing that names several parents ("all counties in A and B") that the loop resolved to one

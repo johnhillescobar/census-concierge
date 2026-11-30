@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from ask_fixtures import ENTRIES, _describe, _geo_tool, _harris, _list_geographies, _search
 from pydantic import ValidationError
+from src import fetch
 from src.census_url import CensusURL
 from src.contract import GeoSpec, clause_codes
 from src.fetch import FetchDataTool
@@ -29,6 +33,8 @@ from src.geo import (
 from src.geo_list import list_census_names
 from src.retrieval.metadata import GeoLevel, geo_entries, geo_levels
 from src.tools import (
+    GET_LIMIT,
+    MAX_ESTIMATES,
     BuildUrlTool,
     ResolveGeographyInput,
     SearchTablesTool,
@@ -2154,3 +2160,146 @@ def test_split_comparison_does_not_segment_and_or_comma_lists() -> None:
         is None
     )
     assert split_comparison("Compare the population of Georgia and Alabama since 2019.") is None
+
+
+def _limit_tool(table_id: str = "B01001", width: int = 49) -> BuildUrlTool:
+    suffixes = [f"{i:03d}E" for i in range(1, width + 1)]
+    facts = {"acs5": {2024: {table_id: {"universe": "Total population", "variables": suffixes}}}}
+    return BuildUrlTool(
+        allowed_tables=lambda: {table_id},
+        allowed_geographies=lambda: {("county:201", "state:48", "acs5")},
+        latest_vintage=lambda dataset: 2024,
+        table_facts=lambda dataset, year, tid: facts.get(dataset, {}).get(year, {}).get(tid),
+        last_geography=lambda: _harris(),
+    )
+
+
+def _get_columns(url: str) -> list[str]:
+    return parse_qs(urlsplit(url).query)["get"][0].split(",")
+
+
+async def _build(tool: BuildUrlTool, table_id: str, variables: list[str]) -> Any:
+    return await tool.ainvoke(
+        {
+            "type": "tool_call",
+            "name": "build_url",
+            "args": {"table_id": table_id, "variables": variables},
+            "id": "c1",
+        }
+    )
+
+
+def _numbers(text: str) -> set[int]:
+    return {int(word) for word in "".join(c if c.isdigit() else " " for c in text).split()}
+
+
+def _estimates(table_id: str, first: int, last: int, kind: str = "E") -> list[str]:
+    return [f"{table_id}_{i:03d}{kind}" for i in range(first, last + 1)]
+
+
+async def test_twenty_four_estimates_fill_the_fifty_variable_get() -> None:
+    message = await _build(_limit_tool(), "B01001", _estimates("B01001", 1, 24))
+    assert message.artifact.ok is True
+    assert message.artifact.detail == ""
+    assert len(_get_columns(message.artifact.url)) == 50
+    assert message.content == message.artifact.url
+
+
+@pytest.mark.parametrize(("count", "sent"), [(25, 52), (30, 62)])
+async def test_more_than_twenty_four_estimates_fail_and_keep_the_url(count: int, sent: int) -> None:
+    message = await _build(_limit_tool(), "B01001", _estimates("B01001", 1, count))
+    artifact = message.artifact
+    assert artifact.ok is False
+    assert (GET_LIMIT, MAX_ESTIMATES) == (50, 24)
+    assert {count, sent, 50, 24} <= _numbers(artifact.detail)
+    assert message.content == artifact.detail
+    assert len(_get_columns(artifact.url)) == sent
+    assert "key=" not in artifact.url
+    assert artifact.url.startswith("https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,")
+
+
+async def test_a_second_table_hits_the_same_limit_at_twenty_five() -> None:
+    tool = _limit_tool("B15003", width=25)
+    over = await _build(tool, "B15003", _estimates("B15003", 1, 25))
+    assert over.artifact.ok is False
+    assert len(_get_columns(over.artifact.url)) == 52
+    assert {25, 52, 50, 24} <= _numbers(over.artifact.detail)
+    under = await _build(tool, "B15003", _estimates("B15003", 1, 24))
+    assert under.artifact.ok is True
+    assert len(_get_columns(under.artifact.url)) == 50
+
+
+@pytest.mark.parametrize(
+    "variables",
+    [
+        _estimates("B01001", 1, 24) + _estimates("B01001", 1, 24, "M"),
+        _estimates("B01001", 1, 24, "M"),
+        _estimates("B01001", 1, 24) * 2,
+        [f"{i:03d}E" for i in range(1, 25)],
+    ],
+    ids=["e-and-m", "m-only", "e-twice", "bare-suffixes"],
+)
+async def test_the_limit_counts_unique_columns_not_requested_ones(variables: list[str]) -> None:
+    message = await _build(_limit_tool(), "B01001", variables)
+    assert message.artifact.ok is True
+    columns = _get_columns(message.artifact.url)
+    assert len(columns) == len(set(columns)) == 50
+
+
+@pytest.mark.parametrize(
+    ("variables", "sent", "ok"),
+    [
+        (_estimates("B01001", 1, 12) + _estimates("B01001", 13, 24, "M"), 50, True),
+        (_estimates("B01001", 1, 12) + _estimates("B01001", 1, 12, "M"), 26, True),
+        (_estimates("B01001", 1, 12) + _estimates("B01001", 13, 25, "M"), 52, False),
+    ],
+    ids=["twelve-e-twelve-other-m", "twelve-e-their-own-m", "twelve-e-thirteen-other-m"],
+)
+async def test_explicit_margins_count_as_estimate_pairs(
+    variables: list[str], sent: int, ok: bool
+) -> None:
+    message = await _build(_limit_tool(), "B01001", variables)
+    assert message.artifact.ok is ok
+    assert len(_get_columns(message.artifact.url)) == sent
+
+
+async def test_one_variable_request_is_unchanged_by_the_limit() -> None:
+    message = await _build(_limit_tool(), "B01001", ["B01001_001E"])
+    assert message.artifact.ok is True
+    assert message.artifact.url == (
+        "https://api.census.gov/data/2024/acs/acs5"
+        "?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48"
+    )
+
+
+@pytest.mark.integration
+async def test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    key = os.environ.get("CENSUS_API_KEY")
+    if not key:
+        pytest.skip("CENSUS_API_KEY unset")
+    sent: list[int] = []
+    live_get = fetch._census_get
+
+    def counting_get(url: str) -> tuple[int, Any]:
+        sent.append(len(_get_columns(url)))
+        return live_get(url)
+
+    monkeypatch.setattr(fetch, "_census_get", counting_get)
+    built: list[CensusURL | None] = [None]
+    tool = _limit_tool()
+    fetch_tool = FetchDataTool(last_url=lambda: built[0], census_key=lambda: key)
+    under = await _build(tool, "B01001", _estimates("B01001", 1, 24))
+    assert under.artifact.ok is True
+    built[0] = CensusURL(under.artifact.url)
+    fetched = await fetch_tool.ainvoke(
+        {"type": "tool_call", "name": "fetch_data", "args": {"years": [2024]}, "id": "f1"}
+    )
+    assert fetched.artifact.ok is True, fetched.artifact.detail
+    assert fetched.artifact.status_code == 200
+    assert fetched.artifact.rows
+    assert sent == [50]
+    over = await _build(tool, "B01001", _estimates("B01001", 1, 25))
+    assert over.artifact.ok is False
+    assert sent == [50]
