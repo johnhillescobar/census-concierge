@@ -21,10 +21,10 @@ A silently short series is the same failure as a wrong one: dropped years, geogr
 ## Geography completeness
 
 A question must carry the minimum its level takes (`finish._NEEDS`, measured live): every tract or block
-group needs the state; one county or place by its number, the state; one tract, state and county; one block
-group, state, county and tract. One that carries less, or points at a place without naming it ("my county"),
-is not answered: `geography_unsupported` (`ambiguous_place` for a shared name), an answer saying what is
-missing and asking for it, and empty
+group needs the state; one county or place by its number, the state; one tract, state and county;
+one block group, state, county and tract. One that carries less, or points at a place without naming
+it ("my county"), is not answered: `geography_unsupported` (`ambiguous_place` for a shared name), an
+answer saying what is missing and asking for it, and empty
 `urls[]`, `rows` and `alternatives`. No guess, table search or fetch. The same holds for a place name several
 states share with no state the user wrote ("population of Springfield", Cook County; a state the model adds
 is not the user's) and for a question whose geography level is unclear. A unique place (Chicago, Washington
