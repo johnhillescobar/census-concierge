@@ -64,4 +64,5 @@ expected = "with index_store/ present and data/raw/ absent, or with only data/ra
 id = "TC3"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
-expected = "with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged; then the owed pre-PR and post-merge make eval / make demo scoreboards at --repeat 3 record index_hash 377cd59fe62a"
+# One row per id and one command string per row (closure.py), so the scoreboard half is named here.
+expected = "check half (this command): with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged. Scoreboard half (not this command): the owed pre-PR and post-merge E2E (make e2e, or the make eval / make demo recipe lines at --repeat 3) write evidence/latest.json whose demo.index_hash is 377cd59fe62a; both halves must hold for PASS"

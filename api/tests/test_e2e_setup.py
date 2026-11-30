@@ -7,6 +7,8 @@ stubbed to record and raise, so a guard that lets a run through shows up as a re
 
 from __future__ import annotations
 
+import gzip
+import json
 import os
 import shutil
 import socket
@@ -15,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,7 +26,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import closure  # noqa: E402
 import e2e_capture  # noqa: E402
 import e2e_setup  # noqa: E402
+import run_demo  # noqa: E402
+import run_grid  # noqa: E402
+from src.retrieval.bm25 import Bm25  # noqa: E402
 from src.retrieval.index import index_hash  # noqa: E402
+from src.retrieval.text import tokenize  # noqa: E402
 
 INDEX = (
     "index_store/lexical.json.gz",
@@ -36,6 +43,12 @@ PROVISION = "uv run python scripts/e2e_setup.py provision"
 
 class Blocked(Exception):
     """Raised by every stubbed network or child-process call."""
+
+
+@pytest.fixture(autouse=True)
+def no_index_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app reads $INDEX_STORE when set; each test sets it only when that is what it tests."""
+    monkeypatch.delenv("INDEX_STORE", raising=False)
 
 
 @pytest.fixture
@@ -58,9 +71,9 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
 
 def fill(root: Path, *rels: str) -> None:
-    """A non-empty stand-in for each path: a file, or a directory holding one file."""
+    """A non-empty stand-in for each path: a file, or a directory holding one vintage's file."""
     for rel in rels:
-        path = root / rel / "2023.json" if rel.endswith("/") else root / rel
+        path = root / rel / "2023" / "groups.json.gz" if rel.endswith("/") else root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(f"fixture {rel}".encode())
 
@@ -79,12 +92,56 @@ def first_step(target: str, root: Path, monkeypatch: pytest.MonkeyPatch) -> int:
     return e2e_setup.main(words[4:])
 
 
-def capture(root: Path, monkeypatch: pytest.MonkeyPatch) -> int:
+def capture(root: Path, monkeypatch: pytest.MonkeyPatch, *extra: str) -> int:
     monkeypatch.setattr(e2e_capture, "ROOT", root)
-    monkeypatch.setattr(
-        sys, "argv", ["e2e_capture.py", "--slice", "6", "--ticket", "CC-1", "--phase", "pre"]
-    )
+    argv = ["e2e_capture.py", "--slice", "6", "--ticket", "CC-1", "--phase", "pre", *extra]
+    monkeypatch.setattr(sys, "argv", argv)
     return e2e_capture.main()
+
+
+def built_store(store: Path, *, semantic: bool = True) -> None:
+    """A loadable index of two tables; without `semantic`, the BM25-only one a cut copy leaves."""
+    store.mkdir(parents=True, exist_ok=True)
+    titles = ["Total population", "Median household income"]
+    payload = {
+        "tables": ["B01003", "B19013"],
+        "titles": titles,
+        "universes": ["Total population", "Households"],
+        "members": [[], []],
+        "bm25": Bm25.build([tokenize(t) for t in titles]).to_dict(),
+        "meta": {},
+    }
+    with gzip.open(store / "lexical.json.gz", "wt", encoding="utf-8") as handle:
+        json.dump(payload, handle)
+    (store / "availability.json.gz").write_bytes(b"fixture availability")
+    if semantic:
+        np.savez(store / "semantic.npz", vectors=np.zeros((2, 3), dtype=np.float32))
+
+
+def eval_tree(root: Path) -> Path:
+    """eval_retrieval.py and what it imports beside it, under `root`; returns the scoreboard."""
+    (root / "scripts").mkdir(parents=True)
+    for name in ("eval_retrieval.py", "e2e_setup.py"):
+        shutil.copy2(ROOT / "scripts" / name, root / "scripts")
+    (root / "evals").mkdir()
+    shutil.copy2(ROOT / "evals" / "golden_questions.toml", root / "evals")
+    (root / "evidence").mkdir()
+    scoreboard = root / "evidence" / "latest.json"
+    scoreboard.write_bytes(b'{"retrieval_at_10": 0.95}')
+    return scoreboard
+
+
+def run_eval(root: Path, *argv: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and k != "INDEX_STORE"}
+    env["INDEX_STORE"] = str(root / "index_store")
+    return subprocess.run(
+        [sys.executable, str(root / "scripts" / "eval_retrieval.py"), *argv],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
 
 
 def test_the_setup_check_is_the_first_line_of_make_eval_and_make_demo() -> None:
@@ -189,37 +246,36 @@ def test_a_provisioned_worktree_passes_silently_and_make_e2e_runs_its_steps(
     header = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
     head = header.splitlines()[:12]
     assert f"# index_hash: {index_hash(tmp_path / 'index_store')}" in head, head
-    assert any(all(f"{rel} present" in line for rel in CACHE) for line in head), head
+    assert any(line.startswith("# metadata cache: ") for line in head), head
 
 
-@pytest.mark.parametrize("store", ["absent", "empty"])
-def test_eval_retrieval_without_an_index_exits_non_zero_and_leaves_the_scoreboard(
+@pytest.mark.parametrize("store", ["absent", "empty", "bm25-only"])
+def test_eval_retrieval_without_the_whole_index_exits_non_zero_and_leaves_the_scoreboard(
     store: str, tmp_path: Path
 ) -> None:
-    (tmp_path / "scripts").mkdir()
-    shutil.copy2(ROOT / "scripts" / "eval_retrieval.py", tmp_path / "scripts")
-    (tmp_path / "evals").mkdir()
-    shutil.copy2(ROOT / "evals" / "golden_questions.toml", tmp_path / "evals")
-    (tmp_path / "evidence").mkdir()
-    scoreboard = tmp_path / "evidence" / "latest.json"
-    scoreboard.write_bytes(b'{"retrieval_at_10": 0.95}')
+    scoreboard = eval_tree(tmp_path)
     if store == "empty":
         (tmp_path / "index_store").mkdir()
-    env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and k != "INDEX_STORE"}
-    env["INDEX_STORE"] = str(tmp_path / "index_store")
+    if store == "bm25-only":  # scores without keys and exits 0 when nothing refuses it
+        built_store(tmp_path / "index_store", semantic=False)
     for argv in (["--verbose"], ["--tier", "long_tail", "--rerank"]):
-        done = subprocess.run(
-            [sys.executable, str(tmp_path / "scripts" / "eval_retrieval.py"), *argv],
-            cwd=tmp_path,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert done.returncode != 0, done.stdout
-        assert "stub" not in done.stdout + done.stderr
-        assert PROVISION in done.stdout, done.stdout
+        done = run_eval(tmp_path, *argv)
+        said = (done.stdout + done.stderr).replace(str(tmp_path), "<worktree>")
+        assert done.returncode != 0, said
+        assert "stub" not in said and "RETRIEVAL" not in said, said
+        assert PROVISION in said, said
         assert scoreboard.read_bytes() == b'{"retrieval_at_10": 0.95}'
+
+
+def test_eval_retrieval_names_a_missing_questions_file_not_a_missing_index(tmp_path: Path) -> None:
+    scoreboard = eval_tree(tmp_path)
+    built_store(tmp_path / "index_store")
+    (tmp_path / "evals" / "golden_questions.toml").unlink()
+    done = run_eval(tmp_path, "--verbose")
+    said = (done.stdout + done.stderr).replace(str(tmp_path), "<worktree>")
+    assert done.returncode != 0, said
+    assert "golden_questions.toml" in said and PROVISION not in said, said
+    assert scoreboard.read_bytes() == b'{"retrieval_at_10": 0.95}'
 
 
 def test_provision_refuses_a_source_whose_index_is_not_the_reference_and_copies_nothing(
@@ -261,19 +317,6 @@ def test_provision_refuses_a_source_missing_part_of_the_cache(
     assert not (tmp_path / "fresh").exists()
 
 
-def test_provision_with_no_source_copies_from_the_cc_104_worktree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    source = tmp_path / ".worktrees" / "cc-104"
-    fill(source, *INDEX, *CACHE)
-    expected = index_hash(source / "index_store")
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", expected)
-    monkeypatch.setattr(e2e_setup, "ROOT", tmp_path)
-    assert e2e_setup.main(["provision"]) == 0
-    assert capsys.readouterr().out.split() == ["index_hash", expected]
-    assert e2e_setup.missing(tmp_path, "demo") == []
-
-
 def test_the_setup_check_is_an_e2e_path_so_changing_it_owes_the_e2e() -> None:
     assert "scripts/e2e_setup.py" in closure.E2E_PATHS
 
@@ -282,3 +325,200 @@ def test_the_playbook_e2e_section_names_the_provision_command() -> None:
     text = (ROOT / "docs" / "playbooks" / "run-slice.md").read_text("utf-8")
     section = text.split("## 6.", 1)[1].split("\n## ", 1)[0]
     assert PROVISION in section
+
+
+def git(cwd: Path, *args: str) -> None:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("run_from", ["linked-worktree", "main-checkout"])
+def test_provision_with_no_source_copies_the_main_checkouts_reference_from_any_worktree(
+    run_from: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    main, linked = tmp_path / "main", tmp_path / "elsewhere" / "e2e-wt"
+    main.mkdir()
+    git(main, "init", "-q")
+    git(
+        main,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c",
+    )
+    git(main, "worktree", "add", "-q", "--detach", str(linked))
+    reference = main / ".e2e-reference"
+    fill(reference, *INDEX, *CACHE)
+    expected = index_hash(reference / "index_store")
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", expected)
+    root = linked if run_from == "linked-worktree" else main
+    monkeypatch.setattr(e2e_setup, "ROOT", root)
+    assert e2e_setup.main(["provision"]) == 0, capsys.readouterr().err
+    assert capsys.readouterr().out.split() == ["index_hash", expected]
+    assert e2e_setup.missing(root, "demo") == []
+    assert e2e_setup.digests(root) == e2e_setup.digests(reference)
+
+
+def test_provision_empties_the_destination_first_so_a_stale_vintage_does_not_survive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    stale = worktree / "data" / "raw" / "acs5" / "2031" / "geography.json.gz"
+    old_index = worktree / "index_store" / "old.bin"
+    for path in (stale, old_index):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"stale")
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    assert e2e_setup.main(["provision", "--from", str(source)]) == 0
+    assert not stale.exists() and not old_index.exists()
+    assert e2e_setup.digests(worktree) == e2e_setup.digests(source)
+
+
+def test_provision_fails_when_a_copied_file_differs_from_the_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    copy = shutil.copytree
+
+    def damaging(src: Path, dst: Path, *args: Any, **kwargs: Any) -> Any:
+        done = copy(src, dst, *args, **kwargs)  # copytree recurses through this name too
+        zipped = Path(dst) / "census_ref" / "counties.zip"
+        if zipped.exists():  # a cut copy: the index hash cannot see it
+            zipped.write_bytes(zipped.read_bytes()[:-1])
+        return done
+
+    monkeypatch.setattr(e2e_setup.shutil, "copytree", damaging)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert "data/raw/census_ref/counties.zip" in capsys.readouterr().err
+
+
+def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE[:1], *CACHE[2:])  # no data/raw/acs1/
+    fill(worktree, *INDEX, *CACHE)
+    before = e2e_setup.digests(worktree)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert e2e_setup.digests(worktree) == before
+
+
+def test_the_reference_hash_is_the_index_every_stored_reference_run_was_scored_on() -> None:
+    def hashes(node: Any) -> list[str]:
+        if isinstance(node, dict):
+            own = [node["index_hash"]] if "index_hash" in node else []
+            return own + [h for v in node.values() for h in hashes(v)]
+        return [h for v in node for h in hashes(v)] if isinstance(node, list) else []
+
+    runs = sorted((ROOT / "evidence" / "metrics" / "runs").glob("*.json"))
+    found = {h for run in runs for h in hashes(json.loads(run.read_text("utf-8")))}
+    assert runs and found == {e2e_setup.REFERENCE_HASH}, found
+
+
+@pytest.mark.parametrize("script", [run_demo, run_grid], ids=["run_demo", "run_grid"])
+def test_run_demo_and_run_grid_stop_before_any_request_when_run_without_make(
+    script: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    requests: list[Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fill(tmp_path, *INDEX)  # the index, and no metadata cache: the demo would answer nothing
+    for key in ("OPENAI_API_KEY", "CENSUS_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    if script is run_grid:  # never the real grid log, whatever the guard does
+        monkeypatch.setattr(run_grid, "LOG", tmp_path / "grid-trials.jsonl")
+        monkeypatch.setattr(run_grid, "OUT", tmp_path / "grid-latest.json")
+    argv = ["--repeat", "1"] + (
+        ["--grid", str(tmp_path / "absent.toml")] if script is run_grid else []
+    )
+    monkeypatch.setattr(sys, "argv", [f"{script.__name__}.py", *argv])
+    assert script.main() == 1
+    said = capsys.readouterr().err
+    assert all(rel in said for rel in CACHE) and PROVISION in said, said
+    assert requests == []
+
+
+def test_the_check_reads_the_index_where_the_app_does_when_index_store_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    fill(tmp_path, *INDEX)
+    monkeypatch.setenv("INDEX_STORE", str(elsewhere))
+    assert first_step("eval", tmp_path, monkeypatch) != 0  # the app would load an empty store
+    assert f"{elsewhere.as_posix()}/semantic.npz" in capsys.readouterr().err
+
+    empty_root = tmp_path / "fresh"
+    empty_root.mkdir()
+    fill(elsewhere, *(Path(rel).name for rel in INDEX))
+    assert first_step("eval", empty_root, monkeypatch) == 0  # the app would load `elsewhere`
+
+
+def test_the_e2e_header_hashes_the_index_store_the_run_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requests: list[Any]
+) -> None:
+    fill(tmp_path, *INDEX, *CACHE)
+    elsewhere = tmp_path / "elsewhere"
+    fill(elsewhere, *(Path(rel).name for rel in INDEX))
+    (elsewhere / "semantic.npz").write_bytes(b"another index")
+    assert index_hash(elsewhere) != index_hash(tmp_path / "index_store")
+    monkeypatch.setenv("INDEX_STORE", str(elsewhere))
+    monkeypatch.setattr(e2e_capture, "_git", lambda *args: "fixture")
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch)
+    head = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
+    assert head.splitlines()[4].startswith(f"# index_hash: {index_hash(elsewhere)} "), head
+
+
+def test_the_e2e_header_records_the_vintages_and_files_the_cache_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requests: list[Any]
+) -> None:
+    fill(tmp_path, *INDEX, *CACHE)
+    for rel in ("data/raw/acs5/2019/groups.json.gz", "data/raw/acs5/2019/geography.json.gz"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes(b"fixture")
+    zipped = (tmp_path / CACHE[2]).stat().st_size
+    monkeypatch.setattr(e2e_capture, "_git", lambda *args: "fixture")
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch)
+    head = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
+    line = next(x for x in head.splitlines()[:12] if x.startswith("# metadata cache: "))
+    assert "data/raw/acs5/ vintages 2019,2023 (3 files)" in line, line
+    assert "data/raw/acs1/ vintages 2023 (1 files)" in line, line
+    assert f"data/raw/census_ref/counties.zip {zipped} bytes" in line, line
+
+
+def test_a_resumed_capture_records_the_index_the_resumed_steps_run_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requests: list[Any]
+) -> None:
+    fill(tmp_path, *INDEX, *CACHE)
+    monkeypatch.setattr(e2e_capture, "_git", lambda *args: "fixture")
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch)
+    (tmp_path / INDEX[1]).write_bytes(b"re-provisioned index")
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch, "--from", "demo")
+    text = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
+    resumed = text.split("# resumed ", 1)[1]
+    assert f"# index_hash: {index_hash(tmp_path / 'index_store')}" in resumed, resumed

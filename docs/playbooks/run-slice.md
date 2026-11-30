@@ -84,7 +84,6 @@ the same mental model as the implementation cannot falsify that model. Two passe
   non-zero exit ends the review.
 
 Gate 1 and Gate 2's invariants pass also read the catalog for the touched paths (CLAUDE.md).
-
 Transcript to `evidence/slice-<N>/cc-N/gate2.txt`; findings into the PR body, "nothing" too.
 
 ## 5. Fixes are new code
@@ -101,15 +100,16 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 ## 6. E2E, before the PR and after the merge
 
 `make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree provisioned by
-`uv run python scripts/e2e_setup.py provision`, HEAD recorded at start and end. Real system, real
-keys. From slice 6, also one sealed-set run at story close, reporting the regression-minus-sealed
-gap (DESIGN §8.6); aggregates only. Redirect stdout to `evidence/slice-<N>/cc-N-e2e-pre.txt` (no
-tee), the path `make e2e` writes, and link it in the PR. Never Read the transcript. Quote gated keys
-plus `demo.misses` from `evidence/latest.json` — never `demo.trials`. A failing criterion keeps the
-PR open with that scoreboard; a red result is a correct report. After the merge, re-run against
-merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt` and comment the numbers on the ticket and
-epic. E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them
-owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
+`uv run python scripts/e2e_setup.py provision` (from the main checkout's `.e2e-reference/`), HEAD
+recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
+close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. Redirect stdout to
+`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
+`demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
+report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
+and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
+`closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
+`make demo`) nor the post-merge E2E.
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;
@@ -185,11 +185,11 @@ Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`
 `uv run python scripts/verify_golden.py *`, `uv run python scripts/eval_retrieval.py *`,
 `uv run python scripts/score_synthetic.py`, `uv run python scripts/verify_golden_places.py *`,
 `uv run python scripts/run_demo.py --repeat 3`, `uv run python scripts/run_grid.py --repeat 3`,
-`uv run python scripts/metric_compare.py compare *`, `npm --prefix web ci`,
-`npm --prefix web test`, `npm --prefix web run typecheck`, `npm --prefix web run build`,
-`git status *`, `git diff origin/main...HEAD`, `git diff --stat origin/main...HEAD`,
-`git log --oneline origin/main..HEAD`, `git show --stat HEAD`, `git rev-parse *`,
-`git ls-files *`, `git merge-base *`.
+`uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py *`,
+`npm --prefix web ci`, `npm --prefix web test`, `npm --prefix web run typecheck`,
+`npm --prefix web run build`, `git status *`, `git diff origin/main...HEAD`,
+`git diff --stat origin/main...HEAD`, `git log --oneline origin/main..HEAD`, `git show --stat HEAD`,
+`git rev-parse *`, `git ls-files *`, `git merge-base *`.
 
 Covered: no entry pushes, stages, commits, discards or writes a file through git, or has git
 read a path outside the repository. Not covered: a `*` entry takes any argument its program

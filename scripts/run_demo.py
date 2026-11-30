@@ -44,6 +44,8 @@ API = ROOT / "api"
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(API))
 
+import e2e_setup  # noqa: E402
+
 _LEAK = re.compile(r"(?i)[?&]key=(?!REDACTED)[^&\s]+")
 CENSUS_TOOLS = frozenset({"fetch_data", "resolve_geography"})
 
@@ -570,6 +572,8 @@ def main() -> int:
     parser.add_argument("--tier", choices=["core", "long_tail", "trap"])
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
+    if e2e_setup.check(ROOT, "demo"):  # before any API call, also when run without make
+        return 1
     if args.repeat < 1:
         print("--repeat must be >= 1", file=sys.stderr)
         return 2

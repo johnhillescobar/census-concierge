@@ -3,7 +3,8 @@
 
 Gated numbers: long-tail retriever @10 and selector @1 (with --rerank).
 Needs OPENAI_API_KEY to embed queries against a semantic index.
-`--rerank` also needs GEMINI_API_KEY. A BM25-only index scores without keys.
+`--rerank` also needs GEMINI_API_KEY. It first runs `e2e_setup.py check --for eval`: a missing
+or partial index (a BM25-only one included) scores nothing and exits 1.
 
     python scripts/eval_retrieval.py
     python scripts/eval_retrieval.py --tier long_tail
@@ -33,6 +34,8 @@ TOP_K = 5
 RETRIEVER_DEPTH = 10
 
 load_dotenv(ROOT / ".env")
+
+import e2e_setup  # noqa: E402 - after .env: the index module reads INDEX_STORE
 
 
 @dataclass
@@ -75,8 +78,8 @@ class Result:
 def load_retriever(rerank: bool = False):
     """Return search(question, k) -> [table_id, ...], best first.
 
-    No stub: with no built index load() raises FileNotFoundError, and main() stops before
-    scoring, so a run without an index never writes evidence/latest.json.
+    No stub: main() runs the setup check first, so a missing or partial index stops it before
+    scoring and a run without the whole index never writes evidence/latest.json.
 
     With `rerank`, an LLM picks one table out of the POOL_DEPTH pool and it is promoted
     to first. That measures what slice 1's agent will do with the same list —
@@ -201,12 +204,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    try:
-        results = evaluate(args.tier, holdout=args.holdout, rerank=args.rerank)
-    except FileNotFoundError as gap:
-        print(f"! no built index ({gap}): nothing scored, evidence/latest.json unchanged.")
-        print("  Provide it with: uv run python scripts/e2e_setup.py provision [--from PATH]")
+    if e2e_setup.check(ROOT, "eval"):
+        print("Nothing scored; evidence/latest.json unchanged.", file=sys.stderr)
         return 1
+    results = evaluate(args.tier, holdout=args.holdout, rerank=args.rerank)
     if not results:
         print("No scorable questions found.")
         return 1

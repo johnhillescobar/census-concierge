@@ -31,6 +31,7 @@ LOG = ROOT / "evidence" / "grid-trials.jsonl"
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(ROOT / "api"))
 
+import e2e_setup  # noqa: E402
 from label_grid_ambiguity import county_geoids  # noqa: E402
 from src.geo_list import STATES  # noqa: E402
 
@@ -93,6 +94,8 @@ def main() -> int:
     )
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+    if e2e_setup.check(ROOT, "demo"):  # before any API call, also when run without make
+        return 1
     log = LOG.with_stem(LOG.stem + args.tag)
     out = OUT.with_stem(OUT.stem + args.tag)
     if not args.batch:
