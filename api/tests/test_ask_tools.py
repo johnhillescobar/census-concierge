@@ -2301,8 +2301,10 @@ async def test_live_census_serves_24_estimates_and_answers_400_to_the_25_the_loo
             assert record.fetch is not None and record.fetch.ok, record.fetch
             assert record.fetch.status_code == 200
             assert record.rows
-    assert sent == [50]  # fetch_data ran after the 25-estimate build and sent nothing
+    # the refusal left the 24-estimate URL standing: fetch_data re-sent it, never the 52
+    assert sent == [50, 50] and record.rows
     refused = record.refusals[-1].url
-    assert record.url is None and refused is not None
+    assert record.url is not None and len(_get_columns(str(record.url))) == 50
+    assert refused is not None
     status, _payload = live_get(refused.with_key(key))  # outside the loop: Census refuses 52
     assert (len(_get_columns(str(refused))), status) == (52, 400)
