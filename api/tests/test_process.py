@@ -833,3 +833,44 @@ def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
     rule = (ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc").read_text("utf-8")
     selector = bullet(rule, "**selector `@1`**")
     assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector
+
+
+def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county() -> None:
+    from src.finish import _NEEDS
+
+    assert _NEEDS[("county", True)] == _NEEDS[("place", True)] == ("state",), _NEEDS
+    census = (ROOT / ".cursor" / "rules" / "40-census-domain.mdc").read_text("utf-8")
+    sites = {
+        "CLAUDE.md": flat(section(claude_md(), "## Geography is level-complete")),
+        "40-census-domain.mdc": bullet(section(census, "## Geography"), "level-complete"),
+    }
+    for site, text in sites.items():
+        assert "one county or place by number" in text, (site, text)
+    for rel, text in prescriptive_docs().items():
+        assert "one county by number" not in flat(text), rel
+
+
+E2E_EXEMPTION = "owes neither the pre-PR `make demo` nor the post-merge E2E"
+
+
+def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import closure
+
+    guardrails = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    playbook = RUN_SLICE_MD.read_text("utf-8")
+    sites = {
+        "CLAUDE.md": section(claude_md(), "## Definition of done"),
+        "00-guardrails.mdc": section(guardrails, "## Definition of done"),
+        "run-slice.md": section(playbook, "## 6. E2E, before the PR and after the merge"),
+    }
+    for site, body in sites.items():
+        text = flat(body)
+        assert "`closure.E2E_PATHS`" in text and E2E_EXEMPTION in text, (site, text)
+        named = text.split("`closure.E2E_PATHS`", 1)[1].split(E2E_EXEMPTION, 1)[0]
+        for path in backticked(named):
+            assert any(e.startswith(path) for e in closure.E2E_PATHS), (site, path)
+    assert "**E2E** when owed" in flat(section(claude_md(), "## Slice workflow"))
+    assert "E2E before and after merge when owed" in flat(guardrails)
+    for rel, text in prescriptive_docs().items():
+        assert "or run-harness file owes none" not in flat(text), rel

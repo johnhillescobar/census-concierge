@@ -108,8 +108,8 @@ only. Redirect stdout to `evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the pat
 `demo.misses` from `evidence/latest.json` — never `demo.trials`. A failing criterion keeps
 the PR open with that scoreboard; reporting a red result is the correct outcome. After the
 merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt` and
-comment the numbers on the ticket and epic; a merge that touched no `api/src`, `evals/`
-or run-harness file owes none (`closure.py`).
+comment the numbers on the ticket and epic; a change touching no path in `closure.E2E_PATHS`
+owes neither the pre-PR `make demo` nor the post-merge E2E (CLAUDE.md, Definition of done).
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;

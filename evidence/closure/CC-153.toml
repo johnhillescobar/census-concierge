@@ -1,0 +1,38 @@
+ticket = "CC-153"
+required = ["AC1", "AC2", "AC3", "AC4"]
+# Criteria printed by `scripts/brief.py preflight CC-153` at pre-flight 2026-11-29
+# (evidence/cc-153/preflight.txt), at origin/main 181014c. The owner reworded AC1 and AC2 from the
+# pre-flight answers (2026-11-29 19:13) before approving, so the fingerprint is the reworded one; the
+# owner's Approved: comment follows that edit. No post-merge E2E is owed: no api/src, evals/ or
+# run-harness change (closure.E2E_PATHS).
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+approved_sha256 = "8400e1580233625866db79a36a81667c21aa5595906f0466d36a00508ab33fdc"
+
+[[approval]]
+date = "2026-11-29"
+owner = "John Hill Escobar"
+criteria_sha256 = "8400e1580233625866db79a36a81667c21aa5595906f0466d36a00508ab33fdc"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "(C7) CLAUDE.md and .cursor/rules/40-census-domain.mdc say one county or place by its number, the state, agreeing with docs/requirements.md, docs/ask-path.md and finish._NEEDS; a place by name or by a self-identifying code (GEOID) unaffected; git diff origin/main -- api/src empty"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "(C9) CLAUDE.md (definition of done and slice-workflow E2E lines), .cursor/rules/00-guardrails.mdc (definition of done and 'E2E before and after merge') and run-slice.md state one rule: 'done means a user got an answer' for a change touching closure.E2E_PATHS; a change touching none owes neither the pre-PR make demo nor the post-merge E2E; DESIGN.md, PLAN.md and review-pr.md unchanged"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_process.py -q'
+expected = "one test per contradiction in api/tests/test_process.py reads every host's entry files stating the rule (CLAUDE.md, AGENTS.md, matching .cursor/rules/*.mdc, any .claude/skills or .agents/skills restatement) and fails when one disagrees; each mutation-checked by reverting one host's file"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "prescriptive docs end at or under 1820 lines (1820 at pre-flight, 181014c); budgets.toml untouched"

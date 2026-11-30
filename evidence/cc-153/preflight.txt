@@ -1,0 +1,123 @@
+CC-153 pre-flight, 2026-11-29. Repo HEAD = origin/main = 181014cd55150a76fd07dda79b0da549ff853949 (clean).
+Agent pre-flight; no Jira writes, no api/src or doc edits. Each fact: the command that settled it, then its output.
+
+== Status (the brief's two commands)
+$ uv run python scripts/brief.py preflight CC-153
+  approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+  approved_sha256 = "e61e48e41ecaf88f9319ebe30bc8ef77e740acb6bc8a67da88909a16ef4dfa93"
+$ uv run python scripts/jira_fetch.py issue CC-153 --md
+  Status: To Do at the first fetch, In Progress at a later fetch in this session (moved by someone
+  else during pre-flight); Epic: CC-142. One comment, 2026-11-29T18:35, owner: "Approved:" (body empty).
+$ uv run python scripts/closure.py check evidence/closure/CC-153.toml --pre-merge
+  BLOCKED  CC-153.toml: malformed manifest (FileNotFoundError ...)   [before this pre-flight wrote it]
+
+== Source of the three contradictions
+$ sed -n 148,154p evidence/cc-147/gate2.txt
+  a. CLAUDE.md "Definition of done" ... vs run-slice.md:111-112 (... owes no post-merge E2E)   = C9
+  b. CLAUDE.md Architecture "LangGraph only where ..." vs .claude/DESIGN.md:50 and
+     .cursor/rules/10-api-python.mdc:19 "No LangGraph"                                      = C8
+  c. docs/requirements.md:24 / docs/ask-path.md:121 "one county or place by number, the state" vs
+     CLAUDE.md and .cursor/rules/40-census-domain.mdc:55 "one county by number" (place omitted) = C7
+  VERIFIED: the ticket's citation holds.
+
+== C7 (geography minimum)
+$ grep -n -A8 '^_NEEDS' api/src/finish.py
+  202 _NEEDS = { ("tract", False): ("state",), ("block group", False): ("state",),
+                 ("county", True): ("state",), ("place", True): ("state",),
+                 ("tract", True): ("state", "county"), ("block group", True): ("state", "county", "tract") }
+  The bool is "identified by its number" (finish.py:265-267: need = _NEEDS[(level, False)], replaced by
+  _NEEDS[(lv, True)] for each unit in `written`, the levels of the model's `numbered` entries).
+  ("place", False) and ("county", False) are absent -> a place or county given by NAME needs nothing
+  from _NEEDS (a shared name is the ambiguous-place rule, not _NEEDS). VERIFIED: a place given by name
+  is treated differently from one given by number; only the by-number case needs the state.
+$ sed -n 25,45p api/src/finish.py   (split prompt)
+  "named lists every place the question identifies by its own name or code ... A place given by a code
+  that identifies it on its own, such as 'FIPS 39049', 'GEOID 06037' or a ZIP code, goes in named ...
+  A tract, block group or county number alone is not such a code." numbered examples: 'tract 12',
+  'block group 3', 'county 5' (no place example).
+  finish.py:271-274: a GEOID in `named` adds the parents it encodes (clauses_from_geoid), so a full
+  place GEOID carries its state. NOTE for wording: in the prompt, "code" means a self-identifying code
+  (GEOID/FIPS, goes in named, complete); a bare number goes in numbered. AC1's "(its code)" uses
+  "code" for the bare number. See owner question 2.
+$ git ls-files CLAUDE.md AGENTS.md .claude .agents .cursor docs/requirements.md docs/ask-path.md docs/playbooks \
+    | xargs grep -nE -i 'by number|by its code|by code|its code|county or place|level-complete'
+  .cursor/rules/40-census-domain.mdc:54-56  "one county by number, the state; one tract by number, state and
+                                             county; one block group by number, state, county and tract"
+  CLAUDE.md:64-66                            "one county by number needs the state; one tract by number needs
+                                             state and county; one block group by number needs ..."
+  docs/ask-path.md:121                       "one county or place by number, the state; one tract, state and county"
+  docs/requirements.md:24                    "one county or place by number, the state; one tract, state and county"
+  Site list across hosts (C7):
+    Claude Code: CLAUDE.md:61-70 ("Geography is level-complete"). .claude/** : none
+                 (DESIGN.md, PLAN.md, skills, agents: no restatement).
+    Codex:       AGENTS.md: none (routes Census behaviour to 40-census-domain.mdc, reads CLAUDE.md).
+                 .agents/skills/**: none.
+    Cursor:      .cursor/rules/40-census-domain.mdc:54-59. .cursor/commands/**: none.
+    Catalogs (already right): docs/requirements.md:24, docs/ask-path.md:121.
+  Wording: every site says "by number"; no site says "by its code" or "(its code)". finish.py's
+  docstring (:223) says "one tract by its number". Minor, out of AC1: the catalogs drop "by number"
+  for tract/block group ("one tract, state and county"); CLAUDE.md and the .mdc keep it.
+$ git diff origin/main -- api/src | wc -l
+  0
+$ uv run pytest api/tests/test_process.py -q
+  94 passed, 1 warning in 5.80s   (baseline; no C7/C9 test exists:
+  grep -n -iE '40-census|by number|definition of done' api/tests/test_process.py -> no hit)
+
+== C9 (when make demo / post-merge E2E are owed)
+$ grep -n '' CLAUDE.md | sed -n 14,21p
+  14 ## Definition of done / 17 make demo ... / 20 "Done means a user got an answer." No exemption.
+$ sed -n 101,112p docs/playbooks/run-slice.md
+  111-112 "a merge that touched no `api/src`, `evals/` or run-harness file owes none (`closure.py`)."
+  The exemption is stated for the POST-merge run only; step 6 (pre-PR `make eval`/`make demo`) has none.
+$ sed -n 49,72p scripts/closure.py
+  E2E_PATHS = api/src/, evals/, web/, Makefile, pyproject.toml, api/pyproject.toml, uv.lock,
+  scripts/run_demo.py, run_grid.py, label_grid_ambiguity.py, eval_retrieval.py, score_synthetic.py,
+  verify_golden_places.py, metric_compare.py, budget_log.py, build_index.py, data/.
+  closure.py:513-526: with no post_merge row, the run is owed only if a merged path matches E2E_PATHS.
+  closure.py checks no pre-PR E2E at all. VERIFIED with a correction: "run harness" in closure.py
+  includes web/, dependency pins and data/, broader than "api/src, evals/ or the run harness" reads.
+$ git ls-files ... | xargs grep -n -iE 'final run'
+  Only skill descriptions and run-slice.md:98. The pre-PR exemption ("Final run. Not required") lives
+  only in ticket descriptions (CC-152, CC-153), not in any rule file.
+$ git ls-files CLAUDE.md AGENTS.md .claude .agents .cursor docs/playbooks ... \
+    | xargs grep -nE -i 'make demo|definition of done|done means|owes none|post-merge E2E|E2E again'
+  Site list across hosts (C9):
+    Claude Code: CLAUDE.md:14-21 (Definition of done, no exemption)
+                 CLAUDE.md:115-117 (Slice workflow: "**E2E** ... -> merge -> **E2E again**", unconditional)
+                 CLAUDE.md:122 ("post-merge E2E precedes closure", unconditional)
+                 .claude/DESIGN.md:110 ("`make demo` is done.")
+                 .claude/DESIGN.md:125 ("post-merge E2E precedes Done")
+                 .claude/PLAN.md:105 ("post-merge E2E is recorded before the ticket closes")
+                 .claude/skills/**: none.
+    Codex:       AGENTS.md: none (points to CLAUDE.md). .agents/skills/**: none.
+    Cursor:      .cursor/rules/00-guardrails.mdc:44-48 (Definition of done: `make demo`, no exemption)
+                 .cursor/rules/00-guardrails.mdc:27-28 ("E2E before and after merge", unconditional)
+                 .cursor/commands/**: none.
+    Shared:      docs/playbooks/run-slice.md:28 (step 9), :55 ("required post-merge E2E"), :111-112 (exemption)
+                 docs/playbooks/review-pr.md:94 ("Require ... post-merge E2E before Done")
+  CORRECTION: AC2 names only CLAUDE.md and run-slice.md; Cursor's 00-guardrails.mdc:44-48 restates the
+  same unexempted definition of done, so AC3's alignment test cannot pass without it. See question 1.
+
+== C8 (out of scope, verified only)
+$ grep -n 'LangGraph' CLAUDE.md .claude/DESIGN.md .cursor/rules/*.mdc AGENTS.md
+  CLAUDE.md:144 "LangGraph only where durable checkpointing ... genuinely require it"
+  .claude/DESIGN.md:50 "No LangGraph: the CC-9 spike chose direct psycopg (§9)"; DESIGN.md:166 "LangGraph only
+  when a named phase 2 workflow ..."; .cursor/rules/10-api-python.mdc:19 "No LangGraph: ...". VERIFIED.
+
+== AC4 (budget headroom)
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1820 <= 1820      All budgets met.
+  Headroom: 0 lines. scripts/check_budgets.py:149-163 DOC_PATTERNS counts AGENTS.md, CLAUDE.md,
+  .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/*.mdc, .cursor/commands/*.md,
+  .claude/skills/*/SKILL.md, .agents/skills/*/SKILL.md, docs/playbooks/*.md and the four catalogs.
+  Every added line must be paid for by a removed one. api/tests/test_process.py is 835 lines; the
+  max_file_loc budget counts api/src only (check_budgets.py:313-317).
+
+== Duplicates / overlap
+$ uv run python scripts/jira_fetch.py epic CC-142 --list
+  CC-143..147 Done, CC-150 To Do (E2E stops when index/cache missing: unrelated), CC-151 Done,
+  CC-152 Done (C4 bug-pass name, C5 evidence/ state, C6 pool depth), CC-153 In Progress.
+$ sed -n 9,10p evidence/cc-152/owner-rulings.txt
+  CC-152 Q3 (no ticket): CLAUDE.md:118 vs run-slice.md:129 (Jira-only handoff) and review-pr.md:67 vs
+  run-slice.md:138 (fetched values). Different rules from C7/C8/C9: no duplicate. No CC-142 ticket
+  covers C7 or C9.
