@@ -872,8 +872,13 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
         text = flat(body)
         assert "`closure.E2E_PATHS`" in text and E2E_EXEMPTION in text, (site, text)
         named = text.split("`closure.E2E_PATHS`", 1)[1].split(E2E_EXEMPTION, 1)[0]
-        for path in backticked(named):
-            assert any(e.startswith(path) for e in closure.E2E_PATHS), (site, path)
+        listed = {p.rstrip("/") for p in backticked(named)}
+        paths = {e.rstrip("/") for e in closure.E2E_PATHS}
+        assert listed <= paths, (site, listed - paths)
+        if site != "run-slice.md":  # the playbook cites the list; the two rule files copy it
+            dirs = {e.rstrip("/") for e in closure.E2E_PATHS if e.endswith("/")}
+            assert dirs <= listed, (site, dirs - listed)
+            assert ("Makefile" in named) == ("Makefile" in paths), site
     workflow = flat(section(claude_md(), "## Slice workflow"))
     assert "**E2E** when owed" in workflow and "post-merge E2E, when owed, precedes" in workflow
     assert "E2E before and after merge when owed" in flat(guardrails)
