@@ -835,6 +835,9 @@ def test_the_selector_rule_names_the_pool_the_rerank_reads() -> None:
     assert f"`POOL_DEPTH` ({depth[0]})" in selector, selector
 
 
+NUMBERED = "one county or place by its number"
+
+
 def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_county() -> None:
     from src.finish import _NEEDS
 
@@ -842,45 +845,92 @@ def test_every_host_gives_a_numbered_place_the_minimum_needs_gives_a_numbered_co
     # Only the bare number: a county or place by name (or by a GEOID, which goes in `named`) needs
     # nothing from _NEEDS, so the rule files' "by its number" must not grow into "a place needs".
     assert ("county", False) not in _NEEDS and ("place", False) not in _NEEDS, _NEEDS
+    minimum = "the " + " and ".join(_NEEDS[("place", True)])
     census = (ROOT / ".cursor" / "rules" / "40-census-domain.mdc").read_text("utf-8")
     sites = {
         "CLAUDE.md": flat(section(claude_md(), "## Geography is level-complete")),
         "40-census-domain.mdc": bullet(section(census, "## Geography"), "level-complete"),
+        "docs/requirements.md": flat((ROOT / "docs" / "requirements.md").read_text("utf-8")),
+        "docs/ask-path.md": flat((ROOT / "docs" / "ask-path.md").read_text("utf-8")),
     }
     for site, text in sites.items():
-        assert "one county or place by its number" in text, (site, text)
+        assert text.count(NUMBERED) == 1, (site, text)
+        # What the sentence says that unit needs, up to the next unit ("needs the state").
+        needed = text.split(NUMBERED, 1)[1].split(";", 1)[0]
+        assert needed.removeprefix(" needs").removeprefix(",").strip() == minimum, (site, needed)
         assert "county or place by number" not in text, (site, text)
     for rel, text in prescriptive_docs().items():
         assert "one county by number" not in flat(text).lower(), rel
 
 
-E2E_EXEMPTION = "owes neither the pre-PR `make demo` nor the post-merge E2E"
+E2E_OWED = "owed by a change touching a path in `closure.E2E_PATHS`"
+E2E_EXEMPTION = (
+    "a change touching none of them owes neither the pre-PR E2E (`make eval` and `make demo`)"
+    " nor the post-merge E2E"
+)
+E2E_EXEMPT_DONE = "; for such a change done is a green `make check` and `scripts/closure.py check`"
+# The prose names these groups of closure.E2E_PATHS; its directories it lists in backticks.
+E2E_GROUPS = ("the Makefile", "the dependency pins", "the run-harness scripts")
 
 
 def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -> None:
     sys.path.insert(0, str(ROOT / "scripts"))
     import closure
 
+    paths = {e.rstrip("/") for e in closure.E2E_PATHS}
+    dirs = {e.rstrip("/") for e in closure.E2E_PATHS if e.endswith("/")}
+    tracked = git("ls-files").stdout.split()
+    groups = {
+        "the Makefile": {"Makefile"},
+        "the dependency pins": {
+            p for p in tracked if p.rsplit("/", 1)[-1] in ("pyproject.toml", "uv.lock")
+        },
+        "the run-harness scripts": {p for p in paths if p.startswith("scripts/")},
+    }
+    assert set(groups) == set(E2E_GROUPS) and all(groups.values()), groups
+    # Both ways: every non-directory entry is in a group the prose names, and every group is whole.
+    assert paths - dirs == set().union(*groups.values()), (paths - dirs) ^ set().union(
+        *groups.values()
+    )
+    makefile = (ROOT / "Makefile").read_text("utf-8").splitlines()
+    for target in ("eval:", "demo:"):
+        recipe = makefile[makefile.index(target) + 1 :]
+        steps = recipe[: next(i for i, line in enumerate(recipe) if not line.startswith("\t"))]
+        run = {w for line in steps for w in line.split() if w.startswith("scripts/")}
+        assert run and run <= groups["the run-harness scripts"], (target, run)
+    assert all(p in tracked for p in groups["the run-harness scripts"]), groups
+
     guardrails = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
     playbook = RUN_SLICE_MD.read_text("utf-8")
     sites = {
-        "CLAUDE.md": section(claude_md(), "## Definition of done"),
-        "00-guardrails.mdc": section(guardrails, "## Definition of done"),
-        "run-slice.md": section(playbook, "## 6. E2E, before the PR and after the merge"),
+        "CLAUDE.md": flat(section(claude_md(), "## Definition of done")),
+        "00-guardrails.mdc": flat(section(guardrails, "## Definition of done")),
+        "run-slice.md": flat(section(playbook, "## 6. E2E, before the PR and after the merge")),
     }
-    for site, body in sites.items():
-        text = flat(body)
-        assert "`closure.E2E_PATHS`" in text and E2E_EXEMPTION in text, (site, text)
-        named = text.split("`closure.E2E_PATHS`", 1)[1].split(E2E_EXEMPTION, 1)[0]
+    for site, text in sites.items():
+        # Direction: what owes the E2E comes first, then the one sentence exempting the rest.
+        assert text.count(E2E_OWED) == 1 and text.count(E2E_EXEMPTION) == 1, (site, text)
+        before, after = text.split(E2E_OWED, 1)
+        assert not before.rstrip().endswith(("not", "never")), (site, before[-80:])
+        named = after.split(E2E_EXEMPTION, 1)[0]
+        assert E2E_EXEMPTION not in before, (site, text)
         listed = {p.rstrip("/") for p in backticked(named)}
-        paths = {e.rstrip("/") for e in closure.E2E_PATHS}
         assert listed <= paths, (site, listed - paths)
         if site != "run-slice.md":  # the playbook cites the list; the two rule files copy it
-            dirs = {e.rstrip("/") for e in closure.E2E_PATHS if e.endswith("/")}
-            assert dirs <= listed, (site, dirs - listed)
-            assert ("Makefile" in named) == ("Makefile" in paths), site
+            assert listed == dirs, (site, listed ^ dirs)
+            assert all(group in named for group in E2E_GROUPS), (site, named)
+            # What done is for the change the sentence exempts.
+            assert E2E_EXEMPTION + E2E_EXEMPT_DONE in text, (site, text)
     workflow = flat(section(claude_md(), "## Slice workflow"))
-    assert "**E2E** when owed" in workflow and "post-merge E2E, when owed, precedes" in workflow
+    assert "**E2E** when owed" in workflow and "**E2E again** when owed" in workflow, workflow
+    assert "post-merge E2E, when owed, precedes" in workflow, workflow
+    steps = [
+        line
+        for line in section(playbook, "## The pipeline").splitlines()
+        if line[:3] in ("6  ", "9  ")
+    ]
+    assert len(steps) == 2 and all("when owed" in line for line in steps), steps
     assert "E2E before and after merge when owed" in flat(guardrails)
     for rel, text in prescriptive_docs().items():
         assert "or run-harness file owes none" not in flat(text).lower(), rel
+        assert "owes neither the pre-PR `make demo`" not in flat(text), rel

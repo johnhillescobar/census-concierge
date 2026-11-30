@@ -21,11 +21,11 @@ steps it prescribes (gates, E2E) without asking; ask only the owner's decisions.
 4  Gate 2       cold bug review of the diff, then review-pr.md
 5  fix          each fix is new code: tests + mutation check. Re-run Gate 2 once
                 if the fixes were non-trivial, then stop.
-6  E2E pre-PR   run the real thing, scoreboard in the PR, transcript on disk
+6  E2E pre-PR   when owed (section 6): run the real thing, scoreboard in the PR, transcript on disk
 7  PR           body states what each gate found, including "nothing"; a draft until
                 every row is PASS. Title: `type(scope): what (CC-N)`, as merged PRs are
 8  merge        the repo owner merges
-9  E2E post     re-run step 6 against merged `main`
+9  E2E post     when owed: re-run step 6 against merged `main`
 ```
 
 ## 1. Pre-flight: check the claims
@@ -100,16 +100,16 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 
 ## 6. E2E, before the PR and after the merge
 
-`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree,
-HEAD recorded at start and end. Real system, real keys. From slice 6, also one sealed-set
-run at story close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates
-only. Redirect stdout to `evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path
-`make e2e` writes, and link it in the PR. Never Read the transcript. Quote gated keys plus
-`demo.misses` from `evidence/latest.json` — never `demo.trials`. A failing criterion keeps
-the PR open with that scoreboard; reporting a red result is the correct outcome. After the
-merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt` and
-comment the numbers on the ticket and epic; a change touching no path in `closure.E2E_PATHS`
-owes neither the pre-PR `make demo` nor the post-merge E2E (CLAUDE.md, Definition of done).
+`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree, HEAD recorded
+at start and end. Real system, real keys. From slice 6, also one sealed-set run at story close,
+reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. Redirect stdout to
+`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
+`demo.trials`. A failing criterion keeps the PR open with that scoreboard; reporting a red result
+is the correct outcome. After the merge, re-run against merged `main` into
+`evidence/slice-<N>/cc-N-e2e-post.txt` and comment the numbers on the ticket and epic. E2E is owed
+by a change touching a path in `closure.E2E_PATHS`; a change touching none of them owes neither the
+pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E (CLAUDE.md, Definition of done).
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;

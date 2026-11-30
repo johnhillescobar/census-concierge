@@ -118,7 +118,7 @@ The split call (`plan_split`) also reports the question's `level`, the places it
 `numbered` inside another, whether a county is named (`county_named`), phrases that point at a place without
 naming it (`pointing`), and whether it `asks_for` `tables` (which table holds something: never stopped) or
 `data`. On the first turn (by index), before any tool runs, `finish.incomplete` compares that with `_NEEDS`,
-the minimum the API accepts (ACS5 2023): every tract or block group, the state; one county or place by number,
+the minimum the API accepts (ACS5 2023): every tract or block group, the state; one county or place by its number,
 the state; one tract, state and county; one block group, state, county and tract. Names count as reported, not
 matched against the question's words ("Calif." and "Penn" were refused); a pointing phrase refuses only if the
 question has it. Short of it, `run_ask` returns at once: `geography_unsupported`, a code-written answer, no

@@ -13,11 +13,11 @@ handful of tables and lost in the other thousand. The product is *discovery*.
 
 ## Definition of done
 
-Done means a user got an answer: `make demo` runs real questions against the real API and prints
-pass rate and p95 latency. It is owed by a change touching a path in `closure.E2E_PATHS` (`api/src`,
-`evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts); a change
-touching none owes neither the pre-PR `make demo` nor the post-merge E2E. Quote the scoreboard in
-the PR; never Read the transcript. A passing pytest run, new test file, or closed ticket is not done.
+Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency), owed by a change
+touching a path in `closure.E2E_PATHS` (`api/src`, `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the
+run-harness scripts); a change touching none of them owes neither the pre-PR E2E (`make eval` and `make demo`) nor
+the post-merge E2E; for such a change done is a green `make check` and `scripts/closure.py check`. Quote the
+scoreboard in the PR; never Read the transcript. A passing pytest run, new test file, or closed ticket is not done.
 
 **This pipeline is nondeterministic.** One run tells you nothing — compare rates
 at the same `--repeat`. The latest run is `evidence/latest.json`; a ticket's
@@ -113,7 +113,7 @@ One pipeline per slice: **pre-flight** (run every technical claim before coding)
 implement -> **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate
 2** (cold review: the `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix ->
 **E2E** when owed (Definition of done; `make eval` / `make demo`, scoreboard in the PR) -> merge ->
-**E2E again** against merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/`
+**E2E again** when owed, on merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/`
 and **Jira** before the next; a fresh context rebuilds from the two status commands
 that each phase brief (`scripts/brief.py`) opens with, never from chat history. Full procedure: `docs/playbooks/run-slice.md` or the `run-slice` skill;
 matrix and worked examples: `docs/process-evidence.md`.
