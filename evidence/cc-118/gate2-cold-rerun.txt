@@ -1,0 +1,1142 @@
+Gate 2 - cold-context review, pass 1 (generic bugs): re-run on the fix commits
+==============================================================================
+
+reviewer            gate2-cold agent, cold: no slice plan, ticket, caller explanation or file under
+                    evidence/ for this ticket was read before the findings below were written
+model               claude-fable-5-2
+written (UTC)       2026-11-30
+repo                C:\Users\johnh\Dropbox\Python\census-concierge-cc118
+branch              fix/cc-118-variable-limit
+HEAD                6c0606b3b654259578dd47d31fbfcec9bd687568
+review base         0112d12b177e64f75a6cbde3fc7073e4fee5b96e
+review head         6c0606b3b654259578dd47d31fbfcec9bd687568  (= HEAD)
+git status --short  empty (clean) when the review started and when this file was written
+runtime             the worktree's own .venv, Python 3.12.12
+
+VERDICT: not ready. 1 high, 5 medium, 3 low, 2 nits. The high one (F1) is a regression against
+the review base: an answer that was fetched is thrown away and nothing replaces it.
+One process finding was added afterwards (A1, section 7): the closure rows cite a commit that no
+ref holds, so a fresh clone cannot check them.
+
+------------------------------------------------------------------------------
+1. What was reviewed
+------------------------------------------------------------------------------
+
+$ git log --oneline 0112d12..6c0606b
+6c0606b evidence(CC-118): fix round 2 at 6a1be7b - F3 and F6 fixed per owner, 10 mutations GOOD
+5b2b92f fix(CC-118): an over-limit refusal always reaches the model; the same one twice ends the run
+fdd5035 test(CC-118): the fitting retry stays at the 24-estimate boundary TC5 names
+af36924 fix(CC-118): a fitting retry keeps the limit warning and the refused URL
+8d1c516 evidence(CC-118): fix phase at 4ff7b58 - F1, F2, F4, F5, F7 fixed, 9 mutations GOOD; F6 not fixed, F3 owner-pending
+81baab2 fix(CC-118): an over-limit answer keeps its table, plan and a URL per planned place
+
+$ git diff --stat 0112d12 6c0606b
+ api/src/ask.py               |  15 ++-
+ api/src/contract.py          |   3 +-
+ api/src/fetch.py             |  12 ++
+ api/src/finish.py            |   2 +-
+ api/src/guards.py            |   4 +
+ api/tests/test_ask_loop.py   | 171 ++++++++++++++++++++++++-
+ api/tests/test_ask_tools.py  |  32 ++---
+ docs/ask-path.md             |   2 +-
+ docs/requirements.md         |   2 +-
+ evidence/cc-118/fix-2.txt    | 288 +++++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-118/fix.txt      | 241 ++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-118.toml |  64 +++++-----
+ 12 files changed, 780 insertions(+), 56 deletions(-)
+
+Read: the diff of api/src, api/tests, docs/ask-path.md and docs/requirements.md, and the unchanged
+code those lines call (ask.py, fetch.py, finish.py, guards.py, contract.py, census_url.py, tools.py,
+geo.py, geo_level.py, figures.py, main.py, web/src/plan.ts, the test fixtures). CLAUDE.md, section 4
+of docs/playbooks/run-slice.md, the adversarial matrix in docs/process-evidence.md.
+Not read: evidence/cc-118/*, evidence/closure/CC-118.toml, the slice plan, the Jira ticket. Only the
+file names under evidence/cc-118/ and the commit subjects above were seen.
+
+------------------------------------------------------------------------------
+2. Method
+------------------------------------------------------------------------------
+
+Nothing was run in the repo's working tree and nothing was sent to a live system. Two scratch
+copies were made with `git archive <commit> api pyproject.toml | tar -x` (head 6c0606b, base
+0112d12) and every probe was run against both with the worktree's .venv, so each finding has a
+before and an after. The probes use the repo's own fakes (ask_fixtures.py, and _limit_tools /
+_build_call from test_ask_loop.py): a scripted model, a fake Census GET, the real BuildUrlTool,
+FetchDataTool, dispatch, finish_tools, run_ask and assemble. The probe sources are in the appendix.
+
+Sanity run of the touched area on the head copy (test_ask_loop, test_ask_tools, test_finish,
+test_guards, test_plan, test_plan_override, test_fetch_years, test_figures, test_ask_responses,
+test_execution_isolation):
+    611 passed, 1 skipped, 8 xfailed
+The skip is the live Census test (no key in the scratch copy; section 6).
+
+In the probe output below "w" is the number of entries in a URL's get= clause: 50 is 24 estimates
+(fits), 62 is 30 estimates (refused), 42 is 20, 12 is 5, 4 is the default 001E.
+
+------------------------------------------------------------------------------
+3. Findings, most severe first
+------------------------------------------------------------------------------
+
+F1  HIGH  A finish repair after a fitting retry throws the fetched answer away and builds nothing
+    where   api/src/finish.py:396 (the new condition), with api/src/ask.py:129-133 (limit_detail
+            now survives the fitting retry) and api/src/ask.py:114-115 / finish.py:324 (the repair's
+            own geography re-resolve clears record.url before line 396 reads it)
+    claim   docs/ask-path.md:30 "build, unless ... a build exceeded the get limit and none fits";
+            api/tests/test_ask_loop.py:1814 test_a_repair_rebuild_still_runs_after_a_fitting_retry
+    what    finish.py:396 allows the repair build when `record.url is not None`. But every repair
+            that re-resolves geography changes record.geography (the acs1 repair returns a spec with
+            dataset="acs1"; the comparison repair moves from the last place to the first; the
+            multi-parent repair sets url to None itself), and _absorb then runs clear_series, which
+            sets record.url = None. So by line 396 "one fits" is always false on those paths, the
+            rebuild is blocked by the limit_detail the retry no longer clears, and the fetch that
+            follows has no URL. The fetched rows, table_id and universe are already gone.
+            The test at :1814 passes only because it hands finish_tools a tool dict holding
+            build_url alone (line 1822), so no geography repair runs. default_tools always has
+            resolve_geography.
+    scenario  "1-year ACS age by sex in Harris County, Texas". The model resolves the county, asks
+            for 30 estimates (refused), retries with 20 (fits), fetches (HTTP 200, rows) and writes
+            its answer. finish_tools sees a 1-year question answered with an acs5 URL and repairs.
+            The user receives: 0 rows, table_id "", universe "", the model's text "Here it is.",
+            a leg marked ok/200, a plan naming 30 variables, and B01001 offered as an alternative
+            to itself. The same happens for two places resolved one at a time (P16e) and for a
+            multi-parent listing repair (P2).
+    repro   probes P1e, P16e (test_probe_d.py), P1, P2 (test_probe_a.py)
+      head  [P1e refused->fit->fetch, 1-year question]
+              timings : resolve_geography ok, build_url FAIL, build_url ok, fetch_data ok,
+                        resolve_geography ok                       <- no build, no fetch after it
+              sent    : [('acs5', 42, ['county:201'])]
+              rows    : 0
+              table/univ : '' ''
+              plan    : 'B01001' 30 acs5
+              urls    : [('acs5', 42), ('acs5', 62)]    legs: [(True, 200)]
+              answer  : 'Here it is.'      alternatives: ['B01001']
+            [P16e refused->fit->fetch, places resolved one at a time]
+              sent    : [('acs5', 42, ['county:019'])]
+              rows    : 0      table/univ : '' ''      alternatives: ['B01001']
+            [P2 after finish]  timings: build FAIL, build ok, fetch ok    rows: 0
+      base  [P1e ...]  timings: ..., resolve_geography ok, build_url ok, fetch_data ok
+              sent    : [('acs5', 42), ('acs1', 4)]     rows: 1    table/univ: 'B01001' 'Total population'
+            [P16e ...] sent: [42 @019, 4 @201, 4 @019]   rows: 2
+            [P2 ...]   timings: build FAIL, build ok, fetch ok, build ok, fetch ok    rows: 1
+      control on head, no refusal at all (P1e control, P16e control): rows 1 and rows 2.
+    note    The local `url` taken at finish.py:342, before any repair runs, still says whether a
+            build fitted.
+
+F2  MEDIUM  The refused URL is rewritten to the first resolved place, which may not be the place it
+            was built for
+    where   api/src/fetch.py:103-104 (_limit_urls: `else geos[:1]`), used at fetch.py:121
+    claim   the docstring at fetch.py:97 "as fetch_data would have fanned it out";
+            docs/requirements.md:46 "the URL is shown at every planned place"
+    what    Outside a comparison, fetch_data fetches the URL exactly as build_url wrote it
+            (last_geographies returns []). _limit_urls instead replaces for=/in= with
+            record.geographies[0]. When resolve_geography returned several matches and the model
+            built with an explicit for_spec for one that is not the first, the answer shows a URL
+            for a different place, and the URL that was actually built appears nowhere.
+    scenario  resolve_geography returns Harris County and Dallas County (not a comparison). The
+            model calls build_url with for_spec="county:113" and 30 estimates. The user is handed
+            ...&for=county:201&in=state:48. Trimming that URL to 24 estimates, as the warning
+            invites, returns the wrong county. At the base the URL was shown as built.
+    repro   probes P5 and P5b (test_probe_a.py)
+      head  [P5 refused for county:113]   limit_url ...&for=county:113&in=state:48
+                                          urls: [(62, ['county:201'], ['state:48'])]
+            [P5b fitting, same for_spec]  sent for: [['county:113']]   urls: [(12, ['county:113'])]
+      base  [P5]                          urls: [(62, ['county:113'], ['state:48'])]
+
+F3  MEDIUM  The same refused URL a second time ends the run even when a build succeeded in between,
+            and the answer already fetched is lost
+    where   api/src/ask.py:132 (`consecutive_failures["build_url"] = int(str(record.limit_url) ==
+            artifact.url)`), with ask.py:283-285
+    what    limit_url is kept through a fitting retry (ask.py:129, by design), so line 132 seeds the
+            counter with 1 for a repeat that is not consecutive. dispatch adds 1 and raises
+            "build_url failed twice". The refused build has already cleared the series
+            (ask.py:126), record.url is None, finish.py:396 blocks any rebuild, and the model gets
+            no turn to rebuild what fitted.
+    scenario  refused 30 -> fitting 24 -> fetch (200, rows) -> the model asks for the 30 again (it
+            wants the rest). The run ends there: 0 rows, answer text "build_url failed twice".
+            At the base the model read the second refusal, rebuilt 24, fetched, and the user got
+            rows.
+    repro   probe P6 (test_probe_b.py)
+      head  timings: build FAIL, build ok, fetch ok, build FAIL      model turns: 4, queue left: 3
+            rows: 0     legs: [(2024, True, 200)]     answer: 'build_url failed twice'
+      base  timings: build FAIL, build ok, fetch ok, build FAIL, build ok, fetch ok
+            rows: 1     answer: 'Here it is. ...'     model turns: 7
+
+F4  MEDIUM  "This answer delivers N estimates" is read from the built URL, not from what was fetched
+    where   api/src/guards.py:423-425
+    claim   docs/requirements.md:46 "this warning, which states the refused and delivered estimate
+            counts"
+    what    delivered = len(record.url.estimate_table()[1]). record.url is set by a build that
+            fits, whether or not any request succeeded, so the warning states a delivery when
+            nothing was delivered. This is the CLAUDE.md trap of letting the HTTP call stand for
+            the answer, in the other direction.
+    scenario  refused 30 -> fitting 24 -> Census answers 500 to the fetch and to finish_tools'
+            retry. The response has 0 rows, two failed legs, and the warning
+            "Refused, never fetched: 30 estimates need 62 get variables ...; Census allows 50:
+            request at most 24 estimates. This answer delivers 24 estimates".
+    repro   probes P8 and P8b (test_probe_b.py)
+      head  [P8]  legs: [(2024, False, 500), (2024, False, 500)]   rows: 0
+                  warning: '... This answer delivers 24 estimates'
+            [P8b] no fetch at all, rows: 0, same sentence
+      base  no such sentence (the retry cleared the warning)
+
+F5  MEDIUM  An over-limit answer does not keep its table: a later geography change or a failed
+            build blanks table_id and universe while the plan still names the table
+    where   api/src/ask.py:126-128 (clear_series blanks table_id/universe on every build artifact;
+            line 127 restores them only `if artifact.url`), ask.py:114-115 (clear_series on a
+            geography change)
+    claim   commit 81baab2 "an over-limit answer keeps its table, plan and a URL per planned place";
+            docs/requirements.md:46 "with its table and plan"
+    what    plan_from_record falls back to the table in limit_url, so plan.table_id stays; the
+            response's table_id and universe come from record.table_id / record.universe, which the
+            next clear_series empties. With table_id "" the refused table is then listed among its
+            own alternatives (ask.py assemble skips only `other == record.table_id`).
+    scenario  A comparison whose places the model resolves one at a time, then one refused build:
+            finish_tools re-resolves the two places together, the geography changes, the series is
+            cleared. Response: table_id "", universe "", plan B01001 with 30 variables, the refused
+            URL at both places, alternatives ['B01001']. The same after a refusal followed by a
+            build that fails for another reason (the case test_ask_loop.py:1921 covers without
+            asserting table_id).
+    repro   probes P15b (test_probe_f.py), P15 (test_probe_c.py), P9 (test_probe_b.py)
+      head  [P15b] table/univ: '' ''   plan: 'B01001' 30   urls: county:201, county:019
+                   alternatives: ['B01001']
+            [P9]   after refusal table_id 'B01001'; after the unknown-variable build: '' ''
+                   plan: 'B01001' 30   alternatives: ['B01001']
+      base  table '' and plan '' in both (the base never named the table), so this is a fix that
+            holds only until the next clear_series, not a regression.
+
+F6  MEDIUM  After an over-limit answer, any plan-strip edit that keeps the table is a dead end
+            (documented and tested as intended; reported for the owner)
+    where   api/src/contract.py:188 (the plan is now taken from limit_url, so response.plan carries
+            the refused variables), contract.py:298 (pin_tool_args pins plan.variables),
+            web/src/plan.ts:3-9 and :84-102 (PlanDraft has no variable control; planFromDraft
+            resubmits plan.variables unchanged), api/src/ask.py:132
+    claim   docs/requirements.md:46 "the same refused URL again (a pinned plan) ends the run";
+            api/tests/test_ask_loop.py:1957
+    what    The strip can change table, dataset, years, places. It cannot shorten the variable
+            list. Every resubmission of the over-limit answer's own plan pins the same 30
+            variables, the model's fitting retry is overwritten by the pin, and the run ends on the
+            second identical refusal.
+    scenario  Turn 1 is refused. The user changes the year in the plan strip. Turn 2: 0 rows, answer
+            text "build_url failed twice", the refused URL and the warning. The only ways out are
+            switching table or asking again in words. At the base the same round trip returned
+            rows, because the refused answer's plan was empty and pinned nothing.
+    repro   probe P18 (test_probe_c.py)
+      head  [turn 1] plan: B01001 30 [2024]
+            [turn 2] timings: build FAIL, build FAIL   rows: 0   answer: 'build_url failed twice'
+      base  [turn 1] plan: '' 0 []
+            [turn 2] rows: 1   plan: 'B01001' 24 acs5 [2023]
+
+F7  LOW  Refusals that alternate, or follow another kind of failure, never reach two strikes
+    where   api/src/ask.py:132 (only the previous refused URL is remembered, and the assignment
+            overwrites whatever count an earlier failure left)
+    what    A, B, A, B over-limit requests are each "new". The run stops at MAX_TURNS (ask.py:44),
+            not at two failures: eight model turns, every one refused, and an empty answer string.
+            An ordinary build failure followed by refusals is likewise never "failed twice".
+            docs/requirements.md:46 does say a new refusal is one strike; the alternation is a
+            repeat that the one-URL memory does not see. The cost is latency (p95 is a budget).
+    repro   probes P7 and P7b (test_probe_b.py)
+      head  [P7]  8 x build_url FAIL, model turns: 8, answer: ''
+            [P7b] unknown variable, then 30, 29, 28, 27: consecutive_failures stays {'build_url': 1}
+      base  [P7]  2 x build_url FAIL, model turns: 2, answer: 'build_url failed twice'
+            [P7b] raised at the second call
+
+F8  LOW  The limit state is never cleared, so an answer from a different table is reported as cut
+    where   api/src/ask.py:129-133 (set on a refusal, never reset), api/src/guards.py:423
+    what    Any later build that fits counts as "a fitting retry", including one for another table.
+            The answer then carries the first table's refused URL in urls and a warning that reads
+            as if this answer were a cut-down version of it.
+    scenario  refused 30 of B01001; the model answers from B19013 instead. Response: table B19013,
+            urls [B19013 fetched, B01001 refused], warning "Refused, never fetched: 30 estimates
+            ... This answer delivers 1 estimates".
+    repro   probe P3 (test_probe_b.py); base: one URL, no warning
+
+F9  LOW  The model's own account of the cut is deleted as "not in the fetched data" while the same
+         response's limit warning states those numbers
+    where   api/src/figures.py:132-165 (unchanged) against api/src/guards.py:425 (new)
+    what    figures._allowed does not count limit_detail, so prose such as "Census allows 24
+            estimates per request, so this shows 20 of the 30 age groups" is replaced by the
+            rendered figures plus answer_figures_unverified "The model's text stated 20, 24, 30,
+            not in the fetched data". The text was dropped at the base too; what is new is that
+            the response now contradicts itself, since variable_limit_exceeded carries 30, 24 and
+            20. The refusal is sent to the model precisely so it can say this.
+    repro   probe P17 (test_probe_c.py), head and base
+
+F10 NIT  series_from_record appends the fan-out into record.retained_urls
+    where   api/src/fetch.py:111 and :121 (`urls` is the list _kept_urls stored on the record when
+            nothing is built; `urls +=` extends it in place)
+    what    After assemble the record's retained_urls holds the limit URLs at the places of that
+            moment. A second assemble after the places change still shows the first fan-out. No
+            caller assembles twice today, so there is no user-visible effect.
+    repro   probe P21 (test_probe_e.py): second urls after geographies changed to Dallas only:
+            ['county:201', 'county:113']
+
+F11 NIT  Wording
+    - guards.py:425 prints "delivers 1 estimates" (P3).
+    - contract.py:375 still describes AskResponse.urls as "one per attempted request"; it now also
+      holds one never-attempted URL per planned place.
+    - api/tests/test_ask_tools.py:2277 is named ..._is_never_sent_twenty_five, and at :2306 it
+      sends the 25-estimate URL to live Census itself to confirm the 400.
+
+------------------------------------------------------------------------------
+4. Adversarial matrix (docs/process-evidence.md), each row
+------------------------------------------------------------------------------
+
+Identical inputs ranked by float noise        not applicable: no retrieval, embedding or ranking
+                                              code in the diff.
+A family returned by one member               not applicable to retrieval; tried by analogy on the
+                                              changed code: a refused build of member B01001B names
+                                              B01001B, its own universe, and lists B01001 and
+                                              B01001A as race iterations (P19). Nothing.
+A ranking change measured on the tuning set   not applicable: the diff changes no ranking and
+                                              claims no measured rate.
+"Expect the largest jump" checked against     applied to every number the diff states:
+the number                                    - 24 estimates -> 50 get entries fits, 25 -> 52 is
+                                                refused (P22). Nothing.
+                                              - "delivers N estimates" checked against the rows
+                                                delivered: false when the fetch fails (F4).
+                                              - "shown at every planned place" checked against the
+                                                place built: false for a non-first match (F2).
+
+------------------------------------------------------------------------------
+5. Looked for and found nothing
+------------------------------------------------------------------------------
+
+- Key redaction: every URL in every probe response is the CensusURL string form; limit_url is a
+  CensusURL; the fan-out goes through with_geography. No key= in any output.
+- Same-URL detection (ask.py:132) is stable: str(CensusURL(str(CensusURL(raw)))) equals
+  str(CensusURL(raw)) for county, tract-in-county, "(or part)" levels, metro areas, ZCTAs, us:1 and
+  a URL carrying key= (P10).
+- RuntimeError out of finish_tools (which runs outside run_ask's try): finish clears the counters
+  and its one build cannot repeat a refused URL (a pinned over-limit plan leaves record.url None, so
+  line 396 blocks it; an unpinned default build is 001E). No path found.
+- Comparison fan-out at compare_count, a repaired listing's new parents, an earlier fetch kept in
+  urls: behave as the new tests say.
+- CLAUDE.md "Do not" list on the diff: no new re.* call, no reading of question wording, no new
+  module, node or abstraction, no test named after a ticket, no assertion on model prose.
+- budgets.toml is not changed in the review range.
+
+------------------------------------------------------------------------------
+6. Not run, and things seen that are not this diff's
+------------------------------------------------------------------------------
+
+- NOT RUN: api/tests/test_ask_tools.py:2277 (integration, live Census). This pass may not touch a
+  live system, so the changed live assertion at :2306 (Census answers 400 to 52 get entries) is
+  unverified here.
+- NOT RUN: make check, check_budgets, check_invariants. They belong to pass 2
+  (docs/playbooks/review-pr.md).
+- Unchanged behaviour, seen while probing: a build that fits followed by a refused build discards
+  the fitting URL and the rows already fetched, because clear_series runs on every build artifact
+  (ask.py:126). Head and base agree (P11). test_ask_loop.py:1853 asserts the URLs of that case and
+  not its rows.
+- Provenance, from `git log` only: the evidence commit subjects in this range cite 6a1be7b and
+  4ff7b58, and the base's cites 14914f3. None is an ancestor of the reviewed head; the branch now
+  sits on origin/main 7a26ea1 (PR #161, doc_lines 1820 -> 1825). `git diff 6a1be7b 5b2b92f` and
+  `git diff 4ff7b58 81baab2` differ in budgets.toml only, so api/ and docs/ are byte-identical to
+  what those subjects describe. Whether the closure rows name hashes a fresh clone can resolve is
+  for pass 2; this pass had not read the closure file when the findings were written.
+
+------------------------------------------------------------------------------
+7. Addendum, read after sections 1-6 were written (no finding above was changed)
+------------------------------------------------------------------------------
+
+One read of the ticket's evidence, to settle the provenance note in section 6: the tested_head
+values of evidence/closure/CC-118.toml, which this range edits. Nothing else under evidence/ for
+this ticket was opened.
+
+A1  MEDIUM (process, for pass 2)  Every closure row is pinned to a commit that no ref holds
+    where   evidence/closure/CC-118.toml (10 x tested_head = 6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5),
+            scripts/closure.py:383-387
+    what    closure.py runs `git diff --name-only <tested_head> <head> -- <affects>` and reports
+            "tested_head ... is not a commit that git can diff against" when git exits non-zero.
+            6a1be7b is the pre-rebase twin of 5b2b92f. It resolves in this clone only because the
+            old commit is still in the object store; no branch or remote ref contains it, so a
+            fresh clone (CI) does not have it and a local gc will drop it. The product trees match
+            (section 6), so the rows describe the right code under a hash that is going away.
+    repro   in the repo:
+              $ grep -c tested_head evidence/closure/CC-118.toml           -> 10, one distinct value
+              $ git merge-base --is-ancestor 6a1be7b 6c0606b; echo $?      -> 1
+              $ git for-each-ref --contains 6a1be7b                        -> (nothing)
+            in a scratch clone (git clone --no-local --no-checkout --single-branch
+            --branch fix/cc-118-variable-limit), HEAD 6c0606b:
+              $ git cat-file -t 6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5
+              fatal: git cat-file: could not get object info               exit=128
+              $ git diff --name-only 6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5 6c0606b -- api/src
+              fatal: bad object 6a1be7b2a4498dde74cc3ec38b1fd80152ef6ff5   exit=128
+              $ git diff --name-only 5b2b92f 6c0606b -- api/src            exit=0, no file listed
+    not run: closure.py itself (pass 2's machine); the git command it issues was run instead.
+
+------------------------------------------------------------------------------
+Appendix: probe sources (run from a scratch directory, never the repo tree)
+------------------------------------------------------------------------------
+
+How they were run, once per tree (head = 6c0606b, base = 0112d12):
+    git archive <commit> api pyproject.toml | tar -x -C <scratch>/<tree>
+    <repo>/.venv/Scripts/python.exe -B run.py <scratch>/<tree> <scratch>/probes/test_probe_<x>.py
+
+=== run.py ===
+"""Run a probe file against a scratch copy of the tree (never the repo working tree)."""
+
+import os
+import sys
+
+import pytest
+
+tree = os.path.abspath(sys.argv[1])
+sys.path[:0] = [os.path.join(tree, "api"), os.path.join(tree, "api", "tests")]
+os.chdir(tree)
+os.environ["PROBE_TREE"] = tree
+sys.exit(
+    pytest.main(
+        [
+            "-p",
+            "no:cacheprovider",
+            "-c",
+            os.path.join(tree, "pyproject.toml"),
+            "--rootdir",
+            tree,
+            "-q",
+            "-s",
+            *sys.argv[2:],
+        ]
+    )
+)
+
+=== conftest.py ===
+"""Probe fixtures: the same two the repo's api/tests/conftest.py applies."""
+
+import asyncio
+import os
+import sys
+
+import pytest
+import src
+from src import figures
+
+assert os.path.abspath(src.__file__).startswith(os.environ["PROBE_TREE"]), src.__file__
+
+
+@pytest.fixture(autouse=True)
+def no_label_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures, "_labels", lambda *_args: {})
+
+
+@pytest.fixture(scope="session")
+def event_loop_policy() -> asyncio.AbstractEventLoopPolicy:
+    if sys.platform == "win32":
+        return asyncio.WindowsSelectorEventLoopPolicy()
+    return asyncio.DefaultEventLoopPolicy()
+
+=== test_probe_a.py ===
+"""Gate 2 cold probes, set A. Each prints what the record/response holds; no assertion on intent."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _geo_tool, _harris
+from src.ask import ExecutionRecord, assemble, dispatch, run_ask
+from src.finish import finish_tools
+from test_ask_loop import _build_call, _limit_tools
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in urls]
+
+
+def _vars(count: int) -> list[str]:
+    return [f"B01001_{i:03d}E" for i in range(1, count + 1)]
+
+
+def _show(tag: str, record: Any, response: Any, sent: list[str]) -> None:
+    print(f"\n[{tag}]")
+    print("  timings      :", [(t["tool"], t["ok"]) for t in record.timings])
+    print("  record.url   :", record.url)
+    print("  limit_url    :", getattr(record, "limit_url", "<no attr>"))
+    print("  limit_detail :", repr(getattr(record, "limit_detail", "<no attr>")))
+    print("  sent widths  :", _widths(sent), [urlsplit(u).path for u in sent])
+    print("  rows         :", len(response.rows))
+    print("  table/univ   :", repr(response.table_id), repr(response.universe))
+    print("  plan         :", response.plan.table_id, len(response.plan.variables), response.plan.dataset)
+    print("  urls         :", [(urlsplit(u).path, _widths([u])[0], parse_qs(urlsplit(u).query).get("for"), parse_qs(urlsplit(u).query).get("in")) for u in response.urls])
+    print("  warnings     :", [(w.code, w.detail) for w in response.warnings])
+    print("  answer       :", repr(response.answer))
+    print("  alternatives :", [a.table_id for a in response.alternatives])
+
+
+def _scripted(queue: list[dict[str, Any]]) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> dict[str, Any]:
+        _ = messages
+        return queue.pop(0) if openai_tools else {"content": ""}
+
+    return complete
+
+
+async def test_p1_acs1_repair_with_geo_tool_after_fitting_retry() -> None:
+    """Refused 30 -> fitting 20 -> fetched; then the acs1 repair in finish_tools, geo tool present."""
+    record = ExecutionRecord(question="1-year ACS age by sex in Harris County")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = _geo_tool()
+    record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
+    for call_id, count in (("1", 30), ("2", 20)):
+        await dispatch(tools["build_url"], {"id": call_id, "args": {"table_id": "B01001", "variables": _vars(count)}}, record)
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {}}, record)
+    print("\n[P1 before finish] url:", record.url, "rows:", len(record.rows))
+    await finish_tools(dispatch, tools, record, None)
+    _show("P1 after finish", record, assemble("", record), sent)
+
+
+async def test_p1b_same_without_any_refusal() -> None:
+    """Control: the same acs1 repair when no build was ever refused."""
+    record = ExecutionRecord(question="1-year ACS age by sex in Harris County")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = _geo_tool()
+    record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
+    await dispatch(tools["build_url"], {"id": "2", "args": {"table_id": "B01001", "variables": _vars(20)}}, record)
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {}}, record)
+    await finish_tools(dispatch, tools, record, None)
+    _show("P1b control", record, assemble("", record), sent)
+
+
+async def test_p2_split_parents_after_fitting_retry() -> None:
+    """Refused 30 -> fitting 20 -> fetched; then the multi-parent listing repair re-resolves."""
+    from src.contract import GeoSpec
+
+    record = ExecutionRecord(question="age by sex for counties in two states")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = object()
+    wild = [
+        GeoSpec(level="county", name=name, for_spec="county:*", in_spec=f"state:{state}")
+        for name, state in (("m", "26"), ("a", "01"), ("b", "02"))
+    ]
+    record.geographies, record.geography = [wild[0]], wild[0]
+    for call_id, count in (("1", 30), ("2", 20)):
+        await dispatch(tools["build_url"], {"id": call_id, "args": {"table_id": "B01001", "variables": _vars(count)}}, record)
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {}}, record)
+    print("\n[P2 before finish] url:", record.url, "rows:", len(record.rows))
+
+    async def repair(tool: Any, call: dict[str, Any], rec: Any) -> str:
+        if call["id"] != "resolve_geography":
+            return await dispatch(tool, call, rec)
+        rec.geographies, rec.geography = wild[1:], wild[1]
+        rec.geo_status = {"legal": True, "nested": True, "compare": True, "compare_count": 2}
+        return ""
+
+    async def split() -> dict[str, Any]:
+        return {"parents": ["A", "B"], "unit": "county", "frame": {}}
+
+    await finish_tools(repair, tools, record, split())
+    _show("P2 after finish", record, assemble("", record), sent)
+
+
+async def test_p2b_split_parents_without_any_refusal() -> None:
+    from src.contract import GeoSpec
+
+    record = ExecutionRecord(question="age by sex for counties in two states")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = object()
+    wild = [
+        GeoSpec(level="county", name=name, for_spec="county:*", in_spec=f"state:{state}")
+        for name, state in (("m", "26"), ("a", "01"), ("b", "02"))
+    ]
+    record.geographies, record.geography = [wild[0]], wild[0]
+    await dispatch(tools["build_url"], {"id": "2", "args": {"table_id": "B01001", "variables": _vars(20)}}, record)
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {}}, record)
+
+    async def repair(tool: Any, call: dict[str, Any], rec: Any) -> str:
+        if call["id"] != "resolve_geography":
+            return await dispatch(tool, call, rec)
+        rec.geographies, rec.geography = wild[1:], wild[1]
+        rec.geo_status = {"legal": True, "nested": True, "compare": True, "compare_count": 2}
+        return ""
+
+    async def split() -> dict[str, Any]:
+        return {"parents": ["A", "B"], "unit": "county", "frame": {}}
+
+    await finish_tools(repair, tools, record, split())
+    _show("P2b control", record, assemble("", record), sent)
+
+
+async def test_p5_refused_url_built_for_a_non_first_match() -> None:
+    """Two resolved matches, not a comparison; the model builds for the second with an explicit for_spec."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    dallas = _harris(name="Dallas County, Texas", geoid="0500000US48113", for_spec="county:113")
+    record.geographies = [_harris(), dallas]
+    record.geo_status = {"legal": True, "nested": True, "compare": False}
+    call = _build_call("1", 30)
+    call["tool_calls"][0]["args"].update(for_spec="county:113", in_spec="state:48")
+    queue = [call, {"content": "Too many.", "tool_calls": []}]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P5 refused for county:113", record, response, sent)
+
+
+async def test_p5b_fitting_url_built_for_a_non_first_match() -> None:
+    """Control: the same explicit for_spec on a build that fits, then fetched."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    dallas = _harris(name="Dallas County, Texas", geoid="0500000US48113", for_spec="county:113")
+    record.geographies = [_harris(), dallas]
+    record.geo_status = {"legal": True, "nested": True, "compare": False}
+    call = _build_call("1", 5)
+    call["tool_calls"][0]["args"].update(for_spec="county:113", in_spec="state:48")
+    queue = [call, {"content": "", "tool_calls": [{"id": "2", "name": "fetch_data", "args": {}}]}, {"content": "ok", "tool_calls": []}]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P5b fitting for county:113", record, response, sent)
+    print("  sent for     :", [parse_qs(urlsplit(u).query).get("for") for u in sent])
+
+=== test_probe_b.py ===
+"""Gate 2 cold probes, set B: strikes, the delivered-count claim, stale limit state."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _harris
+from src.ask import ExecutionRecord, assemble, dispatch, run_ask
+from src.census_url import CensusURL
+from src.fetch import FetchDataTool
+from src.finish import finish_tools
+from src.tools import BuildUrlTool
+from test_ask_loop import _build_call, _limit_tools
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in urls]
+
+
+def _vars(count: int, table: str = "B01001") -> list[str]:
+    return [f"{table}_{i:03d}E" for i in range(1, count + 1)]
+
+
+def _show(tag: str, record: Any, response: Any, sent: list[str]) -> None:
+    print(f"\n[{tag}]")
+    print("  timings      :", [(t["tool"], t["ok"]) for t in record.timings])
+    print("  record.url w :", _widths([str(record.url)]) if record.url else None)
+    print("  limit_url w  :", _widths([str(record.limit_url)]) if getattr(record, "limit_url", None) else None)
+    print("  sent widths  :", _widths(sent))
+    print("  rows         :", len(response.rows))
+    print("  table/univ   :", repr(response.table_id), repr(response.universe))
+    print("  plan         :", repr(response.plan.table_id), len(response.plan.variables), response.plan.dataset, response.plan.years)
+    print("  urls         :", [(urlsplit(u).path, _widths([u])[0], parse_qs(urlsplit(u).query).get("get")[0].split(",")[2][:6]) for u in response.urls])
+    print("  legs         :", [(leg.year, leg.ok, leg.status_code) for leg in response.legs])
+    print("  warnings     :", [(w.code, w.detail) for w in response.warnings if w.code == "variable_limit_exceeded"])
+    print("  answer       :", repr(response.answer[:90]))
+    print("  alternatives :", [a.table_id for a in response.alternatives])
+
+
+def _scripted(queue: list[dict[str, Any]], seen: list[int] | None = None) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> dict[str, Any]:
+        _ = messages
+        if not openai_tools:
+            return {"content": ""}
+        if seen is not None:
+            seen.append(1)
+        return queue.pop(0)
+
+    return complete
+
+
+FETCH = {"content": "", "tool_calls": [{"id": "f", "name": "fetch_data", "args": {}}]}
+DONE = {"content": "Here it is.", "tool_calls": []}
+
+
+async def test_p6_same_refused_url_after_an_intervening_success() -> None:
+    """Refused 30 -> fitting 24 -> fetched -> the model asks for the 30 again (not consecutive)."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    turns: list[int] = []
+    queue = [_build_call("1", 30), _build_call("2", 24), dict(FETCH), _build_call("4", 30), _build_call("5", 24), dict(FETCH), dict(DONE)]
+    response = await run_ask("age by sex", complete=_scripted(queue, turns), tools=tools, record=record)
+    _show("P6", record, response, sent)
+    print("  model turns  :", len(turns), "queue left:", len(queue))
+
+
+async def test_p7_alternating_distinct_refusals() -> None:
+    """The model alternates two over-limit requests; only the previous refusal is remembered."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    turns: list[int] = []
+    queue = [_build_call(str(n), 30 if n % 2 else 29) for n in range(20)]
+    response = await run_ask("age by sex", complete=_scripted(queue, turns), tools=tools, record=record)
+    _show("P7", record, response, sent)
+    print("  model turns  :", len(turns))
+
+
+async def test_p7b_plain_failure_then_distinct_refusals() -> None:
+    """An ordinary build failure, then refusals: each refusal resets the count the failure left."""
+    record = ExecutionRecord(question="age by sex")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    calls = [["B01001_999E"], _vars(30), _vars(29), _vars(28), _vars(27)]
+    raised = None
+    for n, variables in enumerate(calls):
+        try:
+            await dispatch(tools["build_url"], {"id": str(n), "args": {"table_id": "B01001", "variables": variables}}, record)
+        except RuntimeError as exc:
+            raised = (n, str(exc))
+            break
+        print("  after call", n, "consecutive_failures:", dict(record.consecutive_failures))
+    print("\n[P7b] raised:", raised, "timings:", [(t["tool"], t["ok"]) for t in record.timings])
+
+
+async def test_p8_fetch_fails_after_the_fitting_retry() -> None:
+    """Refused 30 -> fitting 24 -> Census answers 500 every time: what does the warning claim?"""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent.append(url)
+        return 500, "server error"
+
+    tools["fetch_data"] = FetchDataTool(last_url=lambda: record.url, census_key=lambda: "secret", http_get=http_get)
+    queue = [_build_call("1", 30), _build_call("2", 24), dict(FETCH), dict(DONE)]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P8", record, response, sent)
+
+
+async def test_p8b_never_fetched_after_the_fitting_retry() -> None:
+    """Refused 30 -> fitting 24, no fetch tool at all (nothing was delivered)."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    del tools["fetch_data"]
+    queue = [_build_call("1", 30), _build_call("2", 24), dict(DONE)]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P8b", record, response, sent)
+
+
+async def test_p9_later_failure_of_another_kind_loses_the_table() -> None:
+    """Refused 30, then an unknown-variable build fails: table_id/universe vs plan vs alternatives."""
+    record = ExecutionRecord(question="age by sex")
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    await dispatch(tools["build_url"], {"id": "1", "args": {"table_id": "B01001", "variables": _vars(30)}}, record)
+    print("\n[P9 after refusal] table_id:", repr(record.table_id), "universe:", repr(record.universe))
+    try:
+        await dispatch(tools["build_url"], {"id": "2", "args": {"table_id": "B01001", "variables": ["B01001_999E"]}}, record)
+    except RuntimeError as exc:
+        print("  raised:", exc)
+    await finish_tools(dispatch, tools, record, None)
+    _show("P9", record, assemble("", record), sent)
+
+
+async def test_p3_switching_tables_after_a_refusal() -> None:
+    """Refused 30 of B01001, then the model answers from another table that fits."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    suffixes = [f"{i:03d}E" for i in range(1, 50)]
+    facts = {
+        "B01001": {"universe": "Total population", "variables": suffixes},
+        "B19013": {"universe": "Households", "variables": ["001E"]},
+    }
+    record.pool = [
+        {"table_id": "B19013", "title": "Median Household Income", "universe": "Households", "members": []},
+        {"table_id": "B01001", "title": "Sex by Age", "universe": "Total population", "members": []},
+    ]
+    record.geography = _harris()
+    record.geographies = [_harris()]
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent.append(url)
+        header = parse_qs(urlsplit(url).query)["get"][0].split(",")
+        values = ["Harris County, Texas", "0500000US48201", *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, "48", "201"]]
+
+    tools = {
+        "build_url": BuildUrlTool(
+            allowed_tables=lambda: {"B01001", "B19013"},
+            latest_vintage=lambda dataset: 2024,
+            table_facts=lambda dataset, year, table_id: facts.get(table_id),
+            last_geography=lambda: record.geography,
+            allowed_geographies=lambda: {(g.for_spec, g.in_spec, g.dataset) for g in record.geographies},
+        ),
+        "fetch_data": FetchDataTool(last_url=lambda: record.url, census_key=lambda: "secret", http_get=http_get),
+    }
+    other = {"content": "", "tool_calls": [{"id": "2", "name": "build_url", "args": {"table_id": "B19013", "variables": ["B19013_001E"]}}]}
+    queue = [_build_call("1", 30), other, dict(FETCH), dict(DONE)]
+    response = await run_ask("median household income", complete=_scripted(queue), tools=tools, record=record)
+    _show("P3", record, response, sent)
+
+
+async def test_p11_fitting_then_refused_in_one_turn() -> None:
+    """Parallel tool calls in one turn: the fitting build first, the over-limit one second, then fetch."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    both = {
+        "content": "",
+        "tool_calls": [
+            {"id": "a", "name": "build_url", "args": {"table_id": "B01001", "variables": _vars(24)}},
+            {"id": "b", "name": "build_url", "args": {"table_id": "B01001", "variables": _vars(30)}},
+            {"id": "c", "name": "fetch_data", "args": {}},
+        ],
+    }
+    queue = [both, dict(DONE)]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P11", record, response, sent)
+
+
+def test_p10_same_url_detection_is_stable() -> None:
+    """str(CensusURL(str(CensusURL(raw)))) == str(CensusURL(raw)) for the for/in shapes build_url writes."""
+    api = "https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M"
+    shapes = [
+        "&for=county:201&in=state:48",
+        "&for=tract:*&in=state:48 county:201",
+        "&for=tract:*&in=state:48+county:201",
+        "&for=county (or part):*&in=state:48 place:35000",
+        "&for=metropolitan statistical area/micropolitan statistical area:26420",
+        "&for=zip code tabulation area:77002",
+        "&for=us:1",
+        "&for=county:201&in=state:48&key=SECRET",
+    ]
+    for shape in shapes:
+        once = str(CensusURL(api + shape))
+        twice = str(CensusURL(once))
+        print("  stable" if once == twice else "  UNSTABLE", shape, "->", once.split("&", 1)[1])
+        assert once == twice
+
+=== test_probe_c.py ===
+"""Gate 2 cold probes, set C: table kept?, comparison resolved one place at a time, model prose."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _geo_tool
+from src.ask import ExecutionRecord, run_ask
+from src.contract import ResultPlan
+from test_ask_loop import _build_call, _limit_tools
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in urls]
+
+
+def _show(tag: str, record: Any, response: Any, sent: list[str]) -> None:
+    print(f"\n[{tag}]")
+    print("  timings      :", [(t["tool"], t["ok"]) for t in record.timings])
+    print("  sent widths  :", _widths(sent))
+    print("  rows         :", len(response.rows))
+    print("  table/univ   :", repr(response.table_id), repr(response.universe))
+    print("  plan         :", repr(response.plan.table_id), len(response.plan.variables), response.plan.dataset, response.plan.years, [g.for_spec for g in response.plan.geographies])
+    print("  urls         :", [(_widths([u])[0], parse_qs(urlsplit(u).query).get("for"), parse_qs(urlsplit(u).query).get("in")) for u in response.urls])
+    print("  warnings     :", [(w.code, w.detail[:230]) for w in response.warnings if w.code in {"variable_limit_exceeded", "answer_figures_unverified"}])
+    print("  answer       :", repr(response.answer[:160]))
+    print("  alternatives :", [a.table_id for a in response.alternatives])
+
+
+def _scripted(queue: list[dict[str, Any]]) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> dict[str, Any]:
+        _ = messages
+        return queue.pop(0) if openai_tools else {"content": ""}
+
+    return complete
+
+
+def _geo(call_id: str, query: str, level: str | None = "county") -> dict[str, Any]:
+    args = {"query": query, "level": level}
+    return {"content": "", "tool_calls": [{"id": call_id, "name": "resolve_geography", "args": args}]}
+
+
+FETCH = {"content": "", "tool_calls": [{"id": "f", "name": "fetch_data", "args": {}}]}
+
+
+async def test_p15_geography_resolved_again_after_the_refusal() -> None:
+    """Refused 30 at Harris, then the model resolves another county and answers."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = _geo_tool()
+    queue = [
+        _geo("0", "Harris County, Texas"),
+        _build_call("1", 30),
+        _geo("2", "Fresno County, California"),
+        {"content": "Too many variables.", "tool_calls": []},
+    ]
+    response = await run_ask("age by sex in Fresno County, California", complete=_scripted(queue), tools=tools, record=record)
+    _show("P15", record, response, sent)
+
+
+async def test_p17_model_explains_the_cut_in_its_answer() -> None:
+    """Refused 30 -> fitting 20 -> fetched; the model's text says what it cut."""
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    text = "Census allows 24 estimates per request, so this shows 20 of the 30 age groups."
+    queue = [_build_call("1", 30), _build_call("2", 20), dict(FETCH), {"content": text, "tool_calls": []}]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    _show("P17", record, response, sent)
+
+
+async def test_p18_plan_strip_round_trip_after_an_over_limit_answer() -> None:
+    """Turn 1 is refused; turn 2 resubmits turn 1's own plan with one year changed, as the strip does."""
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    queue = [_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]
+    first = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    print("\n[P18 turn 1] plan:", first.plan.table_id, len(first.plan.variables), first.plan.years, [g.geoid for g in first.plan.geographies])
+    edited = ResultPlan.model_validate({**first.plan.model_dump(), "years": [2023], "requested_years": [2023]})
+    record2 = ExecutionRecord()
+    sent: list[str] = []
+    tools2 = _limit_tools(record2, sent)
+    queue2 = [_build_call(str(n), 24) for n in range(20)]
+    second = await run_ask("age by sex", complete=_scripted(queue2), tools=tools2, record=record2, override=edited)
+    _show("P18 turn 2", record2, second, sent)
+
+=== test_probe_d.py ===
+"""Gate 2 cold probes, set D: the finish repairs end to end through run_ask, all four tools present."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _geo_tool
+from src.ask import ExecutionRecord, run_ask
+from src.fetch import FetchDataTool
+from test_ask_loop import _build_call, _limit_tools
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in urls]
+
+
+def _show(tag: str, record: Any, response: Any, sent: list[str]) -> None:
+    print(f"\n[{tag}]")
+    print("  timings      :", [(t["tool"], t["ok"]) for t in record.timings])
+    print("  sent         :", [(urlsplit(u).path.split("/")[-1], _widths([u])[0], parse_qs(urlsplit(u).query).get("for")) for u in sent])
+    print("  rows         :", len(response.rows))
+    print("  table/univ   :", repr(response.table_id), repr(response.universe))
+    print("  plan         :", repr(response.plan.table_id), len(response.plan.variables), response.plan.dataset, [g.for_spec for g in response.plan.geographies])
+    print("  urls         :", [(urlsplit(u).path.split("/")[-1], _widths([u])[0], parse_qs(urlsplit(u).query).get("for")) for u in response.urls])
+    print("  legs         :", [(leg.ok, leg.status_code) for leg in response.legs])
+    print("  warnings     :", [(w.code, w.detail[:200]) for w in response.warnings if w.code == "variable_limit_exceeded"])
+    print("  answer       :", repr(response.answer[:120]))
+    print("  alternatives :", [a.table_id for a in response.alternatives])
+
+
+def _scripted(queue: list[dict[str, Any]]) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> dict[str, Any]:
+        _ = messages
+        return queue.pop(0) if openai_tools else {"content": ""}
+
+    return complete
+
+
+def _geo(call_id: str, query: str, level: str | None = "county") -> dict[str, Any]:
+    args = {"query": query, "level": level}
+    return {"content": "", "tool_calls": [{"id": call_id, "name": "resolve_geography", "args": args}]}
+
+
+FETCH = {"content": "", "tool_calls": [{"id": "f", "name": "fetch_data", "args": {}}]}
+DONE = {"content": "Here it is.", "tool_calls": []}
+
+
+def _all_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
+    tools = _limit_tools(record, sent)
+    record.geography, record.geographies = None, []
+    tools["resolve_geography"] = _geo_tool()
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent.append(url)
+        header = parse_qs(urlsplit(url).query)["get"][0].split(",")
+        values = ["Some County", "0500000US00000", *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, "48", "201"]]
+
+    tools["fetch_data"] = FetchDataTool(
+        last_url=lambda: record.url,
+        last_geographies=lambda: (
+            record.geographies[: int((record.geo_status or {}).get("compare_count") or 0)]
+            if (record.geo_status or {}).get("compare")
+            else []
+        ),
+        census_key=lambda: "secret",
+        http_get=http_get,
+    )
+    return tools
+
+
+async def _run(tag: str, question: str, queue: list[dict[str, Any]]) -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _all_tools(record, sent)
+    response = await run_ask(question, complete=_scripted(queue), tools=tools, record=record)
+    _show(tag, record, response, sent)
+    print("  queue left   :", len(queue))
+
+
+async def test_p1e_acs1_question_refused_then_fitting() -> None:
+    q = "1-year ACS age by sex in Harris County, Texas"
+    await _run("P1e refused->fit->fetch, 1-year question", q, [_geo("0", "Harris County, Texas"), _build_call("1", 30), _build_call("2", 20), dict(FETCH), dict(DONE)])
+
+
+async def test_p1e_control_acs1_question_fitting_only() -> None:
+    q = "1-year ACS age by sex in Harris County, Texas"
+    await _run("P1e control fit->fetch, 1-year question", q, [_geo("0", "Harris County, Texas"), _build_call("2", 20), dict(FETCH), dict(DONE)])
+
+
+async def test_p16e_two_places_resolved_singly_refused_then_fitting() -> None:
+    q = "age by sex in Harris County, Texas and in Fresno County, California"
+    await _run("P16e refused->fit->fetch, places resolved one at a time", q, [_geo("0", "Harris County, Texas"), _geo("1", "Fresno County, California"), _build_call("2", 30), _build_call("3", 20), dict(FETCH), dict(DONE)])
+
+
+async def test_p16e_control_two_places_fitting_only() -> None:
+    q = "age by sex in Harris County, Texas and in Fresno County, California"
+    await _run("P16e control fit->fetch, places resolved one at a time", q, [_geo("0", "Harris County, Texas"), _geo("1", "Fresno County, California"), _build_call("3", 20), dict(FETCH), dict(DONE)])
+
+=== test_probe_e.py ===
+"""Gate 2 cold probes, set E: family member, the 24/25 boundary, series state after assemble."""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _harris
+from src.ask import ExecutionRecord, assemble, dispatch
+from src.tools import BuildUrlTool
+from test_ask_loop import _limit_tools
+
+
+def _widths(urls: list[str]) -> list[int]:
+    return [len(parse_qs(urlsplit(url).query)["get"][0].split(",")) for url in urls]
+
+
+def _vars(count: int, table: str = "B01001") -> list[str]:
+    return [f"{table}_{i:03d}E" for i in range(1, count + 1)]
+
+
+async def test_p19_refused_build_of_a_family_member() -> None:
+    """Matrix row 'a family returned by one member', by analogy: the refused table is a member."""
+    record = ExecutionRecord()
+    suffixes = [f"{i:03d}E" for i in range(1, 50)]
+    record.pool = [
+        {"table_id": "B01001", "title": "Sex by Age", "universe": "Total population", "members": ["B01001A", "B01001B"]},
+        {"table_id": "B01003", "title": "Total Population", "universe": "Total population", "members": []},
+    ]
+    record.geography, record.geographies = _harris(), [_harris()]
+    tool = BuildUrlTool(
+        allowed_tables=lambda: {"B01001", "B01001A", "B01001B", "B01003"},
+        latest_vintage=lambda dataset: 2024,
+        table_facts=lambda dataset, year, table_id: {"universe": f"universe of {table_id}", "variables": suffixes},
+        last_geography=lambda: record.geography,
+        allowed_geographies=lambda: {(g.for_spec, g.in_spec, g.dataset) for g in record.geographies},
+    )
+    await dispatch(tool, {"id": "1", "args": {"table_id": "B01001B", "variables": _vars(30, "B01001B")}}, record)
+    response = assemble("", record)
+    print("\n[P19] table/univ:", repr(response.table_id), repr(response.universe))
+    print("  plan        :", response.plan.table_id, len(response.plan.variables))
+    print("  alternatives:", [(a.table_id, a.reason) for a in response.alternatives])
+    print("  urls        :", _widths(response.urls))
+
+
+async def test_p22_boundary_24_fits_25_is_refused() -> None:
+    """Matrix row 'checked against the number': 24 estimates -> 50 get columns, 25 -> 52."""
+    for count in (24, 25):
+        record = ExecutionRecord()
+        tools = _limit_tools(record, [])
+        out = await dispatch(tools["build_url"], {"id": "1", "args": {"table_id": "B01001", "variables": _vars(count)}}, record)
+        shown = record.url or record.limit_url
+        print(f"\n[P22] {count} estimates -> ok={record.timings[-1]['ok']} width={_widths([str(shown)])[0]} tool said: {out[:70]!r}")
+
+
+async def test_p21_assemble_writes_the_fan_out_into_retained_urls() -> None:
+    """series_from_record: `urls` is the same list object as record.retained_urls when nothing built."""
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    dallas = _harris(name="Dallas County, Texas", geoid="0500000US48113", for_spec="county:113")
+    record.geographies = [_harris(), dallas]
+    record.geo_status = {"legal": True, "nested": True, "compare": True, "compare_count": 2}
+    await dispatch(tools["build_url"], {"id": "1", "args": {"table_id": "B01001", "variables": _vars(30)}}, record)
+    print("\n[P21] retained before assemble:", len(record.retained_urls))
+    first = assemble("", record)
+    print("  retained after assemble    :", [parse_qs(urlsplit(u).query)["for"][0] for u in record.retained_urls])
+    record.geographies = [dallas]
+    record.geo_status = {"legal": True, "nested": True, "compare": False}
+    second = assemble("", record)
+    print("  first urls :", [parse_qs(urlsplit(u).query)["for"][0] for u in first.urls])
+    print("  second urls after geographies changed to Dallas only:", [parse_qs(urlsplit(u).query)["for"][0] for u in second.urls])
+
+=== test_probe_f.py ===
+"""Gate 2 cold probes, set F: does a refused comparison keep its table through the finish repair?"""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ask_fixtures import _geo_tool
+from src.ask import ExecutionRecord, run_ask
+from test_ask_loop import _build_call, _limit_tools
+
+
+def _scripted(queue: list[dict[str, Any]]) -> Any:
+    async def complete(messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]) -> dict[str, Any]:
+        _ = messages
+        return queue.pop(0) if openai_tools else {"content": ""}
+
+    return complete
+
+
+def _geo(call_id: str, query: str) -> dict[str, Any]:
+    args = {"query": query, "level": "county"}
+    return {"content": "", "tool_calls": [{"id": call_id, "name": "resolve_geography", "args": args}]}
+
+
+async def test_p15b_two_places_resolved_singly_then_one_refused_build() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    record.geography, record.geographies = None, []
+    tools["resolve_geography"] = _geo_tool()
+    queue = [
+        _geo("0", "Harris County, Texas"),
+        _geo("1", "Fresno County, California"),
+        _build_call("2", 30),
+        {"content": "Too many variables.", "tool_calls": []},
+    ]
+    q = "age by sex in Harris County, Texas and in Fresno County, California"
+    response = await run_ask(q, complete=_scripted(queue), tools=tools, record=record)
+    print("\n[P15b]")
+    print("  timings      :", [(t["tool"], t["ok"]) for t in record.timings])
+    print("  table/univ   :", repr(response.table_id), repr(response.universe))
+    print("  plan         :", repr(response.plan.table_id), len(response.plan.variables))
+    print("  urls         :", [parse_qs(urlsplit(u).query)["for"][0] for u in response.urls])
+    print("  alternatives :", [a.table_id for a in response.alternatives])
+
+=== test_probe_g.py ===
+"""Gate 2 cold probes, set G: why the repair's re-resolve clears the fitted URL."""
+
+from __future__ import annotations
+
+from ask_fixtures import _geo_tool
+from src.ask import ExecutionRecord, dispatch
+from test_ask_loop import _limit_tools
+
+
+async def test_p1g_the_acs1_repair_resolve_changes_only_the_dataset_field() -> None:
+    record = ExecutionRecord(question="1-year ACS age by sex in Harris County, Texas")
+    tools = _limit_tools(record, [])
+    geo = _geo_tool()
+    await dispatch(geo, {"id": "0", "args": {"query": "Harris County, Texas", "level": "county"}}, record)
+    before = record.geography
+    variables = [f"B01001_{i:03d}E" for i in range(1, 21)]
+    await dispatch(tools["build_url"], {"id": "1", "args": {"table_id": "B01001", "variables": variables}}, record)
+    print("\n[P1g] url set after the fitting build:", record.url is not None)
+    args = {"query": record.question, "level": None, "dataset": "acs1"}
+    await dispatch(geo, {"id": "resolve_geography", "origin": "repair", "args": args}, record)
+    after = record.geography
+    changed = {k for k in before.model_dump() if before.model_dump()[k] != after.model_dump()[k]}
+    print("  fields that differ between the two specs:", sorted(changed))
+    print("  url after the repair's resolve:", record.url)
+
