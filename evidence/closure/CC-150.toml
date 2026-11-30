@@ -14,6 +14,16 @@ date = "2026-11-30"
 owner = "John Hill Escobar"
 criteria_sha256 = "f67de9487de207f268765f7603ce39914b2a1cf21c164c79aebbf094147f1c19"
 
+# Rewords AC3 and removes no row from scope (it carries criteria_sha256): AC3 still needs evidence.
+[[amendment]]
+id = "AC3"
+date = "2026-11-30"
+owner = "John Hill Escobar"
+reason = "Gate 2 (gate2-cold.txt F1, gate2.txt I1 high): the approved default source .worktrees/cc-104 resolved inside the worktree being provisioned, so AC3 could not pass from a fresh worktree; owner decision G1 makes the source a neutral reference copy, .e2e-reference/ in the main checkout, resolved from any linked worktree, emptied destination and every copied file verified"
+destination = "CC-150 (this ticket)"
+criteria_sha256 = "8c5cad06a74a6a688fddc9a4bf0a5c81349019c52be6454e9bf08251cd16ffd5"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+
 [[row]]
 id = "AC1"
 status = "NOT RUN"
@@ -29,8 +39,8 @@ expected = "eval_retrieval.py has no stub fallback and no offline flag; with ind
 [[row]]
 id = "AC3"
 status = "NOT RUN"
-command = 'uv run python scripts/e2e_setup.py provision --from .worktrees/cc-104'
-expected = "in a fresh worktree of the branch, the command copies index_store/ and data/raw/ byte for byte from the source (default .worktrees/cc-104), prints index_hash 377cd59fe62a and exits 0; it exits non-zero when the hash differs; docs/playbooks/run-slice.md section 6 names the command with net-zero doc lines (<= 1825)"
+command = 'uv run python scripts/e2e_setup.py provision'
+expected = "with .e2e-reference/ in the main checkout populated once at index_hash 377cd59fe62a, the command run with no --from in a fresh linked worktree empties the destination index_store/ and data/raw/, copies both byte for byte, verifies every copied file against the source, prints 377cd59fe62a and exits 0; it exits non-zero when the hash differs; docs/playbooks/run-slice.md section 6 names the command with net-zero doc lines (<= 1825)"
 
 [[row]]
 id = "AC4"
