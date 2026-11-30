@@ -1,0 +1,17 @@
+CC-118 live run (AC1, TC1; AC2 no-HTTP claim at build time) | live Census ACS5 2024, Harris County TX
+$ git rev-parse HEAD
+d2381bd97c7c59069e8f1334924b03e5dc35dfc8
+$ git status --short -- api
+[exit 0]
+CENSUS_API_KEY from the git-ignored .env via uv --env-file; the key is never printed (CensusURL redacts it).
+$ uv run --env-file .env pytest api/tests/test_ask_tools.py -q -rA -p no:cacheprovider -m integration
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=================================== PASSES ====================================
+=========================== short test summary info ===========================
+PASSED api/tests/test_ask_tools.py::test_live_census_serves_twenty_four_estimates_and_is_never_sent_twenty_five
+1 passed, 141 deselected, 1 warning in 2.51s
+[exit 0]
