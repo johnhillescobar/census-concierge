@@ -1,0 +1,69 @@
+ticket = "CC-118"
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3", "TC4", "TC5"]
+# Criteria printed by `scripts/brief.py preflight CC-118` at pre-flight 2026-11-29
+# (evidence/cc-118/preflight.txt), on fix/cc-118-variable-limit from origin/main 181014c.
+# Owner approval is pending: the [[approval]] row is added only after the owner approves and
+# posts a Jira comment beginning "Approved:". The change touches api/src, so the pre-PR and
+# post-merge E2E are owed ([post_merge] added at close).
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3", "TC4", "TC5"]
+approved_sha256 = "5e6f24f32e1117603dd6b29624f49fb921f0882c06f6bcb629a56dbaec776c24"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py -q -m integration'
+expected = "24 estimates (NAME, GEO_ID + 48 E/M = 50 get variables): build_url ok=True and fetch_data returns rows, HTTP 200, live ACS5 (pre-flight probe: 200 at 2023 and 2024)"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
+expected = "25 or more estimates: build_url ok=False, detail names the requested count, the limit 50 and the maximum 24 estimates; no Census HTTP call is made for it (counting fake); mutation: guard removed -> test fails"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
+expected = "the failed BuildUrlResult carries the key-redacted over-limit URL, and the /ask response shows it in urls with a limit warning (code per owner Q2); never in record.url, never silently dropped"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py -q'
+expected = "the count is the unique get columns after normalisation and E/M pairing (NAME, GEO_ID, each E and its M once), not the length of the requested list: 24 E + 24 M explicit, 24 M only, and 24 E listed twice all count 50 and succeed"
+
+[[row]]
+id = "AC5"
+status = "NOT RUN"
+command = 'uv run python scripts/check_budgets.py --structural-only'
+expected = "all budgets met with budgets.toml absent from git diff --stat origin/main...HEAD; ask.py <= 410 LOC (410 at pre-flight), doc lines <= 1820 (1820 at pre-flight); check_invariants --base origin/main exit 0, regex delta +0"
+
+[[row]]
+id = "TC1"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py -q -m integration'
+expected = "happy path: 24 estimates, get=50, live HTTP 200 with rows (same live run as AC1)"
+
+[[row]]
+id = "TC2"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py -q'
+expected = "12 E plus 12 M of different estimates requested explicitly -> 24 unique pairs, get=50, ok=True; 12 E + 12 M of the same 12 -> get=26, ok=True; 12 E + 13 M -> get=52, ok=False (reading per owner Q5)"
+
+[[row]]
+id = "TC3"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py -q'
+expected = "a second table (B15003, 25 estimates) with all 25 estimates -> ok=False with the same limit detail; its 24 -> ok=True (live probe: B15003 get=52 -> 400, get=50 -> 200)"
+
+[[row]]
+id = "TC4"
+status = "NOT RUN"
+command = 'uv run pytest api/tests -q'
+expected = "regression: a 1-variable request still builds NAME,GEO_ID,E,M with ok=True and its URL unchanged; the CC-100-cited tests (test_ask_loop.py, test_ask_tools.py, test_chart.py, test_plan_override.py) pass unchanged (owner Q4: no runnable CC-100 list exists in the repo)"
+
+[[row]]
+id = "TC5"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_ask_tools.py api/tests/test_ask_loop.py -q'
+expected = "30 estimates: the tool message the model reads states the limit 50 and the maximum 24; a scripted loop that retries with 24 gets ok=True and a fetch; the over-limit attempt itself is never fetched"
