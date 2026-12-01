@@ -11,7 +11,7 @@ from ask_fixtures import DANE, ENTRIES, _describe, _geo_tool, _harris, _search, 
 from src.ask import ExecutionRecord, assemble, dispatch, run_ask
 from src.census_url import CensusURL
 from src.contract import AskResponse, GeoSpec, ResultPlan
-from src.fetch import FetchDataTool, clear_series
+from src.fetch import FetchDataTool, clear_series, compared
 from src.finish import finish_tools
 from src.retrieval.metadata import GeoLevel
 from src.tools import BuildUrlTool, SearchTablesTool
@@ -2465,3 +2465,116 @@ async def test_an_old_limit_refusal_does_not_replace_a_later_build_failure() -> 
     )
     assert "at most 24" not in response.answer
     assert response.answer != record.refusals[-1].detail
+
+
+def _county_rows(url: str) -> tuple[int, Any]:
+    query = parse_qs(urlsplit(url).query)
+    header = query["get"][0].split(",")
+    places = {
+        "county:201": ("Harris County, Texas", "0500000US48201", "48", "201"),
+        "county:113": ("Galveston County, Texas", "0500000US48113", "48", "113"),
+        "county:029": ("Brazoria County, Texas", "0500000US48029", "48", "029"),
+    }
+    name, geoid, state, county = places[query.get("for", [""])[0]]
+    values = [name, geoid, *["1"] * (len(header) - 2)]
+    return 200, [[*header, "state", "county"], [*values, state, county]]
+
+
+async def test_a_recompared_place_does_not_keep_the_dropped_place() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    galveston = _harris(
+        name="Galveston County, Texas", geoid="0500000US48113", for_spec="county:113"
+    )
+    brazoria = _harris(name="Brazoria County, Texas", geoid="0500000US48029", for_spec="county:029")
+    record.geographies = [_harris(), galveston]
+    record.geo_status = {"legal": True, "nested": True, "compare": True, "compare_count": 2}
+    tools["fetch_data"] = FetchDataTool(
+        last_url=lambda: record.url,
+        last_geographies=lambda: compared(record),
+        census_key=lambda: "secret",
+        http_get=_county_rows,
+        prior_rows=lambda: record.rows,
+    )
+    build = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    await dispatch(tools["build_url"], {"id": "1", "args": build}, record)
+    await dispatch(tools["fetch_data"], {"id": "2", "args": {}}, record)
+    record.geographies = [_harris(), brazoria]
+    await dispatch(tools["build_url"], {"id": "3", "args": build}, record)
+    await dispatch(tools["fetch_data"], {"id": "4", "args": {}}, record)
+    response = assemble("", record)
+    assert [row.get("GEO_ID") for row in response.rows] == [
+        "0500000US48201",
+        "0500000US48029",
+    ]
+    assert [geo.geoid for geo in response.plan.geographies] == [
+        "0500000US48201",
+        "0500000US48029",
+    ]
+
+
+async def test_a_shorter_refetch_drops_the_years_it_did_not_ask_for() -> None:
+    record = ExecutionRecord()
+    tools = _income_tools(record)
+    build = _income_build("1", for_spec="county:201", in_spec="state:48")
+    await dispatch(tools["build_url"], {"id": "1", "args": build["tool_calls"][0]["args"]}, record)
+    await dispatch(tools["fetch_data"], {"id": "2", "args": {"years": [2021, 2022]}}, record)
+    await dispatch(tools["fetch_data"], {"id": "3", "args": {"years": [2022]}}, record)
+    response = assemble("", record)
+    assert [row.get("year") for row in response.rows] == ["2022"]
+    assert response.attempted_years == [2022]
+    assert response.plan.years == [2022]
+
+
+async def test_a_failed_rebuild_does_not_keep_the_table_it_cleared() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    income = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    await dispatch(tools["build_url"], {"id": "1", "args": income}, record)
+    bad = {"table_id": "B01001", "variables": ["B01001_999E"]}
+    await dispatch(tools["build_url"], {"id": "2", "args": bad}, record)
+    response = assemble("", record)
+    assert (response.table_id, response.universe, response.plan.table_id) == ("", "", "")
+
+
+async def test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    income = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    await dispatch(tools["build_url"], {"id": "1", "args": income}, record)
+    bad = {"table_id": "B01001", "variables": ["B01001_999E"]}
+    await dispatch(tools["build_url"], {"id": "2", "args": bad}, record)
+    over = _build_call("3", 30)["tool_calls"][0]
+    with pytest.raises(RuntimeError):
+        await dispatch(tools["build_url"], over, record)
+    response = assemble("", record)
+    assert (response.table_id, response.universe) == ("B01001", "Total population")
+    assert response.plan.table_id == "B01001"
+
+
+async def test_a_pinned_refusal_plan_keeps_the_override_years() -> None:
+    record = ExecutionRecord()
+    record.published_vintages = _published_span
+    question = "age by sex in Harris County from 2015 to 2024"
+    response = await run_ask(
+        question,
+        complete=_scripted([_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]),
+        tools=_limit_tools(record, []),
+        record=record,
+        override=ResultPlan(requested_years=[2019], years=[2019]),
+    )
+    assert response.plan.years == []
+    assert response.plan.requested_years == [2019]
+    assert _years_in(response.refused_urls) == ["2019"]
+    sent: list[str] = []
+    again = ExecutionRecord()
+    again.published_vintages = _published_span
+    queue = [_build_call("2", 1), dict(_FETCH), {"content": "Here.", "tool_calls": []}]
+    await run_ask(
+        question,
+        complete=_scripted(queue),
+        tools=_limit_tools(again, sent),
+        record=again,
+        override=response.plan,
+    )
+    assert _years_in(sent) == ["2019"]

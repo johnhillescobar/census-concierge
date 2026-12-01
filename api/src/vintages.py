@@ -85,9 +85,12 @@ def plan_fields(
             years, requested = ([year] if year else []), ([year] if year else [])
         else:
             vintage = getattr(built, "year", None)
-            asked = requested_years(str(getattr(record, "question", "") or ""), int(vintage or 0))
-            latest = latest_vintages()[0]
-            years = []
+            pin = getattr(record, "override", None)
+            chosen = getattr(pin, "requested_years", None) or getattr(pin, "years", None) or []
+            asked = list(chosen) or requested_years(
+                str(getattr(record, "question", "") or ""), int(vintage or 0)
+            )
+            years, latest = [], latest_vintages()[0]
             keep = [int(vintage)] if vintage and int(vintage) != latest else []
             requested = list(asked or keep)
         dataset = ""

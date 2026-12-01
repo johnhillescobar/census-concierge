@@ -90,6 +90,7 @@ def clear_series(record: Any, built: Any = None) -> None:
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
     record.universe = "" if built is not None else record.universe
+    record.built_table = "" if built is not None and not built.ok else record.built_table
 
 
 def join_rows(
@@ -97,16 +98,13 @@ def join_rows(
 ) -> list[dict[str, str | None]]:
     if not prior or not incoming:
         return list(incoming or prior)
-    merged = {(row.get("GEO_ID"), row.get("year")): dict(row) for row in prior}
-    order = list(merged)
-    for row in incoming:
+    # A stored row stays only when this fetch returned that same place and year.
+    merged = {(row.get("GEO_ID"), row.get("year")): dict(row) for row in incoming}
+    for row in prior:
         key = (row.get("GEO_ID"), row.get("year"))
         if key in merged:
-            merged[key] = {**merged[key], **row}
-        else:
-            merged[key] = dict(row)
-            order.append(key)
-    return [merged[key] for key in order]
+            merged[key] = {**row, **merged[key]}
+    return list(merged.values())
 
 
 _SERIES = (
