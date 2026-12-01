@@ -40,9 +40,8 @@ equals the brief. Description last edited by John Hill Escobar (owner account) a
 2026-11-30T19:45:52.894-0600 (after that edit), updateAuthor is the owner, updated == created.
 [[approval]] is written. Commit tested: none. No CC-159 row has a tested_head. Evidence missing at
 the start: evidence/closure/CC-159.toml and evidence/cc-159/preflight.txt. CC-118 gate transcripts
-the ticket cites are on this commit and were read for the findings only. Next step: implement on
-the defaults below. api/src is in closure.E2E_PATHS, so a product change owes pre-PR and post-merge
-E2E. This preflight does not run them.
+the ticket cites are on this commit and were read for the findings only. Next step: implement on the owner answers recorded below. api/src is in closure.E2E_PATHS, so a
+product change owes pre-PR and post-merge E2E. This preflight does not run them.
 
 == Fingerprint and approval (scripts/brief.py, scripts/closure.py)
 
@@ -192,23 +191,12 @@ docs/ARCHITECTURE.md was not needed: this does not change the process shape.
 owner: AC1-AC12 at fingerprint ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d,
   comment 11047, 2026-11-30.
 owner: F4-F9 and r4 F2-F7 deferred to this ticket (CC-118 amendments, 2026-11-30).
-default: reproduce each finding as a pytest in api/tests/test_ask_loop.py or api/tests/test_ask_one.py
-  or api/tests/test_process.py. Do not recover the scratchpad.
-default: r4 F2 and r4 F4 stay inside AC2. r4 F3 stays inside AC3. No new ids.
-default: AC1 removes the silent last-chunk drop. It does not add a chunk splitter. That stays CC-82.
-default: fix all twelve. Decline none.
-default: do not raise a budget. AC12 rewords ask-path.md:151-152 with net-zero doc lines.
-  contract.py stays <= 410. ask.py's packed "for refused in ... if record.url is None" (the r5 note)
-  may become a real if only if the line is offset in ask.py.
-
-== Questions for the owner (one batch)
-
-1. The r3 probe scripts are not in the repo. Default: reproduce from the scenario and the printed
-   result in the cited transcript, as pytest in the existing test modules.
-2. r4 F2, r4 F3 and r4 F4 have no ids of their own. Default: F2 and F4 are part of AC2, F3 is part
-   of AC3, and no criterion is added.
-3. AC1 overlaps CC-82. Default: fix the silent drop (keep every fetched leg, or warn that one was
-   dropped). Do not add request splitting.
-4. Each AC says fixed or declined. Default: fix all twelve, decline none.
-5. doc_lines is 1825/1825 and contract.py is 409/410. Default: net-zero doc edit, no budget raise,
-   and any contract.py growth is offset in that file.
+owner: reproduce each finding as a pytest in api/tests/test_ask_loop.py or api/tests/test_ask_one.py
+  or api/tests/test_process.py, from the scenario and printed result in the cited transcript.
+  Do not recover the scratchpad. Answered 2026-11-30.
+owner: r4 F2 and r4 F4 stay inside AC2. r4 F3 stays inside AC3. No new ids. Answered 2026-11-30.
+owner: AC1 removes the silent last-chunk drop (keep every fetched leg, or warn that one was
+  dropped). It does not add a chunk splitter. That stays CC-82. Answered 2026-11-30.
+owner: fix all twelve. Decline none. Answered 2026-11-30.
+owner: do not raise a budget. If the fix cannot fit inside the ceilings, stop and ask.
+  doc lines are 1825/1825. contract.py is 409/410. Answered 2026-11-30.
