@@ -179,22 +179,24 @@ class ResultPlan(BaseModel):
         return self
 
 
+def _last_refusal(record: Any) -> Any:
+    found = getattr(record, "refusals", None) or [None]
+    return found[-1]
+
+
 def plan_from_record(record: Any) -> ResultPlan:
     fetch, url = getattr(record, "fetch", None), getattr(record, "url", None)
-    # nothing built: the latest refusal's table, vintage and places, no variables (a strip edit)
-    refused = None if url else (getattr(record, "refusals", None) or [None])[-1]
+    # A refusal supplies the table only when no build succeeded. Places stay the record's.
+    refused = None if url or getattr(record, "built_table", "") else _last_refusal(record)
     built = url or getattr(refused, "url", None)
     table, suffixes = url.estimate_table() if url is not None else ("", [])
-    if fetch is not None:
-        years = list(fetch.attempted_years)
-        requested = list(fetch.requested_years)
-    else:
-        years = requested = [built.year] if built is not None else []
-    geos = list(getattr(refused, "places", None) or getattr(record, "geographies", None) or [])
+    geos = list(getattr(record, "geographies", None) or getattr(refused, "places", None) or [])
     status = getattr(record, "geo_status", None) or {}
-    if status.get("compare") and refused is None:
+    if status.get("compare"):
         geos = geos[: int(status.get("compare_count") or 0)]
-    dataset = str(getattr(fetch, "dataset", "") or "") or (built.dataset if built else "")
+    from src.vintages import plan_fields
+
+    years, requested, dataset = plan_fields(record, fetch, built, geos)
     vintages = getattr(record, "vintages", None) or []
     table_id = str(getattr(record, "table_id", "") or table)
     dataset = dataset or (vintages[0][0] if vintages else "acs5")

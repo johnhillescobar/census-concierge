@@ -120,6 +120,16 @@ def degraded_answer(record: Any) -> str:
     return f"Recovered {record.table_id} data{place} after a retry; see the table and URL below."
 
 
+def shown_answer(answer: str, record: Any) -> str:
+    tool, _, rest = (answer or "").partition(" ")
+    failed = rest == "failed twice" and tool.replace("_", "").isalpha() and tool.islower()
+    if failed and getattr(record, "refusals", None) and tool == "build_url":
+        return record.refusals[-1].detail
+    if failed and record.rows:
+        return degraded_answer(record)
+    return answer
+
+
 def _all_wild(geos: list[Any]) -> bool:
     return bool(geos) and all(g.for_spec.endswith(":*") for g in geos)
 

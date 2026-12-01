@@ -132,15 +132,40 @@ class Refusal:
 
     @classmethod
     def of(
-        cls, built: BuildUrlResult, places: list[GeoSpec], geos: list[GeoSpec]
+        cls,
+        built: BuildUrlResult,
+        places: list[GeoSpec],
+        geos: list[GeoSpec],
+        record: Any = None,
     ) -> Refusal | None:
-        """None within the limit. A comparison is shown at its places, anything else as built."""
+        """None within the limit. URLs are what fetch_data would send, per year and place."""
         if built.get_count <= GET_LIMIT:
             return None
         url = CensusURL(built.url)
-        urls = [str(url.with_geography(spec.for_spec, spec.in_spec)) for spec in places]
+        dataset, years = url.dataset, [url.year] if url.year else []
+        if record is not None:
+            from src.vintages import send_years
+
+            getter = getattr(record, "published_vintages", None)
+            published = None
+            if getter is not None:
+                published = {"acs5": set(getter("acs5")), "acs1": set(getter("acs1"))}
+            dataset, years = send_years(
+                str(getattr(record, "question", "") or ""),
+                url.year,
+                url.dataset,
+                published,
+                overlap=bool(getattr(record, "allow_overlapping_acs5", False)),
+            )
+        bases = [url.with_dataset(dataset).with_year(year) for year in years] or [url]
+        specs = list(places or [None])
+        shown = [
+            str(base if spec is None else base.with_geography(spec.for_spec, spec.in_spec))
+            for base in bases
+            for spec in specs
+        ]
         named = tuple(places or geos), built.table_id, built.universe
-        return cls(built.estimates, built.get_count, url, tuple(urls or [str(url)]), *named)
+        return cls(built.estimates, built.get_count, url, tuple(shown or [str(url)]), *named)
 
     @property
     def detail(self) -> str:

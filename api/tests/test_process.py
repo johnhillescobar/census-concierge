@@ -985,6 +985,17 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
     ]
     assert len(rows) == 2 and all("when owed" in line for line in rows), rows
     assert "E2E before and after merge when owed" in flat(guardrails)
+
+
+def test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url() -> None:
+    ask = (ROOT / "docs" / "ask-path.md").read_text("utf-8")
+    requirements = (ROOT / "docs" / "requirements.md").read_text("utf-8")
+    assert "stopped before `build_url`" not in ask
+    sentence = ask.split("Empty `urls[]` means", 1)[1].split("##", 1)[0]
+    assert "refused_urls[]" in sentence and "build_url" in sentence
+    contract = ask.split("## Contract", 1)[1].split("## Years", 1)[0]
+    assert "refused_urls[]" in contract and "build_url" in contract
+    assert "refused_urls[]" in requirements and "would have sent it" in requirements
     for rel, text in prescriptive_docs().items():
         assert "or run-harness file owes none" not in flat(text).lower(), rel
         assert "owes neither the pre-PR `make demo`" not in flat(text), rel

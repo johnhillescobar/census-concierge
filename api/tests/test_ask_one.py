@@ -120,3 +120,23 @@ async def test_a_model_call_that_raises_is_traced_and_still_raises() -> None:
     assert any("[model split] RAISED RuntimeError: quota&key=REDACTED" in x for x in lines)
     assert any("[model turn 1] RAISED RuntimeError" in x for x in lines)
     assert "SECRET123" not in " ".join(lines)
+
+
+async def test_the_summary_prints_refused_urls() -> None:
+    from test_ask_loop import _build_call, _limit_tools, _scripted
+
+    record = ExecutionRecord()
+    lines: list[str] = []
+    response = await ask_one.ask_one(
+        "age by sex",
+        record=record,
+        complete=_scripted([_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]),
+        tools=_limit_tools(record, []),
+        out=lines.append,
+    )
+    text = "\n".join(lines)
+    assert response.urls == [] and response.refused_urls
+    assert "urls         : 0" in text
+    assert "refused      : 1" in text
+    assert response.refused_urls[0] in text
+    assert "key=" not in text

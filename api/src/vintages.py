@@ -70,6 +70,62 @@ def requested_years(question: str, latest: int) -> list[int]:
     return years
 
 
+def plan_fields(
+    record: Any, fetch: Any, built: Any, geos: list[Any]
+) -> tuple[list[int], list[int], str]:
+    issued = list(getattr(fetch, "attempted_years", None) or [])
+    asked_fetch = list(getattr(fetch, "requested_years", None) or [])
+    if fetch is not None and (issued or asked_fetch):
+        years, requested = issued, asked_fetch
+        dataset = str(getattr(fetch, "dataset", "") or "")
+    else:
+        url = getattr(record, "url", None)
+        if url is not None:
+            year = getattr(url, "year", None)
+            years, requested = ([year] if year else []), ([year] if year else [])
+        else:
+            vintage = getattr(built, "year", None)
+            asked = requested_years(str(getattr(record, "question", "") or ""), int(vintage or 0))
+            latest = latest_vintages()[0]
+            years = []
+            keep = [int(vintage)] if vintage and int(vintage) != latest else []
+            requested = list(asked or keep)
+        dataset = ""
+        unchanged = getattr(record, "built_table", "") or getattr(record, "url", None)
+        held = getattr((getattr(record, "refusals", None) or [None])[-1], "places", None) or []
+        if not unchanged and geos and held and geos[0].dataset != held[0].dataset:
+            dataset = geos[0].dataset
+    url = getattr(record, "url", None)
+    dataset = dataset or getattr(url, "dataset", "") or getattr(built, "dataset", "")
+    return list(years), list(requested), str(dataset or "")
+
+
+def send_years(
+    question: str,
+    vintage: int | None,
+    dataset: str,
+    published: dict[str, set[int]] | None,
+    *,
+    overlap: bool = False,
+) -> tuple[str, list[int]]:
+    from src.fetch import MAX_YEARS
+
+    asked = requested_years(question, int(vintage or 0))
+    requested = list(dict.fromkeys(asked or ([int(vintage)] if vintage else [])))
+    if not requested:
+        return dataset or "acs5", []
+    if is_series(requested, published) and not overlap:
+        requested = span_years(requested)
+    plan = plan_years(
+        dataset=dataset or "acs5",
+        years=requested,
+        published=published,
+        allow_overlapping_acs5=overlap,
+        cap=MAX_YEARS,
+    )
+    return plan.dataset, list(plan.attempted)
+
+
 def wants_acs1(question: str) -> bool:
     return _ACS1.search(question) is not None
 

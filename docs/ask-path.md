@@ -149,7 +149,7 @@ state is level 050.
 An unsupported tract or block-group listing can still ship a **candidate**
 wildcard URL (`legal=False`, `for=block group:*` / `tract:*`) with
 `geography_unsupported`. That is not an empty `urls[]`. Empty `urls[]` means
-the loop stopped before `build_url`, or the question was refused as incomplete.
+no legal URL was produced, or the question was incomplete. A get-limit `build_url` still ran; its URL is in `refused_urls[]`.
 
 ## Comparisons and aggregation
 

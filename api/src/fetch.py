@@ -73,13 +73,33 @@ def _kept_urls(record: Any) -> list[str]:
     return kept
 
 
-def clear_series(record: Any) -> None:
+def clear_series(record: Any, built: Any = None) -> None:
+    url = getattr(record, "url", None)
+    same = built is not None and built.ok and record.rows and url is not None
+    if same and built.table_id == record.table_id and built.dataset == url.dataset:
+        record.fetch = None  # the next fetch joins onto the rows already stored
+        return
     _kept_urls(record)
-    record.url = None
-    record.rows = []
-    record.table_id = ""
-    record.universe = ""
-    record.fetch = None
+    record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
+    if built is not None:  # a new build replaces the universe; a geography clear keeps it
+        record.universe = ""
+
+
+def join_rows(
+    prior: list[dict[str, str | None]], incoming: list[dict[str, str | None]]
+) -> list[dict[str, str | None]]:
+    if not prior or not incoming:
+        return list(incoming or prior)
+    merged = {(row.get("GEO_ID"), row.get("year")): dict(row) for row in prior}
+    order = list(merged)
+    for row in incoming:
+        key = (row.get("GEO_ID"), row.get("year"))
+        if key in merged:
+            merged[key] = {**merged[key], **row}
+        else:
+            merged[key] = dict(row)
+            order.append(key)
+    return [merged[key] for key in order]
 
 
 _SERIES = (
@@ -230,6 +250,7 @@ class FetchDataTool(BaseTool):
     published: Callable[[str], set[int]] | None = None
     table_facts: Callable[[str, int, str], dict[str, Any] | None] | None = None
     question_years: QuestionYears | None = None
+    prior_rows: Callable[[], list[dict[str, str | None]]] | None = None
     allow_overlapping_acs5: bool = False
     recovery: bool = False
 
@@ -396,6 +417,8 @@ class FetchDataTool(BaseTool):
             gathered = await fanout(plan)
         legs = [item[0] for item in gathered]
         rows = [row for leg, part in gathered if leg.ok for row in part]
+        if self.prior_rows is not None:
+            rows = join_rows(list(self.prior_rows()), rows)
         ok = any(leg.ok for leg in legs)
         detail = next((leg.detail for leg in legs if not leg.ok), "")
         result = _pack(

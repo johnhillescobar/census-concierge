@@ -31,7 +31,7 @@ from src.contract import (
     take_chart,
 )
 from src.fetch import FetchDataResult, FetchDataTool, clear_series, compared, series_from_record
-from src.finish import degraded_answer, finish_tools, incomplete, split_beside
+from src.finish import finish_tools, incomplete, shown_answer, split_beside
 from src.geo import ResolveGeographyTool, track_geo_query
 from src.geo_level import geo_status, note_intent
 from src.geo_list import list_census_names
@@ -119,13 +119,13 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         elif query and record.geographies and record.geo_status["legal"]:
             record.geo_queries = track_geo_query(record.geo_queries, query)
     elif name == "build_url" and isinstance(artifact, BuildUrlResult):
-        if refused := Refusal.of(artifact, compared(record), record.geographies):
+        if refused := Refusal.of(artifact, compared(record), record.geographies, record):
             record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
             return
         record.vintages.append((artifact.dataset, artifact.vintage))
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
-        clear_series(record)
+        clear_series(record, artifact)
         if artifact.ok:
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
@@ -194,8 +194,10 @@ def _how_differs(
 
 
 def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
-    for refused in record.refusals[-1:] if record.url is None else []:  # nothing built to show
-        record.table_id, record.universe = refused.table_id, refused.universe
+    if record.url is None and not record.table_id and (record.built_table or record.refusals):
+        last = record.refusals[-1] if record.refusals else None
+        record.table_id = record.built_table or getattr(last, "table_id", "")
+        record.universe = record.universe or getattr(last, "universe", "")
     pool = response_pool(record)
     selected = selected_hit(pool, record.table_id)
     selected_universe = record.universe or str(selected.get("universe") or "")
@@ -376,6 +378,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
         "fetch_data": FetchDataTool(
             last_url=lambda: record.url,
             last_geographies=lambda: compared(record),
+            prior_rows=lambda: record.rows,
             census_key=lambda: key,
             published=lambda dataset: {int(year) for year in matrix["datasets"].get(dataset, {})},
             table_facts=facts,
@@ -447,6 +450,5 @@ async def run_ask(
         except RuntimeError as exc:
             answer = answer or str(exc)
         await finish_tools(dispatch, tools, record, split)
-    if record.rows and re.match(r"^[a-z_]+ failed twice$", answer):
-        answer = degraded_answer(record)
+    answer = shown_answer(answer, record)
     return assemble(answer, record)

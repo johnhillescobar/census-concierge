@@ -11,7 +11,7 @@ from ask_fixtures import DANE, ENTRIES, _describe, _geo_tool, _harris, _search, 
 from src.ask import ExecutionRecord, assemble, dispatch, run_ask
 from src.census_url import CensusURL
 from src.contract import AskResponse, GeoSpec, ResultPlan
-from src.fetch import FetchDataTool
+from src.fetch import FetchDataTool, clear_series
 from src.finish import finish_tools
 from src.retrieval.metadata import GeoLevel
 from src.tools import BuildUrlTool, SearchTablesTool
@@ -1715,7 +1715,10 @@ def _limit_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
             },
         ),
         "fetch_data": FetchDataTool(
-            last_url=lambda: record.url, census_key=lambda: "secret", http_get=http_get
+            last_url=lambda: record.url,
+            census_key=lambda: "secret",
+            http_get=http_get,
+            prior_rows=lambda: record.rows,
         ),
     }
 
@@ -1867,10 +1870,11 @@ async def test_over_limit_answer_names_its_table_and_a_plan_without_variables() 
     assert response.rows == []
     assert (response.table_id, response.universe) == ("B01001", "Total population")
     plan = response.plan
-    assert (plan.table_id, plan.variables, plan.years, plan.dataset) == (
+    assert (plan.table_id, plan.variables, plan.years, plan.requested_years, plan.dataset) == (
         "B01001",
         [],
-        [2024],
+        [],
+        [],
         "acs5",
     )
     assert [geo.for_spec for geo in plan.geographies] == ["county:201"]
@@ -2007,7 +2011,7 @@ async def test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_d
     assert [t["tool"] for t in record.timings] == ["build_url"]
     refused = _refused(response, record)
     assert [parse_qs(urlsplit(url).query)["in"][0] for url in refused] == ["state:26"]
-    assert [geo.in_spec for geo in response.plan.geographies] == ["state:26"]  # the refusal's
+    assert [geo.in_spec for geo in response.plan.geographies] == ["state:01", "state:02"]
 
 
 async def test_an_answer_from_another_table_keeps_its_table_beside_the_refusal() -> None:
@@ -2099,3 +2103,180 @@ async def test_a_pinned_over_limit_plan_ends_the_run_with_one_limit_warning() ->
     assert sent == [] and response.urls == []
     assert len(record.refusals) == 2 and _widths(_refused(response, record)) == [62]
     assert (response.table_id, response.plan.variables) == ("B01001", [])
+
+
+def _build_span(call_id: str, start: int, end: int) -> dict[str, Any]:
+    variables = [f"B01001_{i:03d}E" for i in range(start, end + 1)]
+    return {
+        "content": "",
+        "tool_calls": [
+            {
+                "id": call_id,
+                "name": "build_url",
+                "args": {"table_id": "B01001", "variables": variables},
+            }
+        ],
+    }
+
+
+def _years_in(urls: list[str]) -> list[str]:
+    return [urlsplit(url).path.split("/")[2] for url in urls]
+
+
+async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    queue = [
+        _build_call("1", 30),
+        _build_call("2", 24),
+        dict(_FETCH),
+        _build_span("4", 25, 30),
+        dict(_FETCH, **{"tool_calls": [{"id": "5", "name": "fetch_data", "args": {}}]}),
+        {"content": "Here are all the age groups you asked for.", "tool_calls": []},
+    ]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    assert queue == []
+    assert _widths(sent) == [50, 14]
+    estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
+    assert estimates == [f"B01001_{i:03d}E" for i in range(1, 31)]
+    assert _widths(response.urls) == [50, 14]
+
+
+async def test_resubmitting_a_refusal_plan_does_not_pin_one_vintage() -> None:
+    prose = {"content": "Too many.", "tool_calls": []}
+    for question, expect in (
+        ("age by sex in Harris County from 2019 to 2023", ["2019"]),
+        ("age by sex in Harris County from 2015 to 2024", ["2015", "2020"]),
+    ):
+        record = ExecutionRecord()
+        first = await run_ask(
+            question,
+            complete=_scripted([_build_call("1", 30), dict(prose)]),
+            tools=_limit_tools(record, []),
+            record=record,
+        )
+        assert first.plan.years == [] and first.attempted_years == [] and first.urls == []
+        sent: list[str] = []
+        again = ExecutionRecord()
+        queue = [_build_call("2", 1), dict(_FETCH), {"content": "Here.", "tool_calls": []}]
+        await run_ask(
+            question,
+            complete=_scripted(queue),
+            tools=_limit_tools(again, sent),
+            record=again,
+            override=first.plan,
+        )
+        assert _years_in(sent) == expect
+
+    record = ExecutionRecord()
+    call = _build_call("1", 30)
+    call["tool_calls"][0]["args"]["vintage"] = 2019
+    queue = [call, dict(_FETCH), dict(prose)]
+    response = await run_ask(
+        "age by sex", complete=_scripted(queue), tools=_limit_tools(record, []), record=record
+    )
+    assert response.plan.years == []
+    assert response.plan.requested_years == [2019]
+
+
+async def test_a_refusal_does_not_freeze_places_across_a_later_repair() -> None:
+    record = ExecutionRecord(question="1-year ACS age by sex in Harris County")
+    tools = _limit_tools(record, [])
+    variables = [f"B01001_{i:03d}E" for i in range(1, 31)]
+    await dispatch(
+        tools["build_url"],
+        {"id": "1", "args": {"table_id": "B01001", "variables": variables}},
+        record,
+    )
+    wayne = _harris(
+        name="Wayne County, Michigan",
+        geoid="0500000US26163",
+        for_spec="county:163",
+        in_spec="state:26",
+        dataset="acs1",
+    )
+    record.geographies, record.geography = [wayne], wayne
+    response = assemble("", record)
+    assert response.geoid == "0500000US26163"
+    assert [geo.geoid for geo in response.plan.geographies] == ["0500000US26163"]
+    assert response.plan.dataset == "acs1"
+    assert _widths(response.urls) == []
+
+
+async def test_geography_level_mismatch_sees_a_refused_url() -> None:
+    record = ExecutionRecord()
+    record.asked_levels = ["tract"]
+    tools = _limit_tools(record, [])
+    queue = [_build_call("1", 30), {"content": "Shown below.", "tool_calls": []}]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    assert response.urls == [] and response.refused_urls
+    codes = [warning.code for warning in response.warnings]
+    assert "geography_level_mismatch" in codes
+    assert "county" in response.refused_urls[0]
+
+
+async def test_the_limit_numbers_are_not_stripped_as_invented() -> None:
+    prose = "Census allows 50, so request at most 24 of the 30 estimates (62 get variables)."
+    record = ExecutionRecord()
+    queue = [_build_call("1", 30), {"content": prose, "tool_calls": []}]
+    response = await run_ask(
+        "age by sex", complete=_scripted(queue), tools=_limit_tools(record, []), record=record
+    )
+    assert prose in response.answer
+    assert "answer_figures_unverified" not in [warning.code for warning in response.warnings]
+
+
+async def test_two_over_limit_builds_do_not_answer_build_url_failed_twice() -> None:
+    record = ExecutionRecord()
+    queue = [_build_call("1", 30), _build_call("2", 30)]
+    response = await run_ask(
+        "age by sex", complete=_scripted(queue), tools=_limit_tools(record, []), record=record
+    )
+    assert response.rows == []
+    assert response.answer != "build_url failed twice"
+    assert "at most 24" in response.answer
+
+
+async def test_refusals_after_a_fetch_do_not_say_recovered() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    queue = [_build_call("1", 5), dict(_FETCH), _build_call("3", 30), _build_call("4", 26)]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    assert _widths(sent) == [12]
+    estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
+    assert estimates == [f"B01001_{i:03d}E" for i in range(1, 6)]
+    assert "Recovered" not in response.answer and "after a retry" not in response.answer
+
+
+async def test_a_cleared_url_does_not_revive_an_older_refusal() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    other = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    queue = [
+        _build_call("1", 30),
+        {"content": "", "tool_calls": [{"id": "2", "name": "build_url", "args": other}]},
+        dict(_FETCH),
+        {"content": "Income.", "tool_calls": []},
+    ]
+    await run_ask("income", complete=_scripted(queue), tools=tools, record=record)
+    clear_series(record)
+    response = assemble("Income.", record)
+    assert (response.table_id, response.universe) == ("B19013", "Households")
+    assert response.urls and "B19013_001E" in response.urls[0]
+    assert response.plan.table_id == "B19013"
+
+
+async def test_refused_urls_match_the_years_fetch_data_would_send() -> None:
+    question = "age by sex in Harris County, Texas from 2015 to 2024"
+    record = ExecutionRecord()
+    response = await run_ask(
+        question,
+        complete=_scripted([_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]),
+        tools=_limit_tools(record, []),
+        record=record,
+    )
+    assert _years_in(response.refused_urls) == ["2015", "2020"]
+    assert "2024" not in _years_in(response.refused_urls)
