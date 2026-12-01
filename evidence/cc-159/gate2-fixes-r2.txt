@@ -1,0 +1,70 @@
+CC-159 Gate 2 re-run fixes. Mutation checks after 411e5c4.
+Worktree: .worktrees/cc-159
+Branch: fix/cc-159-over-limit-refusals
+Fix commit: 411e5c4b35844b378666305410bd2bdd156dccaf
+Review base: origin/main
+Cold re-run: evidence/cc-159/gate2-cold-r2.txt
+Invariants re-run: evidence/cc-159/gate2-r2.txt
+
+Each mutation was restored with git checkout before the next behaviour. GOOD means the one test that covers the reverted behaviour failed. The count under the label is pytest's. The place check and the year check revert the same join; each was restored before the other was applied. The two table checks are one revert, each test run alone, then restored before the plan check.
+
+GOOD | drops a comparison place the new fetch did not return
+reverts: join keeps a place the new fetch did not return
+finding: cold re-run F1
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place
+git diff --numstat: 8	5	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place
+AssertionError: at index 1, 0500000US48113 != 0500000US48029; the row list still held Galveston
+1 failed, 1 warning in 1.36s
+[exit 1] failed=1 passed=0
+
+GOOD | drops a year the new fetch did not return
+reverts: join keeps a year the new fetch did not return
+finding: cold re-run F2
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for
+git diff --numstat: 8	5	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for
+AssertionError: assert ['2021', '2022'] == ['2022']
+1 failed, 1 warning in 1.61s
+[exit 1] failed=1 passed=0
+
+GOOD | a failed rebuild does not keep the table it cleared
+reverts: a failed rebuild keeps the table it cleared
+finding: cold re-run F3, no later refusal
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared
+git diff --numstat: 0	1	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared
+AssertionError: assert ('B19013', '', 'B19013') == ('', '', '')
+1 failed, 1 warning in 1.58s
+[exit 1] failed=1 passed=0
+
+GOOD | a refusal after a failed rebuild keeps that refusal's table and universe together
+reverts: a failed rebuild keeps the table it cleared
+finding: cold re-run F3
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together
+git diff --numstat: 0	1	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together
+AssertionError: assert ('B19013', 'Total population') == ('B01001', 'Total population')
+1 failed, 1 warning in 3.00s
+[exit 1] failed=1 passed=0
+
+GOOD | a pinned refusal plan keeps the override years
+reverts: plan_fields reads the question years and ignores a pinned plan
+finding: invariants re-run, plan_fields
+file: api/src/vintages.py
+test: api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years
+git diff --numstat: 1	1	api/src/vintages.py
+FAILED api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years
+AssertionError: assert [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024] == [2019]
+1 failed, 1 warning in 2.70s
+[exit 1] failed=1 passed=0
+
+Mypy on the fix commit: uv run mypy api/src exited 0.
+Budgets on the fix commit: uv run python scripts/check_budgets.py --structural-only exited 0. api src LOC 5200 <= 5200, largest file 410 <= 410, doc lines 1825 <= 1825.
+Invariants: check_invariants.py --base origin/main exited 0. Regex call sites 54 (base 55, delta -1). No budget was raised.
+
+Not changed, marked nothing in the re-run: send_years may call requested_years only when the override year list is empty.
