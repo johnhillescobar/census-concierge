@@ -1,0 +1,94 @@
+Gate 2, pass 1 (generic bugs, cold) - re-run
+=============================================
+Repo:        C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159
+Branch:      fix/cc-159-over-limit-refusals
+HEAD:        2446c6b412397335e9c66b3d63d9c6f969958ec8
+Review base: origin/main = 8506c3d39258099f9e0db725c37b351e7eadc7a0 (also the merge-base)
+Review head: 2446c6b412397335e9c66b3d63d9c6f969958ec8
+git status --short (before and after review): clean
+
+Scope read: code diff only (api/src/{ask,contract,fetch,figures,finish,geo_level,tools,vintages}.py,
+scripts/ask_one.py, docs/ask-path.md). Not read before these findings were written: the slice plan,
+evidence/cc-159/*, the ticket, the caller's intent.
+
+Machines
+--------
+uv run ruff check api scripts                     -> All checks passed
+uv run pytest api/tests/test_ask_loop.py api/tests/test_ask_one.py api/tests/test_process.py -q
+                                                  -> 203 passed
+
+Adversarial matrix (docs/process-evidence.md)
+---------------------------------------------
+All four rows are retrieval-ranking probes (twin embeddings, iteration families, RRF tuning,
+synthetic questions). This diff touches no retrieval code: no row applies.
+
+Reproduction
+------------
+Script: %TEMP%\gate2-cc159\repro.py (scratch, outside the repo). It drives the real
+ExecutionRecord/_absorb/FetchDataTool/assemble with a fake http_get (no network, no key). The same
+script, with the head-only `prior_rows=` argument removed, was run against a detached scratch
+worktree of origin/main to separate regressions from pre-existing behaviour. Worktree removed after.
+
+  HEAD 2446c6b:
+    STALE PLACE rows GEO_IDs: ['0500000US48201', '0500000US48113', '0500000US48029']
+      fetch urls: ['county:201&in=state:48', 'county:029&in=state:48']
+    STALE YEAR rows years: ['2021', '2022'] attempted: [2022]
+    UNIVERSE MIX table: B01001 universe: Households plan table: B01001 refused: 1
+  origin/main 8506c3d:
+    STALE PLACE rows GEO_IDs: ['0500000US48201', '0500000US48029']
+    STALE YEAR rows years: ['2022'] attempted: [2022]
+    UNIVERSE MIX table: B19001 universe: Households plan table: B19001 refused: 1
+
+Findings (most severe first)
+----------------------------
+
+F1  HIGH - rows from a place no longer compared survive into the answer (reproduced, regression)
+    api/src/fetch.py:421-422 (join_rows applied on every fetch), api/src/ask.py:383 (prior_rows
+    wired unconditionally), api/src/ask.py:114-115 (resolve_geography clears only when the FIRST
+    place changes).
+    join_rows merges every fetch into record.rows whenever record.rows is non-empty, not only on the
+    "same build" path that clear_series (fetch.py:80-89) sets up. resolve_geography calls
+    clear_series only when geographies[0] changes. Scenario: compare Harris (48201) vs Galveston
+    (48113), fetch; the model re-resolves Harris vs Brazoria (48029) - first place unchanged, so rows
+    are not cleared - and fetches. The response rows are Harris, Galveston AND Brazoria; the fetch
+    legs and plan cover only Harris and Brazoria. A place the user did not ask about ships in the
+    comparison with no URL in the current plan producing it. origin/main replaced the rows.
+    The clear_series "same" test also only compares the built URL's for/in clauses, but comparison
+    fan-out takes places from compared(record), so even the intended path cannot see a place change.
+
+F2  MEDIUM - re-fetching fewer years keeps the dropped years' rows (reproduced, regression)
+    api/src/fetch.py:421-422 with join_rows keyed on (GEO_ID, year), fetch.py:94-109.
+    Scenario: fetch_data(years=[2021, 2022]) then fetch_data(years=[2022]) on the same URL. Rows
+    carry 2021 and 2022, while record.fetch.attempted_years / requested_years / plan years say [2022].
+    Rows, plan and year fields disagree; a chart or "latest value" read can pick up the stale year.
+    origin/main returned only 2022.
+
+F3  MEDIUM - table and universe from different builds after a failed build (reproduced, regression)
+    api/src/ask.py:199-202 (assemble), api/src/contract.py:190 (plan_from_record).
+    Scenario: build_url B01001 ok (built_table=B01001); build_url B25001 returns ok=False (clears
+    url, table_id, universe; built_table stays B01001); build_url B19001 over the get limit is
+    refused. assemble sets table_id = built_table (B01001) but universe = last refusal's universe
+    ("Households", from B19001). Response: table B01001 / universe Households / plan table B01001
+    with no URL, while refused_urls[] carries B19001. A table paired with another table's universe
+    is the silent wrong answer CLAUDE.md names. origin/main reported B19001/Households consistently.
+    Secondary: with no refusal at all, a failed rebuild now reports the earlier built_table as the
+    response table with an empty URL list, where origin/main reported none.
+
+F4  LOW - new consumers of question-wording year parsing (by reading; not a runtime failure)
+    api/src/tools.py:146-160 -> vintages.send_years (vintages.py:103-128) and
+    vintages.plan_fields (vintages.py:86-92) call requested_years(question, ...), which runs the
+    _SINCE/_IN_YEAR/_SPAN regexes over the raw question to choose the years of refused URLs and the
+    plan's requested_years. CLAUDE.md forbids interpreting question wording with regex; the same
+    helper already feeds fetch_data on origin/main, so this extends an existing pattern rather than
+    introducing one. Flagged for the invariants pass to rule on.
+
+Checked, nothing found
+----------------------
+- shown_answer (finish.py:123-130) vs the removed regex `^[a-z_]+ failed twice$`: equivalent for
+  every tool name dispatch emits; refusal_mark resets on any non-refused build, so ">= 2 fresh
+  refusals" only fires when the last two build_url strikes were both refusals.
+- _pack status selection (fetch.py:194-195): same result as the removed if/elif.
+- geography_level_mismatch fallback to refusal URLs (geo_level.py:116-118): strings parse as
+  CensusURL; only used when nothing was fetched or built.
+- figures._allowed adding refusal detail text: numbers allowed are the refusal's own counts.
+- ruff: the `re` import in ask.py is still used (_RACE).
