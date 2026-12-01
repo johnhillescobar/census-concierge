@@ -1,0 +1,187 @@
+branch: fix/cc-150-e2e-setup-guard
+HEAD: 7cd7bbb514056937f94c648bda389e8e8f319e44
+git status --short (at run time):
+?? evidence/cc-150/fixes-r4b.txt
+(clean)
+
+Mutation check, CC-150 fix round 4: scripts/e2e_setup.py move()/swap(); each mutant applied alone, then
+uv run pytest -q api/tests/test_e2e_setup.py -k swap, then restored with git checkout -- scripts/e2e_setup.py.
+GOOD = pytest exit non-zero and the mutant's target test among the FAILED lines.
+
+RESULT: 3 GOOD 0 BAD
+
+=== M1 no retry: GOOD (target test_a_swap_rename_locked_twice_is_retried_and_the_provision_completes; pytest exit 1)
+summary: ['2 failed, 2 passed, 44 deselected, 1 warning in 0.93s']
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_twice_is_retried_and_the_provision_completes
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait
+--- diff
+diff --git a/scripts/e2e_setup.py b/scripts/e2e_setup.py
+index 4cc9c50..97bf245 100644
+--- a/scripts/e2e_setup.py
++++ b/scripts/e2e_setup.py
+@@ -166,7 +166,7 @@ def refusal(root: Path, source: Path, expected: str) -> str | None:
+ def move(src: Path, dst: Path) -> None:
+     """Path.rename, retried while Windows holds a freshly written directory (Dropbox or antivirus:
+     WinError 5 or 32), about 13 s in all. Any other OSError, or the last attempt's, is raised."""
+-    for wait in (0.1, 0.2, 0.4, 0.8, 1.6, 2.0, 2.0, 2.0, 2.0):
++    for wait in ():
+         try:
+             src.rename(dst)
+             return
+
+--- pytest output (tail)
+E        +    where <function main at 0x00000260161372E0> = e2e_setup.main
+
+api\tests\test_e2e_setup.py:817: AssertionError
+---------------------------- Captured stdout call -----------------------------
+index_hash 1cf587e30025
+---------------------------- Captured stderr call -----------------------------
+provision failed, destination left as it was: [Errno 13] [WinError 5] Access is denied
+_ test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait _
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5129/test_a_swap_rename_locked_on_e0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000026016190410>
+capsys = <_pytest.capture.CaptureFixture object at 0x0000026016192E40>
+
+    def test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        source, worktree = tmp_path / "built", tmp_path / "fresh"
+        fill(source, *INDEX, *CACHE)
+        before = old_worktree(worktree)
+        monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
+        monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+        denied = PermissionError(13, "[WinError 5] Access is denied")
+        calls, waits = locked_swap(worktree, monkeypatch, denied, 10**6)
+        assert e2e_setup.main(["provision", "--from", str(source)]) == 1
+        assert "Access is denied" in capsys.readouterr().err
+>       assert 1 < len(calls) <= 20 and sum(waits) <= 20
+E       AssertionError: assert (1 < 1)
+E        +  where 1 = len([WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5129/test_a_swap_rename_locked_on_e0/fresh/data/.raw.provisioning')])
+
+api\tests\test_e2e_setup.py:835: AssertionError
+============================== warnings summary ===============================
+api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_twice_is_retried_and_the_provision_completes
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait
+2 failed, 2 passed, 44 deselected, 1 warning in 0.93s
+
+=== M2 retry any OSError: GOOD (target test_a_swap_rename_failing_for_another_reason_is_not_retried; pytest exit 1)
+summary: ['1 failed, 3 passed, 44 deselected, 1 warning in 1.44s']
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_failing_for_another_reason_is_not_retried
+--- diff
+diff --git a/scripts/e2e_setup.py b/scripts/e2e_setup.py
+index 4cc9c50..5edb91f 100644
+--- a/scripts/e2e_setup.py
++++ b/scripts/e2e_setup.py
+@@ -170,7 +170,7 @@ def move(src: Path, dst: Path) -> None:
+         try:
+             src.rename(dst)
+             return
+-        except PermissionError:
++        except OSError:
+             sleep(wait)
+     src.rename(dst)
+ 
+
+--- pytest output (tail)
+...F                                                                     [100%]
+================================== FAILURES ===================================
+________ test_a_swap_rename_failing_for_another_reason_is_not_retried _________
+
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5130/test_a_swap_rename_failing_for0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CD52B21220>
+capsys = <_pytest.capture.CaptureFixture object at 0x000001CD52B21490>
+
+    def test_a_swap_rename_failing_for_another_reason_is_not_retried(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        source, worktree = tmp_path / "built", tmp_path / "fresh"
+        fill(source, *INDEX, *CACHE)
+        before = old_worktree(worktree)
+        monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
+        monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+        calls, waits = locked_swap(worktree, monkeypatch, OSError(18, "cross-device link"), 10**6)
+        assert e2e_setup.main(["provision", "--from", str(source)]) == 1
+        assert "cross-device" in capsys.readouterr().err
+>       assert len(calls) == 1 and waits == []
+E       AssertionError: assert (10 == 1)
+E        +  where 10 = len([WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5130/test_a_swap_rename_failing_for0/fresh/data...hnh/AppData/Local/Temp/pytest-of-johnh/pytest-5130/test_a_swap_rename_failing_for0/fresh/data/.raw.provisioning'), ...])
+
+api\tests\test_e2e_setup.py:850: AssertionError
+============================== warnings summary ===============================
+api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_failing_for_another_reason_is_not_retried
+1 failed, 3 passed, 44 deselected, 1 warning in 1.44s
+
+=== M3 no rollback after exhaustion: GOOD (target test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait; pytest exit 1)
+summary: ['3 failed, 1 passed, 44 deselected, 1 warning in 0.89s']
+FAILED api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_failing_for_another_reason_is_not_retried
+--- diff
+diff --git a/scripts/e2e_setup.py b/scripts/e2e_setup.py
+index 4cc9c50..37a9b55 100644
+--- a/scripts/e2e_setup.py
++++ b/scripts/e2e_setup.py
+@@ -191,6 +191,7 @@ def swap(root: Path, staged: dict[str, Path]) -> None:
+             move(new, root / rel)
+             placed.append((root / rel, new))
+     except OSError:
++        raise
+         for dest, new in reversed(placed):
+             move(dest, new)
+         for old, dest in reversed(aside):
+
+--- pytest output (tail)
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5131/test_a_swap_rename_failing_for0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000152F7EB2360>
+capsys = <_pytest.capture.CaptureFixture object at 0x00000152F7EB16A0>
+
+    def test_a_swap_rename_failing_for_another_reason_is_not_retried(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        source, worktree = tmp_path / "built", tmp_path / "fresh"
+        fill(source, *INDEX, *CACHE)
+        before = old_worktree(worktree)
+        monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
+        monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+        calls, waits = locked_swap(worktree, monkeypatch, OSError(18, "cross-device link"), 10**6)
+        assert e2e_setup.main(["provision", "--from", str(source)]) == 1
+        assert "cross-device" in capsys.readouterr().err
+        assert len(calls) == 1 and waits == []
+>       assert every_file(worktree) == before
+E       AssertionError: assert {'.index_stor...json.gz', ...} == {'index_store...ies.zip', ...}
+E         
+E         Differing items:
+E         {'index_store/lexical.json.gz': b'fixture index_store/lexical.json.gz'} != {'index_store/lexical.json.gz': b'old fixture index_store/lexical.json.gz'}
+E         {'index_store/semantic.npz': b'fixture index_store/semantic.npz'} != {'index_store/semantic.npz': b'old fixture index_store/semantic.npz'}
+E         {'index_store/availability.json.gz': b'fixture index_store/availability.json.gz'} != {'index_store/availability.json.gz': b'old fixture index_store/availability.json.gz'}
+E         Left contains 6 more items:
+E         {'.index_store.provisioning.old/availability.json.gz': b'old fixture index_st'...
+E         
+E         ...Full output truncated (19 lines hidden), use '-vv' to show
+
+api\tests\test_e2e_setup.py:851: AssertionError
+============================== warnings summary ===============================
+api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait
+FAILED api/tests/test_e2e_setup.py::test_a_swap_rename_failing_for_another_reason_is_not_retried
+3 failed, 1 passed, 44 deselected, 1 warning in 0.89s
+
