@@ -24,6 +24,16 @@ destination = "CC-150 (this ticket)"
 criteria_sha256 = "8c5cad06a74a6a688fddc9a4bf0a5c81349019c52be6454e9bf08251cd16ffd5"
 approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
 
+# Rewords AC3 again and removes no row from scope: AC3 still needs evidence.
+[[amendment]]
+id = "AC3"
+date = "2026-11-30"
+owner = "John Hill Escobar"
+reason = "main re-anchored reference run L on index 73e58b04f298 (CC-118, b2ff1ef, merged in #165/#166) after this ticket was approved: the old index anchor L's index_hash (73e58b04f298) cannot be rebuilt from current Census metadata. AC3 now requires the index_hash of anchor L's runs in evidence/metrics/references.json, read at run time, so a later re-anchor does not stale it"
+destination = "CC-150 (this ticket)"
+criteria_sha256 = "4ad5d3fc3e8deabfe9e73053b54d7206bf63009ea2d25ce54f870273432fc28e"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+
 [[row]]
 id = "AC1"
 status = "NOT RUN"
@@ -40,13 +50,13 @@ expected = "eval_retrieval.py has no stub fallback and no offline flag; with ind
 id = "AC3"
 status = "NOT RUN"
 command = 'uv run python scripts/e2e_setup.py provision'
-expected = "with .e2e-reference/ in the main checkout populated once at index_hash 377cd59fe62a, the command run with no --from in a fresh linked worktree empties the destination index_store/ and data/raw/, copies both byte for byte, verifies every copied file against the source, prints 377cd59fe62a and exits 0; it exits non-zero when the hash differs; docs/playbooks/run-slice.md section 6 names the command with net-zero doc lines (<= 1825)"
+expected = "with .e2e-reference/ in the main checkout populated once at anchor L's index_hash (73e58b04f298 at 2026-11-30), the command run with no --from in a fresh linked worktree empties the destination index_store/ and data/raw/, copies both byte for byte, verifies every copied file against the source, prints anchor L's index_hash (73e58b04f298) and exits 0; it exits non-zero when the hash differs; docs/playbooks/run-slice.md section 6 names the command with net-zero doc lines (<= 1825)"
 
 [[row]]
 id = "AC4"
 status = "NOT RUN"
 command = 'make e2e SLICE=6 TICKET=CC-150 PHASE=pre'
-expected = "in a fresh worktree after AC3, the make e2e transcript header (written by scripts/e2e_capture.py before its first step) records index_hash 377cd59fe62a and the presence of data/raw/acs5/, data/raw/acs1/ and data/raw/census_ref/counties.zip; checked with head -n 12 only, never a transcript Read"
+expected = "in a fresh worktree after AC3, the make e2e transcript header (written by scripts/e2e_capture.py before its first step) records anchor L's index_hash (73e58b04f298 at 2026-11-30) and the presence of data/raw/acs5/, data/raw/acs1/ and data/raw/census_ref/counties.zip; checked with head -n 12 only, never a transcript Read"
 
 [[row]]
 id = "TC1"
@@ -65,4 +75,4 @@ id = "TC3"
 status = "NOT RUN"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 # One row per id and one command string per row (closure.py), so the scoreboard half is named here.
-expected = "check half (this command): with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged. Scoreboard half (not this command): the owed pre-PR and post-merge E2E (make e2e, or the make eval / make demo recipe lines at --repeat 3) write evidence/latest.json whose demo.index_hash is 377cd59fe62a; both halves must hold for PASS"
+expected = "check half (this command): with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged. Scoreboard half (not this command): the owed pre-PR and post-merge E2E (make e2e, or the make eval / make demo recipe lines at --repeat 3) write evidence/latest.json whose demo.index_hash is anchor L's index_hash (73e58b04f298); both halves must hold for PASS"
