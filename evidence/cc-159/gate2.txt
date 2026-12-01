@@ -1,0 +1,229 @@
+CC-159 Gate 2 invariants pass
+Playbook: docs/playbooks/review-pr.md
+Worktree: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159
+Branch: fix/cc-159-over-limit-refusals
+Review base: origin/main (merge-base 8506c3d39258099f9e0db725c37b351e7eadc7a0)
+Review head: d9278322a1f4b62a96c9c3964c71415a89523dab (git rev-parse HEAD; matches d927832)
+Bug pass (not re-run, not repeated): evidence/cc-159/gate2-cold.txt
+Uncommitted and left in place: evidence/cc-159/gate2-cold.txt
+This transcript: evidence/cc-159/gate2.txt
+
+Commits on origin/main..HEAD:
+  d927832 evidence(CC-159): record Gate 1 mutation checks
+  e1c367b fix(CC-159): stop over-limit refusals from dropping fetched work and inventing a plan
+  00d9111 evidence(CC-159): record the owner's preflight answers
+  7203026 evidence(CC-159): record preflight claims and NOT RUN rows
+
+Diff stat origin/main...HEAD: 16 files, +1198/-33.
+Product and tests: api/src/ask.py, contract.py, fetch.py, figures.py, finish.py,
+geo_level.py, tools.py, vintages.py, scripts/ask_one.py, api/tests/test_ask_loop.py,
+test_ask_one.py, test_process.py, docs/ask-path.md.
+Evidence only besides that: evidence/cc-159/gate1.txt, preflight.txt, evidence/closure/CC-159.toml.
+
+================================================================================
+STATUS (the two commands, not chat)
+================================================================================
+
+Command: uv run python scripts/jira_fetch.py issue CC-159 --md
+Exit: 0
+
+CC-159 — Over-limit refusals: chunking, plan years and places, level check,
+stopped-run text (CC-118 follow-up). Type: Story. Status: To Do. Epic: CC-77.
+
+Approved criteria (description, fingerprint
+ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d):
+  AC1  F4 silent last-chunk drop, reproduced then fixed or declined.
+  AC2  F5 refusal plan pins one vintage.
+  AC3  F6 refusal freezes places across the comparison repair.
+  AC4  F7 geography_level_mismatch cannot see a refused URL.
+  AC5  F8 figure verifier strips the limit numbers.
+  AC6  F9 stopped run answers "build_url failed twice".
+  AC7  no budget is raised.
+  AC8  r4 F6 "Recovered ... after a retry" after refusals that fetched nothing more.
+  AC9  r5 F4 an old refusal becomes table, universe and plan when record.url is None.
+  AC10 r5 F5 refused_urls shows one vintage where fetch_data would send one per year.
+  AC11 r5 F7 ask_one.py prints urls only, so a refusal-only answer hides the refused URL.
+  AC12 C1 ask-path.md empty urls[] wording.
+
+Owner decisions (Jira comments, 2026-11-30):
+  owner: AC1-AC12 approved. Comment opening "Approved:" at 2026-11-30T19:45:52-0600,
+         after the description edit at 19:45:42, same account, not edited by anyone else.
+  owner: reproduce AC1-AC12 as pytest from the scenario and printed result in the
+         cited CC-118 gate transcripts; the r3 probe scripts are not in the repo.
+  owner: r4 F2 and r4 F4 stay inside AC2, r4 F3 stays inside AC3, no new ids.
+  owner: AC1 fixes the silent last-chunk drop and does not add request splitting;
+         that stays CC-82.
+  owner: fix all twelve, decline none.
+  owner: do not raise a budget; if the fix cannot fit inside the ceilings, stop and ask.
+
+Command: uv run python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+Exit: 0
+Output: CLOSURE OK
+
+That check reports no stale row and no missing row. It does not print a
+post-merge gap because --pre-merge skips that requirement. Every required id
+AC1-AC12 is a PASS row. tested_head on every row is
+e1c367bda8f2576ac4e79f669afc51616eb274c9 (the fix commit). HEAD d927832 is the
+Gate 1 evidence commit after it; closure did not call any covered file stale.
+Each row's reviewer field is the sentence "Gate 2 has not reviewed this row."
+Evidence pin for every row: evidence/cc-159/gate1.txt sha256
+dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba.
+
+Next permitted step from those two commands: this Gate 2 invariants pass
+(the bug-pass file is already on disk; Jira is still To Do; pre-merge closure
+is OK and waiting on Gate 2's reviewer). The machines below end that step
+before the reading review.
+
+================================================================================
+MACHINES (review-pr.md; a non-zero exit ends the review)
+================================================================================
+
+$ uv run python scripts/check_budgets.py
+Exit: 0
+
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5197 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           408 <= 410
+  ok    web src LOC               3343 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+Finding: nothing.
+
+$ uv run python scripts/check_invariants.py --base origin/main
+Exit: 0
+
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 54 (base 55, delta -1)
+
+All invariants held.
+
+Finding: nothing. No budget was widened. Regex call sites fell by 1.
+
+$ uv run ruff check .
+Exit: 0
+All checks passed!
+
+$ uv run ruff format --check .
+Exit: 0
+318 files already formatted
+
+Finding: nothing.
+
+$ uv run mypy api/src
+Exit: 1
+
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+api\src\tools.py:161: error: List item 0 has incompatible type "None"; expected "GeoSpec"  [list-item]
+api\src\fetch.py:79: error: Item "None" of "Any | None" has no attribute "dataset"  [union-attr]
+api\src\finish.py:127: error: Returning Any from function declared to return "str"  [no-any-return]
+Found 3 errors in 3 files (checked 30 source files)
+
+REVIEW STOPPED. review-pr.md: a non-zero exit ends the review until it does not.
+The reading review (claim, scope, silent-wrong-answer, shape, tests, AC
+substance, prescriptive-doc contradictions) was not done.
+
+$ uv run pytest -q -m "not integration"
+This command had already been started in parallel. It finished after the stop.
+Exit: 0. Progress bar omitted here (dots, s, x, from 2% through 100%). Tail:
+
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  .venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2512 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 624.44s (0:10:24)
+
+Finding: nothing in the pytest result. It does not lift the mypy stop.
+
+================================================================================
+FINDINGS (most severe first)
+================================================================================
+
+1. blocking — mypy api/src exited 1. Three errors, all on lines this branch added.
+
+   api/src/tools.py:161
+   specs = list(places or [None])
+   List item 0 has incompatible type "None"; expected "GeoSpec". [list-item]
+   places is list[GeoSpec]. The empty-places fallback puts None in that list,
+   then the comprehension calls spec.for_spec only when spec is not None.
+
+   api/src/fetch.py:79
+   if same and built.table_id == record.table_id and built.dataset == url.dataset:
+   Item "None" of "Any | None" has no attribute "dataset". [union-attr]
+   clear_series(record, built: Any = None). `same` records `built is not None`,
+   and the next expression still reads built.dataset. Mypy does not narrow
+   through that flag.
+
+   api/src/finish.py:127
+   return record.refusals[-1].detail
+   Returning Any from function declared to return "str". [no-any-return]
+   shown_answer is annotated -> str. record is Any, so the refusal detail is Any.
+
+2. budgets, invariants, ruff, pytest: nothing.
+
+3. Bug pass: nothing added here. evidence/cc-159/gate2-cold.txt was not re-run
+   and its findings are not repeated.
+
+4. Prescriptive-doc contradictions: not reviewed.
+   docs/ask-path.md is in check_budgets.DOC_PATTERNS. The required read of every
+   file that pattern names did not start, because mypy had already ended the
+   review. This is not a claim of "none".
+
+5. AC/TC substance, silent-wrong-answer, shape, and tests: not reviewed.
+   closure.py still has reviewer = "Gate 2 has not reviewed this row." on
+   AC1-AC12. This pass does not change that.
+
+================================================================================
+VERDICT
+================================================================================
+
+Not yet. uv run mypy api/src exited 1 (3 errors in tools.py, fetch.py, finish.py).
+The invariants reading review did not start. Do not treat Gate 2 as cleared,
+and do not go on to E2E or a PR, until mypy exits 0 and this pass is re-run.
