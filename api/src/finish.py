@@ -123,11 +123,11 @@ def degraded_answer(record: Any) -> str:
 def shown_answer(answer: str, record: Any) -> str:
     tool, _, rest = (answer or "").partition(" ")
     failed = rest == "failed twice" and tool.replace("_", "").isalpha() and tool.islower()
-    if failed and getattr(record, "refusals", None) and tool == "build_url":
-        return record.refusals[-1].detail
-    if failed and record.rows:
-        return degraded_answer(record)
-    return answer
+    refusals = list(getattr(record, "refusals", None) or [])
+    fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
+    if failed and tool == "build_url" and fresh >= 2:
+        return str(refusals[-1].detail)
+    return degraded_answer(record) if failed and record.rows else answer
 
 
 def _all_wild(geos: list[Any]) -> bool:

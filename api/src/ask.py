@@ -76,6 +76,7 @@ class ExecutionRecord:
     retained_urls: list[str] = field(default_factory=list)
     # Every build_url over the Census get limit, append-only: shown, never fetched or cleared.
     refusals: list[Refusal] = field(default_factory=list)
+    refusal_mark: int = 0
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
     # replays these as one `places` call when the model resolved legs of a
@@ -122,6 +123,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         if refused := Refusal.of(artifact, compared(record), record.geographies, record):
             record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
             return
+        record.refusal_mark = len(record.refusals)
         record.vintages.append((artifact.dataset, artifact.vintage))
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []

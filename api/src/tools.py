@@ -156,14 +156,14 @@ class Refusal:
                 url.dataset,
                 published,
                 overlap=bool(getattr(record, "allow_overlapping_acs5", False)),
+                record=record,
             )
         bases = [url.with_dataset(dataset).with_year(year) for year in years] or [url]
-        specs = list(places or [None])
         shown = [
-            str(base if spec is None else base.with_geography(spec.for_spec, spec.in_spec))
+            str(base.with_geography(spec.for_spec, spec.in_spec))
             for base in bases
-            for spec in specs
-        ]
+            for spec in places
+        ] or [str(base) for base in bases]
         named = tuple(places or geos), built.table_id, built.universe
         return cls(built.estimates, built.get_count, url, tuple(shown or [str(url)]), *named)
 

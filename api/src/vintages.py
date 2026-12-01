@@ -107,23 +107,25 @@ def send_years(
     published: dict[str, set[int]] | None,
     *,
     overlap: bool = False,
+    record: Any = None,
 ) -> tuple[str, list[int]]:
     from src.fetch import MAX_YEARS
 
-    asked = requested_years(question, int(vintage or 0))
+    held = getattr(record, "override", None)
+    chosen = list(getattr(held, "requested_years", None) or getattr(held, "years", None) or [])
+    known = (published or {}).get("acs5") or set()
+    asked = chosen or requested_years(question, max(known) if known else int(vintage or 0))
     requested = list(dict.fromkeys(asked or ([int(vintage)] if vintage else [])))
-    if not requested:
-        return dataset or "acs5", []
     if is_series(requested, published) and not overlap:
         requested = span_years(requested)
-    plan = plan_years(
+    planned = plan_years(
         dataset=dataset or "acs5",
         years=requested,
         published=published,
         allow_overlapping_acs5=overlap,
         cap=MAX_YEARS,
     )
-    return plan.dataset, list(plan.attempted)
+    return planned.dataset, list(planned.attempted)
 
 
 def wants_acs1(question: str) -> bool:

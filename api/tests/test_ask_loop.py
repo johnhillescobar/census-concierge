@@ -2280,3 +2280,188 @@ async def test_refused_urls_match_the_years_fetch_data_would_send() -> None:
     )
     assert _years_in(response.refused_urls) == ["2015", "2020"]
     assert "2024" not in _years_in(response.refused_urls)
+
+
+def _income_tools(record: ExecutionRecord, *, fail_after: int | None = None) -> dict[str, Any]:
+    harris = _harris()
+    wayne = _harris(
+        name="Wayne County, Michigan",
+        geoid="0500000US26163",
+        for_spec="county:163",
+        in_spec="state:26",
+    )
+    record.pool = [{"table_id": "B19013", "universe": "Households", "members": []}]
+    record.geography = harris
+    record.geographies = [harris, wayne]
+    record.geo_status = {"legal": True, "detail": "", "nested": True, "compare": False}
+    facts = {"B19013": {"universe": "Households", "variables": ["001E"]}}
+    sent = {"n": 0}
+
+    def http_get(url: str) -> tuple[int, Any]:
+        sent["n"] += 1
+        if fail_after is not None and sent["n"] > fail_after:
+            return 500, "unavailable"
+        query = parse_qs(urlsplit(url).query)
+        header = query["get"][0].split(",")
+        wayne_row = query.get("for", [""])[0] == "county:163"
+        name = "Wayne County, Michigan" if wayne_row else "Harris County, Texas"
+        geoid = "0500000US26163" if wayne_row else "0500000US48201"
+        state, county = ("26", "163") if wayne_row else ("48", "201")
+        values = [name, geoid, *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, state, county]]
+
+    places = {(geo.for_spec, geo.in_spec, geo.dataset) for geo in record.geographies}
+    return {
+        "build_url": BuildUrlTool(
+            allowed_tables=lambda: set(facts),
+            latest_vintage=lambda dataset: 2024,
+            table_facts=lambda dataset, year, table_id: facts.get(table_id),
+            last_geography=lambda: record.geography,
+            allowed_geographies=lambda: places,
+        ),
+        "fetch_data": FetchDataTool(
+            last_url=lambda: record.url,
+            census_key=lambda: "secret",
+            http_get=http_get,
+            prior_rows=lambda: record.rows,
+        ),
+    }
+
+
+def _income_build(call_id: str, for_spec: str, in_spec: str, vintage: int = 2024) -> dict[str, Any]:
+    return {
+        "content": "",
+        "tool_calls": [
+            {
+                "id": call_id,
+                "name": "build_url",
+                "args": {
+                    "table_id": "B19013",
+                    "variables": ["B19013_001E"],
+                    "vintage": vintage,
+                    "for_spec": for_spec,
+                    "in_spec": in_spec,
+                },
+            }
+        ],
+    }
+
+
+async def test_a_same_table_rebuild_for_another_place_drops_the_old_rows() -> None:
+    record = ExecutionRecord()
+    queue = [
+        _income_build("1", for_spec="county:201", in_spec="state:48"),
+        dict(_FETCH),
+        _income_build("3", for_spec="county:163", in_spec="state:26"),
+        dict(_FETCH, **{"tool_calls": [{"id": "4", "name": "fetch_data", "args": {}}]}),
+        {"content": "Income.", "tool_calls": []},
+    ]
+    response = await run_ask(
+        "median household income",
+        complete=_scripted(queue),
+        tools=_income_tools(record),
+        record=record,
+    )
+    assert [row.get("GEO_ID") for row in response.rows] == ["0500000US26163"]
+    assert response.geoid == "0500000US26163"
+
+
+async def test_a_failed_refetch_does_not_return_the_previous_rows() -> None:
+    record = ExecutionRecord()
+    build = _income_build("1", for_spec="county:201", in_spec="state:48")
+    queue = [
+        build,
+        dict(_FETCH),
+        _income_build("3", for_spec="county:201", in_spec="state:48"),
+        dict(_FETCH, **{"tool_calls": [{"id": "4", "name": "fetch_data", "args": {}}]}),
+        dict(_FETCH, **{"tool_calls": [{"id": "5", "name": "fetch_data", "args": {}}]}),
+    ]
+    response = await run_ask(
+        "median household income",
+        complete=_scripted(queue),
+        tools=_income_tools(record, fail_after=1),
+        record=record,
+    )
+    assert response.rows == []
+    assert response.answer == "fetch_data failed twice"
+    assert "Recovered" not in response.answer
+
+
+async def test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows() -> None:
+    record = ExecutionRecord()
+    queue = [
+        _income_build("1", vintage=2024, for_spec="county:201", in_spec="state:48"),
+        dict(_FETCH),
+        _income_build("3", vintage=2022, for_spec="county:201", in_spec="state:48"),
+        dict(_FETCH, **{"tool_calls": [{"id": "4", "name": "fetch_data", "args": {}}]}),
+        {"content": "Income.", "tool_calls": []},
+    ]
+    response = await run_ask(
+        "median household income",
+        complete=_scripted(queue),
+        tools=_income_tools(record),
+        record=record,
+    )
+    assert [row.get("year") for row in response.rows] == ["2022"]
+    assert response.attempted_years == [2022]
+    assert response.plan.years == [2022]
+
+
+def _published_span(dataset: str) -> set[int]:
+    if dataset == "acs1":
+        return set(range(2005, 2025)) - {2020}
+    return set(range(2009, 2025))
+
+
+async def test_refused_urls_follow_the_plan_override_and_the_published_latest() -> None:
+    record = ExecutionRecord()
+    record.published_vintages = _published_span
+    question = "age by sex in Harris County from 2015 to 2024"
+    pinned = await run_ask(
+        question,
+        complete=_scripted([_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]),
+        tools=_limit_tools(record, []),
+        record=record,
+        override=ResultPlan(requested_years=[2019], years=[2019]),
+    )
+    assert _years_in(pinned.refused_urls) == ["2019"]
+
+    later = ExecutionRecord()
+    later.published_vintages = _published_span
+    tools = _limit_tools(later, [])
+    acs1 = _harris(dataset="acs1", vintage=2022)
+    later.geography, later.geographies = acs1, [acs1]
+    call = _build_call("1", 30)
+    call["tool_calls"][0]["args"]["dataset"] = "acs1"
+    call["tool_calls"][0]["args"]["vintage"] = 2022
+    response = await run_ask(
+        "1-year estimates since 2021",
+        complete=_scripted([call, {"content": "Too many.", "tool_calls": []}]),
+        tools=tools,
+        record=later,
+    )
+    assert _years_in(response.refused_urls) == ["2021", "2022", "2023", "2024"]
+    assert all("/acs/acs1" in url for url in response.refused_urls)
+
+
+async def test_an_old_limit_refusal_does_not_replace_a_later_build_failure() -> None:
+    record = ExecutionRecord()
+    bogus = {
+        "content": "",
+        "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "BOGUS"}}],
+    }
+    queue = [
+        _build_call("1", 30),
+        _build_call("2", 5),
+        dict(_FETCH),
+        _build_call("4", 30),
+        dict(bogus),
+    ]
+    response = await run_ask(
+        "age by sex",
+        complete=_scripted(queue),
+        tools=_limit_tools(record, []),
+        record=record,
+    )
+    assert "at most 24" not in response.answer
+    assert response.answer != record.refusals[-1].detail

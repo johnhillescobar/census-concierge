@@ -73,16 +73,23 @@ def _kept_urls(record: Any) -> list[str]:
     return kept
 
 
+def _clause(url: Any, key: str) -> str:
+    return str(url).partition(f"&{key}=")[2].split("&", 1)[0]
+
+
 def clear_series(record: Any, built: Any = None) -> None:
     url = getattr(record, "url", None)
-    same = built is not None and built.ok and record.rows and url is not None
-    if same and built.table_id == record.table_id and built.dataset == url.dataset:
+    same = built is not None and built.ok and record.rows and built.table_id == record.table_id
+    same = built is not None and same and url is not None and built.dataset == url.dataset
+    same = built is not None and same and url is not None and built.vintage == url.year
+    same = built is not None and same and _clause(built.url, "for") == _clause(url, "for")
+    same = built is not None and same and _clause(built.url, "in") == _clause(url, "in")
+    if same:
         record.fetch = None  # the next fetch joins onto the rows already stored
         return
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
-    if built is not None:  # a new build replaces the universe; a geography clear keeps it
-        record.universe = ""
+    record.universe = "" if built is not None else record.universe
 
 
 def join_rows(
@@ -184,11 +191,8 @@ def _pack(
     attempted = unique_years([leg.year for leg in legs])
     succeeded = unique_years([leg.year for leg in legs if leg.ok])
     failed = unique_years([leg.year for leg in legs if not leg.ok])
-    status = 0
-    if failed:
-        status = next(leg.status_code for leg in legs if not leg.ok)
-    elif succeeded:
-        status = next(leg.status_code for leg in legs if leg.ok)
+    chosen = [leg for leg in legs if not leg.ok] or [leg for leg in legs if leg.ok]
+    status = chosen[0].status_code if chosen else 0
     return FetchDataResult(
         ok=ok,
         url=urls[0] if urls else "",
@@ -258,14 +262,11 @@ class FetchDataTool(BaseTool):
         raise NotImplementedError("fetch_data is async-only")
 
     def _get(self, live: str) -> tuple[int, Any]:
-        if self.http_get is not None:
-            return self.http_get(live)
-        return _census_get(live)
+        return self.http_get(live) if self.http_get is not None else _census_get(live)
 
     def _published(self) -> dict[str, set[int]] | None:
-        if self.published is None:
-            return None
-        return {"acs5": self.published("acs5"), "acs1": self.published("acs1")}
+        pub = self.published
+        return None if pub is None else {"acs5": pub("acs5"), "acs1": pub("acs1")}
 
     def _acs1_ok(self, template: CensusURL, published: dict[str, set[int]] | None) -> bool | None:
         if template.for_is_wildcard():
@@ -417,7 +418,7 @@ class FetchDataTool(BaseTool):
             gathered = await fanout(plan)
         legs = [item[0] for item in gathered]
         rows = [row for leg, part in gathered if leg.ok for row in part]
-        if self.prior_rows is not None:
+        if self.prior_rows is not None and rows:
             rows = join_rows(list(self.prior_rows()), rows)
         ok = any(leg.ok for leg in legs)
         detail = next((leg.detail for leg in legs if not leg.ok), "")
