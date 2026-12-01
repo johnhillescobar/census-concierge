@@ -185,7 +185,7 @@ Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`
 `uv run python scripts/verify_golden.py *`, `uv run python scripts/eval_retrieval.py *`,
 `uv run python scripts/score_synthetic.py`, `uv run python scripts/verify_golden_places.py *`,
 `uv run python scripts/run_demo.py --repeat 3`, `uv run python scripts/run_grid.py --repeat 3`,
-`uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py *`,
+`uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py check *`,
 `npm --prefix web ci`, `npm --prefix web test`, `npm --prefix web run typecheck`,
 `npm --prefix web run build`, `git status *`, `git diff origin/main...HEAD`,
 `git diff --stat origin/main...HEAD`, `git log --oneline origin/main..HEAD`, `git show --stat HEAD`,

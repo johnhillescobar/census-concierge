@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import closure  # noqa: E402
 import e2e_capture  # noqa: E402
 import e2e_setup  # noqa: E402
+import metric_compare  # noqa: E402
 import run_demo  # noqa: E402
 import run_grid  # noqa: E402
 from src.retrieval.bm25 import Bm25  # noqa: E402
@@ -47,8 +48,10 @@ class Blocked(Exception):
 
 @pytest.fixture(autouse=True)
 def no_index_override(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The app reads $INDEX_STORE when set; each test sets it only when that is what it tests."""
-    monkeypatch.delenv("INDEX_STORE", raising=False)
+    """The app reads $INDEX_STORE when set; each test sets it only when that is what it tests.
+    Set first so that teardown also removes a value a test's .env loads."""
+    monkeypatch.setenv("INDEX_STORE", "")
+    monkeypatch.delenv("INDEX_STORE")
 
 
 @pytest.fixture
@@ -76,6 +79,24 @@ def fill(root: Path, *rels: str) -> None:
         path = root / rel / "2023" / "groups.json.gz" if rel.endswith("/") else root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(f"fixture {rel}".encode())
+
+
+def every_file(root: Path) -> dict[str, bytes]:
+    """Every file under `root` and its bytes, by relative path: leftovers show up too."""
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def link(target: Path, at: Path) -> None:
+    """A directory link: a symlink, or on Windows without that privilege, a junction."""
+    at.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        at.symlink_to(target, target_is_directory=True)
+    except OSError:
+        if sys.platform != "win32":
+            raise
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(at))
 
 
 def recipe(target: str) -> list[str]:
@@ -307,7 +328,7 @@ def test_provision_copies_the_index_and_cache_byte_for_byte_and_prints_the_hash(
 
 
 def test_provision_refuses_a_source_missing_part_of_the_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     source = tmp_path / "built"
     fill(source, *INDEX, *CACHE[:2])
@@ -315,6 +336,8 @@ def test_provision_refuses_a_source_missing_part_of_the_cache(
     monkeypatch.setattr(e2e_setup, "ROOT", tmp_path / "fresh")
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert not (tmp_path / "fresh").exists()
+    said = capsys.readouterr().err  # where the bytes come from, not only what is missing
+    assert CACHE[2] in said and ".e2e-reference/" in said and e2e_setup.REFERENCE_HASH in said
 
 
 def test_the_setup_check_is_an_e2e_path_so_changing_it_owes_the_e2e() -> None:
@@ -391,6 +414,9 @@ def test_provision_fails_when_a_copied_file_differs_from_the_source(
 ) -> None:
     source, worktree = tmp_path / "built", tmp_path / "fresh"
     fill(source, *INDEX, *CACHE)
+    old = tmp_path / "old"
+    fill(old, *INDEX, *CACHE[:2])  # the destination before: an older, incomplete copy
+    shutil.copytree(old, worktree)
     monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     copy = shutil.copytree
@@ -405,6 +431,9 @@ def test_provision_fails_when_a_copied_file_differs_from_the_source(
     monkeypatch.setattr(e2e_setup.shutil, "copytree", damaging)
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert "data/raw/census_ref/counties.zip" in capsys.readouterr().err
+    # The rejected copy is gone and the old destination is as it was, so `check` still stops.
+    assert every_file(worktree) == every_file(old)
+    assert e2e_setup.check(worktree, "demo") != 0
 
 
 def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
@@ -420,14 +449,19 @@ def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
     assert e2e_setup.digests(worktree) == before
 
 
-def test_the_reference_hash_is_the_index_every_stored_reference_run_was_scored_on() -> None:
+def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> None:
+    """Pinned to L, the anchor every comparison is judged against (metric_compare.anchored), not to
+    every stored run: a run on a new index may be stored beside the old ones."""
+
     def hashes(node: Any) -> list[str]:
         if isinstance(node, dict):
             own = [node["index_hash"]] if "index_hash" in node else []
             return own + [h for v in node.values() for h in hashes(v)]
         return [h for v in node for h in hashes(v)] if isinstance(node, list) else []
 
-    runs = sorted((ROOT / "evidence" / "metrics" / "runs").glob("*.json"))
+    assert metric_compare.anchored([])[0] == "L"
+    anchor = metric_compare.load_refs()["L"]
+    runs = [ROOT / item["run"] for item in metric_compare.entry_runs(anchor)]
     found = {h for run in runs for h in hashes(json.loads(run.read_text("utf-8")))}
     assert runs and found == {e2e_setup.REFERENCE_HASH}, found
 
@@ -460,16 +494,31 @@ def test_run_demo_and_run_grid_stop_before_any_request_when_run_without_make(
 def test_the_check_reads_the_index_where_the_app_does_when_index_store_is_set(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """$INDEX_STORE moves lexical and semantic (index.STORE); availability stays in the
+    repository's index_store/ (availability.ARTIFACT), where build_index.py writes it too."""
     elsewhere = tmp_path / "elsewhere"
     fill(tmp_path, *INDEX)
     monkeypatch.setenv("INDEX_STORE", str(elsewhere))
     assert first_step("eval", tmp_path, monkeypatch) != 0  # the app would load an empty store
-    assert f"{elsewhere.as_posix()}/semantic.npz" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert f"{elsewhere.as_posix()}/semantic.npz" in said and "availability" not in said, said
 
-    empty_root = tmp_path / "fresh"
-    empty_root.mkdir()
-    fill(elsewhere, *(Path(rel).name for rel in INDEX))
-    assert first_step("eval", empty_root, monkeypatch) == 0  # the app would load `elsewhere`
+    # What build_index.py leaves: lexical and semantic in $INDEX_STORE, availability in the repo.
+    built = tmp_path / "built"
+    fill(built, *(Path(rel).name for rel in INDEX[:2]))
+    monkeypatch.setenv("INDEX_STORE", str(built))
+    assert first_step("eval", tmp_path, monkeypatch) == 0, capsys.readouterr().err
+
+    # A shared store holding all three does not stand in for the repository's availability file.
+    shared, root = tmp_path / "shared", tmp_path / "fresh"
+    fill(shared, *(Path(rel).name for rel in INDEX))
+    fill(root, *CACHE)
+    monkeypatch.setenv("INDEX_STORE", str(shared))
+    for target in ("eval", "demo"):
+        assert first_step(target, root, monkeypatch) != 0
+        said = capsys.readouterr().err
+        assert "missing or empty: index_store/availability.json.gz" in said, said
+        assert "lexical" not in said and "semantic" not in said, said
 
 
 def test_the_e2e_header_hashes_the_index_store_the_run_reads(
@@ -486,7 +535,9 @@ def test_the_e2e_header_hashes_the_index_store_the_run_reads(
     with pytest.raises(Blocked):
         capture(tmp_path, monkeypatch)
     head = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
-    assert head.splitlines()[4].startswith(f"# index_hash: {index_hash(elsewhere)} "), head
+    line = head.splitlines()[4]
+    # Inside the repository the store is named relative to it: no home directory in evidence.
+    assert line == f"# index_hash: {index_hash(elsewhere)} (INDEX_STORE=elsewhere)", head
 
 
 def test_the_e2e_header_records_the_vintages_and_files_the_cache_holds(
@@ -522,3 +573,174 @@ def test_a_resumed_capture_records_the_index_the_resumed_steps_run_on(
     text = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
     resumed = text.split("# resumed ", 1)[1]
     assert f"# index_hash: {index_hash(tmp_path / 'index_store')}" in resumed, resumed
+
+
+def test_a_resumed_capture_records_the_head_and_branch_the_resumed_steps_run_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, requests: list[Any]
+) -> None:
+    fill(tmp_path, *INDEX, *CACHE)
+    run = {"n": "first"}
+    monkeypatch.setattr(
+        e2e_capture, "_git", lambda *a: f"{run['n']}-{'branch' if '--abbrev-ref' in a else 'head'}"
+    )
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch)
+    run["n"] = "second"  # a commit or a checkout between the two runs
+    with pytest.raises(Blocked):
+        capture(tmp_path, monkeypatch, "--from", "demo")
+    text = (tmp_path / "evidence" / "slice-6" / "cc-1-e2e-pre.txt").read_text("utf-8")
+    first, resumed = text.split("# resumed ", 1)
+    assert "# HEAD: first-head" in first and "# branch: first-branch" in first, first
+    assert "# HEAD: second-head" in resumed and "# branch: second-branch" in resumed, resumed
+
+
+def test_the_cache_line_tells_apart_two_caches_that_differ_only_in_their_bytes(
+    tmp_path: Path,
+) -> None:
+    same, other = tmp_path / "same", tmp_path / "other"
+    fill(same, *CACHE)
+    fill(other, *CACHE)
+    changed = other / CACHE[0] / "2023" / "groups.json.gz"
+    changed.write_bytes(changed.read_bytes()[:-1] + b"|")  # same name, size and vintages
+    assert e2e_capture._cache(same) != e2e_capture._cache(other)
+    assert e2e_capture._cache(same) == e2e_capture._cache(same)
+
+
+def test_the_check_reads_index_store_from_dotenv_as_the_scripts_it_guards_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    fill(tmp_path, *INDEX)  # the repository's own store is full; the run reads `elsewhere`
+    (tmp_path / ".env").write_text(f"INDEX_STORE={elsewhere.as_posix()}\n", "utf-8")
+    assert first_step("eval", tmp_path, monkeypatch) != 0
+    assert f"{elsewhere.as_posix()}/lexical.json.gz" in capsys.readouterr().err
+
+
+def test_provision_refuses_while_index_store_is_set_and_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    fill(worktree, *INDEX[:1])
+    before = every_file(worktree)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    monkeypatch.setenv("INDEX_STORE", str(tmp_path / "elsewhere"))
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert "INDEX_STORE" in capsys.readouterr().err
+    assert every_file(worktree) == before
+
+
+@pytest.mark.parametrize("linked", ["index_store", "data/raw"])
+def test_provision_refuses_a_source_linked_to_the_destination_and_deletes_nothing(
+    linked: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main = tmp_path / "main"
+    fill(main, *INDEX, *CACHE)
+    before = every_file(main)
+    reference = main / ".e2e-reference"
+    for rel in e2e_setup.COPIED:  # one of the two linked to save a second copy, the other copied
+        if rel == linked:
+            link(main / rel, reference / rel)
+        else:
+            shutil.copytree(main / rel, reference / rel)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(main / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", main)
+    assert e2e_setup.main(["provision", "--from", str(reference)]) != 0
+    assert "overlaps" in capsys.readouterr().err
+    after = {k: v for k, v in every_file(main).items() if not k.startswith(".e2e-reference/")}
+    assert after == before
+
+
+def test_provision_refuses_a_destination_that_is_a_link_and_leaves_its_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree, target = tmp_path / "built", tmp_path / "fresh", tmp_path / "shared"
+    fill(source, *INDEX, *CACHE)
+    fill(target, "old.bin")
+    link(target, worktree / "index_store")
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert "link" in capsys.readouterr().err
+    assert every_file(target) == {"old.bin": b"fixture old.bin"}
+    assert sorted(p.name for p in worktree.iterdir()) == ["index_store"]
+
+
+def old_worktree(root: Path) -> dict[str, bytes]:
+    """A provisioned destination whose every file differs from what `fill` writes."""
+    fill(root, *INDEX, *CACHE)
+    for path in root.rglob("*"):
+        if path.is_file():
+            path.write_bytes(b"old " + path.read_bytes())
+    return every_file(root)
+
+
+def test_a_copy_that_fails_part_way_leaves_the_old_destination_and_no_partial_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    before = old_worktree(worktree)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    copy = shutil.copytree
+
+    def locked(src: Path, dst: Path, *args: Any, **kwargs: Any) -> Any:
+        if Path(src) == source / "data" / "raw":  # the second of the two copies
+            raise PermissionError("[WinError 32] the file is in use")
+        return copy(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(e2e_setup.shutil, "copytree", locked)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0  # a message, no traceback
+    assert "in use" in capsys.readouterr().err
+    assert every_file(worktree) == before
+
+
+def test_a_swap_that_fails_part_way_puts_the_old_destination_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    before = old_worktree(worktree)
+    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    rename = Path.rename
+
+    def locked(self: Path, target: Any) -> Any:
+        if self == worktree / "data" / "raw":  # moved aside after index_store already was
+            raise PermissionError("[WinError 32] the file is in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", locked)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert "in use" in capsys.readouterr().err
+    assert every_file(worktree) == before
+
+
+def test_main_checkout_reads_a_non_ascii_repository_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    repo = tmp_path / "répo-ñandú"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    found = e2e_setup.main_checkout(repo)
+    assert found is not None and found.resolve() == repo.resolve(), found
+
+
+def test_provision_outside_a_repository_says_to_pass_from_without_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    root = tmp_path / "plain"
+    root.mkdir()
+    monkeypatch.setattr(e2e_setup, "ROOT", root)
+    assert e2e_setup.main(["provision"]) == 1
+    assert "--from PATH" in capsys.readouterr().err
+    assert list(root.iterdir()) == []

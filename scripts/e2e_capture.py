@@ -18,6 +18,7 @@ a partial transcript.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -224,6 +225,11 @@ def _cache(root: Path) -> str:
     counties = root / e2e_setup.CACHE[2]
     size = counties.stat().st_size if counties.is_file() else 0
     parts.append(f"{e2e_setup.CACHE[2]} {size} bytes")
+    # One digest over every file's relative path and bytes, in path order: two caches that differ
+    # anywhere get different headers.
+    files = e2e_setup.tree(root / "data" / "raw", "data/raw")
+    whole = hashlib.sha256("".join(f"{k}\0{v}\n" for k, v in sorted(files.items())).encode())
+    parts.append(f"data/raw/ sha256 {whole.hexdigest()[:12]}")
     return "; ".join(parts)
 
 
@@ -267,7 +273,11 @@ def main() -> int:
     head = _git("rev-parse", "HEAD")
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     store = e2e_setup.index_store(ROOT)
-    index = index_hash(store) + (f" (INDEX_STORE={store})" if "INDEX_STORE" in os.environ else "")
+    shown = store.resolve()  # relative to the repository when inside it: no home path in evidence
+    if shown.is_relative_to(ROOT.resolve()):
+        shown = shown.relative_to(ROOT.resolve())
+    override = f" (INDEX_STORE={shown.as_posix()})" if "INDEX_STORE" in os.environ else ""
+    index = index_hash(store) + override
     cache = _cache(ROOT)
     when = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     header = (
@@ -285,6 +295,7 @@ def main() -> int:
     if args.start_from and out.exists():
         with out.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(f"\n# resumed {when} --from {args.start_from}\n")
+            handle.write(f"# branch: {branch}\n# HEAD: {head}\n")
             handle.write(f"# index_hash: {index}\n# metadata cache: {cache}\n")
         print(f"resume {out} --from {args.start_from}", flush=True)
     else:
