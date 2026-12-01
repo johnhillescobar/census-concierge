@@ -452,7 +452,7 @@ def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
 
 def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> None:
     """Read from the real evidence/metrics/references.json: L, the anchor every comparison is judged
-    against (metric_compare.anchored), re-anchored on 73e58b04f298 in CC-118."""
+    against (metric_compare.anchored). No literal hash: a re-anchor must not turn this red."""
 
     def hashes(node: Any) -> list[str]:
         if isinstance(node, dict):
@@ -464,7 +464,7 @@ def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> Non
     anchor = metric_compare.load_refs()["L"]
     runs = [ROOT / item["run"] for item in metric_compare.entry_runs(anchor)]
     found = {h for run in runs for h in hashes(json.loads(run.read_text("utf-8")))}
-    assert runs and found == {e2e_setup.reference_hash()} == {"73e58b04f298"}, found
+    assert runs and found == {e2e_setup.reference_hash()}, found
 
 
 def references(metrics: Path, runs: dict[str, list[str]]) -> None:
