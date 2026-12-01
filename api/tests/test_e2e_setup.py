@@ -777,8 +777,77 @@ def test_a_swap_that_fails_part_way_puts_the_old_destination_back(
         return rename(self, target)
 
     monkeypatch.setattr(Path, "rename", locked)
+    monkeypatch.setattr(e2e_setup, "sleep", lambda seconds: None)
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert "in use" in capsys.readouterr().err
+    assert every_file(worktree) == before
+
+
+def locked_swap(
+    worktree: Path, monkeypatch: pytest.MonkeyPatch, error: OSError, times: int
+) -> tuple[list[Path], list[float]]:
+    """The staged data/raw cannot be renamed into place `times` times, as Dropbox holds it."""
+    calls: list[Path] = []
+    waits: list[float] = []
+    rename = Path.rename
+
+    def locked(self: Path, target: Any) -> Any:
+        if Path(target) == worktree / "data" / "raw" and self.name == ".raw.provisioning":
+            calls.append(self)
+            if len(calls) <= times:
+                raise error
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", locked)
+    monkeypatch.setattr(e2e_setup, "sleep", waits.append)
+    return calls, waits
+
+
+def test_a_swap_rename_locked_twice_is_retried_and_the_provision_completes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    old_worktree(worktree)
+    expected = index_hash(source / "index_store")
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: expected)
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    denied = PermissionError(13, "[WinError 5] Access is denied")
+    calls, waits = locked_swap(worktree, monkeypatch, denied, 2)
+    assert e2e_setup.main(["provision", "--from", str(source)]) == 0
+    assert capsys.readouterr().out.split() == ["index_hash", expected]
+    assert len(calls) == 3 and len(waits) == 2
+    assert every_file(worktree) == every_file(source)
+
+
+def test_a_swap_rename_locked_on_every_attempt_fails_closed_after_a_bounded_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    before = old_worktree(worktree)
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    denied = PermissionError(13, "[WinError 5] Access is denied")
+    calls, waits = locked_swap(worktree, monkeypatch, denied, 10**6)
+    assert e2e_setup.main(["provision", "--from", str(source)]) == 1
+    assert "Access is denied" in capsys.readouterr().err
+    assert 1 < len(calls) <= 20 and sum(waits) <= 20
+    assert every_file(worktree) == before  # no staged or set-aside copy is left either
+
+
+def test_a_swap_rename_failing_for_another_reason_is_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, worktree = tmp_path / "built", tmp_path / "fresh"
+    fill(source, *INDEX, *CACHE)
+    before = old_worktree(worktree)
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    calls, waits = locked_swap(worktree, monkeypatch, OSError(18, "cross-device link"), 10**6)
+    assert e2e_setup.main(["provision", "--from", str(source)]) == 1
+    assert "cross-device" in capsys.readouterr().err
+    assert len(calls) == 1 and waits == []
     assert every_file(worktree) == before
 
 

@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from time import sleep
 
 from dotenv import load_dotenv
 from src.retrieval.index import index_hash
@@ -162,6 +163,18 @@ def refusal(root: Path, source: Path, expected: str) -> str | None:
     return None
 
 
+def move(src: Path, dst: Path) -> None:
+    """Path.rename, retried while Windows holds a freshly written directory (Dropbox or antivirus:
+    WinError 5 or 32), about 13 s in all. Any other OSError, or the last attempt's, is raised."""
+    for wait in (0.1, 0.2, 0.4, 0.8, 1.6, 2.0, 2.0, 2.0, 2.0):
+        try:
+            src.rename(dst)
+            return
+        except PermissionError:
+            sleep(wait)
+    src.rename(dst)
+
+
 def swap(root: Path, staged: dict[str, Path]) -> None:
     """Move each staged copy to root/rel. On an error every destination is put back as it was."""
     aside: list[tuple[Path, Path]] = []
@@ -171,17 +184,17 @@ def swap(root: Path, staged: dict[str, Path]) -> None:
             dest = root / rel
             if dest.exists():
                 old = new.with_name(new.name + ".old")
-                dest.rename(old)
+                move(dest, old)
                 aside.append((old, dest))
         for rel, new in staged.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
-            new.rename(root / rel)
+            move(new, root / rel)
             placed.append((root / rel, new))
     except OSError:
         for dest, new in reversed(placed):
-            dest.rename(new)
+            move(dest, new)
         for old, dest in reversed(aside):
-            old.rename(dest)
+            move(old, dest)
         raise
     for old, _ in aside:
         shutil.rmtree(old, ignore_errors=True)
