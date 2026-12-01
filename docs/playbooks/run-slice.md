@@ -100,7 +100,7 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 ## 6. E2E, before the PR and after the merge
 
 `make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree provisioned by
-`uv run python scripts/e2e_setup.py provision` (from the main checkout's `.e2e-reference/`), HEAD
+`uv run python scripts/e2e_setup.py provision` (main checkout's `.e2e-reference/`, L's hash), HEAD
 recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
 close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. Redirect stdout to
 `evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.

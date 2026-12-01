@@ -14,11 +14,12 @@ reads it: lexical.json.gz and semantic.npz in $INDEX_STORE when set, else index_
 (api/src/retrieval/index.py); availability.json.gz always in index_store/ (availability.py).
 `provision` copies index_store/ and data/raw/ from .e2e-reference/ in the main checkout (found from
 any linked worktree) or from --from. Before touching the destination it refuses: INDEX_STORE set,
-an incomplete source, an index_hash that is not the reference runs' hash, a source and destination
-that overlap once links are resolved, and a destination that is a link. It copies into temporary
-siblings, checks every file's sha256 against the source, and only then swaps them into place, so a
-failed copy leaves the old destination as it was. Rebuilding is not a way to provision: a build
-embeds its build time, so its hash never matches, and it costs paid embeddings.
+an incomplete source, an index_hash that is not anchor L's runs' (evidence/metrics/references.json,
+read at run time), a source and destination that overlap once links are resolved, and a destination
+that is a link. It copies into temporary siblings, checks every file's sha256 against the source,
+and only then swaps them into place, so a failed copy leaves the old destination as it was.
+Rebuilding is not a way to provision: a build embeds its build time, so its hash never matches, and
+it costs paid embeddings.
 """
 
 from __future__ import annotations
@@ -35,8 +36,6 @@ from dotenv import load_dotenv
 from src.retrieval.index import index_hash
 
 ROOT = Path(__file__).resolve().parent.parent
-# The index every stored reference run was scored against (evidence/metrics/runs/).
-REFERENCE_HASH = "377cd59fe62a"
 REFERENCE = ".e2e-reference"  # in the main checkout: index_store/ and data/raw/, gitignored
 PROVISION = "uv run python scripts/e2e_setup.py provision [--from PATH]"
 INDEX = (
@@ -119,7 +118,23 @@ def digests(base: Path) -> dict[str, str]:
     return {name: d for rel in COPIED for name, d in tree(base / rel, rel).items()}
 
 
-def refusal(root: Path, source: Path) -> str | None:
+def reference_hash() -> str:
+    """The index_hash of anchor L's runs, read now from evidence/metrics/references.json: the index
+    every comparison is judged against. ValueError when L is absent or its runs disagree."""
+    import metric_compare  # here, as in run_demo: `check` must not depend on it
+
+    anchor = metric_compare.anchored([])[0]
+    entry = metric_compare.load_refs().get(anchor)
+    if not entry:
+        raise ValueError(f"anchor {anchor} is not in evidence/metrics/references.json")
+    runs = [metric_compare.load_run(item["run"]) for item in metric_compare.entry_runs(entry)]
+    found = sorted({run.index_hash for run in runs})
+    if len(found) != 1 or not found[0]:
+        raise ValueError(f"anchor {anchor}'s runs do not share one index_hash: {found}")
+    return found[0]
+
+
+def refusal(root: Path, source: Path, expected: str) -> str | None:
     """Why provisioning `root` from `source` must not start, or None."""
     if "INDEX_STORE" in os.environ:
         where = os.environ["INDEX_STORE"]
@@ -129,11 +144,11 @@ def refusal(root: Path, source: Path) -> str | None:
         return (
             f"source {source} lacks: {', '.join(gaps)}. Create or restore {REFERENCE}/ in the "
             "main checkout by copying index_store/ and data/raw/ from a checkout whose index_hash "
-            f"is {REFERENCE_HASH}, or pass --from PATH"
+            f"is {expected} (anchor L's), or pass --from PATH"
         )
     found = index_hash(source / "index_store")
-    if found != REFERENCE_HASH:
-        return f"index_hash {found} at {source}, not {REFERENCE_HASH}"
+    if found != expected:
+        return f"index_hash {found} at {source}, not anchor L's {expected}"
     real = root.resolve()
     for rel in COPIED:
         if (root / rel).resolve() != real / rel:
@@ -173,7 +188,12 @@ def swap(root: Path, staged: dict[str, Path]) -> None:
 
 
 def provision(root: Path, source: Path) -> int:
-    why = refusal(root, source)
+    try:
+        expected = reference_hash()
+    except (OSError, ValueError, KeyError, TypeError) as exc:  # PlanError: ValueError
+        print(f"no reference index_hash ({exc}): nothing copied", file=sys.stderr)
+        return 1
+    why = refusal(root, source, expected)
     if why:
         print(f"{why}: nothing copied", file=sys.stderr)
         return 1
@@ -189,9 +209,9 @@ def provision(root: Path, source: Path) -> int:
         copied = index_hash(staged["index_store"])
         print(f"index_hash {copied}")
         differ = sorted(set(digests(source).items()) ^ set(got.items()))
-        if differ or copied != REFERENCE_HASH:
+        if differ or copied != expected:
             names = sorted({name for name, _ in differ})
-            print(f"copy does not match the source ({REFERENCE_HASH}): {names}", file=sys.stderr)
+            print(f"copy does not match the source ({expected}): {names}", file=sys.stderr)
             print("the destination was left as it was", file=sys.stderr)
             return 1
         swap(root, staged)

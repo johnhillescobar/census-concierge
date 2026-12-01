@@ -318,7 +318,7 @@ def test_provision_copies_the_index_and_cache_byte_for_byte_and_prints_the_hash(
     fill(source, *INDEX, *CACHE)
     (worktree / "index_store").mkdir(parents=True)
     expected = index_hash(source / "index_store")
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", expected)
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: expected)
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     assert e2e_setup.main(["provision", "--from", str(source)]) == 0
     assert capsys.readouterr().out.split() == ["index_hash", expected]
@@ -332,12 +332,13 @@ def test_provision_refuses_a_source_missing_part_of_the_cache(
 ) -> None:
     source = tmp_path / "built"
     fill(source, *INDEX, *CACHE[:2])
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", tmp_path / "fresh")
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert not (tmp_path / "fresh").exists()
     said = capsys.readouterr().err  # where the bytes come from, not only what is missing
-    assert CACHE[2] in said and ".e2e-reference/" in said and e2e_setup.REFERENCE_HASH in said
+    expected = index_hash(source / "index_store")
+    assert CACHE[2] in said and ".e2e-reference/" in said and expected in said
 
 
 def test_the_setup_check_is_an_e2e_path_so_changing_it_owes_the_e2e() -> None:
@@ -383,7 +384,7 @@ def test_provision_with_no_source_copies_the_main_checkouts_reference_from_any_w
     reference = main / ".e2e-reference"
     fill(reference, *INDEX, *CACHE)
     expected = index_hash(reference / "index_store")
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", expected)
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: expected)
     root = linked if run_from == "linked-worktree" else main
     monkeypatch.setattr(e2e_setup, "ROOT", root)
     assert e2e_setup.main(["provision"]) == 0, capsys.readouterr().err
@@ -402,7 +403,7 @@ def test_provision_empties_the_destination_first_so_a_stale_vintage_does_not_sur
     for path in (stale, old_index):
         path.parent.mkdir(parents=True)
         path.write_bytes(b"stale")
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     assert e2e_setup.main(["provision", "--from", str(source)]) == 0
     assert not stale.exists() and not old_index.exists()
@@ -417,7 +418,7 @@ def test_provision_fails_when_a_copied_file_differs_from_the_source(
     old = tmp_path / "old"
     fill(old, *INDEX, *CACHE[:2])  # the destination before: an older, incomplete copy
     shutil.copytree(old, worktree)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     copy = shutil.copytree
 
@@ -443,15 +444,15 @@ def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
     fill(source, *INDEX, *CACHE[:1], *CACHE[2:])  # no data/raw/acs1/
     fill(worktree, *INDEX, *CACHE)
     before = e2e_setup.digests(worktree)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert e2e_setup.digests(worktree) == before
 
 
 def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> None:
-    """Pinned to L, the anchor every comparison is judged against (metric_compare.anchored), not to
-    every stored run: a run on a new index may be stored beside the old ones."""
+    """Read from the real evidence/metrics/references.json: L, the anchor every comparison is judged
+    against (metric_compare.anchored), re-anchored on 73e58b04f298 in CC-118."""
 
     def hashes(node: Any) -> list[str]:
         if isinstance(node, dict):
@@ -463,7 +464,68 @@ def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> Non
     anchor = metric_compare.load_refs()["L"]
     runs = [ROOT / item["run"] for item in metric_compare.entry_runs(anchor)]
     found = {h for run in runs for h in hashes(json.loads(run.read_text("utf-8")))}
-    assert runs and found == {e2e_setup.REFERENCE_HASH}, found
+    assert runs and found == {e2e_setup.reference_hash()} == {"73e58b04f298"}, found
+
+
+def references(metrics: Path, runs: dict[str, list[str]]) -> None:
+    """A references.json under `metrics` naming, per reference, run files carrying these hashes."""
+    entries: dict[str, Any] = {}
+    for name, carried in runs.items():
+        files = []
+        for i, carried_hash in enumerate(carried):
+            run = metrics / "runs" / f"{name}-{i}.json"
+            run.parent.mkdir(parents=True, exist_ok=True)
+            demo = {"repeat": 1, "answered_rate": 1.0, "p95_latency_seconds": 1.0, "trials": []}
+            run.write_text(json.dumps({"demo": demo | {"index_hash": carried_hash}}), "utf-8")
+            files.append({"run": str(run), "run_sha256": ""})
+        entries[name] = {"label": name, "runs": files}
+    (metrics / "references.json").write_text(json.dumps(entries), "utf-8")
+
+
+@pytest.mark.parametrize("matches", [True, False], ids=["L-matches", "L-differs"])
+def test_provision_requires_the_hash_of_anchor_l_runs_read_from_references_json(
+    matches: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source, worktree, metrics = tmp_path / "built", tmp_path / "fresh", tmp_path / "metrics"
+    fill(source, *INDEX, *CACHE)
+    built = index_hash(source / "index_store")
+    anchor = built if matches else "0123456789ab"
+    references(metrics, {"A": [built], "L": [anchor, anchor]})  # only L decides
+    monkeypatch.setattr(metric_compare, "METRICS", metrics)
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    done = e2e_setup.main(["provision", "--from", str(source)])
+    said = capsys.readouterr()
+    if matches:
+        assert done == 0 and said.out.split() == ["index_hash", built], said.err
+        assert e2e_setup.digests(worktree) == e2e_setup.digests(source)
+    else:
+        assert done != 0 and built in said.err and anchor in said.err
+        assert not worktree.exists()
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [{"L": ["{built}", "0123456789ab"]}, {"A": ["{built}"]}, {"L": [""]}],
+    ids=["L-runs-disagree", "no-L", "L-run-without-hash"],
+)
+def test_provision_refuses_when_anchor_l_does_not_give_one_index_hash(
+    runs: dict[str, list[str]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source, worktree, metrics = tmp_path / "built", tmp_path / "fresh", tmp_path / "metrics"
+    fill(source, *INDEX, *CACHE)
+    built = index_hash(source / "index_store")
+    references(metrics, {k: [h.format(built=built) for h in v] for k, v in runs.items()})
+    monkeypatch.setattr(metric_compare, "METRICS", metrics)
+    monkeypatch.setattr(e2e_setup, "ROOT", worktree)
+    assert e2e_setup.main(["provision", "--from", str(source)]) != 0
+    assert "no reference index_hash" in capsys.readouterr().err  # refused before any comparison
+    assert not worktree.exists()
 
 
 @pytest.mark.parametrize("script", [run_demo, run_grid], ids=["run_demo", "run_grid"])
@@ -625,7 +687,7 @@ def test_provision_refuses_while_index_store_is_set_and_changes_nothing(
     fill(source, *INDEX, *CACHE)
     fill(worktree, *INDEX[:1])
     before = every_file(worktree)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     monkeypatch.setenv("INDEX_STORE", str(tmp_path / "elsewhere"))
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
@@ -646,7 +708,7 @@ def test_provision_refuses_a_source_linked_to_the_destination_and_deletes_nothin
             link(main / rel, reference / rel)
         else:
             shutil.copytree(main / rel, reference / rel)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(main / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(main / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", main)
     assert e2e_setup.main(["provision", "--from", str(reference)]) != 0
     assert "overlaps" in capsys.readouterr().err
@@ -661,7 +723,7 @@ def test_provision_refuses_a_destination_that_is_a_link_and_leaves_its_target(
     fill(source, *INDEX, *CACHE)
     fill(target, "old.bin")
     link(target, worktree / "index_store")
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     assert e2e_setup.main(["provision", "--from", str(source)]) != 0
     assert "link" in capsys.readouterr().err
@@ -684,7 +746,7 @@ def test_a_copy_that_fails_part_way_leaves_the_old_destination_and_no_partial_co
     source, worktree = tmp_path / "built", tmp_path / "fresh"
     fill(source, *INDEX, *CACHE)
     before = old_worktree(worktree)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     copy = shutil.copytree
 
@@ -705,7 +767,7 @@ def test_a_swap_that_fails_part_way_puts_the_old_destination_back(
     source, worktree = tmp_path / "built", tmp_path / "fresh"
     fill(source, *INDEX, *CACHE)
     before = old_worktree(worktree)
-    monkeypatch.setattr(e2e_setup, "REFERENCE_HASH", index_hash(source / "index_store"))
+    monkeypatch.setattr(e2e_setup, "reference_hash", lambda: index_hash(source / "index_store"))
     monkeypatch.setattr(e2e_setup, "ROOT", worktree)
     rename = Path.rename
 
