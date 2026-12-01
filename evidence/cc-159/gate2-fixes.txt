@@ -1,0 +1,79 @@
+CC-159 Gate 2 fixes. Mutation checks after 5cf8018.
+Worktree: .worktrees/cc-159
+Branch: fix/cc-159-over-limit-refusals
+Fix commit: 5cf801837f651d0c789808efe8e586c91930430f
+Review base: origin/main
+
+Each mutation was restored with git checkout before the next. GOOD means the one test that covers the reverted behaviour failed. The count under the label is pytest's.
+
+GOOD | keeps rows when a same-table rebuild changes the place
+reverts: clear_series drops rows when the new build's for/in differ
+finding: F1
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_place_drops_the_old_rows
+git diff --numstat: 0	2	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_place_drops_the_old_rows
+AssertionError: assert ['0500000US48201', '0500000US26163'] == ['0500000US26163']
+1 failed, 1 warning in 6.57s
+[exit 1] failed=1 passed=0
+
+GOOD | joins the previous rows onto a fetch that returned none
+reverts: a fetch with no rows does not join the rows already stored
+finding: F2
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_failed_refetch_does_not_return_the_previous_rows
+git diff --numstat: 1	1	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_failed_refetch_does_not_return_the_previous_rows
+AssertionError: assert [{'NAME': 'Harris County, Texas', 'GEO_ID': '0500000US48201', ...}] == []
+1 failed, 1 warning in 1.41s
+[exit 1] failed=1 passed=0
+
+GOOD | keeps rows when a same-table rebuild changes the vintage
+reverts: clear_series drops rows when the new build's vintage differs
+finding: F3
+file: api/src/fetch.py
+test: api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows
+git diff --numstat: 1	1	api/src/fetch.py
+FAILED api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows
+AssertionError: assert ['2024', '2022'] == ['2022']
+1 failed, 1 warning in 3.00s
+[exit 1] failed=1 passed=0
+
+GOOD | anchors refused years on the built vintage and ignores a plan override
+reverts: send_years uses a plan override, else the published ACS5 latest
+finding: F4 (the two printed repros)
+file: api/src/vintages.py
+test: api/tests/test_ask_loop.py::test_refused_urls_follow_the_plan_override_and_the_published_latest
+git diff --numstat: 1	1	api/src/vintages.py
+FAILED api/tests/test_ask_loop.py::test_refused_urls_follow_the_plan_override_and_the_published_latest
+AssertionError: assert ['2015', '2020'] == ['2019']
+1 failed, 1 warning in 1.72s
+[exit 1] failed=1 passed=0
+
+GOOD | prefers the last refusal detail whenever any refusal exists
+reverts: shown_answer uses a refusal detail only for a refusal streak
+finding: F5
+file: api/src/finish.py
+test: api/tests/test_ask_loop.py::test_an_old_limit_refusal_does_not_replace_a_later_build_failure
+git diff --numstat: 2	2	api/src/finish.py
+FAILED api/tests/test_ask_loop.py::test_an_old_limit_refusal_does_not_replace_a_later_build_failure
+AssertionError: assert 'at most 24' not in the answer (the answer was the earlier limit detail)
+1 failed, 1 warning in 1.61s
+[exit 1] failed=1 passed=0
+
+GOOD | splices the prescriptive-doc checks into the refusal doc test
+reverts: the host e2e test keeps the prescriptive-doc assertions
+finding: F6
+file: api/tests/test_process.py
+test: api/tests/test_process.py::test_prescriptive_doc_checks_stay_on_the_host_e2e_test
+git diff --numstat: 3	3	api/tests/test_process.py
+FAILED api/tests/test_process.py::test_prescriptive_doc_checks_stay_on_the_host_e2e_test
+AssertionError: prescriptive_docs() was not in the host e2e test
+1 failed, 1 warning in 0.31s
+[exit 1] failed=1 passed=0
+
+Mypy on the fix commit: uv run mypy api/src exited 0.
+Budgets on the fix commit: api src LOC 5200 <= 5200, largest file 410 <= 410.
+Invariants: check_invariants.py --base origin/main exited 0. Regex call sites 54 (base 55, delta -1).
+
+Not in this commit, blocked by the api src LOC ceiling (5200/5200): send_years still does not run fetch_data's ACS1 eligibility probe or apply_variable_plan. The two F4 repros (plan override; published ACS5 latest for a since-range) are covered above. A same-place, same-vintage variable chunk still joins, which is the chunk behaviour AC1 keeps.

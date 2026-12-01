@@ -18,8 +18,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed -q'
 expected = "F4: a refused 30-estimate build, then a fetched 1-24 build, then a fetched 25-30 build, does not return only B01001_025E-030E with no warning that the earlier fetched leg was dropped. No chunk splitter is added (CC-82). Mutation: the successful-build clear_series path restored, the test fails"
 observed = "Baseline passed on e1c367b. Mutation clears fetched rows on the next successful build: GOOD, 1 failed. The kept estimates were B01001_025E through B01001_030E."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/fetch.py", "api/src/ask.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -31,8 +31,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage -q'
 expected = "F5, with r4 F2 and r4 F4: a refusal-only plan for a 2019-2023 or 2015-2024 question does not resubmit as 2024 only, does not say a vintage was fetched when nothing was, and does not drop the vintage when a failed fetch_data follows the refused build. The current pin plan.years == [2024] in test_over_limit_answer_names_its_table_and_a_plan_without_variables changes with this fix"
 observed = "Baseline passed on e1c367b, including the retargeted plan.years pin. Mutation pins a refusal plan to the build vintage: GOOD, 1 failed. plan.years was [2024]."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/vintages.py", "api/src/contract.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -44,8 +44,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair -q'
 expected = "F6, with r4 F3: after a refusal, a later geography or dataset change is in the plan and the geoid, not frozen at the places stored on the refusal. The current pin in test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default changes with this fix"
 observed = "Baseline passed on e1c367b, including the retargeted listing-repair pin. Mutation freezes plan places on the refusal: GOOD, 1 failed. The plan stayed on 0500000US48201."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/contract.py", "api/src/vintages.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -57,8 +57,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url -q'
 expected = "F7: a refused county URL on a question whose stated level is tract produces geography_level_mismatch. Today geography_level_mismatch reads fetch.urls or record.url only (geo_level.py:114-115) and returns None when the URL is only in refused_urls"
 observed = "Baseline passed on e1c367b. Mutation ignores a refused URL in geography_level_mismatch: GOOD, 1 failed. The only warning was variable_limit_exceeded."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/geo_level.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -70,8 +70,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented -q'
 expected = "F8: a model sentence that repeats the refusal counts 24, 30, 50 and 62 is kept, and answer_figures_unverified is not added for those numbers. Today figures.checked replaces that sentence with the no-figures line and reports them as not in the fetched data"
 observed = "Baseline passed on e1c367b. Mutation strips limit numbers that are not in fetched rows: GOOD, 1 failed. The sentence was replaced with the no-figures line."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/figures.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -83,8 +83,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice -q'
 expected = "F9: two over-limit builds end on an answer that states the limit, not the literal build_url failed twice. The double-failure string may remain for a failure that recovered nothing and was not a limit refusal"
 observed = "Baseline passed on e1c367b. Mutation answers build_url failed twice instead of the limit: GOOD, 1 failed. The answer was that literal string."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -96,8 +96,8 @@ status = "PASS"
 command = 'uv run python scripts/check_invariants.py --base origin/main'
 expected = "No budget is raised. The command reports no weakened ceiling or floor, budgets.toml matches origin/main, and check_budgets.py --structural-only stays inside the ceilings measured at preflight (doc lines 1825, max file 410, contract.py 409)"
 observed = "check_invariants.py --base origin/main exited 0: no weakened ceiling or floor, regex call sites 54 (base 55, delta -1). check_budgets.py --structural-only exited 0: doc lines 1825 <= 1825, largest file 408 <= 410, api src 5197 <= 5200. git diff origin/main -- budgets.toml was empty. No new test."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["budgets.toml", "docs/ask-path.md", "api/src/ask.py", "api/src/contract.py", "api/src/fetch.py", "api/src/figures.py", "api/src/finish.py", "api/src/geo_level.py", "api/src/tools.py", "api/src/vintages.py", "scripts/ask_one.py"]
 new_tests = false
 reviewer = "Gate 2 has not reviewed this row."
@@ -108,8 +108,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered -q'
 expected = "r4 F6: a 5-estimate fetch followed by two refusals does not answer Recovered ... after a retry. The fetched rows stay. Today ask.py replaces a failed-twice string with finish.degraded_answer whenever rows exist"
 observed = "Baseline passed on e1c367b. Mutation says Recovered after a retry when fetched rows exist: GOOD, 1 failed. The answer began with Recovered B01001 data for Harris County, Texas after a retry."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -121,8 +121,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal -q'
 expected = "r5 F4: B01001 refused, B19013 fetched, then the URL cleared, leaves table B19013 and universe Households beside the B19013 URL. Today assemble copies the last refusal whenever record.url is None, so the table is B01001 beside that B19013 URL"
 observed = "Baseline passed on e1c367b. Mutation copies the last refusal whenever the built URL is cleared: GOOD, 1 failed. table_id and universe came back as B01001 and Total population."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/ask.py", "api/src/fetch.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -134,8 +134,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send -q'
 expected = "r5 F5: for a 2015-2024 question, refused_urls lists each year fetch_data would attempt (plan_years currently attempts 2015 and 2020), not one URL at the build vintage 2024. requirements.md:46 says as fetch_data would have sent it"
 observed = "Baseline passed on e1c367b. Mutation lists one refused URL at the build vintage: GOOD, 1 failed. refused_urls years were [2024]."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["api/src/tools.py", "api/src/vintages.py", "api/tests/test_ask_loop.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
@@ -160,8 +160,8 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url -q'
 expected = "C1: docs/ask-path.md:151-152 no longer says an empty urls[] means the loop stopped before build_url for a limit refusal. It agrees with ask-path.md:17, :62-63, :69-70 and requirements.md:12, :46. doc lines stay 1825 (net zero)"
 observed = "Baseline passed on e1c367b. Mutation says an empty urls list means the loop stopped before build_url: GOOD, 1 failed. Doc lines stayed 1825."
-evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }]
-tested_head = "e1c367bda8f2576ac4e79f669afc51616eb274c9"
+evidence = [{ path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }, { path = "evidence/cc-159/gate2-fixes.txt", sha256 = "732f55c85d4eee5cbbe19101d5dc5b6143dd04aec86e1f61a8f02c9fe73f2a99" }]
+tested_head = "5cf801837f651d0c789808efe8e586c91930430f"
 affects = ["docs/ask-path.md", "docs/requirements.md", "api/tests/test_process.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1.txt", sha256 = "dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba" }
