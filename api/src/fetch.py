@@ -81,19 +81,28 @@ def _clause(url: Any, key: str) -> str:
 def clear_series(record: Any, built: Any = None) -> None:
     url, fetched = getattr(record, "url", None), getattr(record, "fetch", None)
     # Dataset is decided after fetch planning. A failed rebuild leaves a fetched answer in place.
-    same = built is not None and built.ok and record.rows and url is not None
-    same = same and built.table_id == record.table_id and built.vintage == url.year
-    same = same and _clause(built.url, "for") == _clause(url, "for")
-    same = same and _clause(built.url, "in") == _clause(url, "in")
     if built is not None and not built.ok and getattr(fetched, "ok", False):
         return
-    if same:
+    if (
+        built is not None
+        and built.ok
+        and record.rows
+        and url is not None
+        and built.table_id == record.table_id
+        and built.vintage == url.year
+        and _clause(built.url, "for") == _clause(url, "for")
+        and _clause(built.url, "in") == _clause(url, "in")
+    ):
         record.fetch = None
         return
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
     record.universe = "" if built is not None else record.universe
     record.built_table = "" if built is not None and not built.ok else record.built_table
+
+
+def _estimate_ids(row: dict[str, str | None]) -> set[str]:
+    return {k for k in row if "_" in k and k.endswith("E")}
 
 
 def join_rows(
@@ -103,12 +112,11 @@ def join_rows(
     selected: set[str] | None = None,
 ) -> list[dict[str, str | None]]:
     # A full capped selection continues; a smaller rebuild replaces estimate columns.
-    ends = lambda row: {k for k in row if "_" in str(k) and str(k).endswith("E")}  # noqa: E731
     tagged = [{**row, "dataset": str(row.get("dataset") or dataset or "")} for row in incoming]
     same = [row for row in prior if not dataset or row.get("dataset") in (None, "", dataset)]
     other = [row for row in prior if dataset and row.get("dataset") not in (None, "", dataset)]
-    chosen = selected if selected is not None else (ends(tagged[0]) if tagged else set())
-    prior_ids = ends(same[0]) if same else set()
+    chosen = selected if selected is not None else (_estimate_ids(tagged[0]) if tagged else set())
+    prior_ids = _estimate_ids(same[0]) if same else set()
     chunk = bool(chosen) and len(prior_ids) >= MAX_ESTIMATES and chosen.isdisjoint(prior_ids)
     if not tagged or not same:
         return [*same, *other] if chunk and not tagged else [*tagged, *other]

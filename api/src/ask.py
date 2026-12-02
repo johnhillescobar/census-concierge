@@ -73,6 +73,7 @@ class ExecutionRecord:
     override: Any = None
     table_facts: Any = None
     published_vintages: Any = None
+    census_get: Any = None
     retained_urls: list[str] = field(default_factory=list)
     # Every build_url over the Census get limit, append-only: shown, never fetched or cleared.
     refusals: list[Refusal] = field(default_factory=list)
