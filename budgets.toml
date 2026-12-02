@@ -9,9 +9,9 @@
 # "what's the population of New York City?" in under 75 seconds.
 
 [size]
-api_src_loc          = 5242   # non-blank, non-comment lines under api/src
+api_src_loc          = 5249   # non-blank, non-comment lines under api/src
 api_src_files        = 40
-max_file_loc         = 410    # any single file
+max_file_loc         = 411    # any single file
 web_src_loc          = 3350
 doc_lines            = 1825   # PRESCRIPTIVE docs only: CLAUDE.md, DESIGN,
                               # PLAN, .cursor/rules, .cursor/commands,
@@ -127,3 +127,5 @@ ticket   = "CC-140"
 # 2026-11-23  [size] api_src_loc 5100 -> 5200  CC-104: the geography rules move from word scans to the model's structured fields (places, parents, parent_level, level), and a name that matches several places with no state the user wrote is refused with its candidates, never guessed (geo.py, geo_level.py, geo_list.py, geo_within.py, finish.py, guards.py, ask.py, contract.py, vintages.py). origin/main c29f22c measures 5045/5100 after CC-126; the CC-104 branch rebased on it measures 5118 (+73 over main), 18 over the cap. Fitting it under 5100 would mean cutting the refusal paths (incomplete, ambiguous, unserved level, year_mismatch, unanswered) that make its answers fail loudly instead of silently; ask.py and contract.py already sit at the 410-line file cap. The extra 82 lines of headroom are for fixes the review gates may still find. Owner approved in chat 2026-11-23.
 # 2026-11-29  [size] doc_lines 1820 -> 1825  CC-153: one E2E-owed rule and the place-by-number minimum across every host's rule files need 3 more lines at the existing ~100-column width (Gate 2 cold re-run F1), plus 2 for the width test's wrapping. Owner approved in chat 2026-11-29 and merges this PR.
 # 2026-12-02  [size] api_src_loc  5200 -> 5242  CC-159 review: chunked fetches were keeping the wrong rows, and two findings still did not fit under 5200. A replayed plan now lists every estimate still on the fetched rows, and a refusal uses the same ACS1 eligibility and variable-year drops as fetch, probing NAME and GEO_ID instead of the over-limit get list. The branch measured 5198 of 5200 before those two findings and 5242 after ruff format. ask.py stays at the 410 file cap. Owner approved the raise in chat 2026-12-02.
+# 2026-12-02  [size] api_src_loc  5242 -> 5249  CC-159: mypy on the review fixes. clear_series keeps url is not None and url.year in one expression, the estimate-id lambda is a typed function, and census_get is a field on ExecutionRecord. Measured 5249 after ruff. Owner approved in chat 2026-12-02.
+# 2026-12-02  [size] max_file_loc  410 -> 411  same fix: declaring census_get puts ask.py at 411. fetch.py is 407. Owner approved in chat 2026-12-02.
