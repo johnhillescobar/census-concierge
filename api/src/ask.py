@@ -124,15 +124,14 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
             record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
             return
         record.refusal_mark = len(record.refusals)
-        record.vintages.append((artifact.dataset, artifact.vintage))
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
         clear_series(record, artifact)
         if artifact.ok:
+            record.vintages.append((artifact.dataset, artifact.vintage))
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
-            record.table_id = artifact.table_id
-            record.universe = artifact.universe
+            record.table_id, record.universe = artifact.table_id, artifact.universe
             if selected_hit(record.pool, artifact.table_id):
                 record.built_pool = record.pool.copy()
     elif name == "fetch_data" and isinstance(artifact, FetchDataResult):
@@ -140,7 +139,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         record.rows = artifact.rows
         record.fetch = artifact
         dataset = artifact.dataset or (record.url.dataset if record.url else "acs5")
-        if record.url is not None and artifact.dataset:
+        if record.url is not None and artifact.ok and artifact.dataset:
             record.url = record.url.with_dataset(artifact.dataset)
         if artifact.attempted_years:
             record.vintages = [(dataset, year) for year in artifact.attempted_years]
@@ -359,6 +358,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
 
     record.table_facts = facts
     record.published_vintages = lambda d: {int(year) for year in matrix["datasets"].get(d, {})}
+    record.census_get = lambda url: FetchDataTool.census(url, key)
     return {
         "search_tables": SearchTablesTool(search=search, describe=describe, published=is_published),
         "resolve_geography": ResolveGeographyTool(

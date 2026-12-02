@@ -2123,6 +2123,73 @@ def _years_in(urls: list[str]) -> list[str]:
     return [urlsplit(url).path.split("/")[2] for url in urls]
 
 
+async def test_a_narrower_rebuild_drops_the_replaced_estimate() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    queue = [
+        _build_call("1", 1),
+        dict(_FETCH),
+        _build_span("3", 2, 2),
+        dict(_FETCH, **{"tool_calls": [{"id": "4", "name": "fetch_data", "args": {}}]}),
+        {"content": "Here.", "tool_calls": []},
+    ]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
+    assert estimates == ["B01001_002E"]
+
+
+async def test_a_failed_next_chunk_keeps_the_rows_already_fetched() -> None:
+    record = ExecutionRecord()
+    seen = {"n": 0}
+
+    def http_get(url: str) -> tuple[int, Any]:
+        seen["n"] += 1
+        if seen["n"] > 1:
+            return 500, "unavailable"
+        header = parse_qs(urlsplit(url).query)["get"][0].split(",")
+        values = ["Harris County, Texas", "0500000US48201", *["1"] * (len(header) - 2)]
+        return 200, [[*header, "state", "county"], [*values, "48", "201"]]
+
+    tools = _limit_tools(record, [])
+    tools["fetch_data"] = FetchDataTool(
+        last_url=lambda: record.url,
+        census_key=lambda: "secret",
+        http_get=http_get,
+        prior_rows=lambda: record.rows,
+    )
+    queue = [
+        _build_call("1", 24),
+        dict(_FETCH),
+        _build_span("3", 25, 30),
+        dict(_FETCH, **{"tool_calls": [{"id": "4", "name": "fetch_data", "args": {}}]}),
+        {"content": "Partial.", "tool_calls": []},
+    ]
+    response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
+    estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
+    assert estimates == [f"B01001_{i:03d}E" for i in range(1, 25)]
+    assert any(not leg.ok for leg in response.legs)
+
+
+async def test_a_failed_rebuild_keeps_the_fetched_table() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    other = {"table_id": "B19013", "variables": ["B19013_001E"]}
+    bogus = {
+        "content": "",
+        "tool_calls": [{"id": "b", "name": "build_url", "args": {"table_id": "BOGUS"}}],
+    }
+    queue = [
+        _build_call("1", 30),
+        {"content": "", "tool_calls": [{"id": "2", "name": "build_url", "args": other}]},
+        dict(_FETCH),
+        dict(bogus),
+        {"content": "Income.", "tool_calls": []},
+    ]
+    response = await run_ask("income", complete=_scripted(queue), tools=tools, record=record)
+    assert (response.table_id, response.universe) == ("B19013", "Households")
+    assert "B19013_001E" in response.rows[0]
+
+
 async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
     record = ExecutionRecord()
     sent: list[str] = []
@@ -2140,6 +2207,7 @@ async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
     assert _widths(sent) == [50, 14]
     estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
     assert estimates == [f"B01001_{i:03d}E" for i in range(1, 31)]
+    assert set(response.plan.variables) == set(estimates)
     assert _widths(response.urls) == [50, 14]
 
 
@@ -2441,6 +2509,46 @@ async def test_refused_urls_follow_the_plan_override_and_the_published_latest() 
         record=later,
     )
     assert _years_in(response.refused_urls) == ["2021", "2022", "2023", "2024"]
+    assert response.plan.requested_years == [2021, 2022, 2023, 2024]
+    assert all("/acs/acs1" in url for url in response.refused_urls)
+
+
+async def test_a_refusal_probes_acs1_without_the_estimate_list() -> None:
+    record = ExecutionRecord()
+    record.published_vintages = _published_span
+    probed: list[str] = []
+
+    def census_get(url: Any) -> tuple[int, list[list[str]]]:
+        probed.append(str(url))
+        return 200, [["NAME", "GEO_ID"], ["Harris County, Texas", "0500000US48201"]]
+
+    def facts(dataset: str, year: int, table_id: str) -> dict[str, Any] | None:
+        if year == 2016:
+            return None
+        return {"variables": [f"{i:03d}E" for i in range(1, 50)]}
+
+    record.census_get = census_get
+    record.table_facts = facts
+    sent: list[str] = []
+    response = await run_ask(
+        "age by sex in Harris County from 2015 to 2024",
+        complete=_scripted([_build_call("1", 30), {"content": "Too many.", "tool_calls": []}]),
+        tools=_limit_tools(record, sent),
+        record=record,
+    )
+    assert sent == []
+    assert parse_qs(urlsplit(probed[0]).query)["get"] == ["NAME,GEO_ID"]
+    assert "/acs/acs1" in probed[0]
+    assert _years_in(response.refused_urls) == [
+        "2015",
+        "2017",
+        "2018",
+        "2019",
+        "2021",
+        "2022",
+        "2023",
+        "2024",
+    ]
     assert all("/acs/acs1" in url for url in response.refused_urls)
 
 

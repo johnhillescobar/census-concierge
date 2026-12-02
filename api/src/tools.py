@@ -157,15 +157,17 @@ class Refusal:
                 published,
                 overlap=bool(getattr(record, "allow_overlapping_acs5", False)),
                 record=record,
+                template=url,
             )
-        bases = [url.with_dataset(dataset).with_year(year) for year in years] or [url]
+        bases = [url.with_dataset(dataset).with_year(year) for year in years]
         shown = [
             str(base.with_geography(spec.for_spec, spec.in_spec))
             for base in bases
             for spec in places
         ] or [str(base) for base in bases]
         named = tuple(places or geos), built.table_id, built.universe
-        return cls(built.estimates, built.get_count, url, tuple(shown or [str(url)]), *named)
+        bare = [str(url)] if record is None else []
+        return cls(built.estimates, built.get_count, url, tuple(shown or bare), *named)
 
     @property
     def detail(self) -> str:

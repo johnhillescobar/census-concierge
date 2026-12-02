@@ -84,14 +84,14 @@ def plan_fields(
             year = getattr(url, "year", None)
             years, requested = ([year] if year else []), ([year] if year else [])
         else:
-            vintage = getattr(built, "year", None)
             pin = getattr(record, "override", None)
             chosen = getattr(pin, "requested_years", None) or getattr(pin, "years", None) or []
-            asked = list(chosen) or requested_years(
-                str(getattr(record, "question", "") or ""), int(vintage or 0)
-            )
+            pub = getattr(record, "published_vintages", None)
+            year = int(getattr(built, "year", None) or 0)
+            anchor = max(pub("acs5")) if pub and pub("acs5") else year
+            asked = list(chosen) or requested_years(getattr(record, "question", "") or "", anchor)
             years, latest = [], latest_vintages()[0]
-            keep = [int(vintage)] if vintage and int(vintage) != latest else []
+            keep = [year] if year and year != latest else []
             requested = list(asked or keep)
         dataset = ""
         unchanged = getattr(record, "built_table", "") or getattr(record, "url", None)
@@ -103,6 +103,20 @@ def plan_fields(
     return list(years), list(requested), str(dataset or "")
 
 
+def held_estimates(record: Any, table: str, suffixes: list[str]) -> list[str]:
+    """Estimate ids from the built URL plus any earlier chunk still held on the rows."""
+    prefix = f"{table}_"
+    found = [prefix + item for item in suffixes]
+    seen = set(found)
+    for row in getattr(record, "rows", None) or []:
+        for key in row:
+            name = str(key)
+            if name.startswith(prefix) and name.endswith("E") and name not in seen:
+                seen.add(name)
+                found.append(name)
+    return found
+
+
 def send_years(
     question: str,
     vintage: int | None,
@@ -111,22 +125,35 @@ def send_years(
     *,
     overlap: bool = False,
     record: Any = None,
+    template: Any = None,
 ) -> tuple[str, list[int]]:
-    from src.fetch import MAX_YEARS
+    from src.fetch import MAX_YEARS, acs1_eligible
 
     held = getattr(record, "override", None)
     chosen = list(getattr(held, "requested_years", None) or getattr(held, "years", None) or [])
     known = (published or {}).get("acs5") or set()
     asked = chosen or requested_years(question, max(known) if known else int(vintage or 0))
     requested = list(dict.fromkeys(asked or ([int(vintage)] if vintage else [])))
-    if is_series(requested, published) and not overlap:
+    series = is_series(requested, published) and not overlap
+    if series:
         requested = span_years(requested)
-    planned = plan_years(
-        dataset=dataset or "acs5",
-        years=requested,
-        published=published,
-        allow_overlapping_acs5=overlap,
-        cap=MAX_YEARS,
+    probe = getattr(record, "census_get", None)
+    eligible = None
+    if series and probe is not None and template is not None and (dataset or "acs5") != "acs1":
+        eligible = acs1_eligible(template, published, probe)
+    planned = apply_variable_plan(
+        plan_years(
+            dataset=dataset or "acs5",
+            years=requested,
+            published=published,
+            acs1_ok=eligible,
+            allow_overlapping_acs5=overlap,
+            cap=MAX_YEARS,
+        ),
+        template,
+        getattr(record, "table_facts", None),
+        requested,
+        published,
     )
     return planned.dataset, list(planned.attempted)
 

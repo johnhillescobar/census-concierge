@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from typing import Any, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 from langchain_core.tools import BaseTool
@@ -14,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src import census_http, figures
 from src.census_url import CensusURL, redact_text
 from src.contract import GeoSpec, RequestLeg
-from src.tools import ToolInput, ToolResult
+from src.tools import MAX_ESTIMATES, ToolInput, ToolResult
 from src.vintages import (
     REASON_NO_URL,
     VintagePlan,
@@ -78,14 +79,16 @@ def _clause(url: Any, key: str) -> str:
 
 
 def clear_series(record: Any, built: Any = None) -> None:
-    url = getattr(record, "url", None)
-    same = built is not None and built.ok and record.rows and built.table_id == record.table_id
-    same = built is not None and same and url is not None and built.dataset == url.dataset
-    same = built is not None and same and url is not None and built.vintage == url.year
-    same = built is not None and same and _clause(built.url, "for") == _clause(url, "for")
-    same = built is not None and same and _clause(built.url, "in") == _clause(url, "in")
+    url, fetched = getattr(record, "url", None), getattr(record, "fetch", None)
+    # Dataset is decided after fetch planning. A failed rebuild leaves a fetched answer in place.
+    same = built is not None and built.ok and record.rows and url is not None
+    same = same and built.table_id == record.table_id and built.vintage == url.year
+    same = same and _clause(built.url, "for") == _clause(url, "for")
+    same = same and _clause(built.url, "in") == _clause(url, "in")
+    if built is not None and not built.ok and getattr(fetched, "ok", False):
+        return
     if same:
-        record.fetch = None  # the next fetch joins onto the rows already stored
+        record.fetch = None
         return
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
@@ -94,28 +97,34 @@ def clear_series(record: Any, built: Any = None) -> None:
 
 
 def join_rows(
-    prior: list[dict[str, str | None]], incoming: list[dict[str, str | None]]
+    prior: list[dict[str, str | None]],
+    incoming: list[dict[str, str | None]],
+    dataset: str = "",
+    selected: set[str] | None = None,
 ) -> list[dict[str, str | None]]:
-    if not prior or not incoming:
-        return list(incoming or prior)
-    # A stored row stays only when this fetch returned that same place and year.
-    merged = {(row.get("GEO_ID"), row.get("year")): dict(row) for row in incoming}
-    for row in prior:
+    # A full capped selection continues; a smaller rebuild replaces estimate columns.
+    ends = lambda row: {k for k in row if "_" in str(k) and str(k).endswith("E")}  # noqa: E731
+    tagged = [{**row, "dataset": str(row.get("dataset") or dataset or "")} for row in incoming]
+    same = [row for row in prior if not dataset or row.get("dataset") in (None, "", dataset)]
+    other = [row for row in prior if dataset and row.get("dataset") not in (None, "", dataset)]
+    chosen = selected if selected is not None else (ends(tagged[0]) if tagged else set())
+    prior_ids = ends(same[0]) if same else set()
+    chunk = bool(chosen) and len(prior_ids) >= MAX_ESTIMATES and chosen.isdisjoint(prior_ids)
+    if not tagged or not same:
+        return [*same, *other] if chunk and not tagged else [*tagged, *other]
+    merged = {(row.get("GEO_ID"), row.get("year")): dict(row) for row in tagged}
+    for row in same:
         key = (row.get("GEO_ID"), row.get("year"))
+        base = row if chunk else {k: v for k, v in row.items() if "_" not in k or k[-1] not in "EM"}
         if key in merged:
-            merged[key] = {**row, **merged[key]}
-    return list(merged.values())
+            merged[key] = {**base, **merged[key]}
+    return [*merged.values(), *other]
 
 
-_SERIES = (
-    "requested_years",
-    "attempted_years",
-    "succeeded_years",
-    "failed_years",
-    "omitted_years",
-    "omission_reasons",
-    "legs",
-)
+_SERIES = (  # noqa: SIM905  year keys, kept to two lines for the file budget
+    "requested_years attempted_years succeeded_years failed_years "
+    "omitted_years omission_reasons legs"
+).split()
 
 
 def compared(record: Any) -> list[GeoSpec]:
@@ -235,6 +244,35 @@ def _tool_content(result: FetchDataResult) -> str:
     return "; ".join(bits)
 
 
+def acs1_eligible(
+    template: CensusURL,
+    published: dict[str, set[int]] | None,
+    http_get: Callable[[CensusURL], tuple[int, Any]],
+) -> bool | None:
+    """Whether this one place has 1-year rows. The probe is NAME and GEO_ID only."""
+    if template.for_is_wildcard():
+        return False
+    years = (published or {}).get("acs1") or set()
+    if not years:
+        return None
+    parts = urlsplit(str(template.with_dataset("acs1").with_year(max(years))))
+    query = [
+        (key, "NAME,GEO_ID" if key == "get" else value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+    ]
+    probe = CensusURL(
+        urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query, safe=":,* "), ""))
+    )
+    try:
+        status, payload = http_get(probe)
+        parsed = _rows_from_payload(payload)
+    except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+    if status == 200:
+        return None if parsed is None else bool(parsed)
+    return False if status in {204, 404} else None
+
+
 class FetchDataTool(BaseTool):
     name: str = "fetch_data"
     description: str = (
@@ -262,27 +300,17 @@ class FetchDataTool(BaseTool):
     def _get(self, live: str) -> tuple[int, Any]:
         return self.http_get(live) if self.http_get is not None else _census_get(live)
 
+    @staticmethod
+    def census(url: CensusURL, key: str) -> tuple[int, Any]:
+        return _census_get(url.with_key(key))
+
     def _published(self) -> dict[str, set[int]] | None:
         pub = self.published
         return None if pub is None else {"acs5": pub("acs5"), "acs1": pub("acs1")}
 
     def _acs1_ok(self, template: CensusURL, published: dict[str, set[int]] | None) -> bool | None:
-        if template.for_is_wildcard():
-            return False
-        years = (published or {}).get("acs1") or set()
-        if not years:
-            return None
-        probe = template.with_dataset("acs1").with_year(max(years))
-        try:
-            status, payload = self._get(probe.with_key(self.census_key()))
-            parsed = _rows_from_payload(payload)
-        except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError):
-            return None
-        if status == 200:
-            return None if parsed is None else bool(parsed)
-        if status in {204, 404}:
-            return False
-        return None
+        key = self.census_key()
+        return acs1_eligible(template, published, lambda url: self._get(url.with_key(key)))
 
     def _fetch_one(
         self, template: CensusURL, year: int, for_spec: str = ""
@@ -353,20 +381,24 @@ class FetchDataTool(BaseTool):
         acs1_ok: bool | None = None
         if series and built.dataset != "acs1":
             acs1_ok = await asyncio.to_thread(self._acs1_ok, built, published)
-        plan = apply_variable_plan(
-            plan_years(
-                dataset=built.dataset or "acs5",
-                years=requested,
-                published=published,
-                acs1_ok=acs1_ok,
-                allow_overlapping_acs5=self.allow_overlapping_acs5,
-                cap=MAX_YEARS,
-            ),
-            built,
-            self.table_facts,
-            requested,
-            published,
-        )
+
+        def planned(dataset: str, eligible: bool | None) -> VintagePlan:
+            return apply_variable_plan(
+                plan_years(
+                    dataset=dataset,
+                    years=requested,
+                    published=published,
+                    acs1_ok=eligible,
+                    allow_overlapping_acs5=self.allow_overlapping_acs5,
+                    cap=MAX_YEARS,
+                ),
+                built,
+                self.table_facts,
+                requested,
+                published,
+            )
+
+        plan = planned(built.dataset or "acs5", acs1_ok)
         sem = asyncio.Semaphore(MAX_IN_FLIGHT)
         specs = list(self.last_geographies() or []) if self.last_geographies else []
         geos: list[GeoSpec | None] = list(specs) if specs else [None]
@@ -399,25 +431,14 @@ class FetchDataTool(BaseTool):
             not leg.ok and leg.status_code in {204, 404} for leg, _rows in gathered
         )
         if unavailable_acs1 and not self.recovery:
-            plan = apply_variable_plan(
-                plan_years(
-                    dataset="acs5",
-                    years=requested,
-                    published=published,
-                    acs1_ok=False,
-                    allow_overlapping_acs5=self.allow_overlapping_acs5,
-                    cap=MAX_YEARS,
-                ),
-                built,
-                self.table_facts,
-                requested,
-                published,
-            )
+            plan = planned("acs5", False)
             gathered = await fanout(plan)
         legs = [item[0] for item in gathered]
         rows = [row for leg, part in gathered if leg.ok for row in part]
-        if self.prior_rows is not None and rows:
-            rows = join_rows(list(self.prior_rows()), rows)
+        if self.prior_rows is not None:
+            ident = built.estimate_table()
+            picked = {f"{ident[0]}_{item}" for item in ident[1]}
+            rows = join_rows(list(self.prior_rows()), rows, plan.dataset, picked)
         ok = any(leg.ok for leg in legs)
         detail = next((leg.detail for leg in legs if not leg.ok), "")
         result = _pack(

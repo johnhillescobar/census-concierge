@@ -51,18 +51,18 @@ replays them as one `places` call. Either way, `geo_status`'s `compare_count` (g
 later entries are ambiguous candidates) reading below the legs attempted warrants a repair.
 `fetch_data` retries when `record.fetch is None or not record.fetch.ok`, not bare `is None`.
 
-If a tool fails twice in a row, `run_ask` catches that and — if `finish_tools`
-went on to recover real rows anyway — replaces the raw `"<tool> failed
-twice"` string with a plain, deterministic sentence built from the record
-(never a second model call). If nothing was recovered, the raw failure stays
-visible rather than being papered over.
+If a tool fails twice in a row, `run_ask` catches that. Two fresh `build_url`
+limit refusals show that refusal's detail even when no rows were recovered.
+When `finish_tools` recovered rows after another double failure, the raw
+`"<tool> failed twice"` string becomes a sentence from the record. When
+nothing was recovered, that raw failure stays visible.
 
 ## Contract
 
 `AskResponse`: `answer` (framing, then the figures code renders), `urls[]` (one key-redacted URL per
 attempted request; never one `build_url` refused: those are `refused_urls[]`, not sent), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
 `attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe`, `table_id`,
-`plan` (`ResultPlan`: selected table, estimate IDs from the built URL, attempted years, requested years,
+`plan` (`ResultPlan`: selected table, estimate IDs from the URL and fetched rows, attempted years, requested years,
 ordered `GeoSpec`s, `allow_overlapping_acs5`), `alternatives[]` (table ID, published title, universe,
 why they differ), `comparisons[]`, `warnings[]`, optional `chart` (`ChartSpec`: `type`, `x`, `y`,
 `series_by`, `title`, `show_moe`; no Vega/SVG/code) and `chart_unavailable` when a model chart failed

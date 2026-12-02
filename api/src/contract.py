@@ -194,7 +194,7 @@ def plan_from_record(record: Any) -> ResultPlan:
     status = getattr(record, "geo_status", None) or {}
     if status.get("compare"):
         geos = geos[: int(status.get("compare_count") or 0)]
-    from src.vintages import plan_fields
+    from src.vintages import held_estimates, plan_fields
 
     years, requested, dataset = plan_fields(record, fetch, built, geos)
     vintages = getattr(record, "vintages", None) or []
@@ -203,7 +203,7 @@ def plan_from_record(record: Any) -> ResultPlan:
     overlap = bool(getattr(record, "allow_overlapping_acs5", False))
     fields = dict(
         table_id=table_id,
-        variables=[f"{table}_{item}" for item in suffixes] if table else [],
+        variables=held_estimates(record, table, suffixes) if table else [],
         dataset=dataset,
         years=years,
         requested_years=requested,
