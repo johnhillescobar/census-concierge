@@ -1,0 +1,689 @@
+CC-159 corrective Gate 1, 2026-12-03. Independent detached worktree.
+Base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+Tested HEAD c2a339edff78a2e4f2056b090ba371b3f842dfeb
+Phase brief passed using the shared Python 3.12 environment. Jira In Progress, AC1-AC12 approved. The incoming pre-merge closure checker flagged all twelve rows stale against 8280bc4. Automatic chunk splitting belongs to CC-82. This artifact records Gate 1 only.
+The workspace api directory leads PYTHONPATH. No external service is used for the product probes. Commands below use the shared python with -B and pytest -p no:cacheprovider --tb=short.
+
+Summary
+The original F1, F2 and F3 probes now return the selected historical estimate, a peak of five logical Census calls, and unchanged rows without a replacement warning. All twelve approved acceptance criteria passed. Fourteen single-case negative pytest invocations killed eleven separate behavioral reversions. Every new parameter case failed against at least one mutation and passed after restoration.
+
+OPEN FINDING G1-1. An unavailable selection requested only for 2018 reports that it is unavailable in 2024. Neither the response nor the editable plan retains the requested year. No data was sent. See the end for an independent reproduction. The passing original F1 case selected an estimate available in 2019. The 2024-only negative controls cannot detect misattribution to the latest year.
+
+Gate 2, live E2E and merge readiness are outside this Gate 1 result.
+
+Import location and interpreter
+3.12.12 (main, Jan 27 2026, 23:45:36) [MSC v.1944 64 bit (AMD64)] C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-findings-gate1\api\src\ask.py
+exit 0
+
+Original CC-159 cold probes. Pass the Python between the PowerShell here-string delimiters from evidence/cc-159/gate2-cold-r3.txt as UTF-8 stdin to python -B -. This is the original comparison/selection/failed-repair reproduction, using its fake transport and synthetic catalog. Cold output at 8280bc4 was peak 9, B01001_001E, and a false replacement warning.
+comparison concurrency: cap= 5 peak= 5 legs= 5
+full historical response: ['B01001_002E'] [2019]
+failed real resolver repair: False rows identical: True before: [] after: []
+exit 0
+
+GOOD new tests, unmodified HEAD
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-findings-gate1
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 9 items
+
+api\tests\test_ask_loop.py ........                                      [ 88%]
+api\tests\test_fetch_years.py .                                          [100%]
+
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 9 passed, 1 warning in 4.13s =========================
+exit 0
+
+GOOD AC1-AC6 and AC8-AC12. Each manifest pytest selector plus the six scenarios from the merged-head independent replay. These are the ticket's behavioral reimplementations of the original CC-118 probes (the original r3/r4 scratch scripts were unavailable at preflight).
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-findings-gate1
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 22 items
+
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args0] PASSED [  4%]
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args1] PASSED [  9%]
+api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage PASSED [ 13%]
+api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair PASSED [ 18%]
+api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url PASSED [ 22%]
+api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented PASSED [ 27%]
+api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice PASSED [ 31%]
+api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered PASSED [ 36%]
+api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal PASSED [ 40%]
+api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send PASSED [ 45%]
+api/tests/test_ask_one.py::test_the_summary_prints_refused_urls PASSED   [ 50%]
+api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url PASSED [ 54%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted] PASSED [ 59%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null] PASSED [ 63%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty] PASSED [ 68%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction] PASSED [ 72%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery] PASSED [ 77%]
+api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years PASSED [ 81%]
+api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place PASSED [ 86%]
+api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for PASSED [ 90%]
+api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared PASSED [ 95%]
+api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together PASSED [100%]
+
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 22 passed, 1 warning in 2.19s ========================
+exit 0
+
+GOOD AC7 and AC12. Corrective budget diff and owner-approved original PR base.
+git diff --exit-code a87c42454f5b1d600002ef58199c04ecb7bc4cde HEAD -- budgets.toml
+
+exit 0
+python scripts/check_invariants.py --base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+exit 0
+git diff --exit-code 1b41e5679ba1f44293e6eda3e81932d70debf3fb HEAD -- budgets.toml
+
+exit 0
+python scripts/check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 55, delta -5)
+
+All invariants held.
+exit 0
+python scripts/check_budgets.py --structural-only
+BUDGETS
+
+  ok    api src LOC               5248 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+exit 0
+
+BAD F1a validate only the default vintage for an explicit build series
+api\src\tools.py
+[vintage] if vintage is not None else sorted(set(years or []), reverse=True) -> [vintage] if vintage is not None else []
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years0] _____
+api\tests\test_ask_loop.py:2165: in test_historical_selection_survives_build_and_recovery
+    assert result.plan.requested_years == years
+E   assert [] == [2019]
+E
+E     Right contains one more item: 2019
+E     Use -v to get more diff
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0]
+1 failed, 1 warning in 2.01s
+exit 1
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years1]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years1] _____
+api\tests\test_ask_loop.py:2165: in test_historical_selection_survives_build_and_recovery
+    assert result.plan.requested_years == years
+E   assert [] == [2019, 2024]
+E
+E     Right contains 2 more items, first extra item: 2019
+E     Use -v to get more diff
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years1]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years1]
+1 failed, 1 warning in 1.68s
+exit 1
+Restored original bytes.
+
+BAD F1b withhold frame years from build metadata lookup
+api\src\ask.py
+args.setdefault("years", record.frame_years) -> pass
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years3]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years3] _____
+api\tests\test_ask_loop.py:2165: in test_historical_selection_survives_build_and_recovery
+    assert result.plan.requested_years == years
+E   assert [] == [2019]
+E
+E     Right contains one more item: 2019
+E     Use -v to get more diff
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years3]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years3]
+1 failed, 1 warning in 1.53s
+exit 1
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years4]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years4] _____
+api\tests\test_ask_loop.py:2165: in test_historical_selection_survives_build_and_recovery
+    assert result.plan.requested_years == years
+E   assert [] == [2019, 2024]
+E
+E     Right contains 2 more items, first extra item: 2019
+E     Use -v to get more diff
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years4]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years4]
+1 failed, 1 warning in 1.64s
+exit 1
+Restored original bytes.
+
+BAD F1c pin the latest requested year as the single override template
+api\src\contract.py
+out.pop("vintage", None)
+            out["years"] = years -> out["vintage"] = max(years)
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years6]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[plan-years6] ______
+api\tests\test_ask_loop.py:2165: in test_historical_selection_survives_build_and_recovery
+    assert result.plan.requested_years == years
+E   assert [] == [2019, 2024]
+E
+E     Right contains 2 more items, first extra item: 2019
+E     Use -v to get more diff
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years6]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years6]
+1 failed, 1 warning in 1.85s
+exit 1
+Restored original bytes.
+
+BAD F1d recover using only the table, dropping the explicitly failed variables
+api\src\finish.py
+args = selection._retry_args.copy() -> args = {"table_id": table}
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years2] _____
+api\tests\test_ask_loop.py:2162: in test_historical_selection_survives_build_and_recovery
+    assert not sent and not result.rows
+E   AssertionError: assert (not ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=[redacted]'])
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+1 failed, 1 warning in 2.02s
+exit 1
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years5] _____
+api\tests\test_ask_loop.py:2162: in test_historical_selection_survives_build_and_recovery
+    assert not sent and not result.rows
+E   AssertionError: assert (not ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=[redacted]'])
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+1 failed, 1 warning in 1.95s
+exit 1
+Restored original bytes.
+
+BAD F1e suppress the structured diagnostic in the displayed answer
+api\src\finish.py
+return str(selection.detail) -> return answer
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years2] _____
+api\tests\test_ask_loop.py:2163: in test_historical_selection_survives_build_and_recovery
+    assert "B01001_002E" in result.answer and "2024" in result.answer
+E   AssertionError: assert ('B01001_002E' in 'Done')
+E    +  where 'Done' = AskResponse(answer='Done', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], failed_years=[], omitt...unty': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False, refused_urls=[]).answer
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+1 failed, 1 warning in 1.80s
+exit 1
+Restored original bytes.
+
+BAD F1f send trusted diagnostic figures through the model-prose check
+api\src\figures.py
+if not rows and failed and prose == failed.detail: -> if False:
+pytest api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years2] _____
+api\tests\test_ask_loop.py:2163: in test_historical_selection_survives_build_and_recovery
+    assert "B01001_002E" in result.answer and "2024" in result.answer
+E   AssertionError: assert ('B01001_002E' in 'No figures were fetched for this request; see the warnings and the URL.')
+E    +  where 'No figures were fetched for this request; see the warnings and the URL.' = AskResponse(answer='No figures were fetched for this request; see the warnings and the URL.', urls=[], requested_years...unty': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False, refused_urls=[]).answer
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+1 failed, 1 warning in 1.63s
+exit 1
+Restored original bytes.
+
+BAD F2 remove the shared request permits from the HTTP transport
+api\src\fetch.py
+with self._slots:
+            return (self.http_get or _census_get)(url.with_key(self.census_key())) -> return (self.http_get or _census_get)(url.with_key(self.census_key()))
+pytest api/tests/test_fetch_years.py::test_probe_and_data_requests_share_the_comparison_concurrency_limit
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_probe_and_data_requests_share_the_comparison_concurrency_limit _____
+api\tests\test_fetch_years.py:260: in test_probe_and_data_requests_share_the_comparison_concurrency_limit
+    assert not stalled and peak == MAX_IN_FLIGHT
+E   assert (not [] and 6 == 5)
+============================== warnings summary ===============================
+api/tests/test_fetch_years.py::test_probe_and_data_requests_share_the_comparison_concurrency_limit
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_fetch_years.py::test_probe_and_data_requests_share_the_comparison_concurrency_limit
+1 failed, 1 warning in 0.68s
+exit 1
+Restored original bytes.
+
+BAD F3a mutate the snapshotted set on tentative geography change
+api\src\fetch.py
+record.replaced = record.replaced | record.previous_fetch._selection -> record.replaced.update(record.previous_fetch._selection)
+pytest api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk __
+api\tests\test_ask_loop.py:2192: in test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+    assert all(w.code != "selection_replaced" for w in result.warnings)
+E   assert False
+E    +  where False = all(<generator object test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk.<locals>.<genexpr> at 0x000001D5950CDE50>)
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+1 failed, 1 warning in 1.89s
+exit 1
+Restored original bytes.
+
+BAD F3b drop the previous fetch from the rollback snapshot
+api\src\finish.py
+    "previous_fetch",
+ ->
+pytest api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk __
+api\tests\test_ask_loop.py:2196: in test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+    assert set(resumed.plan.variables) == {f"B01001_{i:03d}E" for i in range(1, 31)}
+E   AssertionError: assert {'B01001_025E...'B01001_030E'} == {'B01001_001E...01_006E', ...}
+E
+E     Extra items in the right set:
+E     'B01001_018E'
+E     'B01001_007E'
+E     'B01001_024E'
+E     'B01001_004E'
+E     'B01001_019E'...
+E
+E     ...Full output truncated (20 lines hidden), use '-vv' to show
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+1 failed, 1 warning in 1.74s
+exit 1
+Restored original bytes.
+
+BAD F3c drop the pending refusal from the rollback snapshot
+api\src\finish.py
+    "pending_refusal",
+ ->
+pytest api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk __
+api\tests\test_ask_loop.py:2196: in test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+    assert set(resumed.plan.variables) == {f"B01001_{i:03d}E" for i in range(1, 31)}
+E   AssertionError: assert {'B01001_025E...'B01001_030E'} == {'B01001_001E...01_006E', ...}
+E
+E     Extra items in the right set:
+E     'B01001_018E'
+E     'B01001_019E'
+E     'B01001_006E'
+E     'B01001_022E'
+E     'B01001_011E'...
+E
+E     ...Full output truncated (20 lines hidden), use '-vv' to show
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+1 failed, 1 warning in 1.59s
+exit 1
+Restored original bytes.
+
+BAD F3d drop the replaced-selection set from the rollback snapshot
+api\src\finish.py
+    "replaced",
+ ->
+pytest api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk __
+api\tests\test_ask_loop.py:2192: in test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+    assert all(w.code != "selection_replaced" for w in result.warnings)
+E   assert False
+E    +  where False = all(<generator object test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk.<locals>.<genexpr> at 0x00000270BFAD2740>)
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+1 failed, 1 warning in 1.73s
+exit 1
+Restored original bytes.
+
+GOOD restored HEAD, all corrective cases
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-findings-gate1
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 9 items
+
+api\tests\test_ask_loop.py ........                                      [ 88%]
+api\tests\test_fetch_years.py .                                          [100%]
+
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 9 passed, 1 warning in 1.85s =========================
+exit 0
+
+exit 0
+
+GOOD affected module suite and prior acceptance replay modules
+pytest -m 'not integration' test_ask_loop, test_ask_tools, test_finish, test_plan_override, test_ask_responses, test_execution_isolation, test_fetch_years, test_vintages, test_ask_one, test_guards, test_process
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+........................................................................ [ 33%]
+.................................................EE.......E............. [ 44%]
+........................................................................ [ 56%]
+......xxxx......x....................................................... [ 67%]
+........................................................................ [ 78%]
+........................................................................ [ 89%]
+..EEEE............................................................       [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_removing_county_row_from_fixture_fails_before_listing _
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: in setup
+    return super().setup()
+           ^^^^^^^^^^^^^^^
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_zcta_row_in_geography_json_authorizes_acs5_not_acs1 __
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:558: in setup
+    return super().setup()
+           ^^^^^^^^^^^^^^^
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+__________ ERROR at setup of test_geo_entries_keeps_every_county_row __________
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names _
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_________ ERROR at setup of test_ci_fails_when_the_closure_check_does _________
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source] _
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask] _
+..\..\.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+ERROR api/tests/test_ask_tools.py::test_removing_county_row_from_fixture_fails_before_listing
+ERROR api/tests/test_ask_tools.py::test_zcta_row_in_geography_json_authorizes_acs5_not_acs1
+ERROR api/tests/test_ask_tools.py::test_geo_entries_keeps_every_county_row - ...
+ERROR api/tests/test_process.py::test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names
+ERROR api/tests/test_process.py::test_ci_fails_when_the_closure_check_does - ...
+ERROR api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source]
+ERROR api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask]
+630 passed, 1 deselected, 5 xfailed, 1 warning, 7 errors in 15.43s
+exit 1
+
+GOOD affected module suite and prior acceptance replay modules
+pytest -m 'not integration' test_ask_loop, test_ask_tools, test_finish, test_plan_override, test_ask_responses, test_execution_isolation, test_fetch_years, test_vintages, test_ask_one, test_guards, test_process
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+........................................................................ [ 33%]
+........................................................................ [ 44%]
+........................................................................ [ 56%]
+......xxxx......x....................................................... [ 67%]
+........................................................................ [ 78%]
+........................................................................ [ 89%]
+..................................................................       [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+637 passed, 1 deselected, 5 xfailed, 1 warning in 37.23s
+exit 0
+
+GOOD AC1 frontend plan resubmission and editing. A sandboxed first invocation failed to start the local esbuild process. After granting process access the same invocation reported:
+> test
+> vitest run --run src/PlanStrip.test.tsx src/App.plan.test.tsx
+
+
+ RUN  v3.2.7 C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-159-findings-gate1/web
+
+ ✓ src/PlanStrip.test.tsx (8 tests) 690ms
+ ✓ src/App.plan.test.tsx (10 tests) 1842ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  413ms
+
+ Test Files  2 passed (2)
+      Tests  18 passed (18)
+   Start at  12:14:54
+   Duration  7.73s (transform 296ms, setup 1.29s, collect 838ms, tests 2.53s, environment 4.16s, prepare 463ms)
+exit 0
+
+Matrix applicability: the broader suite covers member-family identity and member/parent labels. Neither the correction nor the original cold failure changes embedding documents, ranking weights, tuning data, or the predicted retrieval metric. No retrieval metric was inferred from deterministic tests.
+
+G1-1 independent boundary probe: request a non-latest vintage where the selected estimate is absent from both the requested and latest catalogs. This isolates the fallback diagnostic from successful historical selection. Expected: identify 2018 as requested and report no substitute. Observed output:
+2018 request: variables not in acs5 2024: ['B01001_002E'] plan requested [] requested [] attempted [] data requests 0
+Traceback (most recent call last):
+  File "<stdin>", line 28, in <module>
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\asyncio\base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "<stdin>", line 27, in probe
+AssertionError: ['diagnostic must name requested 2018 instead of unrelated latest 2024', 'response and plan must keep requested [2018]']
+exit 1
+
+Reproduction from the checkout. The fake Census key printed by pytest in two BAD cases above was redacted.
+@'
+import asyncio, json, sys
+from unittest.mock import AsyncMock, patch
+sys.path[:0] = ["api","api/tests"]
+import test_ask_loop as t
+from src import fetch
+from src.ask import ExecutionRecord, run_ask
+async def probe():
+    rec=ExecutionRecord()
+    sent=[]
+    tools=t._limit_tools(rec,sent)
+    def facts(d,y,table):
+        return {"variables":["001E","002E"] if y==2019 else ["001E"],"universe":"Population"}
+    tools["build_url"].table_facts=tools["fetch_data"].table_facts=facts
+    build=t._build_span("b",2,2)
+    build["tool_calls"][0]["args"]["years"]=[2018]
+    turns=[build,{"content":"Done"}]
+    async def model(msgs,schemas):
+        return turns.pop(0) if schemas else {"content":json.dumps({"years":[2018]})}
+    out=await run_ask("Historical measure",record=rec,tools=tools,complete=model)
+    print("2018 request:",out.answer, "plan requested",out.plan.requested_years,"requested",out.requested_years,"attempted",out.attempted_years, "data requests",len(sent))
+    assert len(sent)==0 and out.rows==[]
+    failures=[]
+    if "2018" not in out.answer or "2024" in out.answer:
+        failures.append("diagnostic must name requested 2018 instead of unrelated latest 2024")
+    if out.plan.requested_years != [2018] or out.requested_years != [2018]:
+        failures.append("response and plan must keep requested [2018]")
+    assert not failures, failures
+with patch.object(fetch.figures,"labels_for",new=AsyncMock(return_value={})): asyncio.run(probe())
+'@ | & ../../.venv/Scripts/python.exe -B -
+
+Verified SHA-256 of prior row evidence on this checkout. Historical mutation records are retained for pre-existing tests. Every added corrective test is covered above.
+gate1-r3.txt 84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b
+gate1-r4.txt 4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503
+closure-verification.txt a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7
