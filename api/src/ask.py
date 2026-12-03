@@ -72,6 +72,7 @@ class ExecutionRecord:
     unmet_levels: set[str] = field(default_factory=set)
     previous_fetch: FetchDataResult | None = None
     replaced: set[str] = field(default_factory=set)
+    frame_years: list[int] | None = None
     build_years: list[int] = field(default_factory=list)
     fetch: FetchDataResult | None = None
     allow_overlapping_acs5: bool = False
@@ -82,6 +83,7 @@ class ExecutionRecord:
     retained_urls: list[str] = field(default_factory=list)
     # Every build_url over the Census get limit, append-only: shown, never fetched or cleared.
     refusals: list[Refusal] = field(default_factory=list)
+    pending_refusal: Refusal | None = None
     refusal_mark: int = 0
     retained_legs: list[RequestLeg] = field(default_factory=list)
     # Single-place resolve_geography queries, most recent last. finish_tools
@@ -91,11 +93,6 @@ class ExecutionRecord:
     geo_queries: list[str] = field(default_factory=list)
     # The question asks which table holds something: no geography is wanted, so none is flagged.
     tables_only: bool = False
-
-
-def _artifact_ok(artifact: Any) -> bool:
-    ok = artifact.get("ok") if isinstance(artifact, dict) else getattr(artifact, "ok", None)
-    return ok is not False
 
 
 def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, Any]) -> None:
@@ -126,7 +123,8 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         elif query and record.geographies and record.geo_status["legal"]:
             record.geo_queries = track_geo_query(record.geo_queries, query)
     elif name == "build_url" and isinstance(artifact, BuildUrlResult):
-        if refused := Refusal.of(artifact, fetch.compared(record), record.geographies, record):
+        if refused := Refusal.of(artifact, record):
+            record.pending_refusal = refused
             record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
             return
         record.refusal_mark = len(record.refusals)
@@ -134,7 +132,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
             record.built_table, record.built_pool = artifact.table_id, []
         fetch.clear_series(record, artifact)
         if artifact.ok:
-            record.build_years = artifact.years
+            record.build_years = artifact.years or ([artifact.vintage] if "years" in args else [])
             record.vintages.append((artifact.dataset, artifact.vintage))
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
@@ -146,11 +144,8 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
 
 
 def _allowed(record: ExecutionRecord) -> set[str]:
-    ids = {str(hit["table_id"]) for hit in record.pool}
-    ids.update(str(m) for hit in record.pool for m in hit.get("members") or [])
-    ids.add(getattr(record.override, "table_id", "") or "")
-    ids.discard("")
-    return ids
+    ids = {str(t) for hit in record.pool for t in (hit["table_id"], *(hit.get("members") or []))}
+    return (ids | {getattr(record.override, "table_id", "") or ""}) - {""}
 
 
 # A-I race/ethnicity iteration, optional Puerto Rico suffix. Not a PR-only table.
@@ -254,19 +249,18 @@ def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
         alternatives=alternatives,
         comparisons=compared,
         warnings=warnings,
-        refused_urls=list(dict.fromkeys(url for item in record.refusals for url in item.urls)),
+        refused_urls=list(dict.fromkeys(u for r in record.refusals for u in r.display_urls)),
     )
 
 
 async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord) -> str:
-    name = tool.name
-    started = time.perf_counter()
+    name, started = tool.name, time.perf_counter()
     try:
         if (provided := call.get("args", {})) is None:
             raise ValueError("Tool arguments must be a JSON object.")
         args = pin_tool_args(name, provided, record.override, record.question)
-        if name == "fetch_data" and record.refusals and record.refusals[-1].continues(record):
-            args.setdefault("append", True)
+        if name == "fetch_data" and args.get("append") is None and record.pending_refusal:
+            args["append"] = True if record.pending_refusal.continues(record) else None
         if name == "resolve_geography" and record.override and record.override.geographies:
             content, ok = "override geography", True
         else:
@@ -274,9 +268,14 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
                 {"type": "tool_call", "name": name, "args": args, "id": call.get("id") or name}
             )
             content = str(getattr(message, "content", message))
-            artifact = getattr(message, "artifact", None)
-            ok = _artifact_ok(artifact)
-            await asyncio.to_thread(_absorb, record, name, artifact, args)
+            result = getattr(message, "artifact", None)
+            if isinstance(result, BuildUrlResult) and not result.years and "years" not in args:
+                result.years = record.frame_years or []
+                if record.frame_years is None:
+                    content += "; specify end years on your next call (years=[] for latest)"
+            state = result.get("ok") if isinstance(result, dict) else getattr(result, "ok", None)
+            ok = state is not False
+            await asyncio.to_thread(_absorb, record, name, result, args)
             note_intent(record, name, call)
     except Exception as exc:  # noqa: BLE001 - contained tool failure goes back to the model
         content = f"{name} failed: {redact_text(str(exc))}"
@@ -357,9 +356,8 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
     def is_published(dataset: str, table_id: str) -> bool:
         return facts(dataset, latest(dataset), table_id) is not None
 
-    record.table_facts = facts
+    record.table_facts, record.census_get = facts, lambda url: FetchDataTool.census(url, key)
     record.published_vintages = lambda d: {int(year) for year in matrix["datasets"].get(d, {})}
-    record.census_get = lambda url: FetchDataTool.census(url, key)
     return {
         "search_tables": SearchTablesTool(
             search=index.search, describe=describe, published=is_published
@@ -418,7 +416,7 @@ async def run_ask(
     answer = ""
     calls_used = 0
     given = bool(record.override and record.override.geographies)  # a plan that names the places
-    async with split_beside(question, complete, not given) as split:
+    async with split_beside(question, complete, not given, acs5) as split:
         try:
             for turn_no in range(MAX_TURNS):
                 turn = await complete(messages, openai_tools)

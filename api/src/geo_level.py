@@ -115,7 +115,7 @@ def geography_level_mismatch(record: Any) -> AskWarning | None:
     urls = urls or ([str(record.url)] if getattr(record, "url", None) else [])
     if not urls:  # a limit refusal is not fetched and is not record.url
         refused = getattr(record, "refusals", None) or []
-        urls = [item for refusal in refused for item in refusal.urls]
+        urls = [item for refusal in refused for item in refusal.display_urls]
     fetched = {CensusURL(url).for_level() for url in urls} - {""}
     wrong = sorted(fetched - allowed)
     wanted = {level for level in asked if level} | unmet

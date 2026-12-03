@@ -49,24 +49,12 @@ export function draftFromPlan(result: AskResponse): PlanDraft {
 }
 
 export function geographyChoices(result: AskResponse): GeoSpec[] {
-  const seen = new Set<string>();
-  const out: GeoSpec[] = [];
-  const add = (geo: GeoSpec | undefined) => {
-    if (!geo?.geoid || seen.has(geo.geoid)) {
-      return;
-    }
-    seen.add(geo.geoid);
-    out.push(geo);
-  };
-  for (const geo of result.plan.geographies ?? []) {
-    add(geo);
+  const choices = [...(result.plan.geographies ?? []), ...result.warnings.flatMap(w => w.candidates ?? [])];
+  const unique = new Map<string, GeoSpec>();
+  for (const geo of choices) {
+    if (geo.geoid && !unique.has(geo.geoid)) unique.set(geo.geoid, geo);
   }
-  for (const warning of result.warnings) {
-    for (const geo of warning.candidates ?? []) {
-      add(geo);
-    }
-  }
-  return out;
+  return [...unique.values()];
 }
 
 export function omittedYears(result: AskResponse): number[] {

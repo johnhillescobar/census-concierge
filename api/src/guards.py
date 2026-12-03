@@ -433,14 +433,38 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
         warning = guard(record)
         if warning is not None:
             warnings.append(warning)
-    if dropped := getattr(record, "replaced", None):
+    if getattr(record, "fetch", None) and (dropped := getattr(record, "replaced", None)):
         warnings.append(
             AskWarning(
                 code="selection_replaced",
                 detail="Later fetch replaced earlier estimates: " + ", ".join(sorted(dropped)),
             )
         )
-    told = dict.fromkeys(r.detail for r in getattr(record, "refusals", []))
+    artifact = getattr(record, "fetch", None)
+    if (
+        artifact
+        and getattr(artifact, "_defaulted", False)
+        and getattr(record, "frame_years", None) is None
+    ):
+        detail = f"Vintage unconfirmed. The URL defaults to {artifact.requested_years[0]}."
+        warnings.append(AskWarning(code="vintage_unverified", detail=detail))
+    if artifact is not None and getattr(artifact, "_append", False):
+        expected = artifact._selection
+        for (year, geo), rows in artifact._chunks.items():
+            missing = sorted({v for v in expected if not rows or any(v not in row for row in rows)})
+            if missing:
+                detail = f"{year}, {geo}: the fetched chunks lack estimates {', '.join(missing)}."
+                warnings.append(AskWarning(code="selection_incomplete", detail=detail))
+    refusals = getattr(record, "refusals", [])
+    for refusal in refusals:
+        for reason in dict.fromkeys(reason for _, reason in refusal.omissions):
+            years = ", ".join(str(y) for y, why in refusal.omissions if why == reason)
+            detail = f"Refused {refusal.table_id}: omitted {years} ({reason})."
+            if not refusal.urls:
+                detail += f" No fetch leg was planned. Displayed as built for {refusal.url.year}."
+            code = "refusal_years_omitted" if reason == "overlapping_vintage" else reason
+            warnings.append(AskWarning(code=code, detail=detail))
+    told = dict.fromkeys(r.detail for r in refusals)
     if told:  # one warning per answer: counts only; the URLs are `refused_urls`, never `urls`
         warnings.append(AskWarning(code="variable_limit_exceeded", detail=" | ".join(told)))
     return warnings

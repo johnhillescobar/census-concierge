@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
@@ -84,13 +84,16 @@ class ResolveGeographyInput(ToolInput):
     )
 
 
+EndYear = Annotated[int, Field(ge=1000, le=9999)]
+
+
 class BuildUrlInput(ToolInput):
     table_id: str = Field(description="ACS table ID from search_tables or a family member.")
     variables: list[str] = Field(
         default_factory=list,
         description="Estimate variable IDs (E). Empty means the table total (001E).",
     )
-    years: list[int] = Field(
+    years: list[EndYear] = Field(
         default_factory=list,
         description="All ACS vintage end years the user requests for a series.",
     )
@@ -134,69 +137,62 @@ class Refusal:
     universe: str = ""
     dataset: str = ""
     requested_years: tuple[int, ...] = ()
+    omissions: tuple[tuple[int, str], ...] = ()
     variables: frozenset[str] = frozenset()
     limit: int = GET_LIMIT
     maximum: int = MAX_ESTIMATES
 
     @classmethod
-    def of(
-        cls,
-        built: BuildUrlResult,
-        places: list[GeoSpec],
-        geos: list[GeoSpec],
-        record: Any = None,
-    ) -> Refusal | None:
-        """None within the limit. URLs are what fetch_data would send, per year and place."""
+    def of(cls, built: BuildUrlResult, record: Any) -> Refusal | None:
+        """Plan each unsent leg. Keep the as-built URL separately if every year is omitted."""
         if built.get_count <= GET_LIMIT:
             return None
         url = CensusURL(built.url)
         from src.contract import override_years
-        from src.fetch import acs1_eligible
+        from src.fetch import acs1_eligible, compared
         from src.vintages import fetch_plan, is_series
 
-        requested = override_years(getattr(record, "override", None)) or built.years
-        getter = getattr(record, "published_vintages", None)
+        places = compared(record)
+        requested = override_years(record.override) or built.years
+        getter = record.published_vintages
         published = {d: getter(d) for d in ("acs5", "acs1")} if getter else None
-        overlap = getattr(record, "allow_overlapping_acs5", False)
-        probe = getattr(record, "census_get", None)
+        overlap = record.allow_overlapping_acs5
+        probe = record.census_get
         asked = list(requested or [built.vintage])
         eligible = None
         if probe and not overlap and url.dataset != "acs1" and is_series(asked, published):
             eligible = acs1_eligible(url, published, probe, places)
-        plan = fetch_plan(
-            url,
-            url.dataset,
-            asked,
-            published,
-            eligible,
-            overlap,
-            getattr(record, "table_facts", None),
-        )
+        plan = fetch_plan(url, url.dataset, asked, published, eligible, overlap, record.table_facts)
         bases = [url.with_dataset(plan.dataset).with_year(year) for year in plan.attempted]
         shown = [
             str(base.with_geography(spec.for_spec, spec.in_spec))
             for base in bases
             for spec in places
         ] or [str(base) for base in bases]
-        named = tuple(places or geos), built.table_id, built.universe
+        named = tuple(places or record.geographies), built.table_id, built.universe
         return cls(
             built.estimates,
             built.get_count,
             url,
-            tuple(shown or [str(url)]),
+            tuple(shown),
             *named,
             dataset=plan.dataset if shown else url.dataset,
             requested_years=tuple(requested),
-            variables=frozenset(built.variables),
+            omissions=tuple(zip(plan.omitted, plan.reasons, strict=True)),
+            variables=frozenset(v for v in built.variables if v.endswith("E")),
         )
 
+    @property
+    def display_urls(self) -> tuple[str, ...]:
+        return self.urls or (str(self.url),)
+
     def continues(self, record: Any) -> bool:
-        if record.url is None or not record.rows:
+        if record.url is None or not record.previous_fetch:
             return False
         table, suffixes = record.url.estimate_table()
         asked = {f"{table}_{suffix}" for suffix in suffixes}
-        held = {key for row in record.rows for key in row if "_" in key and key.endswith("E")}
-        return bool(held and asked - held and (asked | held) <= self.variables)
+        held = record.previous_fetch._selection
+        return bool(held and asked - held and (asked | held) == self.variables)
 
     @property
     def detail(self) -> str:

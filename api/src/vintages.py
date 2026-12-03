@@ -15,10 +15,6 @@ REASON_MAX = "max_years"
 REASON_NO_URL = "no_url"
 REASON_UNPUBLISHED = "unpublished_vintage"
 _ACS1 = re.compile(r"\b(?:1-year|acs1)\b", re.IGNORECASE)
-_SINCE_WORD = re.compile(r"\bsince\s+(?:19|20)\d{2}\b", re.IGNORECASE)
-_SINCE = re.compile(r"\b(?:since|from|through)\s+((?:19|20)\d{2})\b", re.IGNORECASE)
-_IN_YEAR = re.compile(r"\b(?:in|for)(?:\s+the\s+year)?\s+((?:19|20)\d{2})\b", re.IGNORECASE)
-_SPAN = re.compile(r"\b((?:19|20)\d{2})\s*[-–]\s*((?:19|20)\d{2})\b")
 _YEAR_SPAN = re.compile(
     r"\b(?:from|between)\s+((?:19|20)\d{2})\s+(?:to|and|through)\s+((?:19|20)\d{2})\b|"
     r"\b((?:19|20)\d{2})\s+(?:to|through)\s+((?:19|20)\d{2})\b",
@@ -55,21 +51,6 @@ def year_span(question: str) -> list[int]:
     return years
 
 
-def question_years(question: str) -> list[int]:
-    years = [int(part) for pair in _SPAN.findall(question) for part in pair]
-    years.extend(year_span(question))
-    years.extend(int(match.group(1)) for match in _SINCE.finditer(question))
-    years.extend(int(match.group(1)) for match in _IN_YEAR.finditer(question))
-    return list(dict.fromkeys(years))
-
-
-def requested_years(question: str, latest: int) -> list[int]:
-    years = question_years(question)
-    if _SINCE_WORD.search(question) and years:
-        return list(range(min(years), latest + 1))
-    return years
-
-
 def plan_fields(
     record: Any,
     fetch: Any,
@@ -97,9 +78,7 @@ def held_estimates(record: Any, table: str, suffixes: list[str]) -> list[str]:
         found.extend(
             key for key in row if key.startswith(prefix) and key.endswith("E") and key not in found
         )
-    from src.tools import MAX_ESTIMATES
-
-    return found if len(found) <= MAX_ESTIMATES else []
+    return found
 
 
 def fetch_plan(
@@ -263,17 +242,11 @@ def _drop_unpublished(
     known = None if published is None else published.get(dataset)
     if known is None:
         return list(years), [], []
-    attempted: list[int] = []
-    omitted: list[int] = []
-    reasons: list[str] = []
-    for year in years:
-        if year in known:
-            attempted.append(year)
-            continue
-        omitted.append(year)
-        gap = dataset == "acs1" and year == 2020
-        reasons.append(REASON_GAP_2020 if gap else REASON_UNPUBLISHED)
-    return attempted, omitted, reasons
+    omitted = [year for year in years if year not in known]
+    reasons = [
+        REASON_GAP_2020 if dataset == "acs1" and y == 2020 else REASON_UNPUBLISHED for y in omitted
+    ]
+    return [year for year in years if year in known], omitted, reasons
 
 
 def plan_years(
@@ -319,16 +292,10 @@ def plan_years(
     kept = plan.attempted[:cap]
     kept_set = set(kept)
     reason_map = dict(zip(plan.omitted, plan.reasons, strict=True))
-    extra_set = set(plan.attempted[cap:])
-    capped: list[int] = []
-    capped_reasons: list[str] = []
-    for year in list(dict.fromkeys([*years, *plan.omitted, *plan.attempted])):
-        if year in kept_set:
-            continue
-        if year not in extra_set and year not in reason_map:
-            continue
-        capped.append(year)
-        capped_reasons.append(reason_map.get(year, REASON_MAX))
+    dropped = set(plan.attempted[cap:]) | reason_map.keys()
+    ordered = dict.fromkeys([*years, *plan.omitted, *plan.attempted])
+    capped = [year for year in ordered if year in dropped and year not in kept_set]
+    capped_reasons = [reason_map.get(year, REASON_MAX) for year in capped]
     return VintagePlan(
         dataset=plan.dataset,
         attempted=kept,

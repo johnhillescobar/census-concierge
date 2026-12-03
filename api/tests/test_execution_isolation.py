@@ -43,6 +43,7 @@ FRAME = {
     "numbered": [],
     "asks_for": "data",
     "pointing": [],
+    "years": [],
 }
 
 NEUTRAL = [
@@ -120,13 +121,10 @@ SCANNED = [
     pytest.param(
         "population of Harris County, Texas in 1-year ACS", marks=finding(CC129), id="a dataset"
     ),
-    pytest.param("population of Harris County, Texas in 2022", marks=finding(CC129), id="a year"),
-    pytest.param(
-        "population of Harris County, Texas since 2018", marks=finding(CC129), id="an open range"
-    ),
+    pytest.param("population of Harris County, Texas in 2022", id="a year"),
+    pytest.param("population of Harris County, Texas since 2018", id="an open range"),
     pytest.param(
         "population of Harris County, Texas every year from 2018",
-        marks=finding(CC129),
         id="a year span",
     ),
 ]

@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from ask_fixtures import DANE, ENTRIES, _describe, _geo_tool, _harris, _search, _tools
-from src.ask import ExecutionRecord, assemble, dispatch, run_ask
+from src.ask import ExecutionRecord, assemble, default_tools, dispatch, run_ask
 from src.census_url import CensusURL
 from src.contract import AskResponse, GeoSpec, ResultPlan
 from src.fetch import FetchDataTool, clear_series, compared
 from src.finish import finish_tools
 from src.retrieval.metadata import GeoLevel
 from src.tools import BuildUrlTool, SearchTablesTool
-from src.vintages import requested_years
 from test_ask_route import CONTRACT_FIELDS
 
 
@@ -133,7 +134,8 @@ async def test_in_year_uses_that_vintage_not_latest() -> None:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        _ = messages, openai_tools
+        if not openai_tools:
+            return {"content": '{"years":[2022]}'}
         return queue.pop(0)
 
     response = await run_ask(
@@ -176,13 +178,14 @@ async def test_computer_share_finishes_when_the_model_stops() -> None:
         ),
         published=lambda dataset: published[dataset],
         table_facts=facts,
-        question_years=lambda: requested_years(record.question, 2024),
+        question_years=lambda: record.build_years,
     )
 
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        del messages, openai_tools
+        if not openai_tools:
+            return {"content": json.dumps({"years": list(range(2013, 2025))})}
         return {"content": "stopped", "tool_calls": []}
 
     response = await run_ask(
@@ -295,15 +298,9 @@ async def test_block_group_state_listing_finishes_with_a_url() -> None:
     ]
     tools["resolve_geography"] = _geo_tool(table=entries)
 
-    async def complete(
-        messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
-    ) -> dict[str, Any]:
-        del messages, openai_tools
-        return {"content": "stopped", "tool_calls": []}
-
     response = await run_ask(
         "Median household income for every block group in Wyoming",
-        complete=complete,
+        complete=_stopped(),
         tools=tools,
         record=record,
     )
@@ -341,7 +338,8 @@ def _stopped() -> Any:
     async def complete(
         messages: list[dict[str, Any]], openai_tools: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        del messages, openai_tools
+        if not openai_tools:
+            return {"content": '{"years": []}'}
         return {"content": "stopped", "tool_calls": []}
 
     return complete
@@ -692,7 +690,7 @@ async def test_successful_rebuild_drops_previous_rows() -> None:
 
 
 async def test_ambiguous_geography_builds_the_selected_url() -> None:
-    record = ExecutionRecord(question="Population of Cook County")
+    record = ExecutionRecord(question="Population of Cook County", frame_years=[])
     tools = _tools(record)
     await dispatch(tools["search_tables"], {"id": "1", "args": {"question": "population"}}, record)
     await dispatch(
@@ -1720,6 +1718,7 @@ def _limit_tools(record: ExecutionRecord, sent: list[str]) -> dict[str, Any]:
             census_key=lambda: "secret",
             http_get=http_get,
             prior_fetch=lambda: record.previous_fetch,
+            question_years=lambda: record.build_years,
         ),
     }
 
@@ -1742,7 +1741,7 @@ def _refused(response: Any, record: ExecutionRecord) -> list[str]:
     """Each refused URL, key-redacted in `refused_urls`; the one variable_limit_exceeded holds
     every refusal's counts and no URL, so its size does not grow with the URLs."""
     limit = [w.detail for w in response.warnings if w.code == "variable_limit_exceeded"]
-    urls = list(dict.fromkeys(url for refusal in record.refusals for url in refusal.urls))
+    urls = list(dict.fromkeys(url for refusal in record.refusals for url in refusal.display_urls))
     assert limit == [" | ".join(dict.fromkeys(r.detail for r in record.refusals))]
     assert response.refused_urls == urls and urls and all("key=" not in url for url in urls)
     assert not set(urls) & set(response.urls)  # urls[] holds only what was sent or built
@@ -2194,7 +2193,8 @@ async def test_a_failed_rebuild_keeps_the_fetched_table() -> None:
     assert "B19013_001E" in response.rows[0]
 
 
-async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
+@pytest.mark.parametrize("fetch_args", [{}, {"append": None}])
+async def test_two_fetched_chunks_are_not_silently_collapsed(fetch_args: dict[str, Any]) -> None:
     record = ExecutionRecord()
     sent: list[str] = []
     tools = _limit_tools(record, sent)
@@ -2203,7 +2203,7 @@ async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
         _build_call("2", 24),
         dict(_FETCH),
         _build_span("4", 25, 30),
-        dict(_FETCH, **{"tool_calls": [{"id": "5", "name": "fetch_data", "args": {}}]}),
+        {"tool_calls": [{"id": "5", "name": "fetch_data", "args": fetch_args}]},
         {"content": "Here are all the age groups you asked for.", "tool_calls": []},
     ]
     response = await run_ask("age by sex", complete=_scripted(queue), tools=tools, record=record)
@@ -2211,21 +2211,29 @@ async def test_two_fetched_chunks_are_not_silently_collapsed() -> None:
     assert _widths(sent) == [50, 14]
     estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
     assert estimates == [f"B01001_{i:03d}E" for i in range(1, 31)]
-    assert response.plan.variables == []  # an over-limit selection is unpinned for the next build
+    assert set(response.plan.variables) == set(estimates)
     assert _widths(response.urls) == [50, 14]
     again = ExecutionRecord()
     edited = response.plan.model_copy(update={"requested_years": [2019], "years": [2019]})
     replay = await run_ask(
         "age by sex",
-        complete=_scripted(
-            [_build_span("1", 25, 30), dict(_FETCH), {"content": "Here.", "tool_calls": []}]
-        ),
+        complete=_scripted([_build_span("1", 25, 30), _build_span("2", 25, 30)]),
         tools=_limit_tools(again, []),
         record=again,
         override=edited,
     )
+    assert not replay.urls and _widths(replay.refused_urls) == [62]
+    narrowed = edited.model_copy(update={"variables": estimates[24:]})
+    again = ExecutionRecord()
+    replay = await run_ask(
+        "age by sex",
+        complete=_scripted([_build_call("b", 1), dict(_FETCH), {"content": "Here."}]),
+        tools=_limit_tools(again, []),
+        record=again,
+        override=narrowed,
+    )
     assert _years_in(replay.urls) == ["2019"] and _widths(replay.urls) == [14]
-    assert replay.rows and not replay.refused_urls
+    assert replay.plan.variables == estimates[24:] and not replay.refused_urls
 
 
 async def test_resubmitting_a_refusal_plan_does_not_pin_one_vintage() -> None:
@@ -2416,6 +2424,7 @@ def _income_tools(record: ExecutionRecord, *, fail_after: int | None = None) -> 
             census_key=lambda: "secret",
             http_get=http_get,
             prior_fetch=lambda: record.previous_fetch,
+            question_years=lambda: record.build_years,
         ),
     }
 
@@ -2568,6 +2577,9 @@ async def test_a_refusal_probes_acs1_without_the_estimate_list() -> None:
         record=record,
     )
     assert sent == []
+    warnings = {w.code: w.detail for w in response.warnings}
+    assert "2016" in warnings["variable_not_in_vintage"] and "2020" in warnings["vintage_gap_2020"]
+    assert response.attempted_years == response.legs == []
     assert parse_qs(urlsplit(probed[0]).query)["get"] == ["NAME,GEO_ID"]
     assert "/acs/acs1" in probed[0]
     assert _years_in(response.refused_urls) == [
@@ -2736,10 +2748,13 @@ async def test_an_appended_chunk_can_overlap_and_be_refreshed(second_start: int)
     await fetch()
     await build(second_start, 30)
     await fetch(append=True)
+    reverse = _build_span("b", second_start, 30)["tool_calls"][0]
+    reverse["args"]["variables"].reverse()
+    await dispatch(tools["build_url"], reverse, record)
     refreshed = await fetch()
     expected = {f"B01001_{i:03d}{suffix}" for i in range(1, 31) for suffix in "EM"}
     assert expected == {key for key in refreshed.rows[0] if key.startswith("B01001_")}
-    assert refreshed.plan.variables == []
+    assert set(refreshed.plan.variables) == {name for name in expected if name.endswith("E")}
 
     await build(32, 32)
     corrected = await fetch()
@@ -2773,7 +2788,10 @@ async def test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs
     record.geographies.pop()
     await dispatch(tools["build_url"], _build_span("3", 21, 30)["tool_calls"][0], record)
     await dispatch(fetch, {"id": "4", "args": {"years": [2023], "append": True}}, record)
-    rows = assemble("", record).rows
+    response = assemble("", record)
+    gaps = [w.detail for w in response.warnings if w.code == "selection_incomplete"]
+    assert len(gaps) == 1 and "county:113" in gaps[0] and "B01001_025E" in gaps[0]
+    rows = response.rows
     assert [(r["GEO_ID"], r["year"]) for r in rows] == [
         ("0500000US48201", "2023"),
         ("0500000US48113", "2023"),
@@ -2818,10 +2836,14 @@ async def test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent() -> None
     record = ExecutionRecord()
     tools = _limit_tools(record, [])
     record.table_facts = lambda dataset, year, table: None
-    await dispatch(tools["build_url"], _build_call("1", 30, vintage=2019)["tool_calls"][0], record)
+    build = _build_call("1", 30, vintage=2024, years=[2015, 2016])["tool_calls"][0]
+    await dispatch(tools["build_url"], build, record)
     response = assemble("", record)
-    assert response.urls == [] and _years_in(response.refused_urls) == ["2019"]
+    assert response.plan.requested_years == [2015, 2016] and not response.plan.years
+    assert response.urls == [] and _years_in(response.refused_urls) == ["2024"]
     assert _widths(response.refused_urls) == [62]
+    assert not record.refusals[-1].urls
+    assert any("as built for 2024" in w.detail for w in response.warnings)
 
 
 async def test_a_refused_comparison_probes_each_place_before_choosing_acs1() -> None:
@@ -2840,3 +2862,190 @@ async def test_a_refused_comparison_probes_each_place_before_choosing_acs1() -> 
     assert response.plan.dataset == "acs5"
     assert _years_in(response.refused_urls) == ["2015", "2015", "2020", "2020"]
     assert all("/acs/acs5" in url for url in response.refused_urls)
+
+
+async def test_small_correction_after_a_large_refusal_replaces_the_previous_selection() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    queue = [
+        _build_call("1", 30),
+        _build_call("2", 1),
+        _FETCH,
+        _build_span("3", 2, 2),
+        _FETCH,
+        {"content": "Done"},
+    ]
+    result = await run_ask("Age by sex", tools=tools, record=record, complete=_scripted(queue))
+    assert result.plan.variables == ["B01001_002E"]
+    assert "B01001_001E" not in result.rows[0]
+    assert "B01001_001E" in next(
+        w.detail for w in result.warnings if w.code == "selection_replaced"
+    )
+
+
+async def test_rebuilding_at_a_different_vintage_starts_a_fresh_selection() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    build, fetch = tools["build_url"], tools["fetch_data"]
+    await dispatch(build, _build_call("1", 1)["tool_calls"][0], record)
+    await dispatch(fetch, {"args": {"years": [2022, 2024]}}, record)
+    second = _build_span("3", 2, 2)["tool_calls"][0]
+    await dispatch(build, second, record)
+    await dispatch(fetch, {"args": {"append": True, "years": [2022, 2024]}}, record)
+    second["args"]["vintage"] = 2022
+    await dispatch(build, second, record)
+    await dispatch(fetch, {}, record)
+    result = assemble("", record)
+    assert result.plan.variables == ["B01001_002E"] and result.plan.years == [2022]
+    assert "B01001_001E" not in result.rows[0]
+    assert "B01001_001E" in next(
+        w.detail for w in result.warnings if w.code == "selection_replaced"
+    )
+
+
+@pytest.mark.parametrize("failed_first_leg", [False, True])
+async def test_added_year_or_failed_first_chunk_names_the_missing_estimates(
+    failed_first_leg: bool,
+) -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    build, fetch = tools["build_url"], tools["fetch_data"]
+    normal_get = fetch.http_get
+    fetch.http_get = lambda url: (
+        (500, "") if "/2019/" in url and "_001E" in url else normal_get(url)
+    )
+    await dispatch(build, _build_span("1", 1, 20)["tool_calls"][0], record)
+    await dispatch(fetch, {"args": {"years": [2019, 2024] if failed_first_leg else [2024]}}, record)
+    await dispatch(build, _build_span("2", 21, 30)["tool_calls"][0], record)
+    await dispatch(fetch, {"args": {"years": [2019, 2024], "append": True}}, record)
+    response = assemble("", record)
+    gaps = [w.detail for w in response.warnings if w.code == "selection_incomplete"]
+    assert len(gaps) == 1 and "2019" in gaps[0] and "county:201" in gaps[0]
+    assert all(f"B01001_{i:03d}E" in gaps[0] for i in range(1, 21))
+    assert "B01001_021E" not in gaps[0]
+    assert sum("B01001_001E" in row for row in response.rows) == 1
+
+
+async def test_completed_refusal_does_not_append_to_a_later_correction() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    build, fetch = tools["build_url"], tools["fetch_data"]
+    for count, start in [(30, 1), (24, 1), (30, 25), (24, 1), (30, 25)]:
+        await dispatch(build, _build_span("b", start, count)["tool_calls"][0], record)
+        if record.url:
+            await dispatch(fetch, {}, record)
+    assert set(assemble("", record).plan.variables) == {f"B01001_{i:03d}E" for i in range(25, 31)}
+
+
+async def test_failed_refetch_is_not_a_selection_change() -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    build, fetch = tools["build_url"], tools["fetch_data"]
+    await dispatch(build, _build_call("1", 1)["tool_calls"][0], record)
+    await dispatch(fetch, {}, record)
+    fetch.http_get = lambda _: (500, "")
+    await dispatch(fetch, {}, record)
+    result = assemble("", record)
+    assert not result.rows and result.plan.variables == ["B01001_001E"]
+    assert all(w.code != "selection_replaced" for w in result.warnings)
+
+
+@pytest.mark.parametrize("recovery", [False, True])
+async def test_fetch_correction_and_recovery_use_structured_years(
+    recovery: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = ExecutionRecord(
+        pool=[{"table_id": "B01001"}], geography=_harris(), geographies=[_harris()]
+    )
+    facts = {"B01001": {"variables": ["001E", "001M"], "universe": "Population"}}
+    matrix = {d: {str(y): facts for y in _published_span(d)} for d in ("acs5", "acs1")}
+    monkeypatch.setenv("CENSUS_API_KEY", "test")
+    monkeypatch.setattr("src.retrieval.availability.load", lambda: {"datasets": matrix})
+    monkeypatch.setattr("src.retrieval.index.load", lambda: SimpleNamespace(tables=[]))
+    monkeypatch.setattr("src.fetch._census_get", _county_rows)
+    tools = default_tools(record)
+    fetch = {"tool_calls": [{"id": "f", "name": "fetch_data", "args": {"years": [2019]}}]}
+    build_years = [2015, 2020] if recovery else [2024]
+    queue = [_build_call("b", 1, years=build_years)]
+    queue += (
+        [{"model_failed": True, "content": "Stopped"}] if recovery else [fetch, {"content": "Done"}]
+    )
+    result = await run_ask("Age by sex", tools=tools, record=record, complete=_scripted(queue))
+    assert result.plan.years == (build_years if recovery else [2019])
+    assert result.plan.requested_years == result.plan.years
+
+
+async def test_comparison_probe_returns_on_first_ineligible_place() -> None:
+    record = ExecutionRecord(published_vintages=_published_span)
+    tools = _limit_tools(record, [])
+    record.geographies = [_harris(for_spec=f"county:{i:03d}") for i in range(1, 13)]
+    record.geography = record.geographies[0]
+    record.geo_status = {"compare": True, "compare_count": len(record.geographies)}
+    started, release = threading.Event(), threading.Event()
+    probed = []
+
+    def probe(url: CensusURL) -> tuple[int, Any]:
+        clause = parse_qs(urlsplit(str(url)).query)["for"][0]
+        probed.append(clause)
+        if clause == "county:002" and started.wait(2):
+            return 404, ""
+        started.set()
+        release.wait(3)
+        return _county_rows(str(url))
+
+    record.census_get = probe
+    try:
+        call = _build_call("b", 30, years=[2023, 2024])["tool_calls"][0]
+        await asyncio.wait_for(dispatch(tools["build_url"], call, record), 1.5)
+        assert "county:002" in probed and 2 <= len(probed) <= 5
+        assert all("/acs/acs5" in u for u in assemble("", record).refused_urls)
+    finally:
+        release.set()
+
+
+@pytest.mark.parametrize("stop_after_build", [False, True], ids=["model-fetch", "finish-fetch"])
+@pytest.mark.parametrize(
+    ("question", "reported", "requested", "attempted"),
+    [
+        ("Population in 2022", [2022], [2022], [2022]),
+        (
+            "Population from 2017 to 2023",
+            list(range(2017, 2024)),
+            list(range(2017, 2024)),
+            [2017, 2022],
+        ),
+        ("Population since 2022", [2022, 2023, 2024], [2022, 2023, 2024], [2022]),
+        ("Population at the two endpoints", [2016, 2024], [2016, 2024], [2016, 2024]),
+        ("Population who moved in 2018", [], [2024], [2024]),
+        ("Population in 2018", ["2018"], [2024], [2024]),
+        ("Population in 2018", None, [2024], [2024]),
+    ],
+    ids=["single", "range", "since", "sparse", "incidental", "invalid", "unavailable"],
+)
+async def test_model_and_finish_execute_the_same_reported_years(
+    question: str, reported: Any, requested: list[int], attempted: list[int], stop_after_build: bool
+) -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    queue = [_build_call("b", 1)]
+    if not stop_after_build:
+        queue.append(_FETCH)
+    queue.append({"content": "Done"})
+    model_turns = 0
+
+    async def complete(messages: Any, tool_schemas: Any) -> dict[str, Any]:
+        nonlocal model_turns
+        if not tool_schemas:
+            if reported is None:
+                raise OSError("unavailable")
+            return {"content": json.dumps({"years": reported})}
+        model_turns += 1
+        return queue.pop(0)
+
+    response = await run_ask(question, record=record, tools=tools, complete=complete)
+    assert model_turns == (2 if stop_after_build else 3)
+    unverified = [w.detail for w in response.warnings if w.code == "vintage_unverified"]
+    assert bool(unverified) == (reported is None or reported == ["2018"])
+    assert all("2024" in detail for detail in unverified)
+    assert response.plan.requested_years == requested and response.plan.years == attempted
+    assert [int(y) for y in _years_in(response.urls)] == attempted

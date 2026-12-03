@@ -12,8 +12,6 @@ from src.vintages import (
     nonoverlapping_acs5,
     period_for,
     plan_years,
-    question_years,
-    requested_years,
     span_years,
     stamp_provenance,
     year_span,
@@ -39,14 +37,6 @@ def test_from_to_is_a_year_span_hyphen_range_is_not() -> None:
     assert year_span("every year from 2017 to 2023") == list(range(2017, 2024))
     assert year_span("2018 through 2022") == list(range(2018, 2023))
     assert year_span("between 2015-2019 and 2018-2022") == []
-    assert question_years("since 2017") == [2017]
-    assert requested_years("since 2017", 2024) == list(range(2017, 2025))
-    assert requested_years("from 2017 to 2023", 2024) == list(range(2017, 2024))
-    assert question_years("population of Harris County, Texas in 2022") == [2022]
-    assert requested_years("population of Harris County, Texas in 2022", 2024) == [2022]
-    assert question_years("median income for 2022") == [2022]
-    assert question_years("population of Austin compared to 2017") == []
-    assert requested_years("since 2022", 2024) == [2022, 2023, 2024]
 
 
 def test_nonoverlapping_acs5_keeps_2017_and_2022() -> None:

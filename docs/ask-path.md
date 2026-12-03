@@ -63,7 +63,7 @@ nothing was recovered, that raw failure stays visible.
 attempted request; never one `build_url` refused: those are `refused_urls[]`, not sent), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
 `attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe`, `table_id`,
 `plan` (`ResultPlan`: selected table, estimate IDs from the URL and fetched rows, attempted years, requested years,
-ordered `GeoSpec`s, `allow_overlapping_acs5`), `alternatives[]` (table ID, published title, universe,
+ordered `GeoSpec`s, `allow_overlapping_acs5`; an oversized selection stays editable in the plan form), `alternatives[]` (table ID, published title, universe,
 why they differ), `comparisons[]`, `warnings[]`, optional `chart` (`ChartSpec`: `type`, `x`, `y`,
 `series_by`, `title`, `show_moe`; no Vega/SVG/code) and `chart_unavailable` when a model chart failed
 validation. Rows are dicts. There is no `http_ok`. Empty `urls` means no legal URL was produced by
@@ -74,8 +74,8 @@ httpx site. Missing `CENSUS_API_KEY` / `OPENAI_API_KEY` raise `ValueError`.
 
 ## Years
 
-`fetch_data(years=…)` is a parameter, not a fifth tool. A lone `in YYYY` or `for YYYY` is that ACS5 end
-year (not latest). ACS1 when Census publishes every listed member with rows; else non-overlapping ACS5
+An override pins the years. Otherwise explicit fetch years supersede build years. When build omits years and vintage,
+the parallel model call supplies end years to both paths. Missing reports prompt the loop for years; absent a correction, fetch identifies the template default with `vintage_unverified`. ACS1 when Census publishes every listed member with rows; else non-overlapping ACS5
 end years. Unpublished points stay omitted (`omission_reasons[]`, `vintage_gap_2020`,
 `acs1_geography_ineligible`). A variable absent or redefined mid-range — including unpublished years
 before a table’s first in-matrix vintage when any dataset has a published hole in the requested span —

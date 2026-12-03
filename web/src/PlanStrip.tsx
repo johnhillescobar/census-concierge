@@ -95,21 +95,13 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
     }
   }, [error, field, localError, localField]);
 
-  function startEdit() {
+  function edit(open: boolean) {
     setDraft(draftFromPlan(result));
     setLocalError("");
     setLocalField("");
     onClearError();
-    setEditing(true);
-  }
-
-  function cancel() {
-    setDraft(draftFromPlan(result));
-    setLocalError("");
-    setLocalField("");
-    onClearError();
-    setEditing(false);
-    stripRef.current?.focus();
+    setEditing(open);
+    if (!open) stripRef.current?.focus();
   }
 
   async function applyPlan(plan: ResultPlan) {
@@ -122,7 +114,7 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
     }
   }
 
-  async function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) {
       return;
@@ -143,7 +135,12 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
       setLocalError("Select at least one geography");
       return;
     }
-    await applyPlan(planFromDraft(result, draft, requested));
+    const plan = planFromDraft(result, draft, requested);
+    const estimates = new FormData(event.currentTarget).get("estimates");
+    if (typeof estimates === "string" && draft.tableId.trim() === result.plan.table_id) {
+      plan.variables = [...new Set(estimates.trim().split(/[\s,]+/).filter(Boolean))];
+    }
+    await applyPlan(plan);
   }
 
   function toggleGeo(geoid: string) {
@@ -206,12 +203,7 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
           <p className="plan-note">
             Fetched {(result.plan.years ?? []).join(", ") || "—"}; omitted {omitted.join(", ") || "none"}
           </p>
-          <FieldNote
-            id="plan-error-years"
-            name="years"
-            field={stripField}
-            message={stripMessage}
-          />
+          <FieldNote id="plan-error-years" name="years" field={stripField} message={stripMessage} />
           <fieldset
             ref={geoRef}
             tabIndex={-1}
@@ -237,6 +229,12 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
             )}
           </fieldset>
           <FieldNote id="plan-error-geographies" name="geographies" field={stripField} message={stripMessage} />
+          {((result.plan.variables?.length ?? 0) > 24 || (!result.rows.length && result.refused_urls?.length)) ? (
+            <label>Estimate IDs (up to 24 per request)
+              <textarea name="estimates" defaultValue={result.plan.variables?.join(", ")} disabled={busy} />
+              <FieldNote id="plan-error-variables" name="variables" field={stripField} message={stripMessage} />
+            </label>
+          ) : null}
           <label className="plan-overlap">
             <input
               type="checkbox"
@@ -251,7 +249,7 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
             <button type="submit" disabled={busy}>
               Apply
             </button>
-            <button type="button" disabled={busy} onClick={cancel}>
+            <button type="button" disabled={busy} onClick={() => edit(false)}>
               Cancel
             </button>
           </div>
@@ -274,7 +272,7 @@ export function PlanStrip({ result, busy, error, field, onApply, onClearError }:
             <dt>Consecutive ACS5</dt>
             <dd>{result.plan.allow_overlapping_acs5 ? "allowed" : "not allowed"}</dd>
           </dl>
-          <button type="button" onClick={startEdit} disabled={busy}>
+          <button type="button" onClick={() => edit(true)} disabled={busy}>
             Edit plan
           </button>
         </>
