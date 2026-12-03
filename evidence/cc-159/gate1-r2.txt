@@ -1,0 +1,1061 @@
+CC-159 Gate 1 re-run on detached 4343bf4b6a96b0e05d38f6d81801e61235ef065a
+Branch under test: fix/cc-159-over-limit-refusals (PR 167)
+Review base: origin/main 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+Checkout: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-mutations
+Starting git status --short --branch: ## HEAD (no branch); no scoped uncommitted changes.
+
+The live Jira issue confirms AC1-AC12; all fixes approved, no declines. AC1 preserves fetched chunks; splitting stays with CC-82. AC2 includes r4 F2/F4; AC3 includes r4 F3. Owner requested no budget increase. Initial closure --pre-merge returned 11 stale rows, all except AC11. gate1.txt, gate2-fixes.txt and gate2-fixes-r2.txt remain historical and untouched. Tests below rerun against the current implementation. Relative commands use this worktree's .venv; synthetic fixtures only. No sealed set or E2E transcript was inspected.
+
+Baseline: all 34 newly added test functions (including parametrizations) plus the two retargeted existing pins. Tests were enumerated from the base/head test diff.
+$ & ./.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --tb=short api/tests/test_ask_loop.py::test_a_narrower_rebuild_drops_the_replaced_estimate api/tests/test_ask_loop.py::test_a_failed_next_chunk_keeps_the_rows_already_fetched api/tests/test_ask_loop.py::test_a_failed_rebuild_keeps_the_fetched_table api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_place_drops_the_old_rows api/tests/test_ask_loop.py::test_a_failed_refetch_does_not_return_the_previous_rows api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows api/tests/test_ask_loop.py::test_refused_urls_follow_the_plan_override_and_the_published_latest api/tests/test_ask_loop.py::test_a_refusal_probes_acs1_without_the_estimate_list api/tests/test_ask_loop.py::test_an_old_limit_refusal_does_not_replace_a_later_build_failure api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years api/tests/test_ask_loop.py::test_an_appended_chunk_can_overlap_and_be_refreshed api/tests/test_ask_loop.py::test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs api/tests/test_ask_loop.py::test_a_new_dataset_supersedes_the_previous_data_even_on_failure api/tests/test_ask_loop.py::test_refusal_uses_the_built_vintage_despite_incidental_years api/tests/test_ask_loop.py::test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent api/tests/test_ask_loop.py::test_a_refused_comparison_probes_each_place_before_choosing_acs1 api/tests/test_ask_one.py::test_the_summary_prints_refused_urls api/tests/test_fetch_years.py::test_geography_eligible_but_table_absent_on_acs1_uses_acs5 api/tests/test_guards.py::test_combined_rows_keep_datasets_separate_within_a_year api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url api/tests/test_process.py::test_prescriptive_doc_checks_stay_on_the_host_e2e_test api/tests/test_ask_loop.py::test_over_limit_answer_names_its_table_and_a_plan_without_variables api/tests/test_ask_loop.py::test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+......................................                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_a_narrower_rebuild_drops_the_replaced_estimate
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-mutations\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+38 passed, 1 warning in 19.56s
+[exit 0]
+
+$ & ./.venv/Scripts/python.exe scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 54 (base 55, delta -1)
+
+All invariants held.
+[exit 0]
+
+$ & ./.venv/Scripts/python.exe scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5247 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3343 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+[exit 0]
+
+$ git diff --exit-code origin/main -- budgets.toml
+
+[exit 0]
+
+Each mutation reverts one behavior in an isolated checkout. Each pytest invocation selects only its named test. The source is restored byte-for-byte before the next mutation. GOOD requires failure of every selected parameter case; BAD is a surviving mutation or an invalid test execution.
+
+GOOD M01 | AC1 | Unconditionally append a replacement variable selection.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -438,3 +438,3 @@
+             elif append is None:
+-                append = prior._append and variables == current_variables
++                append = True
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_narrower_rebuild_drops_the_replaced_estimate
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_a_narrower_rebuild_drops_the_replaced_estimate _____________
+api\tests\test_ask_loop.py:2139: in test_a_narrower_rebuild_drops_the_replaced_estimate
+    assert estimates == ["B01001_002E"]
+E   AssertionError: assert ['B01001_001E', 'B01001_002E'] == ['B01001_002E']
+E
+E     At index 0 diff: 'B01001_001E' != 'B01001_002E'
+E     Left contains one more item: 'B01001_002E'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_narrower_rebuild_drops_the_replaced_estimate
+1 failed, 1 warning in 1.12s
+[exit 1]
+
+GOOD M02 | AC1 | Discard already-fetched cells of a requested leg when its next chunk fails.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -447,3 +447,3 @@
+                 if leg.ok
+-                else list(held.values())
++                else []
+             )
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_failed_next_chunk_keeps_the_rows_already_fetched
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_a_failed_next_chunk_keeps_the_rows_already_fetched ___________
+api\tests\test_ask_loop.py:2171: in test_a_failed_next_chunk_keeps_the_rows_already_fetched
+    estimates = [key for key in response.rows[0] if key.startswith("B01001_") and key.endswith("E")]
+                                ^^^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_failed_next_chunk_keeps_the_rows_already_fetched
+1 failed, 1 warning in 1.09s
+[exit 1]
+
+GOOD M03 | AC9 | Erase a successful fetch when a later rebuild fails.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -105,3 +105,3 @@
+     # Dataset is decided after fetch planning. A failed rebuild leaves a fetched answer in place.
+-    if built is not None and not built.ok and getattr(fetched, "ok", False):
++    if False:
+         return
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_failed_rebuild_keeps_the_fetched_table
+F                                                                        [100%]
+================================== FAILURES ===================================
+________________ test_a_failed_rebuild_keeps_the_fetched_table ________________
+api\tests\test_ask_loop.py:2193: in test_a_failed_rebuild_keeps_the_fetched_table
+    assert (response.table_id, response.universe) == ("B19013", "Households")
+E   AssertionError: assert ('B01001', 'Total population') == ('B19013', 'Households')
+E
+E     At index 0 diff: 'B01001' != 'B19013'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_failed_rebuild_keeps_the_fetched_table
+1 failed, 1 warning in 1.21s
+[exit 1]
+
+GOOD M04 | AC1 | Replace instead of appending the second subset of the refused selection.
+--- api/src/ask.py
++++ api/src/ask.py
+@@ -268,3 +268,3 @@
+         if name == "fetch_data" and record.refusals and record.refusals[-1].continues(record):
+-            args.setdefault("append", True)
++            args.setdefault("append", False)
+         if name == "resolve_geography" and record.override and record.override.geographies:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_two_fetched_chunks_are_not_silently_collapsed ______________
+api\tests\test_ask_loop.py:2213: in test_two_fetched_chunks_are_not_silently_collapsed
+    assert estimates == [f"B01001_{i:03d}E" for i in range(1, 31)]
+E   AssertionError: assert ['B01001_025E...'B01001_030E'] == ['B01001_001E...01_006E', ...]
+E
+E     At index 0 diff: 'B01001_025E' != 'B01001_001E'
+E     Right contains 24 more items, first extra item: 'B01001_007E'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed
+1 failed, 1 warning in 1.35s
+[exit 1]
+
+GOOD M05 | AC2 | Expose the built vintage as fetched and requested on a refusal-only plan.
+--- api/src/vintages.py
++++ api/src/vintages.py
+@@ -85,3 +85,3 @@
+             dataset = geos[0].dataset
+-        return [], list(refused.requested_years), dataset
++        return [built.year], [built.year], dataset
+     years = [built.year] if built and built.year else []
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage
+F                                                                        [100%]
+================================== FAILURES ===================================
+__________ test_resubmitting_a_refusal_plan_does_not_pin_one_vintage __________
+api\tests\test_ask_loop.py:2246: in test_resubmitting_a_refusal_plan_does_not_pin_one_vintage
+    assert first.plan.years == [] and first.attempted_years == [] and first.urls == []
+E   assert ([2024] == []
+E
+E     Left contains one more item: 2024
+E     Use -v to get more diff)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage
+1 failed, 1 warning in 1.26s
+[exit 1]
+
+GOOD M06 | AC3 | Give stale refusal places precedence over repaired geographies.
+--- api/src/contract.py
++++ api/src/contract.py
+@@ -192,3 +192,3 @@
+     table, suffixes = url.estimate_table() if url is not None else ("", [])
+-    geos = list(getattr(record, "geographies", None) or getattr(refused, "places", None) or [])
++    geos = list(getattr(refused, "places", None) or getattr(record, "geographies", None) or [])
+     status = getattr(record, "geo_status", None) or {}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_a_refusal_does_not_freeze_places_across_a_later_repair _________
+api\tests\test_ask_loop.py:2289: in test_a_refusal_does_not_freeze_places_across_a_later_repair
+    assert [geo.geoid for geo in response.plan.geographies] == ["0500000US26163"]
+E   AssertionError: assert ['0500000US48201'] == ['0500000US26163']
+E
+E     At index 0 diff: '0500000US48201' != '0500000US26163'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair
+1 failed, 1 warning in 2.16s
+[exit 1]
+
+GOOD M07 | AC4 | Ignore refused URLs for the level check.
+--- api/src/geo_level.py
++++ api/src/geo_level.py
+@@ -117,3 +117,3 @@
+         refused = getattr(record, "refusals", None) or []
+-        urls = [item for refusal in refused for item in refusal.urls]
++        urls = []
+     fetched = {CensusURL(url).for_level() for url in urls} - {""}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________ test_geography_level_mismatch_sees_a_refused_url _______________
+api\tests\test_ask_loop.py:2302: in test_geography_level_mismatch_sees_a_refused_url
+    assert "geography_level_mismatch" in codes
+E   AssertionError: assert 'geography_level_mismatch' in ['variable_limit_exceeded']
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url
+1 failed, 1 warning in 1.15s
+[exit 1]
+
+GOOD M08 | AC5 | Omit the refusal counts from verified figures.
+--- api/src/figures.py
++++ api/src/figures.py
+@@ -154,3 +154,2 @@
+     texts += [str(x) for hit in pool for x in [hit.get("table_id"), *(hit.get("members") or [])]]
+-    texts += [item.detail for item in getattr(record, "refusals", None) or []]
+     for row in rows:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_the_limit_numbers_are_not_stripped_as_invented _____________
+api\tests\test_ask_loop.py:2313: in test_the_limit_numbers_are_not_stripped_as_invented
+    assert prose in response.answer
+E   AssertionError: assert 'Census allows 50, so request at most 24 of the 30 estimates (62 get variables).' in 'No figures were fetched for this request; see the warnings and the URL.'
+E    +  where 'No figures were fetched for this request; see the warnings and the URL.' = AskResponse(answer='No figures were fetched for this request; see the warnings and the URL.', urls=[], requested_years..._027E,B01001_027M,B01001_028E,B01001_028M,B01001_029E,B01001_029M,B01001_030E,B01001_030M&for=county:201&in=state:48']).answer
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented
+1 failed, 1 warning in 1.27s
+[exit 1]
+
+GOOD M09 | AC6 | Leave an unhandled double-build failure on a limit refusal.
+--- api/src/finish.py
++++ api/src/finish.py
+@@ -128,3 +128,3 @@
+     if failed and tool == "build_url" and fresh >= 2:
+-        return str(refusals[-1].detail)
++        return answer
+     fetched = getattr(record, "fetch", None)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice
+F                                                                        [100%]
+================================== FAILURES ===================================
+_______ test_two_over_limit_builds_do_not_answer_build_url_failed_twice _______
+api\tests\test_ask_loop.py:2324: in test_two_over_limit_builds_do_not_answer_build_url_failed_twice
+    assert response.answer != "build_url failed twice"
+E   AssertionError: assert 'build_url failed twice' != 'build_url failed twice'
+E    +  where 'build_url failed twice' = AskResponse(answer='build_url failed twice', urls=[], requested_years=[], attempted_years=[], succeeded_years=[], fail..._027E,B01001_027M,B01001_028E,B01001_028M,B01001_029E,B01001_029M,B01001_030E,B01001_030M&for=county:201&in=state:48']).answer
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice
+1 failed, 1 warning in 1.11s
+[exit 1]
+
+GOOD M10 | AC8 | Use recovery prose on a refusal streak when previous rows exist.
+--- api/src/finish.py
++++ api/src/finish.py
+@@ -127,3 +127,3 @@
+     fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
+-    if failed and tool == "build_url" and fresh >= 2:
++    if failed and tool == "build_url" and fresh >= 2 and not record.rows:
+         return str(refusals[-1].detail)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________ test_refusals_after_a_fetch_do_not_say_recovered _______________
+api\tests\test_ask_loop.py:2337: in test_refusals_after_a_fetch_do_not_say_recovered
+    assert "Recovered" not in response.answer and "after a retry" not in response.answer
+E   AssertionError: assert ('Recovered' not in 'Recovered B...l population'
+E
+E     'Recovered' is contained here:
+E       Recovered B01001 data for Harris County, Texas after a retry; see the table and URL below.
+E     ? +++++++++
+E
+E       B01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.
+E       B01001_002E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024....
+E
+E     ...Full output truncated (4 lines hidden), use '-vv' to show)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered
+1 failed, 1 warning in 1.37s
+[exit 1]
+
+GOOD M11 | AC9 | Give an older refusal precedence over the last successful table.
+--- api/src/ask.py
++++ api/src/ask.py
+@@ -199,3 +199,3 @@
+         last = record.refusals[-1] if record.refusals else None
+-        record.table_id = record.built_table or getattr(last, "table_id", "")
++        record.table_id = getattr(last, "table_id", "") or record.built_table
+         record.universe = record.universe or getattr(last, "universe", "")
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_a_cleared_url_does_not_revive_an_older_refusal _____________
+api\tests\test_ask_loop.py:2354: in test_a_cleared_url_does_not_revive_an_older_refusal
+    assert (response.table_id, response.universe) == ("B19013", "Households")
+E   AssertionError: assert ('B01001', 'Households') == ('B19013', 'Households')
+E
+E     At index 0 diff: 'B01001' != 'B19013'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal
+1 failed, 1 warning in 1.15s
+[exit 1]
+
+GOOD M12 | AC10 | Return only the single built URL for a refused series.
+--- api/src/tools.py
++++ api/src/tools.py
+@@ -174,3 +174,3 @@
+         )
+-        bases = [url.with_dataset(plan.dataset).with_year(year) for year in plan.attempted]
++        bases = [url]
+         shown = [
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_refused_urls_match_the_years_fetch_data_would_send ___________
+api\tests\test_ask_loop.py:2373: in test_refused_urls_match_the_years_fetch_data_would_send
+    assert _years_in(response.refused_urls) == ["2015", "2020"]
+E   AssertionError: assert ['2024'] == ['2015', '2020']
+E
+E     At index 0 diff: '2024' != '2015'
+E     Right contains one more item: '2020'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send
+1 failed, 1 warning in 1.24s
+[exit 1]
+
+GOOD M13 | AC1 | Carry forward a superseded place when constructing the replacement result.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -440,3 +440,3 @@
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+-        chunks = {}
++        chunks = dict(prior._chunks) if prior else {}
+         for leg, part in gathered:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_place_drops_the_old_rows
+F                                                                        [100%]
+================================== FAILURES ===================================
+_______ test_a_same_table_rebuild_for_another_place_drops_the_old_rows ________
+api\tests\test_ask_loop.py:2457: in test_a_same_table_rebuild_for_another_place_drops_the_old_rows
+    assert [row.get("GEO_ID") for row in response.rows] == ["0500000US26163"]
+E   AssertionError: assert ['0500000US48...00000US26163'] == ['0500000US26163']
+E
+E     At index 0 diff: '0500000US48201' != '0500000US26163'
+E     Left contains one more item: '0500000US26163'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_place_drops_the_old_rows
+1 failed, 1 warning in 1.27s
+[exit 1]
+
+GOOD M14 | AC1 | On a failed replacement fetch, return the previously fetched rows.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -447,3 +447,3 @@
+                 if leg.ok
+-                else list(held.values())
++                else (prior.rows if prior else [])
+             )
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_failed_refetch_does_not_return_the_previous_rows
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_a_failed_refetch_does_not_return_the_previous_rows ___________
+api\tests\test_ask_loop.py:2477: in test_a_failed_refetch_does_not_return_the_previous_rows
+    assert response.rows == []
+E   AssertionError: assert [{'NAME': 'Ha...M': '1', ...}] == []
+E
+E     Left contains one more item: {'NAME': 'Harris County, Texas', 'GEO_ID': '0500000US48201', 'B19013_001E': '1', 'B19013_001M': '1', ...}
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_failed_refetch_does_not_return_the_previous_rows
+1 failed, 1 warning in 1.23s
+[exit 1]
+
+GOOD M15 | AC1 | Carry forward rows for an earlier build vintage when replacing a series.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -440,3 +440,3 @@
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+-        chunks = {}
++        chunks = dict(prior._chunks) if prior else {}
+         for leg, part in gathered:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows _______
+api\tests\test_ask_loop.py:2497: in test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows
+    assert [row.get("year") for row in response.rows] == ["2022"]
+E   AssertionError: assert ['2024', '2022'] == ['2022']
+E
+E     At index 0 diff: '2024' != '2022'
+E     Left contains one more item: '2022'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_same_table_rebuild_for_another_vintage_drops_the_old_rows
+1 failed, 1 warning in 4.20s
+[exit 1]
+
+GOOD M16 | AC10 | Ignore structured series years when planning refusal URLs.
+--- api/src/tools.py
++++ api/src/tools.py
+@@ -161,3 +161,3 @@
+         probe = getattr(record, "census_get", None)
+-        asked = list(requested or [built.vintage])
++        asked = [built.vintage]
+         eligible = None
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_refused_urls_follow_the_plan_override_and_the_published_latest
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_refused_urls_follow_the_plan_override_and_the_published_latest _____
+api\tests\test_ask_loop.py:2535: in test_refused_urls_follow_the_plan_override_and_the_published_latest
+    assert _years_in(response.refused_urls) == ["2021", "2022", "2023", "2024"]
+E   AssertionError: assert ['2022'] == ['2021', '202...2023', '2024']
+E
+E     At index 0 diff: '2022' != '2021'
+E     Right contains 3 more items, first extra item: '2022'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refused_urls_follow_the_plan_override_and_the_published_latest
+1 failed, 1 warning in 3.69s
+[exit 1]
+
+GOOD M17 | AC10 | Send the estimate list on the eligibility probe.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -268,3 +268,3 @@
+     query = [
+-        (key, "NAME,GEO_ID" if key == "get" else value)
++        (key, value)
+         for key, value in parse_qsl(parts.query, keep_blank_values=True)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_refusal_probes_acs1_without_the_estimate_list
+F                                                                        [100%]
+================================== FAILURES ===================================
+____________ test_a_refusal_probes_acs1_without_the_estimate_list _____________
+api\tests\test_ask_loop.py:2571: in test_a_refusal_probes_acs1_without_the_estimate_list
+    assert parse_qs(urlsplit(probed[0]).query)["get"] == ["NAME,GEO_ID"]
+E   AssertionError: assert ['NAME,GEO_ID...,B01001_030M'] == ['NAME,GEO_ID']
+E
+E     At index 0 diff: 'NAME,GEO_ID,B01001_001E,B01001_001M,B01001_002E,B01001_002M,B01001_003E,B01001_003M,B01001_004E,B01001_004M,B01001_005E,B01001_005M,B01001_006E,B01001_006M,B01001_007E,B01001_007M,B01001_008E,B01001_008M,B01001_009E,B01001_009M,B01001_010E,B01001_010M,B01001_011E,B01001_011M,B01001_012E,B01001_012M,B01001_013E,B01001_013M,B01001_014E,B01001_014M,B01001_015E,B01001_015M,B01001_016E,B01001_016M,B01001_017E,B01001_017M,B01001_018E,B01001_018M,B01001_019E,B01001_019M,B01001_020E,B01001_020M,B01001_021E,B01001_021M,B01001_022E,B01001_022M,B01001_023E,B01001_023M,B01001_02...
+E
+E     ...Full output truncated (2 lines hidden), use '-vv' to show
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_refusal_probes_acs1_without_the_estimate_list
+1 failed, 1 warning in 1.12s
+[exit 1]
+
+GOOD M18 | AC6 | Use any earlier refusal detail for an unrelated later failure.
+--- api/src/finish.py
++++ api/src/finish.py
+@@ -127,3 +127,3 @@
+     fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
+-    if failed and tool == "build_url" and fresh >= 2:
++    if failed and tool == "build_url" and refusals:
+         return str(refusals[-1].detail)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_an_old_limit_refusal_does_not_replace_a_later_build_failure
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_an_old_limit_refusal_does_not_replace_a_later_build_failure _______
+api\tests\test_ask_loop.py:2606: in test_an_old_limit_refusal_does_not_replace_a_later_build_failure
+    assert "at most 24" not in response.answer
+E   AssertionError: assert 'at most 24' not in '30 estimate...l population'
+E
+E     'at most 24' is contained here:
+E       : request at most 24 estimates
+E     ?           ++++++++++
+E
+E       B01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024.
+E       B01001_002E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2024....
+E
+E     ...Full output truncated (4 lines hidden), use '-vv' to show
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_an_old_limit_refusal_does_not_replace_a_later_build_failure
+1 failed, 1 warning in 1.27s
+[exit 1]
+
+GOOD M19 | AC1 | Carry forward unrequested places from the previous comparison.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -440,3 +440,3 @@
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+-        chunks = {}
++        chunks = dict(prior._chunks) if prior else {}
+         for leg, part in gathered:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_a_recompared_place_does_not_keep_the_dropped_place ___________
+api\tests\test_ask_loop.py:2646: in test_a_recompared_place_does_not_keep_the_dropped_place
+    assert [row.get("GEO_ID") for row in response.rows] == [
+E   AssertionError: assert ['0500000US48...00000US48029'] == ['0500000US48...00000US48029']
+E
+E     At index 1 diff: '0500000US48113' != '0500000US48029'
+E     Left contains one more item: '0500000US48029'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place
+1 failed, 1 warning in 1.73s
+[exit 1]
+
+GOOD M20 | AC1 | Carry forward unrequested years from the previous comparison.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -440,3 +440,3 @@
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+-        chunks = {}
++        chunks = dict(prior._chunks) if prior else {}
+         for leg, part in gathered:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for
+F                                                                        [100%]
+================================== FAILURES ===================================
+__________ test_a_shorter_refetch_drops_the_years_it_did_not_ask_for __________
+api\tests\test_ask_loop.py:2664: in test_a_shorter_refetch_drops_the_years_it_did_not_ask_for
+    assert [row.get("year") for row in response.rows] == ["2022"]
+E   AssertionError: assert ['2021', '2022'] == ['2022']
+E
+E     At index 0 diff: '2021' != '2022'
+E     Left contains one more item: '2022'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for
+1 failed, 1 warning in 1.55s
+[exit 1]
+
+GOOD M21 | AC9 | Retain the old built table identifier after a failed rebuild cleared the result.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -122,3 +122,2 @@
+     record.universe = "" if built is not None else record.universe
+-    record.built_table = "" if built is not None and not built.ok else record.built_table
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared
+F                                                                        [100%]
+================================== FAILURES ===================================
+__________ test_a_failed_rebuild_does_not_keep_the_table_it_cleared ___________
+api\tests\test_ask_loop.py:2677: in test_a_failed_rebuild_does_not_keep_the_table_it_cleared
+    assert (response.table_id, response.universe, response.plan.table_id) == ("", "", "")
+E   AssertionError: assert ('B19013', '', 'B19013') == ('', '', '')
+E
+E     At index 0 diff: 'B19013' != ''
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared
+1 failed, 1 warning in 1.54s
+[exit 1]
+
+GOOD M22 | AC9 | Retain the old built table identifier after a failed rebuild cleared the result.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -122,3 +122,2 @@
+     record.universe = "" if built is not None else record.universe
+-    record.built_table = "" if built is not None and not built.ok else record.built_table
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together ______
+api\tests\test_ask_loop.py:2691: in test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together
+    assert (response.table_id, response.universe) == ("B01001", "Total population")
+E   AssertionError: assert ('B19013', 'Total population') == ('B01001', 'Total population')
+E
+E     At index 0 diff: 'B19013' != 'B01001'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together
+1 failed, 1 warning in 2.45s
+[exit 1]
+
+GOOD M23 | AC2 | Derive resubmission years from the question and discard the plan override.
+--- api/src/vintages.py
++++ api/src/vintages.py
+@@ -85,3 +85,3 @@
+             dataset = geos[0].dataset
+-        return [], list(refused.requested_years), dataset
++        return [], requested_years(record.question, built.year), dataset
+     years = [built.year] if built and built.year else []
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_a_pinned_refusal_plan_keeps_the_override_years _____________
+api\tests\test_ask_loop.py:2707: in test_a_pinned_refusal_plan_keeps_the_override_years
+    assert response.plan.requested_years == [2019]
+E   assert [2015, 2016, ...19, 2020, ...] == [2019]
+E
+E     At index 0 diff: 2015 != 2019
+E     Left contains 9 more items, first extra item: 2016
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years
+1 failed, 1 warning in 1.41s
+[exit 1]
+
+GOOD M24 | AC1 | Forget explicit append intent on a refresh of the same variable chunk.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -438,3 +438,3 @@
+             elif append is None:
+-                append = prior._append and variables == current_variables
++                append = False
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_an_appended_chunk_can_overlap_and_be_refreshed
+FF                                                                       [100%]
+================================== FAILURES ===================================
+___________ test_an_appended_chunk_can_overlap_and_be_refreshed[18] ___________
+api\tests\test_ask_loop.py:2741: in test_an_appended_chunk_can_overlap_and_be_refreshed
+    assert expected == {key for key in refreshed.rows[0] if key.startswith("B01001_")}
+E   AssertionError: assert {'B01001_001E...01_003M', ...} == {'B01001_018E...01_020M', ...}
+E
+E     Extra items in the left set:
+E     'B01001_015E'
+E     'B01001_013M'
+E     'B01001_008E'
+E     'B01001_017M'
+E     'B01001_007M'...
+E
+E     ...Full output truncated (30 lines hidden), use '-vv' to show
+___________ test_an_appended_chunk_can_overlap_and_be_refreshed[21] ___________
+api\tests\test_ask_loop.py:2741: in test_an_appended_chunk_can_overlap_and_be_refreshed
+    assert expected == {key for key in refreshed.rows[0] if key.startswith("B01001_")}
+E   AssertionError: assert {'B01001_001E...01_003M', ...} == {'B01001_021E...01_023M', ...}
+E
+E     Extra items in the left set:
+E     'B01001_015E'
+E     'B01001_013M'
+E     'B01001_008E'
+E     'B01001_017M'
+E     'B01001_007M'...
+E
+E     ...Full output truncated (36 lines hidden), use '-vv' to show
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_an_appended_chunk_can_overlap_and_be_refreshed[18]
+FAILED api/tests/test_ask_loop.py::test_an_appended_chunk_can_overlap_and_be_refreshed[21]
+2 failed, 1 warning in 3.80s
+[exit 1]
+
+GOOD M25 | AC1 | Seed the current result with unrequested places and years from the prior append.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -440,3 +440,3 @@
+         previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
+-        chunks = {}
++        chunks = dict(previous)
+         for leg, part in gathered:
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs ____
+api\tests\test_ask_loop.py:2777: in test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs
+    assert [(r["GEO_ID"], r["year"]) for r in rows] == [
+E   AssertionError: assert [('0500000US4...029', '2023')] == [('0500000US4...113', '2023')]
+E
+E     At index 0 diff: ('0500000US48201', '2017') != ('0500000US48201', '2023')
+E     Left contains 4 more items, first extra item: ('0500000US48113', '2017')
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_appended_chunk_keeps_failed_requested_legs_and_drops_removed_legs
+1 failed, 1 warning in 2.28s
+[exit 1]
+
+GOOD M26 | AC1 | Reuse previous rows across incompatible datasets on successful and failed legs.
+--- api/src/fetch.py
++++ api/src/fetch.py
+@@ -439,3 +439,3 @@
+                 append = prior._append and variables == current_variables
+-        previous = prior._chunks if append and prior and prior.dataset == plan.dataset else {}
++        previous = prior._chunks if append and prior else {}
+         chunks = {}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_new_dataset_supersedes_the_previous_data_even_on_failure
+FF                                                                       [100%]
+================================== FAILURES ===================================
+____ test_a_new_dataset_supersedes_the_previous_data_even_on_failure[200] _____
+api\tests\test_ask_loop.py:2805: in test_a_new_dataset_supersedes_the_previous_data_even_on_failure
+    assert all(row["dataset"] == "acs1" and "B01001_001E" not in row for row in response.rows)
+E   assert False
+E    +  where False = all(<generator object test_a_new_dataset_supersedes_the_previous_data_even_on_failure.<locals>.<genexpr> at 0x000001E8DA8BE670>)
+____ test_a_new_dataset_supersedes_the_previous_data_even_on_failure[500] _____
+api\tests\test_ask_loop.py:2804: in test_a_new_dataset_supersedes_the_previous_data_even_on_failure
+    assert len(response.rows) == int(status == 200)
+E   AssertionError: assert 1 == 0
+E    +  where 1 = len([{'NAME': 'Harris County, Texas', 'GEO_ID': '0500000US48201', 'B01001_001E': '1', 'B01001_001M': '1', ...}])
+E    +    where [{'NAME': 'Harris County, Texas', 'GEO_ID': '0500000US48201', 'B01001_001E': '1', 'B01001_001M': '1', ...}] = AskResponse(answer='B01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs1 2024.\nB01001_002E...unty': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False, refused_urls=[]).rows
+E    +  and   0 = int(500 == 200)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_new_dataset_supersedes_the_previous_data_even_on_failure[200]
+FAILED api/tests/test_ask_loop.py::test_a_new_dataset_supersedes_the_previous_data_even_on_failure[500]
+2 failed, 1 warning in 1.38s
+[exit 1]
+
+GOOD M27 | AC2 | Interpret incidental prose years instead of using the structured build vintage.
+--- api/src/tools.py
++++ api/src/tools.py
+@@ -161,3 +161,4 @@
+         probe = getattr(record, "census_get", None)
+-        asked = list(requested or [built.vintage])
++        from src.vintages import requested_years
++        asked = requested_years(record.question, built.vintage) or [built.vintage]
+         eligible = None
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_refusal_uses_the_built_vintage_despite_incidental_years
+F                                                                        [100%]
+================================== FAILURES ===================================
+________ test_refusal_uses_the_built_vintage_despite_incidental_years _________
+api\tests\test_ask_loop.py:2814: in test_refusal_uses_the_built_vintage_despite_incidental_years
+    assert _years_in(response.refused_urls) == ["2019"]
+E   AssertionError: assert ['2015', '201...2017', '2019'] == ['2019']
+E
+E     At index 0 diff: '2015' != '2019'
+E     Left contains 3 more items, first extra item: '2016'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refusal_uses_the_built_vintage_despite_incidental_years
+1 failed, 1 warning in 1.37s
+[exit 1]
+
+GOOD M28 | AC10 | Remove the as-built URL fallback for wholly unattemptable selections.
+--- api/src/tools.py
++++ api/src/tools.py
+@@ -185,3 +185,3 @@
+             url,
+-            tuple(shown or [str(url)]),
++            tuple(shown),
+             *named,
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent
+F                                                                        [100%]
+================================== FAILURES ===================================
+________ test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent _________
+api\tests\test_ask_loop.py:2823: in test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent
+    assert response.urls == [] and _years_in(response.refused_urls) == ["2019"]
+E   AssertionError: assert ([] == []
+E
+E     Use -v to get more diff and [] == ['2019']
+E
+E     Right contains one more item: '2019'
+E     Use -v to get more diff)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_refusal_keeps_the_as_built_url_when_no_year_can_be_sent
+1 failed, 1 warning in 1.38s
+[exit 1]
+
+GOOD M29 | AC10 | Choose the comparison dataset from the first place alone.
+--- api/src/tools.py
++++ api/src/tools.py
+@@ -164,3 +164,3 @@
+         if probe and not overlap and url.dataset != "acs1" and is_series(asked, published):
+-            eligible = acs1_eligible(url, published, probe, places)
++            eligible = acs1_eligible(url, published, probe)
+         plan = fetch_plan(
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_refused_comparison_probes_each_place_before_choosing_acs1
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_a_refused_comparison_probes_each_place_before_choosing_acs1 _______
+api\tests\test_ask_loop.py:2840: in test_a_refused_comparison_probes_each_place_before_choosing_acs1
+    assert response.plan.dataset == "acs5"
+E   AssertionError: assert 'acs1' == 'acs5'
+E
+E     - acs5
+E     ?    ^
+E     + acs1
+E     ?    ^
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_refused_comparison_probes_each_place_before_choosing_acs1
+1 failed, 1 warning in 1.32s
+[exit 1]
+
+GOOD M30 | AC11 | Hide refused URLs in the printed summary.
+--- scripts/ask_one.py
++++ scripts/ask_one.py
+@@ -110,5 +110,2 @@
+         out(f"               {url}")
+-    out(f"refused      : {len(response.refused_urls)}")
+-    for url in response.refused_urls:
+-        out(f"               {url}")
+     out(
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_one.py::test_the_summary_prints_refused_urls
+F                                                                        [100%]
+================================== FAILURES ===================================
+____________________ test_the_summary_prints_refused_urls _____________________
+api\tests\test_ask_one.py:140: in test_the_summary_prints_refused_urls
+    assert "refused      : 1" in text
+E   assert 'refused      : 1' in '[model turn 1] says: -  | calls: build_url({"table_id": "B01001", "variables": ["B01001_001E", "B01001_002E", "B01001...ach margin); Census allows 50: request at most 24 estimates\nalternatives : -\ntimings      : build_url 59.8 ms FAILED'
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_one.py::test_the_summary_prints_refused_urls - asse...
+1 failed, 1 warning in 1.35s
+[exit 1]
+
+GOOD M31 | AC10 | Return an empty ACS1 plan when the requested table is available only on ACS5.
+--- api/src/vintages.py
++++ api/src/vintages.py
+@@ -131,3 +131,3 @@
+     if dataset == "acs5" and result.dataset == "acs1" and not result.attempted:
+-        return plan(None)
++        return result
+     return result
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_fetch_years.py::test_geography_eligible_but_table_absent_on_acs1_uses_acs5
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_geography_eligible_but_table_absent_on_acs1_uses_acs5 __________
+api\tests\test_fetch_years.py:1247: in test_geography_eligible_but_table_absent_on_acs1_uses_acs5
+    assert result.ok and result.dataset == "acs5" and not result.acs1_ineligible
+E   AssertionError: assert (False)
+E    +  where False = FetchDataResult(ok=False, url='', urls=[], rows=[], status_code=0, detail='', legs=[], requested_years=[2018, 2019, 20...t_in_vintage', 'variable_not_in_vintage', 'variable_not_in_vintage'], dataset='acs1', acs1_ineligible=False, labels={}).ok
+=========================== short test summary info ===========================
+FAILED api/tests/test_fetch_years.py::test_geography_eligible_but_table_absent_on_acs1_uses_acs5
+1 failed, 1 warning in 0.43s
+[exit 1]
+
+GOOD M32 | AC1 | Combine ACS1 and ACS5 values from the same year.
+--- api/src/guards.py
++++ api/src/guards.py
+@@ -340,3 +340,3 @@
+     for row in rows:
+-        groups.setdefault((row.get("dataset") or "", row.get("year") or ""), []).append(row)
++        groups.setdefault(("", row.get("year") or ""), []).append(row)
+     combined_rows: list[dict[str, str | None]] = []
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_guards.py::test_combined_rows_keep_datasets_separate_within_a_year
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_combined_rows_keep_datasets_separate_within_a_year ___________
+api\tests\test_guards.py:1604: in test_combined_rows_keep_datasets_separate_within_a_year
+    assert [(r["dataset"], r["year"], r["B01003_001E"]) for r in combined] == [
+E   AssertionError: assert [] == [('acs5', '20...'2023', '16')]
+E
+E     Right contains 2 more items, first extra item: ('acs5', '2023', '4')
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_guards.py::test_combined_rows_keep_datasets_separate_within_a_year
+1 failed, 1 warning in 1.17s
+[exit 1]
+
+GOOD M33 | AC12 | Restore the contradictory statement about empty URLs.
+--- docs/ask-path.md
++++ docs/ask-path.md
+@@ -151,3 +151,3 @@
+ `geography_unsupported`. That is not an empty `urls[]`. Empty `urls[]` means
+-no legal URL was produced, or the question was incomplete. A get-limit `build_url` still ran; its URL is in `refused_urls[]`.
++the loop stopped before `build_url`.
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url ____
+api\tests\test_process.py:997: in test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url
+    assert "stopped before `build_url`" not in ask
+E   AssertionError: assert 'stopped before `build_url`' not in '# Ask path ... by GEOID.\n'
+E
+E     'stopped before `build_url`' is contained here:
+E
+E       the loop stopped before `build_url`.
+E
+E       ## Comparisons and aggregation
+E       ...
+E
+E     ...Full output truncated (23 lines hidden), use '-vv' to show
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url
+1 failed, 1 warning in 0.25s
+[exit 1]
+
+GOOD M34 | AC12 | Disconnect the prescriptive doc scan from the host E2E requirement test.
+--- api/tests/test_process.py
++++ api/tests/test_process.py
+@@ -988,3 +988,3 @@
+     assert "E2E before and after merge when owed" in flat(guardrails)
+-    for rel, text in prescriptive_docs().items():
++    for rel, text in {}.items():
+         assert "or run-harness file owes none" not in flat(text).lower(), rel
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_process.py::test_prescriptive_doc_checks_stay_on_the_host_e2e_test
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_prescriptive_doc_checks_stay_on_the_host_e2e_test ____________
+api\tests\test_process.py:1008: in test_prescriptive_doc_checks_stay_on_the_host_e2e_test
+    assert "prescriptive_docs()" in inspect.getsource(host)
+E   assert 'prescriptive_docs()' in 'def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -> None:\n    sys.path.insert(0, str(R...es none" not in flat(text).lower(), rel\n        assert "owes neither the pre-PR `make demo`" not in flat(text), rel\n'
+E    +  where 'def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -> None:\n    sys.path.insert(0, str(R...es none" not in flat(text).lower(), rel\n        assert "owes neither the pre-PR `make demo`" not in flat(text), rel\n' = <function getsource at 0x000001FED9FD6200>(<function test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names at 0x000001FEDFB7BEC0>)
+E    +    where <function getsource at 0x000001FED9FD6200> = inspect.getsource
+=========================== short test summary info ===========================
+FAILED api/tests/test_process.py::test_prescriptive_doc_checks_stay_on_the_host_e2e_test
+1 failed, 1 warning in 0.32s
+[exit 1]
+
+GOOD M35 | AC1 | Pin all thirty variables to the resubmission plan.
+--- api/src/vintages.py
++++ api/src/vintages.py
+@@ -101,3 +101,3 @@
+
+-    return found if len(found) <= MAX_ESTIMATES else []
++    return found
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____________ test_two_fetched_chunks_are_not_silently_collapsed ______________
+api\tests\test_ask_loop.py:2214: in test_two_fetched_chunks_are_not_silently_collapsed
+    assert response.plan.variables == []  # an over-limit selection is unpinned for the next build
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['B01001_025E...01_030E', ...] == []
+E
+E     Left contains 30 more items, first extra item: 'B01001_025E'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed
+1 failed, 1 warning in 1.29s
+[exit 1]
+
+GOOD M36 | AC10 | Run blocking eligibility I/O on the event-loop thread.
+--- api/src/ask.py
++++ api/src/ask.py
+@@ -278,3 +278,3 @@
+             ok = _artifact_ok(artifact)
+-            await asyncio.to_thread(_absorb, record, name, artifact, args)
++            _absorb(record, name, artifact, args)
+             note_intent(record, name, call)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_refusal_probes_acs1_without_the_estimate_list
+F                                                                        [100%]
+================================== FAILURES ===================================
+____________ test_a_refusal_probes_acs1_without_the_estimate_list _____________
+api\tests\test_ask_loop.py:2570: in test_a_refusal_probes_acs1_without_the_estimate_list
+    assert sent == []
+E   AssertionError: assert ['https://api...8&key=REDACTED'] == []
+E
+E     Left contains 2 more items, first extra item: 'https://api.census.gov/data/2015/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=REDACTED'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_refusal_probes_acs1_without_the_estimate_list
+1 failed, 1 warning in 1.97s
+[exit 1]
+
+GOOD M37 | AC8 | Describe held rows after two failed chunk attempts as a successful recovery.
+--- api/src/finish.py
++++ api/src/finish.py
+@@ -130,3 +130,3 @@
+     fetched = getattr(record, "fetch", None)
+-    if failed and record.rows and getattr(fetched, "ok", False):
++    if failed and record.rows:
+         return degraded_answer(record)
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_failed_next_chunk_keeps_the_rows_already_fetched
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_a_failed_next_chunk_keeps_the_rows_already_fetched ___________
+api\tests\test_ask_loop.py:2174: in test_a_failed_next_chunk_keeps_the_rows_already_fetched
+    assert response.answer.splitlines()[0] == "fetch_data failed twice"
+E   AssertionError: assert 'Recovered B0...nd URL below.' == 'fetch_data failed twice'
+E
+E     - fetch_data failed twice
+E     + Recovered B01001 data for Harris County, Texas after a retry; see the table and URL below.
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_failed_next_chunk_keeps_the_rows_already_fetched
+1 failed, 1 warning in 1.33s
+[exit 1]
+
+GOOD M38 | AC2 | Expose the built vintage as fetched and requested on a refusal-only plan.
+--- api/src/vintages.py
++++ api/src/vintages.py
+@@ -85,3 +85,3 @@
+             dataset = geos[0].dataset
+-        return [], list(refused.requested_years), dataset
++        return [built.year], [built.year], dataset
+     years = [built.year] if built and built.year else []
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_over_limit_answer_names_its_table_and_a_plan_without_variables
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_over_limit_answer_names_its_table_and_a_plan_without_variables _____
+api\tests\test_ask_loop.py:1874: in test_over_limit_answer_names_its_table_and_a_plan_without_variables
+    assert (plan.table_id, plan.variables, plan.years, plan.requested_years, plan.dataset) == (
+E   AssertionError: assert ('B01001', []...2024], 'acs5') == ('B01001', [], [], [], 'acs5')
+E
+E     At index 2 diff: [2024] != []
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_over_limit_answer_names_its_table_and_a_plan_without_variables
+1 failed, 1 warning in 1.58s
+[exit 1]
+
+GOOD M39 | AC3 | Give stale refusal places precedence over repaired geographies.
+--- api/src/contract.py
++++ api/src/contract.py
+@@ -192,3 +192,3 @@
+     table, suffixes = url.estimate_table() if url is not None else ("", [])
+-    geos = list(getattr(record, "geographies", None) or getattr(refused, "places", None) or [])
++    geos = list(getattr(refused, "places", None) or getattr(record, "geographies", None) or [])
+     status = getattr(record, "geo_status", None) or {}
+$ .venv/Scripts/python.exe -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+F                                                                        [100%]
+================================== FAILURES ===================================
+_ test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default _
+api\tests\test_ask_loop.py:2015: in test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+    assert [geo.in_spec for geo in response.plan.geographies] == ["state:01", "state:02"]
+E   AssertionError: assert ['state:26'] == ['state:01', 'state:02']
+E
+E     At index 0 diff: 'state:26' != 'state:01'
+E     Right contains one more item: 'state:02'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+1 failed, 1 warning in 1.04s
+[exit 1]
+
+AC7 and owner decision (2026-12-02 local). At preflight the API limit was 5200 LOC and the file limit was 410. John Hill Escobar approved the separate main changes, writing “I asked the previous agent to create the budget increase pr so, feel free to doing it”. PR #168 (2ee2eaf, merged 87d5af6) raised API LOC to 5242. PR #169 (06e153d, merged 1b41e56) raised API LOC to 5249 and the file limit to 411. See https://github.com/johnhillescobar/census-concierge/pull/168 and https://github.com/johnhillescobar/census-concierge/pull/169. The owner confirmed the applicable limits on PR #167 at https://github.com/johnhillescobar/census-concierge/pull/167#discussion_r4778582847 and https://github.com/johnhillescobar/census-concierge/pull/167#discussion_r4778583161. AC7 is tested as no increase by PR #167 versus its main base per the owner's decision. This head exceeds the original file limit by one line.
+
+$ git log -4 --oneline origin/main
+1b41e56 Merge pull request #169 from johnhillescobar:chore/cc-159-mypy-lines
+06e153d chore(CC-159): raise the line caps for the mypy fixes
+87d5af6 Merge pull request #168 from johnhillescobar:chore/cc-159-api-src-loc
+2ee2eaf chore(CC-159): raise api_src_loc to 5242 for the review fixes
+$ .venv/Scripts/python.exe -c "from pathlib import Path; import sys; sys.path.insert(0,'scripts'); from check_budgets import _loc; print('contract.py', _loc(Path('api/src/contract.py'))); print('ask.py', _loc(Path('api/src/ask.py')))"
+contract.py 408
+ask.py 411
+[exit 0]
+
+$ git diff --exit-code -- api scripts docs
+[exit 0, no output]
+$ git status --short --branch
+## HEAD (no branch)
+?? evidence/cc-159/gate1-r2.txt
+[exit 0]
+Rerun of the baseline pytest command printed above after restoring every mutation:
+......................................                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_a_narrower_rebuild_drops_the_replaced_estimate
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-mutations\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+38 passed, 1 warning in 1.96s
+[exit 0]
+
+Mutation evidence map
+AC1 M01, M02, M04, M13, M14, M15, M19, M20, M24, M25, M26, M32, M35
+AC2 M05, M23, M27, M38
+AC3 M06, M39
+AC4 M07
+AC5 M08
+AC6 M09, M18
+AC7 invariants, structural budgets and empty budgets.toml diff; no new test
+AC8 M10, M37
+AC9 M03, M11, M21, M22
+AC10 M12, M16, M17, M28, M29, M31, M36
+AC11 M30
+AC12 M33, M34
+
+39 GOOD mutation invocations, including both parameter values in M24 and M26. The 34 newly added test functions and both changed pins fail when their behavior is reverted. All 38 baseline cases pass before and after mutation testing. AC1-AC12 PASS on 4343bf4, with Gate 2 verification pending. The historical transcripts remain intact. Current evidence supersedes their tested heads. The synthetic fixture key in the M36 pytest excerpt is redacted.
+Output formatting: trailing terminal padding trimmed, line endings normalized to LF.
