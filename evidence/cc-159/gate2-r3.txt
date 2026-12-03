@@ -1,0 +1,316 @@
+CC-159 Gate 2 independent project-invariants review, 2026-12-03
+Base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+Reviewed merged HEAD 8280bc43d9d0f66a550d9ce200681e4e1bc34df6 (detached).
+Existing code-only review: evidence/cc-159/gate2-cold-r3.txt.
+The owner approved a six-transcript limit for this ticket on December 3.
+This is the sixth transcript. The product tree matched the commit. The local
+inputs were the third cold review, the approved manifest copied from the
+closeout worktree and its evidence/cc-159/closure-verification.txt.
+
+The printed gate2 brief accepted the cold review and prescribed this pass and
+the DOC_PATTERNS audit. Its live status commands returned AC1 through AC12
+approved with no declined criterion and CLOSURE OK (--pre-merge) for the
+incoming manifest. The Jira decisions place automatic chunk splitting in CC-82.
+The checker validates the supplied evidence; manual verification is below.
+
+Machine checks, merged head. Commands use the shared Python 3.12 environment.
+The explicit base is the pre-merge main parent; origin/main includes the merge.
+$ python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5241 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         26.695 <= 20
+        run 2026-12-02T01:50:26+00:00; slowest trial 35.753s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.675 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate            0.708 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+exit 0
+
+$ python scripts/check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 55, delta -5)
+
+All invariants held.
+exit 0
+
+$ ruff check .
+All checks passed!
+exit 0
+
+$ ruff format --check .
+318 files already formatted
+exit 0
+
+$ mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ PYTHONPATH=<review checkout>/api python -m pytest -q -m "not integration"
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-verify-merged\api\src\ask.py
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+.....................................sssssssssssssssss..sss............. [ 30%]
+...................................................xxxx......x.......... [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+.......................................................................s [ 91%]
+ssssssssss..s.ss........................................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+..............                                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2567 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 676.52s (0:11:16)
+exit 0
+
+The first full-suite invocation used the main checkout's editable install. It
+failed immediately on response tests. A diagnostic import identified src.finish
+in the main checkout, and the run was stopped. The run above printed the
+reviewed import path before executing pytest. Only its result is attributable
+to this commit. The Python environment and permission to use Windows test
+temporary files were the same for both full-suite invocations.
+
+$ git diff --exit-code 1b41e56 8280bc4 -- budgets.toml
+exit 0 (empty diff)
+$ python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+CLOSURE OK
+$ python scripts/closure.py check evidence/closure/CC-159.toml
+  BLOCKED  post_merge: the post-merge E2E (e2e, main_head) is not recorded, and the merged change touches api/src/ask.py and 11 more
+CLOSURE BLOCKED: 1 problem(s)
+exit 1 (incoming manifest without post_merge)
+
+Manual review after all review-pr machine checks passed
+
+Verdict: Not yet. The merged implementation can silently return a table total
+when the requested estimate exists in the requested year. A researcher would
+receive a valid URL, a plausible value, GEOID, universe and MOE for the wrong
+measure. The cold review's other two findings also reproduce behavior contrary
+to the newly touched response path. All three require a disposition before
+release clearance. The allowance amendment authorizes the two reviews only.
+
+Findings and scope of the evidence
+
+1. High, blocking. In the cold review's controlled catalog B01001_002E exists
+   in 2019 and is absent in the latest release. tools.py:358-367 validates
+   against the latest release for years=[2019] without explicit vintage. The
+   recovery build in finish.py:406-416 supplies the table alone. The response
+   then reports B01001_001E for 2019. Explicit vintage=2019 returns the intended
+   estimate in the control. This is an execution error with the intended year
+   preserved. The catalog is synthetic and demonstrates a reachable code path.
+   It supplies no live occurrence rate. Requirements line 19 requires a reason
+   for a dropped variable. AC1's two-chunk example and AC2's refusal-only year
+   preservation tests never request this historical-only variable.
+2. Medium, blocking. At fetch.py:251-267 one ineligible place can complete
+   while four peer NAME/GEO_ID probes still hold workers. Shutdown cancels
+   queued futures, while running probes finish on their own. fetch.py:381-418
+   then admits five new data requests. Five geographies, one negative reply,
+   five final data legs, peak nine live logical GETs within this single fetch.
+   The shared maximum of five describes concurrent year/geography work for a
+   fetch in docs/ask-path.md:18 and docs/ARCHITECTURE.md (fetch.py inventory).
+   It does not cap the number of geographies in the comparison. Counts of five
+   per executor/semaphore individually do not establish the per-fetch bound.
+   The fake GET counts logical calls before the documented optional transport
+   hedge, and makes no claim about a process-wide maximum across users. The
+   underlying assertion that eligibility should return promptly on a negative
+   result remains true. AC7's approved requirement checks budget changes and
+   AC10 checks the displayed refusal URLs. Neither tests peak concurrency.
+3. Medium, blocking. Failed multi-parent repair leaves the B01001_001E row
+   unchanged but describes it as replaced. fetch.clear_series (fetch.py:124)
+   updates record.replaced before the result of a tentative repair is known.
+   finish._split_parents restores only _SNAPSHOT on failure (finish.py:131,
+   321-341). guards.evaluate then reports a later fetch replaced the estimate,
+   even though no later fetch occurred. This violates requirements.md:19 and
+   undermines the documented repair rollback. The cold case begins with an
+   ordinary accepted fetch, never a limit refusal, and has no successful change
+   of final geography/dataset. AC3 proves a different, successful repair.
+
+AC/TC disposition on 8280bc4
+
+The approved Jira issue has twelve ACs and no separately numbered TCs. The
+manifest identifies the commands and SHA-256 per row. I checked those claims
+against the merged-head replay and the reviewed code. Referenced artifacts:
+  gate2-cold-r3.txt       9272c3243dda0b620665b4ac679ecddd2e41e124772feeb6cd337f30a8e2dabf
+  closure-verification.txt a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7
+  gate1-r3.txt            84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b
+  gate1-r4.txt            4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503
+
+AC1 PASS. Refuse 30, fetch 24 then six. The same GEOID/year retains 30 E/M
+    pairs in the merged replay. An explicit edit to six returns six. M04/M35,
+    W01/W02. This verifies the specified chunk scenario. F1/F3 have no chunks.
+AC2 PASS. Refusal plans retain the 2019-23/2015-24 requested ranges, no falsely
+    fetched years, and failed-fetch follow-up. Omitted/null, [], explicit and
+    pinned fetch years have separate assertions. M05/M23 and R1-R4. F1's
+    reported year is correct; its selected variable is wrong.
+AC3 PASS. After a refusal, the new Wayne County/ACS1 geography and dataset
+    reach the plan and GEOID; the repaired listing carries both new states.
+    M06/M39. F3 does not validate rollback for this row or falsify this result.
+AC4 PASS. A refused county URL with stated tract level produces
+    geography_level_mismatch and no attempted URL. M07.
+AC5 PASS. Reported limit counts 24/30/50/62 survive figure verification
+    without answer_figures_unverified. M08.
+AC6 PASS. Two fresh over-limit builds with no rows return the 24-estimate
+    limit; an older refusal does not suppress an unrelated failure. M09/M18.
+AC7 PASS. budgets.toml is identical at both commits; 5241/5249 API lines,
+    largest file 411/411, web 3348/3350, docs 1825/1825, regex delta -5.
+    The earlier main ceiling changes are separately attributed to the owner.
+    F2 exceeds an operational limit without raising the configured value.
+AC8 PASS. A fitting five-estimate fetch followed by two refused builds keeps
+    its rows and avoids the recovery claim. M10/M37.
+AC9 PASS. After refusing B01001, fetching B19013 and clearing the URL, the
+    response still identifies B19013 with universe Households. M03/M11/M21/M22.
+AC10 PASS. With the confirmed 2015-24 range, the planned refusal URLs have
+    2015 and 2020; the zero-leg case labels an as-built template. M12/M16/M17,
+    M28/M29/M31/M36, N08/N14/N15/N19/N20. No concurrency guarantee follows.
+AC11 PASS. The CLI shows one refused URL and zero attempted URLs on the
+    refusal-only case. Its displayed URL is redacted. M30.
+AC12 PASS. ask-path no longer diagnoses an empty urls[] as stopping before
+    build_url. The named contract passages identify refused_urls[] as the
+    unsent URL list. Prescriptive total 1825 lines. M33/M34.
+
+No approved AC needs to become FAIL or receive a scope amendment from these
+three reproductions. Keep their original expected outcomes. The matrix's
+reviewer notes should identify these limits and this adverse Gate 2 verdict.
+Do not use any PASS to certify historical variable selection, combined
+concurrency, or failed-repair bookkeeping. No owner waiver of those defects
+was identified. An unqualified statement that selection, recovery, or every
+comparison is correct would overstate the matrix. The independent replay
+records 22 focused cases, a 440-pass scoped suite and 8 PlanStrip tests. Gate
+1 mutations can be reused because the last changes between the final tested
+product and merge were evidence only; round 4 replaces the earlier empty-list
+baseline. I did not repeat the code-only bug pass.
+
+Scope, architecture and data integrity
+
+A user can recover both hand-selected chunks of an oversized selection, edit
+its plan and inspect redacted refused URLs by planned vintage/geography. The
+change is in CC-77's CC-118 follow-up. CC-82 still owns automatic splitting.
+The base-to-merge diff spans 39 files, including accumulated gate/closure and
+live-run evidence, nine API modules for tool arguments, fetch, assembly and
+warnings, tests for those paths, the CLI and editable web plan, and the two
+catalogs. The tool count remains four, with one loop, zero graph nodes, four
+routes and no new dependencies. The tools accept structured years; comparison
+places, vintage availability, E/M pairing and GEOIDs feed executable URLs.
+Fetched cells and margins stay in response artifacts. CensusURL renders the
+safe form and the key is attached at HTTP use. The new time instructions do
+not introduce eval phrases or a new question-word parser. The test fixtures
+assert URL components, selected cells, warnings and typed plan outputs. The
+cold findings demonstrate where admittedly valid artifacts misdescribe the
+user's request or the operation that took place.
+
+Prescriptive documentation audit
+
+Read all 21 DOC_PATTERNS files (1825 lines): AGENTS.md, CLAUDE.md,
+.claude/DESIGN.md, .claude/PLAN.md, all five .cursor/rules/*.mdc, both
+.cursor/commands/*.md, review-pr and run-slice SKILL.md under both
+.claude/skills and .agents/skills, both docs/playbooks, docs/requirements.md,
+docs/ask-path.md, docs/retrieval.md and docs/slices.md. Also consulted
+architecture and the Gate 1 adversarial matrix in docs/process-evidence.md.
+
+* AC12's corrected sentence agrees with ask-path lines 17, 62-70, 149-152
+  and requirements lines 12 and 46 on where to find an over-limit URL. The
+  as-built display exception when all years are omitted is explicit in
+  requirements line 19. A refusal-only plan has no estimate IDs; the form
+  can still receive an explicit edit. A merged chunk selection can have 30.
+* Contract wording to qualify: requirements.md:46 says build_url fails before
+  HTTP. The 50-column rejection precedes sending any oversized data URL, but
+  the dispatched refusal can perform a separate NAME,GEO_ID eligibility GET
+  to plan its URLs (tools.py:160-164; test_a_refusal_probes_acs1_without_the_estimate_list).
+  No oversized data URL is sent. The same paragraph's unqualified 'as
+  fetch_data would have sent it' needs line 19's zero-leg template exception.
+* Existing prescriptive discrepancies: both frontend/Python rules describe
+  ChartSpec.series; ask-path uses series_by and show_moe. CLAUDE/guardrails
+  prohibit question-word parsing, whereas DESIGN labels the migration a target
+  and ask-path still describes keyword-based comparison/level fallbacks. The
+  older 'in YYYY' live year-parser description was removed in this diff.
+  The Python rule forbids numbers passing through the model; the run-slice
+  phase-gate text allows reading fetched figures, and requirements permits a
+  framing/title number to survive if it is carried. A defensive check of model
+  output alone does not imply giving model raw rows. The absolute permission
+  to read figures and the prohibition differ. These are inherited differences.
+* The documented cap and rollback/replacement requirements disagree with the
+  three-path implementation as detailed in findings 2 and 3. No catalog text
+  waives silent substitution or these behavioral requirements.
+
+Metric/readiness boundary
+
+The budget output above is from the committed historical metrics snapshot,
+not a same-window post-merge comparison. The stored pre-merge run predates
+later product revisions, and the subsequent 153-of-186 trial attempt was
+partial. This checkout's incoming manifest supplied no completed final-head
+pre-merge run, post-merge metric adjudication, or sealed aggregate. Those are
+separate closure evidence owned by the coordinating run. No E2E transcript,
+trial record or sealed set was inspected. Passing the machine checks and
+all twelve named probes cannot clear the reproduced wrong measure.
+
+
