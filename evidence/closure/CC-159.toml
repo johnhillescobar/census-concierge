@@ -34,25 +34,25 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed -q'
 expected = "F4: a refused 30-estimate build, then a fetched 1-24 build, then a fetched 25-30 build, does not return only B01001_025E-030E with no warning that the earlier fetched leg was dropped. No chunk splitter is added (CC-82). Mutation: the successful-build clear_series path restored, the test fails"
 observed = "After a 30-estimate refusal, fetching 1-24 and 25-30 retained all 30 estimates with either omitted or null append. A rejected parent repair also preserved the fetched rows and subsequent six-estimate append. The previous Gate 1 passed 18 frontend plan and editing tests. The frontend source is unchanged."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/fetch.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/tools.py", "api/src/vintages.py", "api/src/contract.py", "api/src/guards.py", "api/tests/test_guards.py", "web/src/PlanStrip.tsx", "web/src/PlanStrip.test.tsx", "web/src/plan.ts", "api/tests/ask_fixtures.py", "web/src/App.plan.test.tsx", "api/src/finish.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC2"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage -q'
 expected = "F5, with r4 F2 and r4 F4: a refusal-only plan for a 2019-2023 or 2015-2024 question does not resubmit as 2024 only, does not say a vintage was fetched when nothing was, and does not drop the vintage when a failed fetch_data follows the refused build. The current pin plan.years == [2024] in test_over_limit_answer_names_its_table_and_a_plan_without_variables changes with this fix"
-observed = "Refusal-only resubmission preserved the requested series. The five fetch correction/recovery forms and pinned override passed. With B01001_002E available only in 2019, build, frame and plan sources fetched the selected historical variable and margin. The original unavailable 2018 probe named 2018, preserved [2018] in the response and editable plan, and sent zero data requests. A series with a missing 2017 table and missing 2018 estimate retained both requested years and no attempted years."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+observed = "Refusal-only resubmission preserved the requested series. The five fetch correction/recovery forms and pinned override passed. With B01001_002E available only in 2019, build, frame and plan sources fetched the selected historical variable and margin. The original unavailable 2018 probe named 2018, preserved [2018] in the response and editable plan, and sent zero data requests. A series with a missing 2017 table and missing 2018 estimate retained both requested years and no attempted years. Implicit and empty 001E selections preserved 2018, made no data call and reported the omission. The two-year failure kept the ordered per-year reasons. A failed fixed ACS1 template distinguished no_url, vintage_gap_2020 and unpublished_vintage."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/vintages.py", "api/src/contract.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py", "api/src/fetch.py", "api/src/finish.py", "api/src/guards.py", "api/tests/test_execution_isolation.py", "api/tests/test_ask_responses.py", "api/tests/test_fetch_years.py", "api/tests/test_vintages.py", "api/tests/ask_fixtures.py", "api/src/figures.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+mutation = { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC3"
@@ -60,12 +60,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair -q'
 expected = "F6, with r4 F3: after a refusal, a later geography or dataset change is in the plan and the geoid, not frozen at the places stored on the refusal. The current pin in test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default changes with this fix"
 observed = "After a successful repair the plan used Wayne County and ACS1. A rejected repair retained the original fetched rows, produced no replacement warning and allowed the next chunk to complete the original selection."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/contract.py", "api/src/vintages.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py", "api/src/finish.py", "api/src/fetch.py", "api/tests/ask_fixtures.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC4"
@@ -73,12 +73,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url -q'
 expected = "F7: a refused county URL on a question whose stated level is tract produces geography_level_mismatch. Today geography_level_mismatch reads fetch.urls or record.url only (geo_level.py:114-115) and returns None when the URL is only in refused_urls"
 observed = "A tract request with a refused county URL emitted geography_level_mismatch."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/geo_level.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py", "api/src/guards.py", "api/tests/ask_fixtures.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC5"
@@ -86,12 +86,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented -q'
 expected = "F8: a model sentence that repeats the refusal counts 24, 30, 50 and 62 is kept, and answer_figures_unverified is not added for those numbers. Today figures.checked replaces that sentence with the no-figures line and reports them as not in the fetched data"
 observed = "The model could relay the verified refusal counts 24, 30, 50 and 62 without answer_figures_unverified."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/figures.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/contract.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/finish.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC6"
@@ -99,24 +99,24 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice -q'
 expected = "F9: two over-limit builds end on an answer that states the limit, not the literal build_url failed twice. The double-failure string may remain for a failure that recovered nothing and was not a limit refusal"
 observed = "Two oversized builds ended with the limit detail. The unrelated-failure and recovered-row cases passed in the scoped suite."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/figures.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC7"
 status = "PASS"
 command = 'uv run python scripts/check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb'
 expected = "No budget is raised by this PR. Invariants pass, budgets.toml matches origin/main, and check_budgets.py --structural-only stays within the owner-approved main ceilings. Preflight recorded 1825 doc lines, a 410-line file ceiling and contract.py at 409; separate owner-approved PRs #168 and #169 updated the applicable API and file ceilings before this run."
-observed = "The budget file matched both a87c424 and 1b41e56. Structural checks reported 5247/5249 API LOC, 411/411 largest file, 3348/3350 web LOC and 1825/1825 doc lines. Regex sites were 50, delta 0 from the corrective base and -5 from the original PR base. The original mixed probe/data transport trigger peaked at five calls."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+observed = "The budget file matched both a87c424 and 1b41e56. Structural checks reported 5249/5249 API LOC, 411/411 largest file, 3348/3350 web LOC and 1825/1825 doc lines. Regex sites were 50, delta 0 from the corrective base and -5 from the original PR base. The original mixed probe/data transport trigger peaked at five calls."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["budgets.toml", "docs/ask-path.md", "api/src/ask.py", "api/src/contract.py", "api/src/fetch.py", "api/src/figures.py", "api/src/finish.py", "api/src/geo_level.py", "api/src/tools.py", "api/src/vintages.py", "scripts/ask_one.py", "api/src/guards.py", "docs/requirements.md", "web/src/PlanStrip.tsx", "web/src/plan.ts", "scripts/check_budgets.py", "scripts/check_invariants.py", "api/tests/test_fetch_years.py"]
 new_tests = false
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC8"
@@ -124,25 +124,25 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered -q'
 expected = "r4 F6: a 5-estimate fetch followed by two refusals does not answer Recovered ... after a retry. The fetched rows stay. Today ask.py replaces a failed-twice string with finish.degraded_answer whenever rows exist"
 observed = "A five-estimate fetch followed by two oversized refusals preserved the rows and made no recovery claim."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/fetch.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/figures.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC9"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal -q'
 expected = "r5 F4: B01001 refused, B19013 fetched, then the URL cleared, leaves table B19013 and universe Households beside the B19013 URL. Today assemble copies the last refusal whenever record.url is None, so the table is B01001 beside that B19013 URL"
-observed = "After clearing the URL, the response retained the B19013 identity and Households universe from the fetched result. Both failed rebuild controls passed."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
-affects = ["api/src/ask.py", "api/src/fetch.py", "api/tests/test_ask_loop.py", "api/src/contract.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/finish.py"]
+observed = "After clearing the URL, the response retained the B19013 identity and Households universe from the fetched result. Both failed rebuild controls passed. The structured universe and narrative matched only returned releases for overlapping, failed, multiple successful, and ACS1 fetches, including past the 20-figure display limit."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
+affects = ["api/src/ask.py", "api/src/fetch.py", "api/tests/test_ask_loop.py", "api/src/contract.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/finish.py", "api/src/figures.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+mutation = { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC10"
@@ -150,12 +150,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send -q'
 expected = "r5 F5: for a 2015-2024 question, refused_urls lists each year fetch_data would attempt (plan_years currently attempts 2015 and 2020), not one URL at the build vintage 2024. requirements.md:46 says as fetch_data would have sent it"
 observed = "For the 2015-2024 request, refused URLs identified the intended 2015 and 2020 legs. An ineligible comparison with in-flight ACS1 probes fetched five ACS5 legs under the shared five-request concurrency ceiling."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["api/src/tools.py", "api/src/vintages.py", "api/tests/test_ask_loop.py", "api/src/fetch.py", "api/src/ask.py", "api/src/contract.py", "api/tests/test_fetch_years.py", "api/src/guards.py", "api/src/finish.py", "api/tests/ask_fixtures.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC11"
@@ -163,12 +163,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_one.py::test_the_summary_prints_refused_urls -q'
 expected = "r5 F7: scripts/ask_one.py summary of a refusal-only answer prints the refused URL. Today it prints urls : 0 and no refused URL"
 observed = "The CLI printed the refused URL and its count for the refusal-only answer."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["scripts/ask_one.py", "api/tests/test_ask_one.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py", "api/tests/ask_fixtures.py", "api/src/finish.py"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
 
 [[row]]
 id = "AC12"
@@ -176,9 +176,9 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url -q'
 expected = "C1: docs/ask-path.md:151-152 no longer says an empty urls[] means the loop stopped before build_url for a limit refusal. It agrees with ask-path.md:17, :62-63, :69-70 and requirements.md:12, :46. doc lines stay 1825 (net zero)"
 observed = "The empty-URLs explanation and requirements agree on the separate refused_urls list. The source-size checker counted 1825 prescriptive doc lines."
-evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }]
-tested_head = "dadddef9d3abdad96b99d156eaf6f92a024587cd"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }, { path = "evidence/cc-159/gate1-r4.txt", sha256 = "4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503" }, { path = "evidence/cc-159/closure-verification.txt", sha256 = "a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7" }, { path = "evidence/cc-159/gate1-findings.txt", sha256 = "d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9" }, { path = "evidence/cc-159/gate1-findings-r2.txt", sha256 = "76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0" }, { path = "evidence/cc-159/gate1-after-r4.txt", sha256 = "89811df08e80fefe7e32e14e7c12ae99124ed8d9f2504f9a81c1c64701d05f5c" }]
+tested_head = "dcd411e526da0d7e8cabb01119ddee3d6f4bda87"
 affects = ["docs/ask-path.md", "docs/requirements.md", "api/tests/test_process.py", "scripts/check_budgets.py", "budgets.toml"]
 new_tests = true
 mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
-reviewer = "Independent Gate 1 replay on dadddef. The criterion passed. G1-1 passed its original reproduction and the corrective cases passed their scoped mutations. Gate 2 remains pending on this corrective revision."
+reviewer = "Independent Gate 1 replay at dcd411e. The listed criterion passed. The linked transcript records the corrective probes, isolated mutations and restored tests."
