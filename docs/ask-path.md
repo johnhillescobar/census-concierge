@@ -61,7 +61,7 @@ nothing was recovered, that raw failure stays visible.
 
 `AskResponse`: `answer` (framing, then the figures code renders), `urls[]` (one key-redacted URL per
 attempted request; never one `build_url` refused: those are `refused_urls[]`, not sent), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
-`attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe`, `table_id`,
+`attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe` (the returned releases’ published universes, labeled by year when they differ), `table_id`,
 `plan` (`ResultPlan`: selected table, estimate IDs from the URL and fetched rows, attempted years, requested years,
 ordered `GeoSpec`s, `allow_overlapping_acs5`; an oversized selection stays editable in the plan form), `alternatives[]` (table ID, published title, universe,
 why they differ), `comparisons[]`, `warnings[]`, optional `chart` (`ChartSpec`: `type`, `x`, `y`,
@@ -74,7 +74,7 @@ httpx site. Missing `CENSUS_API_KEY` / `OPENAI_API_KEY` raise `ValueError`.
 
 ## Years
 
-An override pins the years. Otherwise explicit fetch years supersede build years. An explicit vintage fixes the build template. With requested years, the newest requested release carrying all selected estimates supplies the template. Recovery retries the selected variables. When build omits years and vintage,
+An override pins the years. Otherwise explicit fetch years supersede build years. An explicit vintage fixes the build template. With requested years, the newest requested release carrying all selected estimates supplies the template. Recovery preserves the selection, including an implicit table total. When a build cannot produce a URL, each requested year carries its omission reason. When build omits years and vintage,
 the parallel model call supplies end years to both paths. Missing reports prompt the loop for years; absent a correction, fetch identifies the template default with `vintage_unverified`. ACS1 when Census publishes every listed member with rows; else non-overlapping ACS5
 end years. Unpublished points stay omitted (`omission_reasons[]`, `vintage_gap_2020`,
 `acs1_geography_ineligible`). A variable absent or redefined mid-range — including unpublished years

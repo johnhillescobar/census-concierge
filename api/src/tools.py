@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from src.census_url import CENSUS_API, CensusURL
 from src.contract import GeoSpec
+from src.retrieval.availability import REASON_VARIABLE
 from src.retrieval.rerank import POOL_DEPTH
+from src.vintages import REASON_NO_URL, drop_unpublished
 
 # --- markers. Direct BaseModel subclasses named these are excluded from the
 # domain-model budget; every tool I/O class subclasses one of them instead. ---
@@ -116,10 +118,12 @@ class BuildUrlResult(ToolResult):
     estimates: int = 0
     get_count: int = 0  # NAME, GEO_ID and every E/M sent; over GET_LIMIT it is a Refusal
     _retry_args: dict[str, Any] = PrivateAttr(default_factory=dict)
+    _unavailable: set[int] = PrivateAttr(default_factory=set)
 
     def record_request(self, record: Any, args: dict[str, Any]) -> str:
         self.years = self.years or args.get("years") or []
-        failed = not self.ok and not self.get_count and args.get("variables")
+        selected = self.years or args.get("variables") or self._unavailable
+        failed = not self.ok and not self.get_count and selected
         record.failed_selection = self if failed else None
         if failed:
             self._retry_args = {
@@ -130,6 +134,13 @@ class BuildUrlResult(ToolResult):
         if not self.years and "years" not in args and record.frame_years is None:
             return "; specify end years on your next call (years=[] for latest)"
         return ""
+
+    def omission_reasons(self, published: Callable[[str], set[int]] | None) -> list[str]:
+        known = {self.dataset: published(self.dataset)} if published else None
+        _, absent, reasons = drop_unpublished(self.dataset, self.years, known)
+        codes = dict.fromkeys(self._unavailable, REASON_VARIABLE)
+        codes.update(zip(absent, reasons, strict=True))
+        return [codes.get(year, REASON_NO_URL) for year in self.years]
 
 
 UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks can be dropped
@@ -391,7 +402,9 @@ class BuildUrlTool(BaseTool):
             failures[year] = f"variables not in {dataset} {year}: {missing}"
         else:
             reported = candidates if vintage is not None or not requested else requested
-            return fail(reported[0], "; ".join(failures[y] for y in reported), variables)
+            detail, result = fail(reported[0], "; ".join(failures[y] for y in reported), variables)
+            result._unavailable = set(failures)
+            return detail, result
         paired = pair_margins([f"{table_id}_{e}" for e in estimates.values()])
         geography = self.last_geography()
         for_clause = (for_spec or "").strip() or (geography.for_spec if geography else "")

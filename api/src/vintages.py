@@ -238,7 +238,7 @@ def latest_vintages(matrix: dict[str, Any] | None = None) -> tuple[int, int | No
     return acs5, max(acs1_years) if acs1_years else None
 
 
-def _drop_unpublished(
+def drop_unpublished(
     dataset: str, years: list[int], published: dict[str, set[int]] | None
 ) -> tuple[list[int], list[int], list[str]]:
     known = None if published is None else published.get(dataset)
@@ -265,7 +265,7 @@ def plan_years(
         return VintagePlan(dataset=dataset, attempted=[], omitted=[], reasons=[])
     series = is_series(years, published) and not allow_overlapping_acs5
     if series and dataset != "acs1" and acs1_ok is not True:
-        kept, unpub, unpub_reasons = _drop_unpublished("acs5", years, published)
+        kept, unpub, unpub_reasons = drop_unpublished("acs5", years, published)
         destaggered = nonoverlapping_acs5(kept)
         unpub_map = dict(zip(unpub, unpub_reasons, strict=True))
         kept_set = set(destaggered)
@@ -281,7 +281,7 @@ def plan_years(
     else:
         use = "acs1" if series or dataset == "acs1" else dataset
         planned = span_years(years) if series else years
-        attempted, omitted, reasons = _drop_unpublished(use, planned, published)
+        attempted, omitted, reasons = drop_unpublished(use, planned, published)
         plan = VintagePlan(
             dataset=use,
             attempted=attempted,

@@ -273,6 +273,7 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
             content = str(getattr(message, "content", message))
             result = getattr(message, "artifact", None)
             if isinstance(result, BuildUrlResult):
+                record.table_facts = record.table_facts or getattr(tool, "table_facts", None)
                 content += result.record_request(record, args)
             state = result.get("ok") if isinstance(result, dict) else getattr(result, "ok", None)
             ok = state is not False
@@ -451,5 +452,4 @@ async def run_ask(
         except RuntimeError as exc:
             answer = answer or str(exc)
         await finish_tools(dispatch, tools, record, split)
-    answer = shown_answer(answer, record)
-    return assemble(answer, record)
+    return assemble(shown_answer(answer, record), record)

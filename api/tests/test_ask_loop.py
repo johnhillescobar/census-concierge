@@ -2169,6 +2169,8 @@ async def test_historical_selection_survives_build_and_recovery(
         assert ("2024" in result.answer) == (2024 in years)
         assert result.requested_years == result.plan.requested_years == years
         assert result.attempted_years == result.plan.years == []
+        assert result.omitted_years == years
+        assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
         return
     assert result.plan.requested_years == years
     assert result.plan.variables == ["B01001_002E"]
@@ -2177,6 +2179,89 @@ async def test_historical_selection_survives_build_and_recovery(
     assert _years_in(sent) == ["2019"]
     assert parse_qs(urlsplit(sent[0]).query)["get"] == ["NAME,GEO_ID,B01001_002E,B01001_002M"]
     assert result.rows[0]["B01001_002E"] == result.moe[0]["B01001_002M"] == "1"
+
+
+@pytest.mark.parametrize("selection", [{}, {"variables": []}, {"variables": ["001E"]}])
+async def test_unavailable_fixed_vintage_keeps_the_requested_total(selection: dict) -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["build_url"].table_facts = lambda dataset, year, table: (
+        {"variables": ["001E"], "universe": "Households"} if year == 2024 else None
+    )
+    args = {"table_id": "B01001", "vintage": 2018, **selection}
+    queue = [{"tool_calls": [{"id": "b", "name": "build_url", "args": args}]}, {"content": "Done"}]
+    result = await run_ask(
+        "Historical total", complete=_scripted(queue), tools=tools, record=record
+    )
+    assert not sent and not result.urls and not result.rows
+    assert result.plan.requested_years == result.requested_years == result.omitted_years == [2018]
+    assert result.plan.years == result.attempted_years == []
+    assert result.omission_reasons == ["variable_not_in_vintage"]
+
+
+@pytest.mark.parametrize("scenario", ["overlap", "failed", "multiple", "acs1"])
+async def test_universe_describes_only_returned_releases(scenario: str) -> None:
+    record = ExecutionRecord()
+    tools = _limit_tools(record, [])
+    years = [2018, 2019] if scenario in {"overlap", "acs1"} else [2018, 2024]
+    count = 21 if scenario == "multiple" else 1  # The narrative displays its first 20 figures.
+
+    def facts(dataset: str, year: int, table: str) -> dict[str, Any]:
+        if dataset == "acs1":
+            universe = "Workers"
+        elif year == 2018:
+            universe = "Households"
+        else:
+            universe = "Families" if scenario in {"overlap", "acs1"} else "Hshld"
+        return {"variables": [f"{i:03d}E" for i in range(1, count + 1)], "universe": universe}
+
+    tools["build_url"].table_facts = tools["fetch_data"].table_facts = facts
+    if scenario in {"overlap", "acs1"}:
+        tools["fetch_data"].published = lambda dataset: (
+            set(years) if dataset == "acs5" or scenario == "acs1" else set()
+        )
+    get = tools["fetch_data"].http_get
+    if scenario == "failed":
+        tools["fetch_data"].http_get = lambda url: (
+            (500, "unavailable") if "/2024/" in url else get(url)
+        )
+    queue = [_build_call("b", count, years=years), {"content": "Done"}]
+    result = await run_ask(
+        "Historical total", complete=_scripted(queue), tools=tools, record=record
+    )
+    returned = [int(row["year"]) for row in result.rows]
+    assert result.requested_years == years
+    if scenario == "multiple":
+        assert returned == years
+        assert "2018: Households" in result.universe and "2024: Hshld" in result.universe
+        assert (
+            "2018: Universe: Households" in result.answer
+            and "2024: Universe: Hshld" in result.answer
+        )
+    elif scenario == "acs1":
+        assert returned == years and all(row["dataset"] == "acs1" for row in result.rows)
+        assert result.universe == "Workers" and "Universe: Workers" in result.answer
+    else:
+        assert returned == [2018]
+        assert (result.omitted_years if scenario == "overlap" else result.failed_years) == [
+            years[1]
+        ]
+        assert result.universe == "Households" and "Universe: Households" in result.answer
+
+
+async def test_failed_fixed_template_distinguishes_omitted_year_reasons() -> None:
+    record = ExecutionRecord(published_vintages=lambda dataset: {2019})
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["build_url"].table_facts = lambda dataset, year, table: None
+    years = [2019, 2020, 2026]
+    build = _build_call("b", 1, years=years, vintage=2020, dataset="acs1")
+    queue = [build, {"content": "Done"}]
+    result = await run_ask("Historic total", complete=_scripted(queue), tools=tools, record=record)
+    assert not sent and not result.rows and not result.attempted_years
+    assert result.plan.requested_years == result.requested_years == result.omitted_years == years
+    assert result.omission_reasons == ["no_url", "vintage_gap_2020", "unpublished_vintage"]
 
 
 async def test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk() -> None:
