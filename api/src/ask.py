@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from openai import APIError, AsyncOpenAI, omit
 from openai.types.responses import ResponseInputParam, ToolParam
 
+from src import fetch
 from src.census_url import CensusURL, redact_text
 from src.contract import (
     Alternative,
@@ -30,7 +32,7 @@ from src.contract import (
     rows_with_geoid,
     take_chart,
 )
-from src.fetch import FetchDataResult, FetchDataTool, clear_series, compared, series_from_record
+from src.fetch import FetchDataResult, FetchDataTool
 from src.finish import finish_tools, incomplete, shown_answer, split_beside
 from src.geo import ResolveGeographyTool, track_geo_query
 from src.geo_level import geo_status, note_intent
@@ -39,7 +41,7 @@ from src.guards import finish_aggregation, response_pool, selected_hit
 from src.prompts import system_prompt
 from src.retrieval.metadata import family_id
 from src.tools import BuildUrlResult, BuildUrlTool, Refusal, SearchTablesResult, SearchTablesTool
-from src.vintages import latest_vintages, moe_rows, requested_years, stamp_provenance
+from src.vintages import latest_vintages, moe_rows, stamp_provenance
 
 MAX_TURNS = 8
 MAX_TOOL_CALLS = 12
@@ -68,6 +70,9 @@ class ExecutionRecord:
     asked_levels: list[str | None] = field(default_factory=list)
     # Levels the model stated that came back unsupported and were not later served by a legal call.
     unmet_levels: set[str] = field(default_factory=set)
+    previous_fetch: FetchDataResult | None = None
+    replaced: set[str] = field(default_factory=set)
+    build_years: list[int] = field(default_factory=list)
     fetch: FetchDataResult | None = None
     allow_overlapping_acs5: bool = False
     override: Any = None
@@ -113,7 +118,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         record.geo_status = geo_status(get)
         record.geography = record.geographies[0] if record.geographies else None
         if record.geography != previous:
-            clear_series(record)
+            fetch.clear_series(record)
         query = str(args.get("query") or "").strip()
         if record.geo_status["compare"] or get("wildcard", False) or args.get("places"):
             record.geo_queries = []
@@ -121,14 +126,15 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
         elif query and record.geographies and record.geo_status["legal"]:
             record.geo_queries = track_geo_query(record.geo_queries, query)
     elif name == "build_url" and isinstance(artifact, BuildUrlResult):
-        if refused := Refusal.of(artifact, compared(record), record.geographies, record):
+        if refused := Refusal.of(artifact, fetch.compared(record), record.geographies, record):
             record.refusals.append(refused)  # a strike to dispatch; what was fetched stands
             return
         record.refusal_mark = len(record.refusals)
         if artifact.ok and artifact.table_id != record.built_table:
             record.built_table, record.built_pool = artifact.table_id, []
-        clear_series(record, artifact)
+        fetch.clear_series(record, artifact)
         if artifact.ok:
+            record.build_years = artifact.years
             record.vintages.append((artifact.dataset, artifact.vintage))
             record.consecutive_failures.pop("fetch_data", None)
             record.url = CensusURL(artifact.url)
@@ -136,14 +142,7 @@ def _absorb(record: ExecutionRecord, name: str, artifact: Any, args: dict[str, A
             if selected_hit(record.pool, artifact.table_id):
                 record.built_pool = record.pool.copy()
     elif name == "fetch_data" and isinstance(artifact, FetchDataResult):
-        record.retained_legs.extend(artifact.legs)
-        record.rows = artifact.rows
-        record.fetch = artifact
-        dataset = artifact.dataset or (record.url.dataset if record.url else "acs5")
-        if record.url is not None and artifact.ok and artifact.dataset:
-            record.url = record.url.with_dataset(artifact.dataset)
-        if artifact.attempted_years:
-            record.vintages = [(dataset, year) for year in artifact.attempted_years]
+        fetch.absorb_fetch(record, artifact)
 
 
 def _allowed(record: ExecutionRecord) -> set[str]:
@@ -244,7 +243,7 @@ def assemble(answer: str, record: ExecutionRecord) -> AskResponse:
     combined = stamp_provenance(combined, dataset=dataset, table_id=table_id, fallback_year=year)
     return AskResponse(
         **take_chart(answer, [*rows, *combined], warnings, record),
-        **series_from_record(record),
+        **fetch.series_from_record(record),
         rows=rows,
         combined_rows=combined,
         moe=moe_rows(rows),
@@ -266,6 +265,8 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
         if (provided := call.get("args", {})) is None:
             raise ValueError("Tool arguments must be a JSON object.")
         args = pin_tool_args(name, provided, record.override, record.question)
+        if name == "fetch_data" and record.refusals and record.refusals[-1].continues(record):
+            args.setdefault("append", True)
         if name == "resolve_geography" and record.override and record.override.geographies:
             content, ok = "override geography", True
         else:
@@ -275,7 +276,7 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
             content = str(getattr(message, "content", message))
             artifact = getattr(message, "artifact", None)
             ok = _artifact_ok(artifact)
-            _absorb(record, name, artifact, args)
+            await asyncio.to_thread(_absorb, record, name, artifact, args)
             note_intent(record, name, call)
     except Exception as exc:  # noqa: BLE001 - contained tool failure goes back to the model
         content = f"{name} failed: {redact_text(str(exc))}"
@@ -333,7 +334,6 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
     from src.retrieval import availability, index, metadata
 
     idx = index.load()
-    search = index.search
     matrix = availability.load()
     acs5, _acs1 = latest_vintages(matrix)
     by_id = {table_id: i for i, table_id in enumerate(idx.tables)}
@@ -361,7 +361,9 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
     record.published_vintages = lambda d: {int(year) for year in matrix["datasets"].get(d, {})}
     record.census_get = lambda url: FetchDataTool.census(url, key)
     return {
-        "search_tables": SearchTablesTool(search=search, describe=describe, published=is_published),
+        "search_tables": SearchTablesTool(
+            search=index.search, describe=describe, published=is_published
+        ),
         "resolve_geography": ResolveGeographyTool(
             list_geographies=lambda level, parts, dataset="acs5", vintage=2024: list_census_names(
                 level, parts, dataset=dataset, vintage=vintage, key=key
@@ -380,14 +382,12 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
         ),
         "fetch_data": FetchDataTool(
             last_url=lambda: record.url,
-            last_geographies=lambda: compared(record),
-            prior_rows=lambda: record.rows,
+            last_geographies=lambda: fetch.compared(record),
+            prior_fetch=lambda: record.previous_fetch,
             census_key=lambda: key,
-            published=lambda dataset: {int(year) for year in matrix["datasets"].get(dataset, {})},
+            published=record.published_vintages,
             table_facts=facts,
-            question_years=lambda: (
-                override_years(record.override) or requested_years(record.question, latest("acs5"))
-            ),
+            question_years=lambda: override_years(record.override) or record.build_years,
             allow_overlapping_acs5=record.allow_overlapping_acs5,
         ),
     }

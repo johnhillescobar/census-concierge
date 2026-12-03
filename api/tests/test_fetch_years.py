@@ -1231,3 +1231,18 @@ async def test_missing_margin_year_is_not_joined() -> None:
     assert artifact.omitted_years == [2016]
     assert artifact.omission_reasons == ["variable_not_in_vintage"]
     assert artifact.attempted_years == [2024]
+
+
+async def test_geography_eligible_but_table_absent_on_acs1_uses_acs5() -> None:
+    tool = FetchDataTool(
+        last_url=lambda: TEMPLATE,
+        census_key=lambda: "",
+        http_get=lambda url: (200, _ok_payload(_year_from(url))),
+        published=_published,
+        table_facts=lambda dataset, year, table: (
+            {"variables": ["001E"]} if dataset == "acs5" else None
+        ),
+    )
+    _, result = await tool._arun(years=list(range(2018, 2025)))
+    assert result.ok and result.dataset == "acs5" and not result.acs1_ineligible
+    assert result.attempted_years == [2018, 2023]

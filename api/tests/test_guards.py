@@ -1584,3 +1584,24 @@ def test_series_clear_without_a_built_url_stays_empty() -> None:
     record = ExecutionRecord()
     clear_series(record)
     assert assemble("never built", _stated(record)).urls == []
+
+
+def test_combined_rows_keep_datasets_separate_within_a_year() -> None:
+    from src.guards import combine_additive
+
+    rows = [
+        {
+            "year": "2023",
+            "dataset": dataset,
+            "GEO_ID": area,
+            "B01003_001E": value,
+            "B01003_001M": "4",
+        }
+        for dataset, value in (("acs5", "2"), ("acs1", "8"))
+        for area in ("A", "B")
+    ]
+    _, combined = combine_additive(rows)
+    assert [(r["dataset"], r["year"], r["B01003_001E"]) for r in combined] == [
+        ("acs5", "2023", "4"),
+        ("acs1", "2023", "16"),
+    ]

@@ -196,7 +196,7 @@ def plan_from_record(record: Any) -> ResultPlan:
         geos = geos[: int(status.get("compare_count") or 0)]
     from src.vintages import held_estimates, plan_fields
 
-    years, requested, dataset = plan_fields(record, fetch, built, geos)
+    years, requested, dataset = plan_fields(record, fetch, built, geos, refused)
     vintages = getattr(record, "vintages", None) or []
     table_id = str(getattr(record, "table_id", "") or table)
     dataset = dataset or (vintages[0][0] if vintages else "acs5")

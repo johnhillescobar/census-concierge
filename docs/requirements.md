@@ -16,7 +16,7 @@ None of these block except an incomplete geography (below): warn (or decline a c
 | **Alternatives** | Related tables with title, universe, and why they differ, on every complete answer: retrieval can miss the right table (`CLAUDE.md`, Alternatives). An incomplete question gets none. |
 | **Plan** | `ResultPlan` from executed artifacts (table, estimate IDs, years, `GeoSpec`s). Never parsed from answer prose. Optional `AskRequest.plan` pins the next `POST /ask`. |
 
-A silently short series is the same failure as a wrong one: dropped years, geographies, or variables are named, with a reason.
+Dropped years, geographies, or variables are named with a reason. A later fetch that discards earlier estimate columns reports them in `selection_replaced`.
 
 ## Geography completeness
 

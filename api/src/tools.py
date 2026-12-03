@@ -90,6 +90,10 @@ class BuildUrlInput(ToolInput):
         default_factory=list,
         description="Estimate variable IDs (E). Empty means the table total (001E).",
     )
+    years: list[int] = Field(
+        default_factory=list,
+        description="All ACS vintage end years the user requests for a series.",
+    )
     dataset: Literal["acs5", "acs1"] = Field(default="acs5", description="acs5 or acs1.")
     vintage: int | None = Field(default=None, description="End year. Empty means latest ACS5.")
     for_spec: str | None = Field(default=None, description="Census for=, e.g. county:201")
@@ -105,6 +109,7 @@ class BuildUrlResult(ToolResult):
     vintage: int
     detail: str
     universe: str = ""
+    years: list[int] = Field(default_factory=list)
     estimates: int = 0
     get_count: int = 0  # NAME, GEO_ID and every E/M sent; over GET_LIMIT it is a Refusal
 
@@ -127,6 +132,9 @@ class Refusal:
     places: tuple[GeoSpec, ...] = ()
     table_id: str = ""
     universe: str = ""
+    dataset: str = ""
+    requested_years: tuple[int, ...] = ()
+    variables: frozenset[str] = frozenset()
     limit: int = GET_LIMIT
     maximum: int = MAX_ESTIMATES
 
@@ -142,32 +150,53 @@ class Refusal:
         if built.get_count <= GET_LIMIT:
             return None
         url = CensusURL(built.url)
-        dataset, years = url.dataset, [url.year] if url.year else []
-        if record is not None:
-            from src.vintages import send_years
+        from src.contract import override_years
+        from src.fetch import acs1_eligible
+        from src.vintages import fetch_plan, is_series
 
-            getter = getattr(record, "published_vintages", None)
-            published = None
-            if getter is not None:
-                published = {"acs5": set(getter("acs5")), "acs1": set(getter("acs1"))}
-            dataset, years = send_years(
-                str(getattr(record, "question", "") or ""),
-                url.year,
-                url.dataset,
-                published,
-                overlap=bool(getattr(record, "allow_overlapping_acs5", False)),
-                record=record,
-                template=url,
-            )
-        bases = [url.with_dataset(dataset).with_year(year) for year in years]
+        requested = override_years(getattr(record, "override", None)) or built.years
+        getter = getattr(record, "published_vintages", None)
+        published = {d: getter(d) for d in ("acs5", "acs1")} if getter else None
+        overlap = getattr(record, "allow_overlapping_acs5", False)
+        probe = getattr(record, "census_get", None)
+        asked = list(requested or [built.vintage])
+        eligible = None
+        if probe and not overlap and url.dataset != "acs1" and is_series(asked, published):
+            eligible = acs1_eligible(url, published, probe, places)
+        plan = fetch_plan(
+            url,
+            url.dataset,
+            asked,
+            published,
+            eligible,
+            overlap,
+            getattr(record, "table_facts", None),
+        )
+        bases = [url.with_dataset(plan.dataset).with_year(year) for year in plan.attempted]
         shown = [
             str(base.with_geography(spec.for_spec, spec.in_spec))
             for base in bases
             for spec in places
         ] or [str(base) for base in bases]
         named = tuple(places or geos), built.table_id, built.universe
-        bare = [str(url)] if record is None else []
-        return cls(built.estimates, built.get_count, url, tuple(shown or bare), *named)
+        return cls(
+            built.estimates,
+            built.get_count,
+            url,
+            tuple(shown or [str(url)]),
+            *named,
+            dataset=plan.dataset if shown else url.dataset,
+            requested_years=tuple(requested),
+            variables=frozenset(built.variables),
+        )
+
+    def continues(self, record: Any) -> bool:
+        if record.url is None or not record.rows:
+            return False
+        table, suffixes = record.url.estimate_table()
+        asked = {f"{table}_{suffix}" for suffix in suffixes}
+        held = {key for row in record.rows for key in row if "_" in key and key.endswith("E")}
+        return bool(held and asked - held and (asked | held) <= self.variables)
 
     @property
     def detail(self) -> str:
@@ -213,18 +242,12 @@ def _pick_table(question: str, hits: list[dict[str, Any]], select: SelectFn | No
 
 def pair_margins(variable_ids: list[str]) -> list[str]:
     """Every E is followed by its M. Idempotent if M is already present."""
-    out: list[str] = []
-    seen: set[str] = set()
-    for variable_id in variable_ids:
-        if variable_id not in seen:
-            out.append(variable_id)
-            seen.add(variable_id)
-        if variable_id.endswith("E"):
-            margin = f"{variable_id[:-1]}M"
-            if margin not in seen:
-                out.append(margin)
-                seen.add(margin)
-    return out
+    paired = []
+    for name in variable_ids:
+        paired.append(name)
+        if name.endswith("E"):
+            paired.append(f"{name[:-1]}M")
+    return list(dict.fromkeys(paired))
 
 
 def _build_fail(
@@ -328,6 +351,7 @@ class BuildUrlTool(BaseTool):
     async def _arun(
         self,
         table_id: str,
+        years: list[int] | None = None,
         variables: list[str] | None = None,
         dataset: str = "acs5",
         vintage: int | None = None,
@@ -409,5 +433,6 @@ class BuildUrlTool(BaseTool):
             universe=str(facts.get("universe") or ""),
             estimates=estimates,
             get_count=len(get_cols),
+            years=list(dict.fromkeys(years or ([vintage] if vintage else []))),
         )
         return detail or str(url), result

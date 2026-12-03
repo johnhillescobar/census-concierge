@@ -71,91 +71,66 @@ def requested_years(question: str, latest: int) -> list[int]:
 
 
 def plan_fields(
-    record: Any, fetch: Any, built: Any, geos: list[Any]
+    record: Any,
+    fetch: Any,
+    built: Any,
+    geos: list[Any],
+    refused: Any = None,
 ) -> tuple[list[int], list[int], str]:
-    issued = list(getattr(fetch, "attempted_years", None) or [])
-    asked_fetch = list(getattr(fetch, "requested_years", None) or [])
-    if fetch is not None and (issued or asked_fetch):
-        years, requested = issued, asked_fetch
-        dataset = str(getattr(fetch, "dataset", "") or "")
-    else:
-        url = getattr(record, "url", None)
-        if url is not None:
-            year = getattr(url, "year", None)
-            years, requested = ([year] if year else []), ([year] if year else [])
-        else:
-            pin = getattr(record, "override", None)
-            chosen = getattr(pin, "requested_years", None) or getattr(pin, "years", None) or []
-            pub = getattr(record, "published_vintages", None)
-            year = int(getattr(built, "year", None) or 0)
-            anchor = max(pub("acs5")) if pub and pub("acs5") else year
-            asked = list(chosen) or requested_years(getattr(record, "question", "") or "", anchor)
-            years, latest = [], latest_vintages()[0]
-            keep = [year] if year and year != latest else []
-            requested = list(asked or keep)
-        dataset = ""
-        unchanged = getattr(record, "built_table", "") or getattr(record, "url", None)
-        held = getattr((getattr(record, "refusals", None) or [None])[-1], "places", None) or []
-        if not unchanged and geos and held and geos[0].dataset != held[0].dataset:
+    if fetch is not None and (fetch.attempted_years or fetch.requested_years):
+        return fetch.attempted_years, fetch.requested_years, fetch.dataset
+    if refused:
+        dataset = refused.dataset
+        if geos and refused.places and geos[0].dataset != refused.places[0].dataset:
             dataset = geos[0].dataset
-    url = getattr(record, "url", None)
-    dataset = dataset or getattr(url, "dataset", "") or getattr(built, "dataset", "")
-    return list(years), list(requested), str(dataset or "")
+        return [], list(refused.requested_years), dataset
+    years = [built.year] if built and built.year else []
+    requested = list(getattr(record, "build_years", []) or years)
+    return [y for y in years if y in requested], requested, getattr(built, "dataset", "")
 
 
 def held_estimates(record: Any, table: str, suffixes: list[str]) -> list[str]:
     """Estimate ids from the built URL plus any earlier chunk still held on the rows."""
     prefix = f"{table}_"
     found = [prefix + item for item in suffixes]
-    seen = set(found)
     for row in getattr(record, "rows", None) or []:
-        for key in row:
-            name = str(key)
-            if name.startswith(prefix) and name.endswith("E") and name not in seen:
-                seen.add(name)
-                found.append(name)
-    return found
+        found.extend(
+            key for key in row if key.startswith(prefix) and key.endswith("E") and key not in found
+        )
+    from src.tools import MAX_ESTIMATES
+
+    return found if len(found) <= MAX_ESTIMATES else []
 
 
-def send_years(
-    question: str,
-    vintage: int | None,
+def fetch_plan(
+    template: Any,
     dataset: str,
+    requested: list[int],
     published: dict[str, set[int]] | None,
-    *,
-    overlap: bool = False,
-    record: Any = None,
-    template: Any = None,
-) -> tuple[str, list[int]]:
-    from src.fetch import MAX_YEARS, acs1_eligible
+    eligible: bool | None,
+    overlap: bool,
+    facts: Any,
+) -> VintagePlan:
+    from src.fetch import MAX_YEARS
 
-    held = getattr(record, "override", None)
-    chosen = list(getattr(held, "requested_years", None) or getattr(held, "years", None) or [])
-    known = (published or {}).get("acs5") or set()
-    asked = chosen or requested_years(question, max(known) if known else int(vintage or 0))
-    requested = list(dict.fromkeys(asked or ([int(vintage)] if vintage else [])))
-    series = is_series(requested, published) and not overlap
-    if series:
+    if not overlap and is_series(requested, published):
         requested = span_years(requested)
-    probe = getattr(record, "census_get", None)
-    eligible = None
-    if series and probe is not None and template is not None and (dataset or "acs5") != "acs1":
-        eligible = acs1_eligible(template, published, probe)
-    planned = apply_variable_plan(
-        plan_years(
-            dataset=dataset or "acs5",
+
+    def plan(use_acs1: bool | None) -> VintagePlan:
+        years = plan_years(
+            dataset=dataset,
             years=requested,
             published=published,
-            acs1_ok=eligible,
+            acs1_ok=use_acs1,
             allow_overlapping_acs5=overlap,
             cap=MAX_YEARS,
-        ),
-        template,
-        getattr(record, "table_facts", None),
-        requested,
-        published,
-    )
-    return planned.dataset, list(planned.attempted)
+        )
+        return apply_variable_plan(years, template, facts, requested, published)
+
+    result = plan(eligible)
+    if dataset == "acs5" and result.dataset == "acs1" and not result.attempted:
+        return plan(None)
+    return result
 
 
 def wants_acs1(question: str) -> bool:
@@ -319,13 +294,8 @@ def plan_years(
         destaggered = nonoverlapping_acs5(kept)
         unpub_map = dict(zip(unpub, unpub_reasons, strict=True))
         kept_set = set(destaggered)
-        omitted: list[int] = []
-        reasons: list[str] = []
-        for year in list(dict.fromkeys(years)):
-            if year in kept_set:
-                continue
-            omitted.append(year)
-            reasons.append(unpub_map.get(year, REASON_OVERLAP))
+        omitted = [year for year in dict.fromkeys(years) if year not in kept_set]
+        reasons = [unpub_map.get(year, REASON_OVERLAP) for year in omitted]
         plan = VintagePlan(
             dataset="acs5",
             attempted=destaggered,

@@ -127,7 +127,10 @@ def shown_answer(answer: str, record: Any) -> str:
     fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
     if failed and tool == "build_url" and fresh >= 2:
         return str(refusals[-1].detail)
-    return degraded_answer(record) if failed and record.rows else answer
+    fetched = getattr(record, "fetch", None)
+    if failed and record.rows and getattr(fetched, "ok", False):
+        return degraded_answer(record)
+    return answer
 
 
 def _all_wild(geos: list[Any]) -> bool:
@@ -412,5 +415,5 @@ async def finish_tools(
     fetch = tools.get("fetch_data")
     fetch_failed = record.fetch is not None and not record.fetch.ok
     if fetch is not None and record.url is not None and (record.fetch is None or fetch_failed):
-        years = requested_years(question, year)
+        years = getattr(record, "build_years", []) or requested_years(question, year)
         await dispatch(fetch, {"id": "fetch_data", "args": {"years": years}}, record)
