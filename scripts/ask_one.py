@@ -108,6 +108,9 @@ def _summary(response: AskResponse, record: ExecutionRecord, out: Out) -> None:
     out(f"urls         : {len(response.urls)}")
     for url in response.urls:
         out(f"               {url}")
+    out(f"refused      : {len(response.refused_urls)}")
+    for url in response.refused_urls:
+        out(f"               {url}")
     out(
         f"years        : requested {response.requested_years}  attempted "
         f"{response.attempted_years}  succeeded {response.succeeded_years}"

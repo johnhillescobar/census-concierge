@@ -14,7 +14,7 @@ from langchain_core.tools import BaseTool
 from src.contract import clauses_from_geoid
 from src.geo import detect_level, split_comparison
 from src.guards import universe_mismatch
-from src.vintages import latest_vintages, requested_years, wants_acs1
+from src.vintages import wants_acs1
 
 Dispatch = Callable[..., Awaitable[str]]
 Complete = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitable[dict[str, Any]]]
@@ -22,7 +22,8 @@ Complete = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitable[dict
 _SPLIT_PARENTS = (
     'Reply with only JSON {"parents": [...], "unit": ..., "listing": bool, "level": ..., '
     '"named": [...], "county_named": bool, "numbered": [...], "asks_for": ..., '
-    '"pointing": [...]}. parents are the '
+    '"pointing": [...], "years": [...]}. years lists requested ACS end years, each year '
+    "of an annual series, or [] for latest. parents are the "
     "places the user names, one entry each, whatever word connects them. A place and its own "
     "state are one parent: write any place smaller than a state as 'Name, State' with the state "
     "from your own knowledge (such as 'Lancaster County, Nebraska'), never as two entries and "
@@ -70,16 +71,6 @@ _BY_COUNTY = re.compile(
 )
 
 
-def _latest(record: Any) -> int:
-    getter = getattr(record, "published_vintages", None)
-    if callable(getter):
-        years = getter("acs5")
-        if years:
-            return max(int(year) for year in years)
-    acs5, _acs1 = latest_vintages()
-    return acs5
-
-
 def _listing_level(question: str) -> str | None:
     match = _LISTING.search(question) or _BY_COUNTY.search(question)
     if not match:
@@ -120,6 +111,19 @@ def degraded_answer(record: Any) -> str:
     return f"Recovered {record.table_id} data{place} after a retry; see the table and URL below."
 
 
+def shown_answer(answer: str, record: Any) -> str:
+    tool, _, rest = (answer or "").partition(" ")
+    failed = rest == "failed twice" and tool.replace("_", "").isalpha() and tool.islower()
+    refusals = list(getattr(record, "refusals", None) or [])
+    fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
+    if failed and tool == "build_url" and fresh >= 2:
+        return str(refusals[-1].detail)
+    fetched = getattr(record, "fetch", None)
+    if failed and record.rows and getattr(fetched, "ok", False):
+        return degraded_answer(record)
+    return answer
+
+
 def _all_wild(geos: list[Any]) -> bool:
     return bool(geos) and all(g.for_spec.endswith(":*") for g in geos)
 
@@ -133,7 +137,9 @@ _SNAPSHOT = ("geographies", "geo_status", "geography", "geo_queries", "url", "ro
 )
 
 
-async def plan_split(question: str, complete: Complete | None) -> dict[str, Any] | None:
+async def plan_split(
+    question: str, complete: Complete | None, latest: int | None = None
+) -> dict[str, Any] | None:
     """Ask the model to split the question's parents; return validated parts or None.
 
     Needs only the question, so run_ask starts it beside the loop as a task.
@@ -141,8 +147,9 @@ async def plan_split(question: str, complete: Complete | None) -> dict[str, Any]
     if complete is None:
         return None
     try:
+        prompt = _SPLIT_PARENTS + (f" Latest published ACS5 end year: {latest}." if latest else "")
         turn = await complete(
-            [{"role": "system", "content": _SPLIT_PARENTS}, {"role": "user", "content": question}],
+            [{"role": "system", "content": prompt}, {"role": "user", "content": question}],
             [],
         )
         raw = str(turn.get("content") or "")
@@ -160,6 +167,9 @@ async def plan_split(question: str, complete: Complete | None) -> dict[str, Any]
         "county_named": found.get("county_named") is True,
         "pointing": found["pointing"] if isinstance(found.get("pointing"), list) else [],
     }
+    years = found.get("years")
+    if isinstance(years, list) and all(type(y) is int and 1000 <= y <= 9999 for y in years):
+        frame["years"] = list(dict.fromkeys(years))
     if not (found.get("listing") and unit in _SPLIT_UNITS):
         return {"frame": frame}
     parents = [name.strip() for name in names if isinstance(name, str) and name.strip()]
@@ -173,10 +183,14 @@ async def plan_split(question: str, complete: Complete | None) -> dict[str, Any]
 
 @asynccontextmanager
 async def split_beside(
-    question: str, complete: Complete | None, enabled: bool
+    question: str, complete: Complete | None, enabled: bool, latest: int
 ) -> AsyncIterator[asyncio.Task[dict[str, Any] | None] | None]:
     """Run plan_split beside the caller's work; always cancel and reap it on exit."""
-    task = asyncio.create_task(plan_split(question, complete)) if enabled and complete else None
+    task = (
+        asyncio.create_task(plan_split(question, complete, latest))
+        if enabled and complete
+        else None
+    )
     try:
         yield task
     finally:
@@ -234,6 +248,7 @@ async def incomplete(record: Any, split: asyncio.Task[dict[str, Any] | None] | N
     except Exception:  # noqa: BLE001 - a failed check must never fail the answer
         return None
     frame = (found or {}).get("frame") or {}
+    record.frame_years = frame.get("years")
     if str(frame.get("asks_for") or "").strip().casefold() == "tables":
         record.tables_only = True  # no geography is wanted, so none is flagged later
         return None  # which table holds something is not a search by geography
@@ -337,7 +352,6 @@ async def finish_tools(
     """Search, resolve, build, and fetch when the loop stopped without a URL."""
     question = str(getattr(record, "question", "") or "")
     record.consecutive_failures.clear()
-    year = _latest(record)
     geo = tools.get("resolve_geography")
     url = getattr(record, "url", None)
     plan = getattr(record, "override", None)
@@ -402,5 +416,7 @@ async def finish_tools(
     fetch = tools.get("fetch_data")
     fetch_failed = record.fetch is not None and not record.fetch.ok
     if fetch is not None and record.url is not None and (record.fetch is None or fetch_failed):
-        years = requested_years(question, year)
-        await dispatch(fetch, {"id": "fetch_data", "args": {"years": years}}, record)
+        years = record.fetch.requested_years if fetch_failed else record.build_years
+        await dispatch(
+            fetch, {"id": "fetch_data", "args": {"years": years} if years else {}}, record
+        )

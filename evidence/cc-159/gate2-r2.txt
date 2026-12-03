@@ -1,0 +1,395 @@
+CC-159 Gate 2 invariants pass (re-run)
+Playbook: docs/playbooks/review-pr.md
+Worktree: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159
+Branch: fix/cc-159-over-limit-refusals
+Review base: origin/main (8506c3d39258099f9e0db725c37b351e7eadc7a0)
+Review head: 2446c6b412397335e9c66b3d63d9c6f969958ec8 (git rev-parse HEAD; matches)
+Bug pass (named, not re-run, findings not repeated): evidence/cc-159/gate2-cold-r2.txt
+Uncommitted and left in place: evidence/cc-159/gate2-cold-r2.txt
+This transcript: evidence/cc-159/gate2-r2.txt
+
+Commits on origin/main..HEAD:
+  2446c6b evidence(CC-159): record Gate 2 fix mutations
+  5cf8018 fix(CC-159): keep a corrected rebuild and a failed fetch off the previous rows
+  3969dc2 evidence(CC-159): record Gate 2 cold and invariants passes
+  d927832 evidence(CC-159): record Gate 1 mutation checks
+  e1c367b fix(CC-159): stop over-limit refusals from dropping fetched work and inventing a plan
+  00d9111 evidence(CC-159): record the owner's preflight answers
+  7203026 evidence(CC-159): record preflight claims and NOT RUN rows
+
+5cf8018..HEAD changes only evidence/cc-159/gate2-fixes.txt and evidence/closure/CC-159.toml.
+Product behavior at HEAD is the 5cf8018 tree. scripts/ask_one.py is unchanged since
+e1c367b (AC11's tested_head).
+
+Diff stat origin/main...HEAD: 19 files, +1833/-44.
+Product and tests: api/src/ask.py, contract.py, fetch.py, figures.py, finish.py,
+geo_level.py, tools.py, vintages.py, scripts/ask_one.py, api/tests/test_ask_loop.py,
+test_ask_one.py, test_process.py, docs/ask-path.md.
+
+================================================================================
+STATUS (the two commands, not chat)
+================================================================================
+
+Command: uv run python scripts/jira_fetch.py issue CC-159 --md
+Exit: 0
+
+## CC-159 — Over-limit refusals: chunking, plan years and places, level check, stopped-run text (CC-118 follow-up)
+
+- Type: Story
+- Status: To Do
+- Epic: CC-77
+
+Description lists the deferred CC-118 findings (F4-F9, r4 F6, r5 F4, r5 F5, r5 F7, C1)
+and acceptance criteria AC1-AC12: each finding reproduced with its probe, then fixed
+or declined by the owner; AC7 is no budget raised.
+
+Last comments (oldest first), as fetched:
+- 2026-11-30T03:19:06.688-0600 Johndataanalytics — CC-118 r5 cold review deferred r5 F4, F5, F7 here.
+- 2026-11-30T03:28:25.502-0600 Johndataanalytics — CC-118 invariants pass: C1 (ask-path empty urls[]) and P1 (criteria must cover r4/r5/C1).
+- 2026-11-30T19:45:52.894-0600 John Hill Escobar — "Approved:"
+- 2026-11-30T20:10:36.634-0600 Johndataanalytics — preflight at 7203026; criteria fingerprint ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d; closure --pre-merge then exited 1 because every row was NOT RUN.
+- 2026-11-30T20:17:48.590-0600 Johndataanalytics — owner answers: reproduce as pytest; r4 F2 and r4 F4 stay in AC2; r4 F3 stays in AC3; AC1 does not add request splitting (CC-82); fix all twelve, decline none; do not raise a budget.
+
+Command: uv run python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+Exit: 0
+Output: CLOSURE OK
+
+AC1-AC12 are PASS rows. tested_head is 5cf801837f651d0c789808efe8e586c91930430f
+except AC11, which is e1c367bda8f2576ac4e79f669afc51616eb274c9. Each row's
+reviewer field is still "Gate 2 has not reviewed this row." --pre-merge skips
+the post-merge E2E requirement. This pass does not edit the closure file.
+
+================================================================================
+MACHINES (review-pr.md; a non-zero exit ends the review)
+================================================================================
+
+Each command also printed this uv warning on stderr, then exited as shown:
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+$ uv run python scripts/check_budgets.py
+Exit: 0
+
+BUDGETS
+
+  ok    api src LOC               5200 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3343 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+Finding: nothing. No ceiling was raised. api src LOC is on the ceiling (5200).
+doc lines are on the ceiling (1825). largest file is on the ceiling (410).
+
+$ uv run python scripts/check_invariants.py --base origin/main
+Exit: 0
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 54 (base 55, delta -1)
+
+All invariants held.
+
+Finding: nothing from the machine. No budget was widened. Regex call sites fell
+by 1. The new requested_years callers are ruled below; they are not new re.*
+call sites, which is all this check counts.
+
+$ uv run ruff check .
+Exit: 0
+All checks passed!
+
+$ uv run ruff format --check .
+Exit: 0
+318 files already formatted
+
+Finding: nothing.
+
+$ uv run mypy api/src
+Exit: 0
+Success: no issues found in 30 source files
+
+Finding: nothing. The previous invariants pass stopped here (3 errors). Those
+errors are gone at this head.
+
+$ uv run pytest -q -m "not integration"
+Exit: 0
+Dot progress omitted. Tail:
+
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated
+  (pytest_asyncio plugin.py:916).
+
+2518 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 794.05s (0:13:14)
+
+Finding: nothing.
+
+Machines passed, so the reading review follows.
+
+================================================================================
+CLAIM
+================================================================================
+
+A user whose build_url crosses the Census get limit keeps rows already fetched,
+is shown the refused URLs for the years and places fetch_data would have sent,
+keeps the limit counts in the answer, and is not told "build_url failed twice"
+or "Recovered ... after a retry" when the later calls were refusals. Empty
+urls[] after that refusal is documented as no legal URL, with the refused URL
+in refused_urls[].
+
+No make eval or make demo scoreboard is on this head. api/src is in
+closure.E2E_PATHS, so pre-PR and post-merge E2E are still owed. They are the
+next phase, not a substitute for the finding below.
+
+================================================================================
+SCOPE
+================================================================================
+
+CC-159 is the CC-118 follow-up on epic CC-77, beside slice 6. It is the current
+ticket, not a later slice. Product and test files are 13, under ~15. AC1 does
+not add a chunk splitter (that stays CC-82). No new tool, route, or graph node.
+
+The bug pass recorded three code findings in evidence/cc-159/gate2-cold-r2.txt
+(F1 rows from a dropped comparison place, F2 stale years after a shorter
+re-fetch, F3 table and universe from different builds). This pass does not
+re-investigate them and does not clear them.
+
+================================================================================
+requested_years (cold-pass F4, ruled here)
+================================================================================
+
+Cold pass, evidence/cc-159/gate2-cold-r2.txt lines 77-83: send_years and
+plan_fields call requested_years(question), which runs _SINCE / _IN_YEAR /
+_SPAN over the question. Flagged for this pass.
+
+The patterns live at api/src/vintages.py:17-25 and run inside question_years
+(vintages.py:58-63) and requested_years (vintages.py:66-70). They are
+pre-existing. This diff adds no re.* call. The ratchet agrees: 54 sites, base
+55, delta -1.
+
+CLAUDE.md (Do not) and .cursor/rules/00-guardrails.mdc:61: do not interpret
+question wording with regex, including legacy fallbacks. Once structured intent
+exists, downstream code validates and executes it and does not infer time from
+the question. .cursor/rules/10-api-python.mdc:187-196 is the same rule.
+DESIGN.md:72 labels removal of that fallback "target, not yet shipped". PLAN.md
+assigns year interpretation to CC-129. requirements.md:46 requires refused_urls
+to be what fetch_data would have sent. fetch_data already uses
+override_years(record.override) or requested_years(question) (ask.py:387-388).
+
+send_years (vintages.py:103-128), called from Refusal.of (tools.py:147-160):
+reads record.override requested_years or years first (vintages.py:115-117) and
+calls requested_years(question) only when that list is empty. Same order as
+fetch_data. No new parser. Finding: nothing.
+
+plan_fields (vintages.py:73-100), called from plan_from_record (contract.py:199):
+when no fetch years were stored and record.url is None (vintages.py:81-92), it
+calls requested_years on the raw question (vintages.py:88) and never reads
+record.override. apply_override stores that plan before the loop (ask.py:405,
+contract.py:256-265).
+
+On a refusal-only answer with a pinned plan, the two new functions disagree.
+"age by sex in Harris County from 2015 to 2024" plus
+ResultPlan(requested_years=[2019], years=[2019]) makes send_years put 2019 on
+refused_urls. The test checks only that
+(test_ask_loop.py:2416, test_refused_urls_follow_the_plan_override_and_the_published_latest).
+plan_fields still expands "from 2015 to 2024" through year_span
+(vintages.py:48-55, :59-60) and sets plan.requested_years to 2015-2024, with
+plan.years left empty (vintages.py:90-92). The plan strip and the refused URLs
+on the same answer name different years. Resubmitting the returned plan would
+drop the pin.
+
+That is structured intent on the record, then a new caller inferring time from
+question text. 10-api-python.mdc:130-132: a substituted vintage is a warning,
+never an invisible fix. requirements.md:17 and ask-path.md:87-89: AskRequest.plan
+pins the next POST /ask. DESIGN.md:72 does not excuse a new caller that ignores
+years its sibling already honors. CC-129 owns deleting the parser, not spreading
+it past the structured plan.
+
+FINDING
+  medium  api/src/vintages.py:88
+  plan_fields calls requested_years(question) on the refusal-only branch and
+  does not read record.override. A pinned ResultPlan's years are dropped from
+  plan.requested_years while refused_urls (tools.py:153 via send_years,
+  vintages.py:115-117) keep them. Silent wrong plan years. Blocks.
+
+================================================================================
+SILENT-WRONG-ANSWER, SHAPE, TESTS (other than the finding above)
+================================================================================
+
+URL, MOE, GEOID, universe: assemble still fills the response from the record.
+A get-limit URL is a CensusURL in refused_urls, not a raw string.
+check_invariants: key attached only via CensusURL. Incomplete geography still
+returns no URL (ask-path.md:124-125, requirements.md:27-28). Nothing further.
+
+Numbers: figures.py keeps the refusal's own limit counts in the answer (AC5).
+Those are not estimate values copied into a tool argument. Nothing further.
+
+Blocking clarification: no new prompt. The invariants check passed. Nothing.
+
+Shape: no new tool, route, Pydantic boundary model, or graph node. plan_fields
+and send_years are functions in vintages.py. The loop and the response fields
+are unchanged, so docs/ARCHITECTURE.md did not need an edit. Nothing.
+
+Tests: new cases are in existing modules, not ticket-named, and the closure
+rows record a mutation check for each new test. No new test file. No assertion
+on prompt wording (invariants check passed). The api/src diff does not touch
+prompts.py. Eval-phrasing tripwire passed; no concatenated eval wording showed
+up in the api/src diff. Nothing further.
+
+The override/plan split above is not what AC2's expected text covers. AC2 is
+the unpinned question span not collapsing to one vintage. That row can be PASS
+and this finding still stands.
+
+================================================================================
+AC / TC
+================================================================================
+
+closure.py check --pre-merge exited 0. AC1-AC12 are PASS with a command, an
+expected result, an observed mutation note, and evidence/cc-159/gate1.txt
+(sha256 dbb2bc349adc807fced8700173ff8b54e8cc6e2e3eb89c68480d596f7e00a8ba).
+AC1-AC10 and AC12 also pin evidence/cc-159/gate2-fixes.txt. Product tested_head
+5cf8018 matches the code at HEAD. AC11's file, scripts/ask_one.py, is unchanged
+since e1c367b.
+
+Reviewer on every row is still "Gate 2 has not reviewed this row." This pass
+is that review. The stated expectations match the criteria. E2E is not a row
+and has not been run. Post-merge E2E remains required before Done.
+
+No metric-gate claim is made. selector_at_1 and p95 stay on their existing
+owner exceptions in budgets.toml, which this branch does not edit.
+
+================================================================================
+PRESCRIPTIVE DOCS (every check_budgets.DOC_PATTERNS file)
+================================================================================
+
+Read: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md,
+.cursor/rules/00-guardrails.mdc, 10-api-python.mdc, 20-web-typescript.mdc,
+30-evals-and-tests.mdc, 40-census-domain.mdc, .cursor/commands/review-pr.md,
+.cursor/commands/run-slice.md, .claude/skills/review-pr/SKILL.md,
+.claude/skills/run-slice/SKILL.md, .agents/skills/review-pr/SKILL.md,
+.agents/skills/run-slice/SKILL.md, docs/playbooks/review-pr.md,
+docs/playbooks/run-slice.md, docs/requirements.md, docs/ask-path.md,
+docs/retrieval.md, docs/slices.md.
+
+The lines this diff changed, docs/ask-path.md:151-152:
+
+  Empty urls[] means no legal URL was produced, or the question was incomplete.
+  A get-limit build_url still ran; its URL is in refused_urls[].
+
+Checked against the sentences the old wording contradicted:
+- ask-path.md:17 — over 50 get columns fails; the URL is only in refused_urls[]. Agrees.
+- ask-path.md:62-63 — a refused build is refused_urls[], not urls[], and is not sent. Agrees.
+- ask-path.md:69-70 — empty urls means no legal URL was produced by build_url or an attempted fetch. The new sentence uses that same "no legal URL" phrase and adds the incomplete question, which :69 did not name and does not deny. Agrees.
+- requirements.md:12 — a get-limit URL is never in urls[]; it is in refused_urls[]; an incomplete geography ships no URL. Agrees.
+- requirements.md:46 — refused_urls holds each URL fetch_data would have sent. "its URL is in refused_urls[]" does not say the list holds only one. Agrees.
+- 00-guardrails.mdc:52-57 and 40-census-domain.mdc:54-59 — ship the URL except an incomplete geography, which ships none. A refusal still ships the URL, in refused_urls. Agrees.
+
+Contradiction between the changed sentence and the other prescriptive files: none.
+
+Other contradictions between those files, pre-existing, not introduced by this diff:
+
+1. ChartSpec fields.
+   .cursor/rules/10-api-python.mdc:176-177 names `{type, x, y, series, title}`
+   and says the model names a column such as B01003_001E.
+   .cursor/rules/20-web-typescript.mdc:26 names `(type, x, y, series, title)`.
+   docs/ask-path.md:67-68 names `type`, `x`, `y`, `series_by`, `title`, `show_moe`.
+   `series` and `series_by` are not the same field. ask-path matches the live
+   ChartSpec (contract.py:120-131). The two rule files do not.
+
+2. Whether the question-wording regex ban is in force.
+   CLAUDE.md (Do not), 00-guardrails.mdc:61, and 10-api-python.mdc:187-196
+   forbid regex and keyword reads of the question now, including legacy
+   fallbacks.
+   DESIGN.md:72-73 labels that same ban "target, not yet shipped".
+   ask-path.md:44-45 documents a live keyword split on "versus" / "compared to"
+   / "compare X to Y". ask-path.md:77-78 documents a live read of "in YYYY" /
+   "for YYYY" as the ACS5 end year.
+   PLAN.md:40 assigns year interpretation to CC-129.
+   An agent cannot treat the ban as both current law and unshipped target.
+
+3. Numbers in the model's text.
+   10-api-python.mdc:172-175: "Numbers must never pass back through the model."
+   requirements.md:45: answer_figures_unverified fires when the model's text or
+   chart title stated a number the response does not carry, and the rendered
+   figures replace it.
+   The warning assumes the model states numbers. The rule sentence says it
+   must not. The rule's next sentences narrow the examples to a tool argument
+   and a chart value (10-api-python.mdc:173-178), which is compatible with
+   requirements.md:45. The absolute sentence is not.
+
+================================================================================
+FINDINGS (most severe first)
+================================================================================
+
+1. medium — api/src/vintages.py:88
+   plan_fields infers plan.requested_years from the question with
+   requested_years() and ignores record.override. On a refusal-only answer a
+   pinned plan's years stay on refused_urls (tools.py:153, vintages.py:115-117)
+   and disappear from the plan. Silent wrong plan years. Blocks.
+   See the requested_years section.
+
+2. send_years question-text fallback: nothing.
+   Structured override first; the question parser runs only when that list is
+   empty; same source fetch_data already uses (ask.py:387-388); no new re.*
+   call (delta -1).
+
+3. Machines (budgets, invariants, ruff, mypy, pytest): nothing.
+
+4. Changed ask-path.md:151-152 against the other prescriptive docs: nothing.
+   Pre-existing contradictions among those docs are listed above (ChartSpec
+   field name, regex-ban status, the absolute numbers sentence).
+
+5. Bug-pass F1, F2, F3: not reviewed here. They stand as written in
+   evidence/cc-159/gate2-cold-r2.txt.
+
+6. Budgets, key redaction, new tools, prompt assertions, ticket-named tests,
+   ARCHITECTURE shape: nothing.
+
+================================================================================
+VERDICT
+================================================================================
+
+Not yet. api/src/vintages.py:88 (plan_fields) re-parses the question for years
+and ignores a pinned ResultPlan, so a refusal-only answer's plan years can
+disagree with refused_urls. That is a silent wrong plan. Do not start E2E on
+this head, and do not treat Gate 2 as cleared, until that caller honors
+record.override the way send_years already does, or the owner declines it.
+The bug pass's other findings are a separate list and are not cleared here.

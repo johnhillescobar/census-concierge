@@ -1,0 +1,202 @@
+CC-159 preflight, 2026-11-30. Claims checked at origin/main 8506c3d39258099f9e0db725c37b351e7eadc7a0.
+Worktree: .worktrees/cc-159, branch fix/cc-159-over-limit-refusals, parent of this commit is 8506c3d.
+This agent did not switch, commit, or write on the root checkout. At the start of preflight it was
+fix/cc-150-e2e-setup-guard at 6d080a6ce87d7fa237b34497df93b8e4214069dc, clean. Before this commit
+the root had moved, not by this agent, to 68a0b45364cbfa9b9731c66daecd456f456546b4 with a dirty
+scripts/e2e_setup.py. Those changes were left in place.
+
+No product code. No budget change.
+
+== Status (the brief's two commands, from the worktree, before this file existed)
+
+$ uv run python scripts/jira_fetch.py issue CC-159 --md
+  CC-159 To Do, epic CC-77.
+  Summary: Over-limit refusals: chunking, plan years and places, level check, stopped-run text (CC-118 follow-up).
+  Description: Gate 2 findings deferred from CC-118 (owner decision 2026-11-30). AC1-AC12 as below.
+  Comments: three from Johndataanalytics (02:08, 03:19, 03:28) and one from John Hill Escobar
+  (2026-11-30T19:45:52.894-0600) whose opening text is "Approved:".
+
+$ uv run python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+  exit 1
+  BLOCKED  CC-159.toml: malformed manifest (FileNotFoundError: evidence\closure\CC-159.toml)
+  CLOSURE BLOCKED: 1 problem(s)
+
+== Closure check after this file and evidence/closure/CC-159.toml were written
+
+$ uv run python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+  exit 1
+  BLOCKED AC1 through AC12: NOT RUN blocks closure
+  CLOSURE BLOCKED: 12 problem(s)
+scripts/closure.py:354 adds "{status} blocks closure" whenever readiness is true.
+--pre-merge sets done=False (skips post_merge) and leaves readiness at its default True.
+A NOT RUN manifest cannot exit 0 on this commit. make check uses readiness=False
+(check_invariants.check_closure_manifests) and accepts the form. The rows stay NOT RUN.
+
+== What those two commands say
+
+Approved criteria: AC1-AC12. Live fingerprint ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d
+equals the brief. Description last edited by John Hill Escobar (owner account) at
+2026-11-30T19:45:42.802-0600. Comment 11047 opens with "Approved:", same owner account, created
+2026-11-30T19:45:52.894-0600 (after that edit), updateAuthor is the owner, updated == created.
+[[approval]] is written. Commit tested: none. No CC-159 row has a tested_head. Evidence missing at
+the start: evidence/closure/CC-159.toml and evidence/cc-159/preflight.txt. CC-118 gate transcripts
+the ticket cites are on this commit and were read for the findings only. Next step: implement on the owner answers recorded below. api/src is in closure.E2E_PATHS, so a
+product change owes pre-PR and post-merge E2E. This preflight does not run them.
+
+== Fingerprint and approval (scripts/brief.py, scripts/closure.py)
+
+$ uv run python evidence/cc-159/status_probe.py
+  IDS ['AC1', 'AC2', 'AC3', 'AC4', 'AC5', 'AC6', 'AC7', 'AC8', 'AC9', 'AC10', 'AC11', 'AC12']
+  SHA ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d
+  MATCH True
+  OWNER_ID 70121:7a03b48f-120a-4763-9ae4-571e4ed2f1a8  (John Hill Escobar)
+  ME Johndataanalytics 712020:de846d3d-0f83-459c-bc96-95224a3f3674
+  DESC_EDITOR owner, 2026-11-30T19:45:42.802000-06:00
+  COMMENT 11047 opening 'Approved:' qualifies True
+  OWNER_APPROVED True
+  The status_probe.py helper is not committed.
+
+== Already a ticket?
+
+$ uv run python scripts/jira_fetch.py epic CC-77 --list
+  CC-118 Done: Never present a URL that exceeds the Census 50-variable limit (the parent work).
+  CC-159 To Do: this ticket.
+  CC-82 To Do: Retrieve complete ACS tables: group() first, chunked requests only where group() cannot be used.
+  CC-78..CC-81, CC-83..CC-86: place-to-ZCTA and allocation. Not this topic.
+$ JQL parent = CC-77 AND summary ~ "refusal" -> CC-159 only.
+$ JQL parent = CC-77 AND summary ~ "chunk" -> CC-159 and CC-82.
+$ JQL project = CC AND summary ~ "refused_urls" -> none.
+$ JQL project = CC AND text ~ "request at most 24 estimates" -> CC-159, CC-126 Done (deadline), CC-82.
+No second open ticket owns these refusal findings. CC-82 is the overlap named in the description.
+
+$ CC-82 description (adf text, opening): parent CC-77, To Do. "group() first, chunked requests only
+  where group() cannot be used." Owned outcome: every explicitly requested supported cell, safe
+  chunk joins, per-vintage completeness. Depends on CC-118. It does not say "splitting into legs".
+  CORRECTION of the description's paraphrase: CC-82 owns complete-table retrieval by group() and
+  chunked requests. It does not own the refusal loop's silent last-chunk drop.
+
+== Owner deferral
+
+evidence/closure/CC-118.toml [[amendment]] gate2-cap-6, date 2026-11-30, owner John Hill Escobar:
+  "F4-F9 are deferred to a follow-up ticket."
+[[amendment]] gate2-cap-7, same date and owner: "r4 F2-F7 to CC-159."
+
+== Evidence paths and commits
+
+$ git cat-file -t and git log -1
+  7dd4ab7 evidence(CC-118): fix round 3. gate2-cold-r3.txt header: branch fix/cc-118-variable-limit,
+    HEAD 7dd4ab7. Ancestor of HEAD: yes.
+  ffab81c evidence(CC-118): Gate 2 cold review r4 at b8872a7. The comment's "commit ffab81c" is the
+    evidence commit. The code it reviewed is b8872a7. b8872a7 is an ancestor of ffab81c and of HEAD.
+  5e2f4cf evidence(CC-118): Gate 2 invariants pass r5 at e5c83e5. The comment's commit is the
+    evidence commit. Tested code in that file is 551f190. Both are ancestors of HEAD.
+  Branch fix/cc-118-variable-limit exists locally. The cited files are on this commit:
+    evidence/cc-118/gate2-cold-r3.txt, gate2-cold-r4.txt, gate2-cold-r5.txt, gate2-r5.txt.
+
+FAILED CLAIM. The description says probe sources are in an appendix of gate2-cold-r3.txt.
+$ git grep -n Appendix 7dd4ab7 -- evidence/cc-118/gate2-cold-r3.txt
+  exit 1 (no match). The file names scripts and a temp scratchpad
+  (C:\Users\johnh\AppData\Local\Temp\claude\5b8db11426f64676\a9d65c0d-4491-4239-8956-a05a6d8286c5\scratchpad).
+$ rg -l p9_chunked_retry  (repo, excluding that transcript)
+  no match. Named under the findings, not stored: probes/p9_chunked_retry.py (F4),
+  probes/p2_plan_after_refusal.py (F5, F9), probes/p3_geography_moves_after_refusal.py (F6),
+  probes/p7_guards_and_members.py (F7), probes/p4_scorers_and_prose.py and
+  probes/p10_model_relays_the_limit.py (F8). gate2-cold-r4.txt has no Appendix and no def.
+  gate2-cold-r5.txt embeds its later probes (S2, S4d, S9). Those sources were not copied out.
+
+== Findings quoted (not a transcript dump) and where the code is now
+
+r3 F4 (gate2-cold-r3.txt:134-150): refusal text "request at most 24 estimates"; a 1-24 fetch then a
+  25-30 fetch keeps the last chunk and says nothing. Where cited: tools.py message, ask.py clear on
+  the next successful build.
+r3 F5 (:153-165): refusal plan years are the build vintage; a 2015-2024 question resubmits that year.
+r3 F6 (:167-178): the refusal keeps the places from when it was built.
+r3 F7 (:180-190): geography_level_mismatch cannot see a refused URL.
+r3 F8 (:192-207): repeating the limit numbers is stripped; answer_figures_unverified is added.
+r3 F9 (:209-216): the answer string is "build_url failed twice".
+r4 F6 (gate2-cold-r4.txt:212-221): two refusals after a fetch say "Recovered ... after a retry".
+r5 F4 (gate2-cold-r5.txt:211-218): an old refusal becomes table, universe and plan when record.url
+  is None. r5 F5 (:226-230): refused_urls is one vintage. r5 F7 (:252): ask_one prints urls only.
+C1 (gate2-r5.txt:193-199): ask-path.md:151-152 says empty urls[] means the loop stopped before
+  build_url. :69-70 is the sentence that stays consistent. :151-152 is not.
+
+Line citations in the Jira comments match the review commits:
+  b8872a7 contract.py:189-196 is the refusal year branch (196: years = requested = [built.year]).
+  b8872a7 ask.py:122-124 returns on a refusal without clear_series. ask.py:449-450 swaps in
+  degraded_answer when rows exist and the answer matches "<tool> failed twice".
+  b8872a7 ask.py:197-198 copies the refusal's table and universe; :229 is the geoid fallback.
+  b8872a7 and HEAD finish.py:395-396 skip the default build when a refusal exists and nothing was built.
+  551f190 ask.py:197-198 and contract.py:185 are the same "url is None -> last refusal" lines.
+  551f190 tools.py:140-143 builds one URL per place at the build vintage, not per year.
+  e5c83e5 and HEAD docs/ask-path.md:151-152 still say the loop stopped before build_url.
+On HEAD 8506c3d the contract.py year branch has moved up 4 lines, to 185-192. ask.py:122-124,
+:197-198, :229 and :450-451 (was 449-450) still hold the same statements. tools.py:140-143 and
+:149 still hold the message "request at most {maximum} estimates".
+
+== Reproduction on HEAD (fakes, no network, no keys)
+
+$ uv run python evidence/cc-159/probe_behavior.py
+  (helper not committed; it imports api/tests/test_ask_loop.py _limit_tools)
+  F4 sent_widths [50, 14]
+  F4 row_estimates ['B01001_025E' .. 'B01001_030E']   (6 rows; the 24-estimate fetch is gone)
+  F4 warnings ['geography_level_unverified', 'variable_limit_exceeded']  (nothing about the drop)
+  F4 answer_head Here are all the age groups you asked for.
+  F5 plan [2024] [2024] attempted [] urls 0
+  F5 resubmit sent_years ['2024'] plan [2024]
+     question was "from 2019 to 2023"; the returned plan was passed back as the override.
+  F9 answer build_url failed twice  rows 0  sent 0
+  F8 cleaned "No figures were fetched for this request; see the warnings and the URL."
+  F8 problem "The model's text stated 24, 30, 50, not in the fetched data; it was removed."
+  F7 mismatch None   (asked_levels set to tract; the only URL is in refused_urls)
+  R4F6 answer "Recovered B01001 data for Harris County, Texas after a retry; see the table and URL below."
+  R4F6 rows 1  sent_widths [12]
+  R5F4 table B01001  url_tables ['NAME,GEO_ID,B19013_001E,B19013_001M']  record_url None
+  R5F7 summary prints "urls         : 0" and does not print the refused URL.
+  F6 plan_places [('Harris County, Texas', '0500000US48201')] after Cook County was added to
+     record.geographies. The plan stayed on the refusal's place. This did not run finish_tools'
+     one-at-a-time repair (that script is the missing p3). The listing repair is pinned today by
+     test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default
+     (test_ask_loop.py:2009-2010 asserts the plan stays on the refusal's geography).
+
+The helper's FetchDataTool does not set question_years, so its fitting fetch of a 2019-2023
+question also sent only 2024. That line is not the product fetch. The real wiring is
+ask.py:382-384 (question_years -> requested_years) and fetch.py:311-315.
+$ requested_years + plan_years (published acs5/acs1 2009-2024, acs1 missing 2020, acs1_ok False)
+  "from 2019 to 2023" -> requested [2019, 2020, 2021, 2022, 2023], attempted [2019]
+  "from 2015 to 2024" -> requested [2015..2024], attempted [2015, 2020]
+CORRECTION, not a new criterion: r4's printed control ['2019', '2023'] is not what plan_years
+returns now (ACS5_SPAN = 5, so 2023 is within five years of 2019 and is dropped). The ticket's
+claim still holds: the refusal URL and the resubmitted plan are 2024 only, while fetch_data of
+the 2015-2024 question would attempt [2015, 2020]. For 2019-2023 the attempted set is [2019],
+still not the refusal's 2024.
+
+== Budgets (AC7 baseline, nothing raised)
+
+$ uv run python scripts/check_budgets.py --structural-only
+  exit 0. doc lines 1825 <= 1825. largest file 409 <= 410. web src 3343 <= 3350. api src 5088 <= 5200.
+$ file LOC (check_budgets._loc): contract.py 409, geo.py 406, ask.py 406, guards.py 377,
+  fetch.py 369, finish.py 349, tools.py 337.
+AC12 is a doc edit at the ceiling. contract.py has one line of room. ask.py has four.
+
+== Catalogs read for the paths named
+
+docs/requirements.md:12 and :46 (urls[] vs refused_urls[]; "as fetch_data would have sent it").
+docs/ask-path.md:17, :62-63, :69-70, :151-152.
+docs/slices.md:22 CC-77 is the spatial-crosswalk and full-table epic.
+.cursor/rules/40-census-domain.mdc:60-61 get at most 50 names, 24 E+M pairs.
+docs/ARCHITECTURE.md was not needed: this does not change the process shape.
+
+== Decisions
+
+owner: AC1-AC12 at fingerprint ce6261fb32f742c0f773f3f67808a94ab3b5156950815d9f9c5b93e5989ece9d,
+  comment 11047, 2026-11-30.
+owner: F4-F9 and r4 F2-F7 deferred to this ticket (CC-118 amendments, 2026-11-30).
+owner: reproduce each finding as a pytest in api/tests/test_ask_loop.py or api/tests/test_ask_one.py
+  or api/tests/test_process.py, from the scenario and printed result in the cited transcript.
+  Do not recover the scratchpad. Answered 2026-11-30.
+owner: r4 F2 and r4 F4 stay inside AC2. r4 F3 stays inside AC3. No new ids. Answered 2026-11-30.
+owner: AC1 removes the silent last-chunk drop (keep every fetched leg, or warn that one was
+  dropped). It does not add a chunk splitter. That stays CC-82. Answered 2026-11-30.
+owner: fix all twelve. Decline none. Answered 2026-11-30.
+owner: do not raise a budget. If the fix cannot fit inside the ceilings, stop and ask.
+  doc lines are 1825/1825. contract.py is 409/410. Answered 2026-11-30.

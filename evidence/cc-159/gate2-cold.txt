@@ -1,0 +1,118 @@
+Gate 2, pass 1 (generic bugs) - cold review
+==========================================
+
+Repo:         C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159
+Branch:       fix/cc-159-over-limit-refusals
+HEAD:         d9278322a1f4b62a96c9c3964c71415a89523dab (reviewed head; == git rev-parse HEAD)
+Review base:  origin/main = 8506c3d39258099f9e0db725c37b351e7eadc7a0 (also the merge base)
+git status --short (at start): clean
+
+Scope read: `git diff origin/main...HEAD` over api/src, api/tests, scripts, docs.
+Not read before this file was written: the slice plan, evidence/cc-159/* (other than this
+file), the ticket, the closure file, any caller explanation.
+
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval/index probes
+(float-noise twins, family-by-member, tuning-set-only ranking, jump vs number). None
+applies: the diff does not touch retrieval, the index or a ranking. Recorded as N/A.
+
+Method: scratch scripts with fakes only (scripted model, fake http_get), outside the repo in
+%TEMP%\gate2-cc159\ (repro.py, repro_d.py). Each finding run on HEAD and, where it is a
+regression claim, on an `git archive origin/main api` scratch copy with the same script
+(prior_rows argument removed, which main lacks). No live system was called.
+Touched test files on HEAD: `uv run pytest api/tests/test_ask_loop.py
+api/tests/test_ask_one.py api/tests/test_process.py` -> 197 passed.
+
+Findings, most severe first
+---------------------------
+
+F1  HIGH - a same-table rebuild that corrects the PLACE keeps the wrong place's rows
+    api/src/fetch.py:76-81 (clear_series early return) with api/src/fetch.py:420-421
+    (join_rows onto prior_rows) and api/src/ask.py:128.
+    clear_series now keeps record.rows whenever the new build is ok, has the same table_id
+    and the same dataset. It does not compare geography, vintage or variables. build_url
+    takes for_spec/in_spec, so a model that fetched Harris County and then rebuilds the same
+    table for Wayne County (both in record.geographies, e.g. an ambiguous match it corrects)
+    gets the next fetch joined onto the Harris rows.
+    Repro (repro.py scenario A, run_ask, scripted: build B19013 county:201/state:48 ->
+    fetch -> build B19013 county:163/state:26 -> fetch -> prose):
+      HEAD:        rows [Harris County 2024, Wayne County 2024]  geoid ''
+      origin/main: rows [Wayne County 2024]                      geoid '0500000US26163'
+    The user who asked about one place gets two, and the response GEOID is blanked (the
+    "every response ships GEOID" contract), because the abandoned place is never dropped.
+
+F2  HIGH - a failed fetch after a rebuild returns the previous build's rows, and the answer
+    says "Recovered ... after a retry"
+    api/src/fetch.py:91-92 (`return list(incoming or prior)` when incoming is empty),
+    api/src/fetch.py:420-422, api/src/finish.py:123-130 (shown_answer -> degraded_answer).
+    join_rows(prior, []) returns prior, so a fetch whose legs all fail still produces a
+    FetchDataResult with ok=False and the previous fetch's rows; _absorb stores them as
+    record.rows. After two such failures shown_answer sees "fetch_data failed twice" plus
+    rows and returns degraded_answer.
+    Repro (repro.py scenario C: build 2024 -> fetch ok -> build vintage=2022 -> fetch (HTTP
+    500) -> fetch (HTTP 500)):
+      HEAD:        rows [Harris County 2024], attempted [2022], succeeded [],
+                   answer "Recovered B19013 data for Harris County, Texas after a retry; see
+                   the table and URL below."
+      origin/main: rows [], answer "fetch_data failed twice"
+    Nothing was recovered: every 2022 request failed, and the shown values are 2024 values
+    the model had moved away from. The tool result handed back to the model on the failed
+    fetch also carries those stale rows under ok=False.
+
+F3  MEDIUM - a same-table rebuild that corrects the VINTAGE returns both years, while the
+    response's years say one
+    api/src/fetch.py:76-81, 420-421; api/src/ask.py:136-144 (record.vintages and fetch
+    replaced by the latest fetch only).
+    Repro (repro.py scenario B: build 2024 -> fetch -> build vintage=2022 -> fetch -> prose):
+      HEAD:        rows [Harris 2024, Harris 2022]; attempted_years [2022]; plan.years [2022]
+      origin/main: rows [Harris 2022];             attempted_years [2022]; plan.years [2022]
+    rows disagree with attempted_years/succeeded_years and the plan strip; a single-year
+    question becomes a two-point series (chart/aggregation may treat it as one). The same
+    join also unions variables from a superseded build into rows (intended for chunked
+    builds, but nothing distinguishes a chunk from a correction).
+
+F4  MEDIUM - refused_urls years ignore a plan override and use the built vintage as "latest"
+    api/src/tools.py:145-160 -> api/src/vintages.py:103-126 (send_years).
+    The Refusal docstring says URLs are "what fetch_data would send". fetch_data's years come
+    from override_years(record.override) or requested_years(question, latest("acs5"))
+    (api/src/ask.py:384-386). send_years uses requested_years(question, built vintage) and
+    never consults record.override; it also skips fetch's acs1 probe and
+    apply_variable_plan.
+    Repro (repro_d.py, Refusal.of with a fake record, published acs5 2009-2024, acs1
+    2005-2024 minus 2020):
+      override requested_years [2019], question "from 2015 to 2024":
+        refused URLs 2015/acs5, 2020/acs5   | fetch_data would send [2019]
+      "1-year ... since 2021", model vintage 2022 on acs1:
+        refused URLs 2021/acs1, 2022/acs1   | fetch_data would request 2021-2024
+    A user editing a refused plan sees refused URLs for years the plan does not hold.
+
+F5  LOW - shown_answer prefers the last refusal's detail over everything when
+    "build_url failed twice" and any refusal exists
+    api/src/finish.py:126-127. record.refusals is append-only. After an early refusal, a
+    successful build+fetch, and two later build_url failures for an unrelated reason (e.g. a
+    table not in the pool), the final answer is the get-limit detail of the first refusal,
+    not the actual failure, and it also suppresses the degraded answer for rows that were
+    fetched. Not run end to end; follows directly from the code path (unreproduced).
+
+F6  LOW - new test spliced into the middle of an existing test
+    api/tests/test_process.py:990-1001. `def test_an_empty_urls_list_after_a_limit_refusal_
+    is_not_before_build_url` was inserted above the trailing `for rel, text in
+    prescriptive_docs().items(): ...` assertions of
+    test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names. Those
+    assertions now run inside the new test, after its own asserts: if any new assert fails,
+    the prescriptive-docs checks are skipped, and the original test silently lost them.
+    Reproduced by reading HEAD lines 986-1001 against the diff hunk (@@ -985,6 +985,17).
+
+Checked, nothing found
+----------------------
+- shown_answer replacing the `re.match(r"^[a-z_]+ failed twice$")`: same accepted set for
+  ASCII tool names (str.isalpha also admits non-ASCII letters; tool names are fixed ASCII).
+- geography_level_mismatch reading refusal URLs only when nothing was fetched or built.
+- figures._allowed adding refusal detail text so the limit numbers are not stripped.
+- CensusURL redaction: refused URLs built via CensusURL.with_dataset/with_year/with_geography
+  and stringified; no raw key path introduced. scripts/ask_one.py prints redacted strings.
+- Function-local imports (contract -> vintages, tools -> vintages, vintages -> fetch) avoid
+  cycles; no import error at test time.
+
+Verdict: NOT READY - two high-severity regressions (F1, F2) in the new row-join path:
+clear_series keeps rows across a same-table rebuild without checking geography or vintage,
+and join_rows returns stale rows on a fully failed fetch.

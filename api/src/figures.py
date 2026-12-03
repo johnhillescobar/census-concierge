@@ -152,6 +152,7 @@ def _allowed(rows: list[dict[str, str | None]], record: Any, texts: list[str]) -
     texts += [f"{g.name} {g.geoid} {g.for_spec} {g.in_spec}" for g in geographies if g]
     texts += [str(reason) for reason in getattr(fetch, "omission_reasons", None) or []]
     texts += [str(x) for hit in pool for x in [hit.get("table_id"), *(hit.get("members") or [])]]
+    texts += [item.detail for item in getattr(record, "refusals", None) or []]
     for row in rows:
         for key, cell in row.items():
             if cell not in CENSUS_MISSING:

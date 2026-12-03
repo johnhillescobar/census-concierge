@@ -105,6 +105,25 @@ describe("PlanStrip", () => {
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".plan-strip")));
   });
 
+  it("preserves all held IDs for a year edit and applies a user-selected subset", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onApply = vi.fn(async () => false);
+    const ids = Array.from({ length: 30 }, (_, i) => `B01001_${String(i + 1).padStart(3, "0")}E`);
+    const large = { ...result, plan: { ...result.plan, table_id: "B01001", variables: ids } };
+    render(<PlanStrip result={large} busy={false} error="" field="" onApply={onApply} onClearError={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Edit plan" }));
+    await user.clear(screen.getByLabelText("Requested years"));
+    await user.type(screen.getByLabelText("Requested years"), "2019");
+    const apply = screen.getByRole("button", { name: "Apply" });
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ variables: ids, years: [2019] }));
+    const estimates = screen.getByLabelText(/Estimate IDs/);
+    await user.clear(estimates);
+    await user.type(estimates, ids.slice(24).join(", "));
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ variables: ids.slice(24), years: [2019] }));
+  });
+
   it("does not offer a for/in text box", async () => {
     const user = userEvent.setup({ delay: null });
     render(

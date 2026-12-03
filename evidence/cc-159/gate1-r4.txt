@@ -1,0 +1,351 @@
+CC-159 Gate 1 round 4 | PR #167, fix/cc-159-over-limit-refusals
+Reviewed detached HEAD 1444e22723bf5297dc825270f292caa3fc9faf71, production fix 3a1408a829c8ba001974e942badff2dd9e35b5a6, base 1b41e5679ba1f44293e6eda3e81932d70debf3fb. Worktree .worktrees/cc-159-mutations; commands use its .venv.
+The opening Jira read (.venv/Scripts/python.exe scripts/jira_fetch.py issue CC-159 --md, exit 0) confirms owner approval on 2026-11-30 for all twelve criteria, including r4 F2/F4 in AC2 and r4 F3 in AC3. No criterion declined. Automatic request splitting belongs to CC-82. Jira's latest progress comment describes an older Gate 1 on 4343bf4. The starting matrix on disk contains round 3 on 738f36d and the explicit empty-list failure.
+
+$ & ./.venv/Scripts/python.exe scripts/brief.py gate1 CC-159
+CC-159 gate1 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-159 --md
+  uv run python scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+Hand to a fresh general-purpose subagent, not fork (Cursor: a fresh Task; Codex:
+fork_context false). Tests for the adversarial matrix; mutation-check every new test
+one behaviour at a time, GOOD/BAD labels above the real failure counts.
+Capture raw output to evidence/cc-159/gate1-r4.txt. Report back only the path and a one-line verdict.
+[exit 0]
+
+$ & ./.venv/Scripts/python.exe scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+  BLOCKED  AC1: stale, 2 covered file(s) changed since 738f36d
+  BLOCKED  AC2: FAIL blocks closure
+  BLOCKED  AC3: stale, 1 covered file(s) changed since 738f36d
+  BLOCKED  AC4: stale, 1 covered file(s) changed since 738f36d
+  BLOCKED  AC5: stale, 1 covered file(s) changed since 738f36d
+  BLOCKED  AC6: stale, 1 covered file(s) changed since 738f36d
+  BLOCKED  AC7: stale, 1 covered file(s) changed since 738f36d
+  BLOCKED  AC8: stale, 2 covered file(s) changed since 738f36d
+  BLOCKED  AC9: stale, 2 covered file(s) changed since 738f36d
+  BLOCKED  AC10: stale, 2 covered file(s) changed since 738f36d
+CLOSURE BLOCKED: 10 problem(s)
+[exit 1]
+
+$ git status --short --branch
+## HEAD (no branch)
+[exit 0]
+
+$ git rev-parse HEAD 3a1408a origin/main
+1444e22723bf5297dc825270f292caa3fc9faf71
+3a1408a829c8ba001974e942badff2dd9e35b5a6
+1b41e5679ba1f44293e6eda3e81932d70debf3fb
+[exit 0]
+
+$ git diff --name-only 738f36d..HEAD
+api/src/fetch.py
+api/tests/test_ask_loop.py
+evidence/cc-159/gate1-r3.txt
+evidence/closure/CC-159.toml
+[exit 0]
+
+$ git diff 3a1408a..1444e22 --name-only
+evidence/cc-159/gate1-r3.txt
+evidence/closure/CC-159.toml
+[exit 0]
+
+Since round 3, only FetchDataInput/FetchDataTool and the parameterized fetch-correction/recovery test changed in the product and test tree. The single executable change distinguishes omitted/null from an explicit empty list. The other 41 new Python test functions, their targeted regressions, and the PlanStrip test and implementation retain the behavior and assertions exercised in gate1-r3.txt. Reuse its per-row mutation evidence for them and rerun the current Python baselines below. The four ranking probes in docs/process-evidence.md address retrieval/index changes outside this diff.
+
+$ git diff --exit-code origin/main...HEAD -- budgets.toml
+[exit 0]
+
+$ & ./.venv/Scripts/python.exe scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 55, delta -5)
+
+All invariants held.
+[exit 0]
+
+$ & ./.venv/Scripts/python.exe scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5241 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+[exit 0]
+
+The eleven pytest row commands for AC1-AC6 and AC8-AC12 run together below, with the changed cases and the pinned-refusal regression. AC7 is the invariant and structural-budget output above.
+
+$ & ./.venv/Scripts/python.exe -B -m pytest -v --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send api/tests/test_ask_one.py::test_the_summary_prints_refused_urls api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-mutations\.venv\Scripts\python.exe
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-mutations
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 18 items
+
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args0] PASSED [  5%]
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args1] PASSED [ 11%]
+api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage PASSED [ 16%]
+api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair PASSED [ 22%]
+api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url PASSED [ 27%]
+api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented PASSED [ 33%]
+api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice PASSED [ 38%]
+api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered PASSED [ 44%]
+api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal PASSED [ 50%]
+api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send PASSED [ 55%]
+api/tests/test_ask_one.py::test_the_summary_prints_refused_urls PASSED   [ 61%]
+api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url PASSED [ 66%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted] PASSED [ 72%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null] PASSED [ 77%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty] PASSED [ 83%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction] PASSED [ 88%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery] PASSED [ 94%]
+api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years PASSED [100%]
+
+======================== 18 passed, 1 warning in 2.18s ========================
+[exit 0]
+
+First broad baseline encountered a temporary-directory permission error in the four process fixtures. The same command then ran with access to its pytest temporary directory.
+
+$ & ./.venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py api/tests/test_ask_responses.py api/tests/test_execution_isolation.py api/tests/test_fetch_years.py api/tests/test_vintages.py api/tests/test_ask_one.py api/tests/test_guards.py api/tests/test_process.py -m 'not integration'
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+..........................xxxx......x................................... [ 48%]
+........................................................................ [ 64%]
+........................................................................ [ 80%]
+.....................EEEE............................................... [ 97%]
+.............                                                            [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_________ ERROR at setup of test_ci_fails_when_the_closure_check_does _________
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source] _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+_ ERROR at setup of test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask] _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:926: in pytest_fixture_setup
+    return (yield)
+            ^^^^^
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+=========================== short test summary info ===========================
+ERROR api/tests/test_process.py::test_ci_runs_the_readiness_check_for_the_ticket_the_branch_names
+ERROR api/tests/test_process.py::test_ci_fails_when_the_closure_check_does - ...
+ERROR api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[cc-145/one-source]
+ERROR api/tests/test_process.py::test_ci_fails_a_branch_without_a_type_or_a_ticket_and_runs_no_check[chore/launch-inspect-ask]
+436 passed, 5 xfailed, 1 warning, 4 errors in 13.03s
+[exit 1]
+
+$ & ./.venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py api/tests/test_ask_responses.py api/tests/test_execution_isolation.py api/tests/test_fetch_years.py api/tests/test_vintages.py api/tests/test_ask_one.py api/tests/test_guards.py api/tests/test_process.py -m 'not integration'
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+..........................xxxx......x................................... [ 48%]
+........................................................................ [ 64%]
+........................................................................ [ 80%]
+........................................................................ [ 97%]
+.............                                                            [100%]
+440 passed, 5 xfailed, 1 warning in 50.08s
+[exit 0]
+
+Reproduction of the original AC2 failure through the tool's normal invocation path. An additional run_ask probe exercises a user-pinned plan with omitted, null, empty and conflicting nonempty fetch years. Availability, model turns and HTTP results are fixtures.
+
+$ .venv/Scripts/python.exe -B - (stdin below)
+import asyncio
+import sys
+from unittest.mock import patch
+from types import SimpleNamespace
+sys.path[:0] = ["api", "api/tests"]
+from test_ask_loop import _build_call, _county_rows, _harris, _published_span, _scripted, _years_in
+from src.ask import ExecutionRecord, default_tools, run_ask
+from src.contract import ResultPlan
+from src.census_url import CensusURL
+from src.fetch import FetchDataTool
+
+async def verify():
+    template = CensusURL("https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=state:01")
+    data = [["GEO_ID", "B01003_001E", "B01003_001M"], ["0400000US01", "6", "2"]]
+    tool = FetchDataTool(last_url=lambda: template, census_key=lambda: "fixture", question_years=lambda: [2015, 2020], http_get=lambda url: (200, data))
+    cases = [({}, [2015, 2020]), ({"years": None}, [2015, 2020]), ({"years": []}, [2024]), ({"years": [2019]}, [2019])]
+    for args, expected in cases:
+        msg = await tool.ainvoke({"type": "tool_call", "id": "f", "name": "fetch_data", "args": args})
+        print("Tool", args, "requested", msg.artifact.requested_years, "attempted", msg.artifact.attempted_years)
+        assert msg.artifact.attempted_years == msg.artifact.requested_years == expected
+    facts = {"B01001": {"variables": ["001E", "001M"], "universe": "Population"}}
+    matrix = {d: {str(y): facts for y in _published_span(d)} for d in ("acs5", "acs1")}
+    for args, _ in cases:
+        record = ExecutionRecord(pool=[{"table_id": "B01001"}], geography=_harris(), geographies=[_harris()])
+        queue = [_build_call("b", 1, vintage=2024, years=[2015, 2020]), {"tool_calls": [{"id":"f", "name":"fetch_data", "args": args}]}, {"content":"Done"}]
+        plan = ResultPlan(years=[2018, 2023], requested_years=[2018, 2023])
+        with patch.dict("os.environ", CENSUS_API_KEY="fixture"), patch("src.retrieval.availability.load", return_value={"datasets": matrix}), patch("src.retrieval.index.load", return_value=SimpleNamespace(tables=[])), patch("src.fetch._census_get", _county_rows):
+            result = await run_ask("Age by sex", tools=default_tools(record), record=record, complete=_scripted(queue), override=plan)
+        urls = [int(y) for y in _years_in(result.urls)]
+        print("run_ask with a 2018/2023 override", args, "requested", result.plan.requested_years, "attempted", result.plan.years, "URLs", urls)
+        assert result.plan.requested_years == result.plan.years == urls == [2018, 2023]
+asyncio.run(verify())
+Tool {} requested [2015, 2020] attempted [2015, 2020]
+Tool {'years': None} requested [2015, 2020] attempted [2015, 2020]
+Tool {'years': []} requested [2024] attempted [2024]
+Tool {'years': [2019]} requested [2019] attempted [2019]
+run_ask with a 2018/2023 override {} requested [2018, 2023] attempted [2018, 2023] URLs [2018, 2023]
+run_ask with a 2018/2023 override {'years': None} requested [2018, 2023] attempted [2018, 2023] URLs [2018, 2023]
+run_ask with a 2018/2023 override {'years': []} requested [2018, 2023] attempted [2018, 2023] URLs [2018, 2023]
+run_ask with a 2018/2023 override {'years': [2019]} requested [2018, 2023] attempted [2018, 2023] URLs [2018, 2023]
+[exit 0]
+
+Targeted mutation checks for all five changed parameter cases. Each mutation changed only the displayed guard in api/src/fetch.py. The driver saved the original bytes and restored them in a finally block after each targeted process. Each GOOD baseline uses the committed behavior; each BAD run names the substituted condition.
+
+GOOD R1 baseline | Restore the former falsy-list condition
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty]
+.                                                                        [100%]
+1 passed, 1 warning in 4.61s
+[exit 0]
+BAD R1 | if built and years is None and self.question_years: -> if built and not requested and self.question_years:
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_______ test_fetch_correction_and_recovery_use_structured_years[empty] ________
+api\tests\test_ask_loop.py:2984: in test_fetch_correction_and_recovery_use_structured_years
+    assert result.plan.requested_years == result.plan.years == expected
+E   assert [2015, 2020] == [2024]
+E
+E     At index 0 diff: 2015 != 2024
+E     Left contains one more item: 2020
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty]
+1 failed, 1 warning in 1.65s
+[exit 1]
+
+GOOD R2 baseline | Drop build-year inheritance
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted] api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null]
+..                                                                       [100%]
+2 passed, 1 warning in 1.22s
+[exit 0]
+BAD R2 | if built and years is None and self.question_years: -> if False and built and years is None and self.question_years:
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted] api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null]
+FF                                                                       [100%]
+================================== FAILURES ===================================
+______ test_fetch_correction_and_recovery_use_structured_years[omitted] _______
+api\tests\test_ask_loop.py:2984: in test_fetch_correction_and_recovery_use_structured_years
+    assert result.plan.requested_years == result.plan.years == expected
+E   assert [2024] == [2015, 2020]
+E
+E     At index 0 diff: 2024 != 2015
+E     Right contains one more item: 2020
+E     Use -v to get more diff
+________ test_fetch_correction_and_recovery_use_structured_years[null] ________
+api\tests\test_ask_loop.py:2984: in test_fetch_correction_and_recovery_use_structured_years
+    assert result.plan.requested_years == result.plan.years == expected
+E   assert [2024] == [2015, 2020]
+E
+E     At index 0 diff: 2024 != 2015
+E     Right contains one more item: 2020
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted]
+FAILED api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null]
+2 failed, 1 warning in 1.57s
+[exit 1]
+
+GOOD R3 baseline | Ignore an explicit nonempty correction
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction]
+.                                                                        [100%]
+1 passed, 1 warning in 1.12s
+[exit 0]
+BAD R3 | if built and years is None and self.question_years: -> if built and self.question_years:
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_fetch_correction_and_recovery_use_structured_years[correction] _____
+api\tests\test_ask_loop.py:2984: in test_fetch_correction_and_recovery_use_structured_years
+    assert result.plan.requested_years == result.plan.years == expected
+E   assert [2015, 2020] == [2019]
+E
+E     At index 0 diff: 2015 != 2019
+E     Left contains one more item: 2020
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction]
+1 failed, 1 warning in 1.44s
+[exit 1]
+
+GOOD R4 baseline | Skip inheritance during model-failure recovery
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery]
+.                                                                        [100%]
+1 passed, 1 warning in 1.60s
+[exit 0]
+BAD R4 | if built and years is None and self.question_years: -> if built and not self.recovery and years is None and self.question_years:
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery]
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_fetch_correction_and_recovery_use_structured_years[recovery] ______
+api\tests\test_ask_loop.py:2984: in test_fetch_correction_and_recovery_use_structured_years
+    assert result.plan.requested_years == result.plan.years == expected
+E   assert [2024] == [2015, 2020]
+E
+E     At index 0 diff: 2024 != 2015
+E     Right contains one more item: 2020
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery]
+1 failed, 1 warning in 1.39s
+[exit 1]
+
+GOOD restored all five cases
+$ .venv/Scripts/python.exe -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years
+.....                                                                    [100%]
+5 passed, 1 warning in 1.25s
+[exit 0]
+
+$ git diff --exit-code -- api scripts web docs
+[exit 0]
+
+$ git status --short --branch
+## HEAD (no branch)
+[exit 0]
+
+Gate 1 verdict on 1444e22: PASS AC1-AC12. The old condition revives the empty-list regression, and the remaining three mutations exercise omission/null inheritance, explicit correction and recovery. All four mutations failed their targeted tests, all five cases passed after restoration, and the reviewed product tree is clean. Independent Gate 2 verification remains pending.

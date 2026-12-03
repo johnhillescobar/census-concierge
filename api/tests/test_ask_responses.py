@@ -228,7 +228,6 @@ def test_ask_returns_collected_artifacts_after_model_failure(
             ["B19013", "B01003"][:k] if query == question else search(query, k)
         )
         tools["fetch_data"].http_get = census_get
-        tools["fetch_data"].question_years = lambda: [2014, 2019, 2024]
         return tools
 
     search = function_call("search_tables", json.dumps({"question": question}))

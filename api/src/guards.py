@@ -290,10 +290,6 @@ def _format_number(value: float) -> str:
     return f"{value:.10g}"
 
 
-def _year_key(row: dict[str, str | None]) -> str:
-    return str(row.get("year") or "")
-
-
 def _area_id(row: dict[str, str | None], index: int) -> str:
     return str(row.get("GEO_ID") or "") or f"#{index}"
 
@@ -339,24 +335,21 @@ def _combine_group(
 def combine_additive(
     rows: list[dict[str, str | None]],
 ) -> tuple[int, list[dict[str, str | None]]]:
-    """Sum additive estimates within a vintage; RSS the matching MOEs."""
-    groups: dict[str, list[dict[str, str | None]]] = {}
-    order: list[str] = []
+    """Sum additive estimates within one dataset and vintage; RSS the matching MOEs."""
+    groups: dict[tuple[str, str], list[dict[str, str | None]]] = {}
     for row in rows:
-        key = _year_key(row)
-        if key not in groups:
-            order.append(key)
-            groups[key] = []
-        groups[key].append(row)
+        groups.setdefault((row.get("dataset") or "", row.get("year") or ""), []).append(row)
     combined_rows: list[dict[str, str | None]] = []
     max_count = 0
-    for key in order:
-        count, combined = _combine_group(groups[key])
+    for (dataset, year), group in groups.items():
+        count, combined = _combine_group(group)
         max_count = max(max_count, count)
         if combined is None:
             continue
-        if key:
-            combined["year"] = key
+        if year:
+            combined["year"] = year
+        if dataset:
+            combined["dataset"] = dataset
         combined_rows.append(combined)
     return max_count, combined_rows
 
@@ -440,7 +433,38 @@ def evaluate(record: GuardRecord) -> list[AskWarning]:
         warning = guard(record)
         if warning is not None:
             warnings.append(warning)
-    told = dict.fromkeys(r.detail for r in getattr(record, "refusals", []))
+    if getattr(record, "fetch", None) and (dropped := getattr(record, "replaced", None)):
+        warnings.append(
+            AskWarning(
+                code="selection_replaced",
+                detail="Later fetch replaced earlier estimates: " + ", ".join(sorted(dropped)),
+            )
+        )
+    artifact = getattr(record, "fetch", None)
+    if (
+        artifact
+        and getattr(artifact, "_defaulted", False)
+        and getattr(record, "frame_years", None) is None
+    ):
+        detail = f"Vintage unconfirmed. The URL defaults to {artifact.requested_years[0]}."
+        warnings.append(AskWarning(code="vintage_unverified", detail=detail))
+    if artifact is not None and getattr(artifact, "_append", False):
+        expected = artifact._selection
+        for (year, geo), rows in artifact._chunks.items():
+            missing = sorted({v for v in expected if not rows or any(v not in row for row in rows)})
+            if missing:
+                detail = f"{year}, {geo}: the fetched chunks lack estimates {', '.join(missing)}."
+                warnings.append(AskWarning(code="selection_incomplete", detail=detail))
+    refusals = getattr(record, "refusals", [])
+    for refusal in refusals:
+        for reason in dict.fromkeys(reason for _, reason in refusal.omissions):
+            years = ", ".join(str(y) for y, why in refusal.omissions if why == reason)
+            detail = f"Refused {refusal.table_id}: omitted {years} ({reason})."
+            if not refusal.urls:
+                detail += f" No fetch leg was planned. Displayed as built for {refusal.url.year}."
+            code = "refusal_years_omitted" if reason == "overlapping_vintage" else reason
+            warnings.append(AskWarning(code=code, detail=detail))
+    told = dict.fromkeys(r.detail for r in refusals)
     if told:  # one warning per answer: counts only; the URLs are `refused_urls`, never `urls`
         warnings.append(AskWarning(code="variable_limit_exceeded", detail=" | ".join(told)))
     return warnings

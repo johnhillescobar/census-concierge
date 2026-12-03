@@ -9,7 +9,6 @@ import httpx
 from src.census_url import CensusURL
 from src.contract import GeoSpec
 from src.fetch import MAX_IN_FLIGHT, MAX_YEARS, FetchDataTool, unique_years
-from src.vintages import requested_years
 
 TEMPLATE = CensusURL(
     "https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M"
@@ -86,7 +85,7 @@ async def test_in_year_rewrites_the_built_url() -> None:
         last_url=lambda: TEMPLATE,
         census_key=lambda: "secret",
         http_get=http_get,
-        question_years=lambda: requested_years("population of Harris County, Texas in 2022", 2024),
+        question_years=lambda: [2022],
     )
     message = await tool.ainvoke(
         {"type": "tool_call", "name": "fetch_data", "args": {}, "id": "c1"}
@@ -1140,7 +1139,7 @@ async def test_acs1_series_names_years_before_the_table_exists() -> None:
         {
             "type": "tool_call",
             "name": "fetch_data",
-            "args": {"years": [2016, 2024]},
+            "args": {},
             "id": "c1",
         }
     )
@@ -1176,7 +1175,7 @@ async def test_income_series_keeps_unpublished_years_unpublished() -> None:
         {
             "type": "tool_call",
             "name": "fetch_data",
-            "args": {"years": [2016, 2024]},
+            "args": {},
             "id": "c1",
         }
     )
@@ -1231,3 +1230,18 @@ async def test_missing_margin_year_is_not_joined() -> None:
     assert artifact.omitted_years == [2016]
     assert artifact.omission_reasons == ["variable_not_in_vintage"]
     assert artifact.attempted_years == [2024]
+
+
+async def test_geography_eligible_but_table_absent_on_acs1_uses_acs5() -> None:
+    tool = FetchDataTool(
+        last_url=lambda: TEMPLATE,
+        census_key=lambda: "",
+        http_get=lambda url: (200, _ok_payload(_year_from(url))),
+        published=_published,
+        table_facts=lambda dataset, year, table: (
+            {"variables": ["001E"]} if dataset == "acs5" else None
+        ),
+    )
+    _, result = await tool._arun(years=list(range(2018, 2025)))
+    assert result.ok and result.dataset == "acs5" and not result.acs1_ineligible
+    assert result.attempted_years == [2018, 2023]
