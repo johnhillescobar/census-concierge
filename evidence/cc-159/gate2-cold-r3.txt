@@ -1,0 +1,91 @@
+Gate 2, cold code review, CC-159
+Repository: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-verify-merged
+Branch: detached HEAD
+Review base: 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+Reviewed head / checkout HEAD: 8280bc43d9d0f66a550d9ce200681e4e1bc34df6
+Starting git status --short --branch: ## HEAD (no branch). Git warned it could not open .verify-pytest/; tracked files were clean.
+Verdict: FAIL. Three newly reachable defects reproduced offline.
+
+1. High. api/src/tools.py:358 and api/src/tools.py:367. A build with years=[2019] validates its requested variables against the latest release unless the caller also supplies vintage. If a requested estimate exists only in 2019, validation rejects it. In the full run_ask call below, a scripted model asks for B01001_002E. Automatic recovery silently fetches B01001_001E for 2019. This returns a different measure. A direct control with the same fake catalog, same geography and explicit vintage=2019 successfully built and fetched B01001_002E. The catalog is synthetic.
+
+2. Medium. api/src/fetch.py:267 and api/src/fetch.py:418. An ineligible comparison member can return from eligibility probing with four peer probes still issuing HTTP calls. The ensuing data fanout has a separate semaphore. With five comparison geographies, one quick 404 and four slow probes, the same fetch issued nine simultaneous HTTP calls against a configured maximum of five. The reproduction uses a barrier and events and sends no traffic.
+
+3. Medium. api/src/fetch.py:124 and api/src/finish.py:341. An unsuccessful multi-parent geography repair rolls back the rows and fetch but leaves behind the selection-replaced bookkeeping from clearing the tentative geography. A real resolver with an empty fake catalog produced an unchanged row with B01001_001E and a new warning that the estimate had been replaced. No subsequent fetch occurred.
+
+Matrix: the merged diff changes selection pooling and alternatives, so two member/parent tests were run. The diff does not change embeddings, ranking weights, ranking metrics or a predicted metric delta. The three other ranking probes do not apply.
+Focused checks: using the worktree api on PYTHONPATH, 4 passed, 138 deselected (member/parent alternatives, partial failed chunk, early-return probe). A first invocation used the shared environment's editable checkout and produced two failures; explicitly selecting the reviewed source resolved both. The direct reproductions set sys.path to the worktree before importing the product.
+No implementation intent, earlier ticket evidence, sealed set, or E2E transcript was read. No live service was used by the reproductions.
+
+Reproduction (PowerShell, from the review checkout):
+@'
+import sys,asyncio,json,threading
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import AsyncMock, patch
+sys.path[:0]=["api","api/tests"]
+import test_ask_loop as t
+from src.ask import ExecutionRecord,dispatch,assemble,run_ask
+from src.finish import _split_parents
+from src import fetch
+from src.fetch import FetchDataTool, MAX_IN_FLIGHT
+from src.census_url import CensusURL
+async def concurrency():
+    started=threading.Barrier(5)
+    release=threading.Event()
+    lock=threading.Lock()
+    active=0
+    peak=0
+    default=t._harris()
+    geos=[t._harris(for_spec="county:"+f"{i:03}") for i in range(1,6)]
+    def get(url):
+        nonlocal active,peak
+        q=parse_qs(urlsplit(url).query)
+        with lock:
+            active+=1
+            peak=max(peak,active)
+        try:
+            if q["get"]==["NAME,GEO_ID"]:
+                started.wait(6)
+                if q["for"]==["county:001"]: return 404,""
+                release.wait(6)
+                return 200,[["NAME","GEO_ID"],["Place","id"]]
+            with lock:
+                if active>=9: release.set()
+            release.wait(3)
+            return 200,[["NAME","GEO_ID","B01001_001E","B01001_001M"],["Place","id","2","1"]]
+        finally:
+            with lock: active-=1
+    tool=FetchDataTool(last_url=lambda:CensusURL("https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:001&in=state:48"),last_geographies=lambda:geos,census_key=lambda:"",http_get=get,published=lambda d:{2023,2024})
+    try:
+        _,res=await tool._arun(years=[2023,2024])
+        print("comparison concurrency: cap=",MAX_IN_FLIGHT,"peak=",peak,"legs=",len(res.legs))
+    finally:release.set()
+
+async def main():
+    await concurrency()
+    rec=ExecutionRecord()
+    tools=t._limit_tools(rec,[])
+    def facts(d,y,tbl):
+        return {"variables":["001E","002E"] if y==2019 else ["001E"],"universe":"Population"}
+    tools["build_url"].table_facts=facts
+    b=t._build_span("b",2,2)
+    b["tool_calls"][0]["args"]["years"]=[2019]
+    turns=[b,{"content":"Done"}]
+    async def model(msgs,schemas):
+        return turns.pop(0) if schemas else {"content":json.dumps({"parents":[],"years":[2019]})}
+    out=await run_ask("historical measure",record=rec,tools=tools,complete=model)
+    print("full historical response:",out.plan.variables,out.plan.requested_years)
+    rec=ExecutionRecord()
+    tools=t._limit_tools(rec,[])
+    await dispatch(tools["build_url"],t._build_span("b",1,1)["tool_calls"][0],rec)
+    await dispatch(tools["fetch_data"],{},rec)
+    before=assemble("",rec)
+    result=await _split_parents(dispatch,t._geo_tool(listing=lambda *a,**kw:[]),rec,"",{"parents":["Fictional County, Wisconsin","Invented County, Wisconsin"],"unit":"tract"})
+    after=assemble("",rec)
+    print("failed real resolver repair:",result,"rows identical:",before.rows==after.rows,"before:",[w.detail for w in before.warnings if w.code=="selection_replaced"],"after:",[w.detail for w in after.warnings if w.code=="selection_replaced"])
+with patch.object(fetch.figures,"labels_for",new=AsyncMock(return_value={})): asyncio.run(main())
+'@ | & ../../.venv/Scripts/python.exe -B -
+
+Observed stdout:
+comparison concurrency: cap= 5 peak= 9 legs= 5
+full historical response: ['B01001_001E'] [2019]
+failed real resolver repair: False rows identical: True before: [] after: ['Later fetch replaced earlier estimates: B01001_001E']

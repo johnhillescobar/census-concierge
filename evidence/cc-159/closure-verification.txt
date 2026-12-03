@@ -1,0 +1,124 @@
+CC-159 acceptance-criterion replay, 2026-12-03
+
+Base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+Merged main 8280bc43d9d0f66a550d9ce200681e4e1bc34df6
+Reviewer: independent Codex closure verifier. Detached worktree cc-159-verify-merged
+started at the merge with a clean tracked tree. Python imported api/src/ask.py
+from this worktree. The Jira description requires AC1 through AC12. Owner
+approval dated 2026-11-30 covers every row, and the approved preflight answers
+keep automatic request splitting in CC-82.
+
+Criterion results on merged main
+
+AC1 PASS. The refused 30-estimate request followed by fetched chunks of 24 and
+six retained the whole selection with an omitted or null append argument. An
+additional replay of the primary fixture verified 30 non-null E and 30 non-null M
+cells on the same row, matching M values in response.moe, and HTTP get widths
+50 and 14. A year edit submitted all 30 IDs, which produced the 62-column
+refusal. An explicit six-ID edit fetched six. PlanStrip's eight tests passed.
+gate1-r3 M04, M35, W01 and W02 reverse the chunk or plan behavior.
+
+AC2 PASS. Resubmission preserved the requested 2019-23 and 2015-24 ranges,
+attempted the eligible years, and reported no fetched year on refusal. The
+failed-fetch follow-up retained the explicit vintage. The five correction/
+recovery cases passed, including omitted/null inheriting the build years, []
+using the template year and [2019] replacing the build years. The separate
+pinned-override check passed. gate1-r3 M05/M23 and gate1-r4 R1-R4 exercise
+these failures. The latter replaces round 3's failed empty-list baseline.
+
+AC3 PASS. After repair the plan and GEOID use Wayne County and the plan uses
+ACS1. The repaired-listing case also passed in the scoped suite. gate1-r3
+M06 and M39 restore precedence to the earlier refusal places.
+
+AC4 PASS. A requested tract with a refused county URL emitted
+geography_level_mismatch and kept the attempted URL list empty. gate1-r3 M07.
+
+AC5 PASS. The answer retained the supplied refusal counts 24, 30, 50 and 62
+without an answer_figures_unverified warning. gate1-r3 M08.
+
+AC6 PASS. Two oversized builds with no rows ended with the 24-estimate limit
+in the answer. The unrelated-failure case also passed. gate1-r3 M09/M18.
+
+AC7 PASS. The budget file was identical between the explicit review base and
+the merge. API LOC 5241/5249, maximum file LOC 411/411, web LOC 3348/3350,
+doc lines 1825/1825. The invariants check reported 50 regex call sites
+against 55 at the base. The earlier main-budget changes were separate owner PRs.
+
+AC8 PASS. After one five-estimate fetch and two oversized builds, the response
+retained five estimates and made no recovery claim. gate1-r3 M10/M37.
+
+AC9 PASS. Clearing the URL after a B01001 refusal and a B19013 fetch kept
+B19013 and Households in the answer, with the fetched URL and the corresponding
+plan. Both earlier failed-rebuild regressions also passed. gate1-r3 M03/M11/M21/M22.
+
+AC10 PASS. The 2015-24 selection reported the 2015 and 2020 refusal URLs. The
+zero-eligible-year and omitted-year cases passed in the scoped suite. They
+preserve an as-built display URL separately from the empty attempted list.
+gate1-r3 M12, N14 and N15 cover these distinctions.
+
+AC11 PASS. The refusal-only CLI summary showed zero attempted URLs, one refused
+URL, and printed that URL without a key. gate1-r3 M30.
+
+AC12 PASS. The ask-path contract and empty-URL explanation identify refused_urls
+for a build that ran, and the requirements describe the unsent URL. Prescriptive
+doc lines stayed at 1825. gate1-r3 M33/M34.
+
+Acceptance replay and prior evidence
+
+pytest -v on the 11 manifest test selectors plus test_fetch_correction_and_recovery_use_structured_years,
+test_a_pinned_refusal_plan_keeps_the_override_years, test_a_recompared_place_does_not_keep_the_dropped_place,
+test_a_shorter_refetch_drops_the_years_it_did_not_ask_for, test_a_failed_rebuild_does_not_keep_the_table_it_cleared,
+and test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together:
+22 passed, 1 warning in 1.97s. Exit 0.
+
+pytest -q -m "not integration" over test_ask_loop.py, test_ask_responses.py,
+test_execution_isolation.py, test_fetch_years.py, test_vintages.py, test_ask_one.py,
+test_guards.py and test_process.py: 440 passed, 5 xfailed, 1 warning in 34.19s.
+Exit 0. npm --prefix web test -- --run src/PlanStrip.test.tsx: 8 passed, exit 0.
+
+Verified SHA-256 of each original Gate 1 artifact:
+gate1-r3.txt 84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b
+gate1-r4.txt 4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503
+The round 3 log distinguishes 66 kills from three surviving attempts. Its
+replacement probes N25, N26 and N28 exposed the superseded county, year and
+completed-refusal behavior. Round 4 contains four failing mutated tests or
+test groups and a five-case restored baseline. Only the round 4 evidence and
+closure TOML changed from its tested head 1444e22 to the merge. The merge tree
+matches PR head 3e03485 in full. This replay reuses those mutation results.
+
+Repository machine checks at merged main
+
+ruff check .: All checks passed. Exit 0.
+ruff format --check .: 318 files already formatted. Exit 0.
+mypy api/src: Success, no issues found in 30 source files. Exit 0.
+pytest -q -m "not integration": 2567 passed, 34 skipped, 1 deselected,
+5 xfailed, 1 warning in 619.45s (0:10:19). Exit 0. The warning is the
+pytest-asyncio deprecation of the repository's event_loop_policy fixture.
+check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb: All invariants held. Exit 0.
+git diff --exit-code 1b41e56 8280bc4 -- budgets.toml: empty, exit 0.
+check_budgets.py: All budgets met (2 excepted by the owner). Exit 0. Metrics
+here came from the committed snapshot and do not measure post-merge performance.
+npm --prefix web ci --offline --no-audit --no-fund: 258 packages installed, exit 0.
+npm --prefix web test: 115 passed across nine files in 16.10s, exit 0.
+npm --prefix web run typecheck: tsc --noEmit, exit 0.
+generate_client.py --check: packages/client is up to date, exit 0.
+
+Infrastructure retries: Windows sandbox permissions denied pytest temporary
+fixtures, Ruff's traversal of the temporary test directory, the generated
+client's temp file, and Vitest's esbuild child process on the first calls.
+The successful checks above used the same detached checkout and permitted
+temporary/subprocess access. No application fix or configuration change was made.
+
+Formal review record
+
+The two existing Gate 2 cold/invariants pairs name d927832 and 2446c6b. The
+second invariants transcript ended "Not yet". Its pinned-year finding and the
+three cold findings have targeted fixes and passing tests listed above.
+Compared with 2446c6b, the merged tree changes eight API source files and the
+web plan controls among other paths. The earlier reviews cannot certify those
+revisions. The four transcripts fill the default allowance. This artifact
+records criterion results and machine checks only. Formal Gate 2 clearance
+for the revised product and live E2E are separate closure evidence.
+The committed pre-merge transcript was added at 0acb4aa, before the later
+product changes. The Jira progress entry for 3e03485 identifies the 5bc6928
+attempt as partial. Neither establishes a completed final-head pre-merge run.
