@@ -17,26 +17,26 @@ id = "AC1"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed -q'
 expected = "F4: a refused 30-estimate build, then a fetched 1-24 build, then a fetched 25-30 build, does not return only B01001_025E-030E with no warning that the earlier fetched leg was dropped. No chunk splitter is added (CC-82). Mutation: the successful-build clear_series path restored, the test fails"
-observed = "Both fetched chunks survive with their estimate/MOE pairs, and the over-limit selection can be resubmitted after editing the plan. The narrower rebuild replaces its variable selection. Failed chunk retries, dataset switches, refreshed chunks and removed place/year legs are covered. Baseline PASS; killed M01, M02, M04, M13, M14, M15, M19, M20, M24, M25, M26, M32, M35."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
-affects = ["api/src/fetch.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/tools.py", "api/src/vintages.py", "api/src/contract.py", "api/src/guards.py", "api/tests/test_guards.py"]
+observed = "On the 30-estimate replay, both chunks retain all E/M cells. A year edit preserves all 30 selected estimates and receives the 62-column refusal. An explicit six-ID edit returns the six intended estimates. Replacements, refreshes, null append, dataset/vintage resets and missing IDs on a leg are exercised. See M01/M02/M04/M14/M19/M20/M24-M26/M32/M35, N01-N03/N05/N11-N13/N25/N26/N28, and W01/W02."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
+affects = ["api/src/fetch.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/tools.py", "api/src/vintages.py", "api/src/contract.py", "api/src/guards.py", "api/tests/test_guards.py", "web/src/PlanStrip.tsx", "web/src/PlanStrip.test.tsx", "web/src/plan.ts", "api/tests/ask_fixtures.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC2"
-status = "PASS"
+status = "FAIL"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage -q'
 expected = "F5, with r4 F2 and r4 F4: a refusal-only plan for a 2019-2023 or 2015-2024 question does not resubmit as 2024 only, does not say a vintage was fetched when nothing was, and does not drop the vintage when a failed fetch_data follows the refused build. The current pin plan.years == [2024] in test_over_limit_answer_names_its_table_and_a_plan_without_variables changes with this fix"
-observed = "Refusal-only plans record no fetched year. A plan resubmission keeps the requested span, the explicit single-year build, or the pinned override; incidental years in question text do not expand it. Baseline PASS; killed M05, M23, M27, M38."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
-affects = ["api/src/vintages.py", "api/src/contract.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py"]
+observed = "The original F5 and r4 F2/F4 probes pass. Refusal-only plans record no fetched year and preserve the requested span and override. Both fetch paths honor valid structured reports and warn for an invalid/unavailable one. Nonempty explicit fetch corrections override the build. Additional empty-list probe fails: with template 2024 and build years [2015,2020], fetch_data(years=[]) still attempts [2015,2020], despite the tool contract specifying the already-built URL. AC2 held open for this review correction. See M05/M23/M27/M38, N06/N07/N09/N10/N16-N24/N27, and the failing probe."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
+affects = ["api/src/vintages.py", "api/src/contract.py", "api/tests/test_ask_loop.py", "api/src/ask.py", "api/src/tools.py", "api/src/fetch.py", "api/src/finish.py", "api/src/guards.py", "api/tests/test_execution_isolation.py", "api/tests/test_ask_responses.py", "api/tests/test_fetch_years.py", "api/tests/test_vintages.py", "api/tests/ask_fixtures.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC3"
@@ -44,12 +44,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair -q'
 expected = "F6, with r4 F3: after a refusal, a later geography or dataset change is in the plan and the geoid, not frozen at the places stored on the refusal. The current pin in test_a_repaired_listing_keeps_the_refused_url_as_built_and_builds_no_default changes with this fix"
 observed = "The repaired plan uses Wayne County and ACS1; after a listing repair it carries both replacement states while preserving the as-built refused URL. Baseline PASS; killed M06, M39."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/contract.py", "api/src/vintages.py", "api/tests/test_ask_loop.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC4"
@@ -57,12 +57,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url -q'
 expected = "F7: a refused county URL on a question whose stated level is tract produces geography_level_mismatch. Today geography_level_mismatch reads fetch.urls or record.url only (geo_level.py:114-115) and returns None when the URL is only in refused_urls"
 observed = "A refused county URL for a tract-level request produces geography_level_mismatch. Baseline PASS; killed M07."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/geo_level.py", "api/tests/test_ask_loop.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC5"
@@ -70,12 +70,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented -q'
 expected = "F8: a model sentence that repeats the refusal counts 24, 30, 50 and 62 is kept, and answer_figures_unverified is not added for those numbers. Today figures.checked replaces that sentence with the no-figures line and reports them as not in the fetched data"
 observed = "The verified refusal counts 24, 30, 50 and 62 remain in the answer without answer_figures_unverified. Baseline PASS; killed M08."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/figures.py", "api/tests/test_ask_loop.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC6"
@@ -83,24 +83,24 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice -q'
 expected = "F9: two over-limit builds end on an answer that states the limit, not the literal build_url failed twice. The double-failure string may remain for a failure that recovered nothing and was not a limit refusal"
 observed = "A double refusal reports the limit. An older refusal does not replace an unrelated later build failure. Baseline PASS; killed M09, M18."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/tools.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC7"
 status = "PASS"
 command = 'uv run python scripts/check_invariants.py --base origin/main'
 expected = "No budget is raised by this PR. Invariants pass, budgets.toml matches origin/main, and check_budgets.py --structural-only stays within the owner-approved main ceilings. Preflight recorded 1825 doc lines, a 410-line file ceiling and contract.py at 409; separate owner-approved PRs #168 and #169 updated the applicable API and file ceilings before this run."
-observed = "PR 167 changes no budgets from origin/main 1b41e56. Invariants and structural budgets pass: API 5247/5249 LOC, largest file 411/411, contract.py 408, doc lines 1825/1825, regex delta -1. Owner-approved separate main PRs 168 and 169 changed the preflight caps (5200 and 410) on 2026-12-02; see Gate 1 for decisions and commits."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
-affects = ["budgets.toml", "docs/ask-path.md", "api/src/ask.py", "api/src/contract.py", "api/src/fetch.py", "api/src/figures.py", "api/src/finish.py", "api/src/geo_level.py", "api/src/tools.py", "api/src/vintages.py", "scripts/ask_one.py", "api/src/guards.py", "docs/requirements.md"]
+observed = "PR 167 changes no budgets from main 1b41e56. Invariants and structural budgets pass: API 5243/5249 LOC, largest file 411/411, web 3348/3350, docs 1825/1825, regex delta -5. Separate owner-approved main PRs #168 and #169 raised the main ceilings after preflight; gate1-r2.txt records the decisions."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
+affects = ["budgets.toml", "docs/ask-path.md", "api/src/ask.py", "api/src/contract.py", "api/src/fetch.py", "api/src/figures.py", "api/src/finish.py", "api/src/geo_level.py", "api/src/tools.py", "api/src/vintages.py", "scripts/ask_one.py", "api/src/guards.py", "docs/requirements.md", "web/src/PlanStrip.tsx", "web/src/plan.ts"]
 new_tests = false
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC8"
@@ -108,12 +108,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered -q'
 expected = "r4 F6: a 5-estimate fetch followed by two refusals does not answer Recovered ... after a retry. The fetched rows stay. Today ask.py replaces a failed-twice string with finish.degraded_answer whenever rows exist"
 observed = "Previously fetched rows survive two refusals without a recovery claim. Failed chunk retries likewise do not claim success when only the held rows survive. Baseline PASS; killed M10, M37."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/finish.py", "api/src/ask.py", "api/tests/test_ask_loop.py", "api/src/fetch.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC9"
@@ -121,25 +121,25 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal -q'
 expected = "r5 F4: B01001 refused, B19013 fetched, then the URL cleared, leaves table B19013 and universe Households beside the B19013 URL. Today assemble copies the last refusal whenever record.url is None, so the table is B01001 beside that B19013 URL"
 observed = "A cleared URL keeps the last fetched table B19013 and its Households universe. Failed rebuilds preserve fetched results or clear unfetched identities as appropriate. Baseline PASS; killed M03, M11, M21, M22."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["api/src/ask.py", "api/src/fetch.py", "api/tests/test_ask_loop.py", "api/src/contract.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC10"
 status = "PASS"
 command = 'uv run pytest api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send -q'
 expected = "r5 F5: for a 2015-2024 question, refused_urls lists each year fetch_data would attempt (plan_years currently attempts 2015 and 2020), not one URL at the build vintage 2024. requirements.md:46 says as fetch_data would have sent it"
-observed = "The refusal's URLs follow requested years, override and publication, including 2015 and 2020 for a 2015-2024 ACS5 span. Coverage includes per-place eligibility, geography-only probes off the event loop, metadata exclusions and an as-built URL when the whole selection is unavailable. Baseline PASS; killed M12, M16, M17, M28, M29, M31, M36."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
-affects = ["api/src/tools.py", "api/src/vintages.py", "api/tests/test_ask_loop.py", "api/src/fetch.py", "api/src/ask.py", "api/src/contract.py", "api/tests/test_fetch_years.py"]
+observed = "Planned refusal URLs match the geography, dataset, series, publication and variable availability. When no year can be sent, the attempted URLs stay empty and the separately labeled template is displayed. Refusal warnings identify omitted years and reasons. A negative eligibility response stops waiting for outstanding work. See M12/M16/M17/M28/M29/M31/M36, N08/N14/N15/N19/N20."
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
+affects = ["api/src/tools.py", "api/src/vintages.py", "api/tests/test_ask_loop.py", "api/src/fetch.py", "api/src/ask.py", "api/src/contract.py", "api/tests/test_fetch_years.py", "api/src/guards.py", "api/src/finish.py", "api/tests/ask_fixtures.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC11"
@@ -147,12 +147,12 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_ask_one.py::test_the_summary_prints_refused_urls -q'
 expected = "r5 F7: scripts/ask_one.py summary of a refusal-only answer prints the refused URL. Today it prints urls : 0 and no refused URL"
 observed = "The CLI summary includes the refused URL and its count on a refusal-only answer. Baseline PASS; killed M30."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["scripts/ask_one.py", "api/tests/test_ask_one.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
 
 [[row]]
 id = "AC12"
@@ -160,9 +160,9 @@ status = "PASS"
 command = 'uv run pytest api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url -q'
 expected = "C1: docs/ask-path.md:151-152 no longer says an empty urls[] means the loop stopped before build_url for a limit refusal. It agrees with ask-path.md:17, :62-63, :69-70 and requirements.md:12, :46. doc lines stay 1825 (net zero)"
 observed = "The empty urls[] explanation, the contract and the requirements agree on refused_urls[]. The host E2E doc scan still runs in its original test. Prescriptive doc lines are 1825/1825. Baseline PASS; killed M33, M34."
-evidence = [{ path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }]
-tested_head = "4343bf4b6a96b0e05d38f6d81801e61235ef065a"
+evidence = [{ path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }]
+tested_head = "738f36d3c87b8332fbeb98ca44331a08c8fe09b3"
 affects = ["docs/ask-path.md", "docs/requirements.md", "api/tests/test_process.py"]
 new_tests = true
-mutation = { path = "evidence/cc-159/gate1-r2.txt", sha256 = "3bb1c4116d6f2a7f0c6e619b4d0fd132c6fb10f59c6e42dece39619863cc512d" }
-reviewer = "Pending fresh Gate 2 verification of 4343bf4."
+mutation = { path = "evidence/cc-159/gate1-r3.txt", sha256 = "84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b" }
+reviewer = "Pending fresh Gate 2 verification of 738f36d."
