@@ -261,27 +261,6 @@ def pair_margins(variable_ids: list[str]) -> list[str]:
     return list(dict.fromkeys(paired))
 
 
-def _build_fail(
-    table_id: str,
-    dataset: str,
-    year: int,
-    detail: str,
-    variables: list[str] | None = None,
-    universe: str = "",
-) -> tuple[str, BuildUrlResult]:
-    fail = BuildUrlResult(
-        ok=False,
-        url="",
-        table_id=table_id,
-        variables=list(variables or []),
-        dataset=dataset,
-        vintage=year,
-        detail=detail,
-        universe=universe,
-    )
-    return fail.detail, fail
-
-
 class SearchTablesTool(BaseTool):
     name: str = "search_tables"
     description: str = "Find candidate ACS tables for a question."
@@ -369,10 +348,26 @@ class BuildUrlTool(BaseTool):
         for_spec: str | None = None,
         in_spec: str | None = None,
     ) -> tuple[str, BuildUrlResult]:
-        candidates = [vintage] if vintage is not None else sorted(set(years or []), reverse=True)
+        requested = list(dict.fromkeys(years or ([vintage] if vintage is not None else [])))
+        candidates = [vintage] if vintage is not None else sorted(requested, reverse=True)
         if vintage is None and (latest := self.latest_vintage(dataset)) not in candidates:
             candidates.append(latest)  # Keep an as-built template for a wholly omitted range.
-        year = candidates[0]
+
+        def fail(
+            year: int, detail: str, selected: list[str] | None, universe: str = ""
+        ) -> tuple[str, BuildUrlResult]:
+            return detail, BuildUrlResult(
+                ok=False,
+                url="",
+                table_id=table_id,
+                variables=selected or [],
+                dataset=dataset,
+                vintage=year,
+                detail=detail,
+                universe=universe,
+                years=requested,
+            )
+
         allowed = self.allowed_tables()
         if not allowed or table_id not in allowed:
             detail = (
@@ -380,30 +375,30 @@ class BuildUrlTool(BaseTool):
                 if not allowed
                 else f"{table_id} is not in the search pool or its family members"
             )
-            return _build_fail(table_id, dataset, year, detail, variables)
+            return fail(candidates[0], detail, variables)
         suffixes = [v.removeprefix(f"{table_id}_") for v in variables or ["001E"]]
         estimates = {v: v[:-1] + "E" if v.endswith("M") else v for v in suffixes}
+        failures = {}
         for year in candidates:
             facts = self.table_facts(dataset, year, table_id)
             if facts is None:
-                detail = f"{table_id} is not in {dataset} {year}"
+                failures[year] = f"{table_id} is not in {dataset} {year}"
                 continue
             published = set(facts.get("variables") or [])
             missing = [f"{table_id}_{v}" for v, e in estimates.items() if e not in published]
             if not missing:
                 break
-            detail = f"variables not in {dataset} {year}: {missing}"
+            failures[year] = f"variables not in {dataset} {year}: {missing}"
         else:
-            return _build_fail(table_id, dataset, year, detail, variables)
+            reported = candidates if vintage is not None or not requested else requested
+            return fail(reported[0], "; ".join(failures[y] for y in reported), variables)
         paired = pair_margins([f"{table_id}_{e}" for e in estimates.values()])
         geography = self.last_geography()
         for_clause = (for_spec or "").strip() or (geography.for_spec if geography else "")
         in_clause = (in_spec or "").strip() or (geography.in_spec if geography else "")
         allowed_geo = self.allowed_geographies()
         if not for_clause or (for_clause, in_clause, dataset) not in allowed_geo:
-            return _build_fail(
-                table_id,
-                dataset,
+            return fail(
                 year,
                 "resolve_geography before build_url, or pass a for_spec from its matches",
                 paired,
@@ -428,6 +423,6 @@ class BuildUrlTool(BaseTool):
             universe=str(facts.get("universe") or ""),
             estimates=count,
             get_count=len(get_cols),
-            years=list(dict.fromkeys(years or ([vintage] if vintage else []))),
+            years=requested,
         )
         return detail or str(url), result

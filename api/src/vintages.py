@@ -60,6 +60,8 @@ def plan_fields(
 ) -> tuple[list[int], list[int], str]:
     if fetch is not None and (fetch.attempted_years or fetch.requested_years):
         return fetch.attempted_years, fetch.requested_years, fetch.dataset
+    if not getattr(record, "url", None) and (failed := getattr(record, "failed_selection", None)):
+        return [], failed.years, failed.dataset
     if refused:
         dataset = refused.dataset
         if geos and refused.places and geos[0].dataset != refused.places[0].dataset:

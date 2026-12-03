@@ -151,6 +151,8 @@ def series_from_record(record: Any) -> dict[str, Any]:
     if isinstance(artifact, FetchDataResult):
         urls = list(artifact.urls) or urls
         years = {key: list(getattr(artifact, key)) for key in _SERIES}
+    elif not built and record.failed_selection:
+        years["requested_years"] = record.failed_selection.years
     if record.retained_legs:
         urls = [leg.url for leg in record.retained_legs]
         if built and not years["legs"] and str(built) not in urls:

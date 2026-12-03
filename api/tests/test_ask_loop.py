@@ -2126,7 +2126,9 @@ def _years_in(urls: list[str]) -> list[str]:
 @pytest.mark.parametrize(
     ("source", "years"),
     [(source, years) for source in ("build", "frame") for years in ([2019], [2019, 2024], [2024])]
-    + [("plan", [2019, 2024])],
+    + [("plan", [2019, 2024])]
+    + [(source, years) for source in ("build", "frame") for years in ([2018], [2017, 2018])]
+    + [("plan", [2018]), ("vintage", [2018])],
 )
 async def test_historical_selection_survives_build_and_recovery(
     source: str, years: list[int]
@@ -2136,7 +2138,7 @@ async def test_historical_selection_survives_build_and_recovery(
     tools = _limit_tools(record, sent)
 
     def facts(dataset: str, year: int, table: str) -> dict[str, Any] | None:
-        if dataset != "acs5" or table != "B01001":
+        if dataset != "acs5" or table != "B01001" or year == 2017:
             return None
         variables = ["001E", "002E"] if year == 2019 else ["001E"]
         return {"variables": variables, "universe": "Total population"}
@@ -2145,6 +2147,8 @@ async def test_historical_selection_survives_build_and_recovery(
     build = _build_span("b", 2, 2)
     if source == "build":
         build["tool_calls"][0]["args"]["years"] = years
+    elif source == "vintage":
+        build["tool_calls"][0]["args"]["vintage"] = years[0]
     plan = ResultPlan(table_id="B01001", requested_years=years) if source == "plan" else None
     queue = [build, {"content": "Done"}]
 
@@ -2159,8 +2163,12 @@ async def test_historical_selection_survives_build_and_recovery(
         "Historical measure", complete=complete, tools=tools, record=record, override=plan
     )
     if 2019 not in years:
-        assert not sent and not result.rows
-        assert "B01001_002E" in result.answer and "2024" in result.answer
+        assert not sent and not result.rows and not result.urls
+        assert "B01001_002E" in result.answer
+        assert all(str(year) in result.answer for year in years)
+        assert ("2024" in result.answer) == (2024 in years)
+        assert result.requested_years == result.plan.requested_years == years
+        assert result.attempted_years == result.plan.years == []
         return
     assert result.plan.requested_years == years
     assert result.plan.variables == ["B01001_002E"]
