@@ -98,7 +98,7 @@ class BuildUrlInput(ToolInput):
         description="All ACS vintage end years the user requests for a series.",
     )
     dataset: Literal["acs5", "acs1"] = Field(default="acs5", description="acs5 or acs1.")
-    vintage: int | None = Field(default=None, description="End year. Empty means latest ACS5.")
+    vintage: int | None = Field(default=None, description="Template end year, if explicitly fixed.")
     for_spec: str | None = Field(default=None, description="Census for=, e.g. county:201")
     in_spec: str | None = Field(default=None, description="Census in=, e.g. state:48")
 
@@ -115,6 +115,21 @@ class BuildUrlResult(ToolResult):
     years: list[int] = Field(default_factory=list)
     estimates: int = 0
     get_count: int = 0  # NAME, GEO_ID and every E/M sent; over GET_LIMIT it is a Refusal
+    _retry_args: dict[str, Any] = PrivateAttr(default_factory=dict)
+
+    def record_request(self, record: Any, args: dict[str, Any]) -> str:
+        self.years = self.years or args.get("years") or []
+        failed = not self.ok and not self.get_count and args.get("variables")
+        record.failed_selection = self if failed else None
+        if failed:
+            self._retry_args = {
+                k: v
+                for k, v in args.items()
+                if k in {"table_id", "variables", "dataset", "vintage", "years"}
+            }
+        if not self.years and "years" not in args and record.frame_years is None:
+            return "; specify end years on your next call (years=[] for latest)"
+        return ""
 
 
 UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks can be dropped
@@ -354,8 +369,10 @@ class BuildUrlTool(BaseTool):
         for_spec: str | None = None,
         in_spec: str | None = None,
     ) -> tuple[str, BuildUrlResult]:
-        variables = list(variables or [])
-        year = vintage if vintage is not None else self.latest_vintage(dataset)
+        candidates = [vintage] if vintage is not None else sorted(set(years or []), reverse=True)
+        if vintage is None and (latest := self.latest_vintage(dataset)) not in candidates:
+            candidates.append(latest)  # Keep an as-built template for a wholly omitted range.
+        year = candidates[0]
         allowed = self.allowed_tables()
         if not allowed or table_id not in allowed:
             detail = (
@@ -363,40 +380,22 @@ class BuildUrlTool(BaseTool):
                 if not allowed
                 else f"{table_id} is not in the search pool or its family members"
             )
-            return _build_fail(table_id, dataset, year, detail)
-        facts = self.table_facts(dataset, year, table_id)
-        if facts is None:
-            return _build_fail(table_id, dataset, year, f"{table_id} is not in {dataset} {year}")
-        suffixes: list[str] = list(facts.get("variables") or [])
-        if not variables:
-            variables = [f"{table_id}_001E"]
-        normalized: list[str] = []
-        missing: list[str] = []
-        for variable_id in variables:
-            full = (
-                variable_id
-                if variable_id.startswith(f"{table_id}_")
-                else f"{table_id}_{variable_id}"
-            )
-            suffix = full.removeprefix(f"{table_id}_")
-            if suffix.endswith("M"):
-                estimate = f"{suffix[:-1]}E"
-                if estimate not in suffixes:
-                    missing.append(full)
-                else:
-                    estimate_id = f"{table_id}_{estimate}"
-                    if estimate_id not in normalized:
-                        normalized.append(estimate_id)
-            elif suffix not in suffixes:
-                missing.append(full)
-            if full not in normalized:
-                normalized.append(full)
-        variables = normalized
-        if missing:
-            return _build_fail(
-                table_id, dataset, year, f"variables not in {dataset} {year}: {missing}", variables
-            )
-        paired = pair_margins(variables)
+            return _build_fail(table_id, dataset, year, detail, variables)
+        suffixes = [v.removeprefix(f"{table_id}_") for v in variables or ["001E"]]
+        estimates = {v: v[:-1] + "E" if v.endswith("M") else v for v in suffixes}
+        for year in candidates:
+            facts = self.table_facts(dataset, year, table_id)
+            if facts is None:
+                detail = f"{table_id} is not in {dataset} {year}"
+                continue
+            published = set(facts.get("variables") or [])
+            missing = [f"{table_id}_{v}" for v, e in estimates.items() if e not in published]
+            if not missing:
+                break
+            detail = f"variables not in {dataset} {year}: {missing}"
+        else:
+            return _build_fail(table_id, dataset, year, detail, variables)
+        paired = pair_margins([f"{table_id}_{e}" for e in estimates.values()])
         geography = self.last_geography()
         for_clause = (for_spec or "").strip() or (geography.for_spec if geography else "")
         in_clause = (in_spec or "").strip() or (geography.in_spec if geography else "")
@@ -415,9 +414,9 @@ class BuildUrlTool(BaseTool):
         if in_clause:
             query += f"&in={in_clause}"
         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
-        estimates = sum(1 for column in paired if column.endswith("E"))
+        count = sum(1 for column in paired if column.endswith("E"))
         over = len(get_cols) > GET_LIMIT  # failed, but the URL is kept to show; never fetched
-        detail = Refusal(estimates, len(get_cols)).detail if over else ""
+        detail = Refusal(count, len(get_cols)).detail if over else ""
         result = BuildUrlResult(
             ok=not detail,
             url=str(url),
@@ -427,7 +426,7 @@ class BuildUrlTool(BaseTool):
             vintage=year,
             detail=detail,
             universe=str(facts.get("universe") or ""),
-            estimates=estimates,
+            estimates=count,
             get_count=len(get_cols),
             years=list(dict.fromkeys(years or ([vintage] if vintage else []))),
         )

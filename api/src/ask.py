@@ -74,6 +74,7 @@ class ExecutionRecord:
     replaced: set[str] = field(default_factory=set)
     frame_years: list[int] | None = None
     build_years: list[int] = field(default_factory=list)
+    failed_selection: BuildUrlResult | None = None
     fetch: FetchDataResult | None = None
     allow_overlapping_acs5: bool = False
     override: Any = None
@@ -259,6 +260,8 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
         if (provided := call.get("args", {})) is None:
             raise ValueError("Tool arguments must be a JSON object.")
         args = pin_tool_args(name, provided, record.override, record.question)
+        if name == "build_url" and record.frame_years and not args.get("vintage"):
+            args.setdefault("years", record.frame_years)
         if name == "fetch_data" and args.get("append") is None and record.pending_refusal:
             args["append"] = True if record.pending_refusal.continues(record) else None
         if name == "resolve_geography" and record.override and record.override.geographies:
@@ -269,10 +272,8 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
             )
             content = str(getattr(message, "content", message))
             result = getattr(message, "artifact", None)
-            if isinstance(result, BuildUrlResult) and not result.years and "years" not in args:
-                result.years = record.frame_years or []
-                if record.frame_years is None:
-                    content += "; specify end years on your next call (years=[] for latest)"
+            if isinstance(result, BuildUrlResult):
+                content += result.record_request(record, args)
             state = result.get("ok") if isinstance(result, dict) else getattr(result, "ok", None)
             ok = state is not False
             await asyncio.to_thread(_absorb, record, name, result, args)
@@ -281,9 +282,8 @@ async def dispatch(tool: BaseTool, call: dict[str, Any], record: ExecutionRecord
         content = f"{name} failed: {redact_text(str(exc))}"
         ok = False
         note_intent(record, name, call, failed=True)  # the level it asked for was not served
-    record.timings.append(
-        {"tool": name, "ms": round((time.perf_counter() - started) * 1000, 1), "ok": ok}
-    )
+    elapsed = round((time.perf_counter() - started) * 1000, 1)
+    record.timings.append({"tool": name, "ms": elapsed, "ok": ok})
     record.consecutive_failures[name] = 0 if ok else record.consecutive_failures.get(name, 0) + 1
     if not ok and record.consecutive_failures[name] >= 2:
         raise RuntimeError(f"{name} failed twice")
@@ -356,12 +356,21 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
     def is_published(dataset: str, table_id: str) -> bool:
         return facts(dataset, latest(dataset), table_id) is not None
 
-    record.table_facts, record.census_get = facts, lambda url: FetchDataTool.census(url, key)
     record.published_vintages = lambda d: {int(year) for year in matrix["datasets"].get(d, {})}
+    fetch_tool = FetchDataTool(
+        last_url=lambda: record.url,
+        last_geographies=lambda: fetch.compared(record),
+        prior_fetch=lambda: record.previous_fetch,
+        census_key=lambda: key,
+        published=record.published_vintages,
+        table_facts=facts,
+        question_years=lambda: override_years(record.override) or record.build_years,
+        allow_overlapping_acs5=record.allow_overlapping_acs5,
+    )
+    record.table_facts, record.census_get = facts, fetch_tool.census
+    search = SearchTablesTool(search=index.search, describe=describe, published=is_published)
     return {
-        "search_tables": SearchTablesTool(
-            search=index.search, describe=describe, published=is_published
-        ),
+        "search_tables": search,
         "resolve_geography": ResolveGeographyTool(
             list_geographies=lambda level, parts, dataset="acs5", vintage=2024: list_census_names(
                 level, parts, dataset=dataset, vintage=vintage, key=key
@@ -378,16 +387,7 @@ def default_tools(record: ExecutionRecord) -> dict[str, BaseTool]:
             table_facts=facts,
             last_geography=lambda: record.geography,
         ),
-        "fetch_data": FetchDataTool(
-            last_url=lambda: record.url,
-            last_geographies=lambda: fetch.compared(record),
-            prior_fetch=lambda: record.previous_fetch,
-            census_key=lambda: key,
-            published=record.published_vintages,
-            table_facts=facts,
-            question_years=lambda: override_years(record.override) or record.build_years,
-            allow_overlapping_acs5=record.allow_overlapping_acs5,
-        ),
+        "fetch_data": fetch_tool,
     }
 
 

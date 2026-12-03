@@ -2123,6 +2123,79 @@ def _years_in(urls: list[str]) -> list[str]:
     return [urlsplit(url).path.split("/")[2] for url in urls]
 
 
+@pytest.mark.parametrize(
+    ("source", "years"),
+    [(source, years) for source in ("build", "frame") for years in ([2019], [2019, 2024], [2024])]
+    + [("plan", [2019, 2024])],
+)
+async def test_historical_selection_survives_build_and_recovery(
+    source: str, years: list[int]
+) -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+
+    def facts(dataset: str, year: int, table: str) -> dict[str, Any] | None:
+        if dataset != "acs5" or table != "B01001":
+            return None
+        variables = ["001E", "002E"] if year == 2019 else ["001E"]
+        return {"variables": variables, "universe": "Total population"}
+
+    tools["build_url"].table_facts = tools["fetch_data"].table_facts = facts
+    build = _build_span("b", 2, 2)
+    if source == "build":
+        build["tool_calls"][0]["args"]["years"] = years
+    plan = ResultPlan(table_id="B01001", requested_years=years) if source == "plan" else None
+    queue = [build, {"content": "Done"}]
+
+    async def complete(messages: Any, schemas: Any) -> dict[str, Any]:
+        return (
+            queue.pop(0)
+            if schemas
+            else {"content": json.dumps({"years": years if source == "frame" else []})}
+        )
+
+    result = await run_ask(
+        "Historical measure", complete=complete, tools=tools, record=record, override=plan
+    )
+    if 2019 not in years:
+        assert not sent and not result.rows
+        assert "B01001_002E" in result.answer and "2024" in result.answer
+        return
+    assert result.plan.requested_years == years
+    assert result.plan.variables == ["B01001_002E"]
+    assert result.attempted_years == [2019]
+    assert result.omitted_years == [year for year in years if year != 2019]
+    assert _years_in(sent) == ["2019"]
+    assert parse_qs(urlsplit(sent[0]).query)["get"] == ["NAME,GEO_ID,B01001_002E,B01001_002M"]
+    assert result.rows[0]["B01001_002E"] == result.moe[0]["B01001_002M"] == "1"
+
+
+async def test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk() -> None:
+    record = ExecutionRecord()
+    sent: list[str] = []
+    tools = _limit_tools(record, sent)
+    tools["resolve_geography"] = _geo_tool(listing=lambda *args, **kwargs: [])
+    queue = [_build_call("r", 30), _build_call("b", 24), _FETCH, {"content": "Done"}]
+    split = {
+        "listing": True,
+        "parents": ["Fictional County, WI", "Invented County, WI"],
+        "unit": "tract",
+    }
+
+    async def complete(messages: Any, schemas: Any) -> dict[str, Any]:
+        return queue.pop(0) if schemas else {"content": json.dumps(split)}
+
+    result = await run_ask("Age by sex", complete=complete, tools=tools, record=record)
+    assert [step["tool"] for step in record.timings][-2:] == ["fetch_data", "resolve_geography"]
+    assert len(sent) == 1 and result.rows[0]["B01001_001E"] == "1"
+    assert all(w.code != "selection_replaced" for w in result.warnings)
+    await dispatch(tools["build_url"], _build_span("next", 25, 30)["tool_calls"][0], record)
+    await dispatch(tools["fetch_data"], {}, record)
+    resumed = assemble("", record)
+    assert set(resumed.plan.variables) == {f"B01001_{i:03d}E" for i in range(1, 31)}
+
+
 async def test_a_narrower_rebuild_drops_the_replaced_estimate() -> None:
     record = ExecutionRecord()
     tools = _limit_tools(record, [])

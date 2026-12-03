@@ -297,7 +297,8 @@ def pin_tool_args(
             out["variables"] = list(plan.variables)
         out["dataset"] = plan.dataset
         if years:
-            out["vintage"] = max(years)
+            out.pop("vintage", None)
+            out["years"] = years
         out.pop("for_spec", None)
         out.pop("in_spec", None)
     elif name == "fetch_data" and years:

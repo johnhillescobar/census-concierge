@@ -185,6 +185,9 @@ def checked(prose: str, rows: list[dict[str, str | None]], record: Any) -> tuple
     The answer is the model's framing followed by the rendered figures. A framing that states
     a number the response does not carry is replaced by the rendered figures alone.
     """
+    failed = getattr(record, "failed_selection", None)
+    if not rows and failed and prose == failed.detail:
+        return prose, ""  # The build supplied this diagnostic, including its vintage and IDs.
     lines, _texts = _render(rows, record)
     if not lines and not _numbers(prose):
         return prose, ""

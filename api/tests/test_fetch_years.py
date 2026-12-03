@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from src.census_url import CensusURL
@@ -206,6 +207,59 @@ async def test_three_legs_overlap_and_eight_never_exceed_five() -> None:
     )
     assert message.artifact.attempted_years == years
     assert peak == MAX_IN_FLIGHT
+
+
+async def test_probe_and_data_requests_share_the_comparison_concurrency_limit() -> None:
+    geos = [
+        GeoSpec(level="county", name=str(i), for_spec=f"county:{i:03d}", in_spec="state:48")
+        for i in range(1, MAX_IN_FLIGHT + 1)
+    ]
+    started = threading.Barrier(len(geos), timeout=5)
+    release, excess = threading.Event(), threading.Event()
+    lock = threading.Lock()
+    active = peak = 0
+    stalled = []
+
+    def http_get(url: str) -> tuple[int, object]:
+        nonlocal active, peak
+        query = parse_qs(urlsplit(url).query)
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active > MAX_IN_FLIGHT:
+                excess.set()
+        try:
+            if query["get"] == ["NAME,GEO_ID"]:
+                started.wait()
+                if query["for"] == ["county:001"]:
+                    return 404, ""
+                if not release.wait(5):
+                    stalled.append(url)
+            elif not release.is_set():
+                # Hold the first data call briefly so another entering the transport is observable.
+                excess.wait(0.4)
+                release.set()
+            return 200, _ok_payload(_year_from(url))
+        finally:
+            with lock:
+                active -= 1
+
+    tool = FetchDataTool(
+        last_url=lambda: TEMPLATE,
+        last_geographies=lambda: geos,
+        census_key=lambda: "",
+        http_get=http_get,
+        published=lambda dataset: PUBLISHED[dataset],
+    )
+    try:
+        message = await tool.ainvoke(
+            {"type": "tool_call", "name": "fetch_data", "id": "f", "args": {"years": [2023, 2024]}}
+        )
+    finally:
+        release.set()
+    assert not stalled and peak == MAX_IN_FLIGHT
+    assert message.artifact.dataset == "acs5"
+    assert [leg.for_spec for leg in message.artifact.legs if leg.ok] == [g.for_spec for g in geos]
 
 
 async def test_partial_failure_keeps_successful_rows_and_failed_url() -> None:

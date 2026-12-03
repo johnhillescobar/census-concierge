@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import batched
+from threading import BoundedSemaphore
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -121,7 +122,7 @@ def clear_series(record: Any, built: Any = None) -> None:
         record.fetch = None
         return
     if record.previous_fetch:
-        record.replaced.update(record.previous_fetch._selection)
+        record.replaced = record.replaced | record.previous_fetch._selection
         record.previous_fetch = record.pending_refusal = None
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
@@ -305,16 +306,14 @@ class FetchDataTool(BaseTool):
     prior_fetch: Callable[[], FetchDataResult | None] | None = None
     allow_overlapping_acs5: bool = False
     recovery: bool = False
+    _slots: BoundedSemaphore = PrivateAttr(default_factory=lambda: BoundedSemaphore(MAX_IN_FLIGHT))
 
     def _run(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError("fetch_data is async-only")
 
-    def _get(self, live: str) -> tuple[int, Any]:
-        return self.http_get(live) if self.http_get is not None else _census_get(live)
-
-    @staticmethod
-    def census(url: CensusURL, key: str) -> tuple[int, Any]:
-        return _census_get(url.with_key(key))
+    def census(self, url: CensusURL) -> tuple[int, Any]:
+        with self._slots:
+            return (self.http_get or _census_get)(url.with_key(self.census_key()))
 
     def _fetch_one(
         self, template: CensusURL, year: int, for_spec: str = ""
@@ -322,7 +321,7 @@ class FetchDataTool(BaseTool):
         census_url = template.with_year(year)
         parsed: list[dict[str, str | None]] | None = None
         try:
-            status, payload = self._get(census_url.with_key(self.census_key()))
+            status, payload = self.census(census_url)
             parsed = _rows_from_payload(payload) if status == 200 else None
             detail = (
                 ""
@@ -374,11 +373,7 @@ class FetchDataTool(BaseTool):
         specs = self.last_geographies() if self.last_geographies else []
         eligible = None
         if series and built.dataset != "acs1":
-
-            def probe(url: CensusURL) -> tuple[int, Any]:
-                return self._get(url.with_key(self.census_key()))
-
-            eligible = await asyncio.to_thread(acs1_eligible, built, published, probe, specs)
+            eligible = await asyncio.to_thread(acs1_eligible, built, published, self.census, specs)
 
         def planned(dataset: str, eligible: bool | None) -> VintagePlan:
             return fetch_plan(
