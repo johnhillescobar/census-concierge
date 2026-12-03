@@ -41,7 +41,8 @@ class FetchDataInput(ToolInput):
     years: list[EndYear] | None = Field(
         default=None,
         description=(
-            "Vintage end years to fetch, in order. Empty uses the URL already built. "
+            "Vintage end years to fetch, in order. Omit or pass null to inherit the build years. "
+            "An empty list uses the year in the built URL. "
             f"At most {MAX_YEARS}; extras are omitted."
         ),
     )
@@ -289,10 +290,7 @@ def acs1_eligible(
 
 class FetchDataTool(BaseTool):
     name: str = "fetch_data"
-    description: str = (
-        "Fetch the built URL. Pass years to fan out across vintages; "
-        "omit years for the one already built."
-    )
+    description: str = "Fetch the built URL, optionally across multiple vintages."
     args_schema: type[BaseModel] = FetchDataInput
     response_format: Literal["content_and_artifact"] = "content_and_artifact"
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -353,7 +351,7 @@ class FetchDataTool(BaseTool):
     ) -> tuple[str, FetchDataResult]:
         requested = unique_years(list(years or []))
         built = self.last_url()
-        if built and not requested and self.question_years:
+        if built and years is None and self.question_years:
             requested = unique_years(self.question_years())
         defaulted = years is None and not requested
         if not requested and built and built.year:

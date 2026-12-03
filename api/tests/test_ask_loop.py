@@ -2950,9 +2950,19 @@ async def test_failed_refetch_is_not_a_selection_change() -> None:
     assert all(w.code != "selection_replaced" for w in result.warnings)
 
 
-@pytest.mark.parametrize("recovery", [False, True])
+@pytest.mark.parametrize(
+    ("fetch_args", "expected"),
+    [
+        ({}, [2015, 2020]),
+        ({"years": None}, [2015, 2020]),
+        ({"years": []}, [2024]),
+        ({"years": [2019]}, [2019]),
+        (None, [2015, 2020]),
+    ],
+    ids=["omitted", "null", "empty", "correction", "recovery"],
+)
 async def test_fetch_correction_and_recovery_use_structured_years(
-    recovery: bool, monkeypatch: pytest.MonkeyPatch
+    fetch_args: dict[str, Any] | None, expected: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     record = ExecutionRecord(
         pool=[{"table_id": "B01001"}], geography=_harris(), geographies=[_harris()]
@@ -2964,15 +2974,15 @@ async def test_fetch_correction_and_recovery_use_structured_years(
     monkeypatch.setattr("src.retrieval.index.load", lambda: SimpleNamespace(tables=[]))
     monkeypatch.setattr("src.fetch._census_get", _county_rows)
     tools = default_tools(record)
-    fetch = {"tool_calls": [{"id": "f", "name": "fetch_data", "args": {"years": [2019]}}]}
-    build_years = [2015, 2020] if recovery else [2024]
-    queue = [_build_call("b", 1, years=build_years)]
-    queue += (
-        [{"model_failed": True, "content": "Stopped"}] if recovery else [fetch, {"content": "Done"}]
-    )
+    queue = [_build_call("b", 1, vintage=2024, years=[2015, 2020])]
+    if fetch_args is None:
+        queue.append({"model_failed": True, "content": "Stopped"})
+    else:
+        queue.append({"tool_calls": [{"id": "f", "name": "fetch_data", "args": fetch_args}]})
+        queue.append({"content": "Done"})
     result = await run_ask("Age by sex", tools=tools, record=record, complete=_scripted(queue))
-    assert result.plan.years == (build_years if recovery else [2019])
-    assert result.plan.requested_years == result.plan.years
+    assert result.plan.requested_years == result.plan.years == expected
+    assert [int(year) for year in _years_in(result.urls)] == expected
 
 
 async def test_comparison_probe_returns_on_first_ineligible_place() -> None:
