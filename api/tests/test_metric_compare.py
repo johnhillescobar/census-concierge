@@ -574,6 +574,36 @@ def test_registration_refuses_a_run_whose_checkout_writes_other_bytes(
     assert mc.cmd_register("A", win, "f" * 40, "anchor") == 0
 
 
+def test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory(
+    protocol: dict[str, Any], lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Rules naming a full path apply only when git is asked about that path, not the bare name."""
+    rules = b"*.json text eol=lf\nruns/deep/win.json text eol=crlf\nruns/deep/raw.json -text\n"
+    (lab["dir"] / ".gitattributes").write_bytes(rules)
+    deep = lab["dir"] / "runs" / "deep"
+    deep.mkdir(parents=True)
+    for name, end, code in [("win", b"\r\n", 0), ("raw", b"\r\n", 0), ("lf", b"\r\n", 1)]:
+        path = write_run(deep / f"{name}.json", run(protocol))
+        Path(path).write_bytes(Path(path).read_bytes() + end)
+        assert mc.cmd_register(name, path, "f" * 40, "anchor") == code, name
+    assert "lf.json" in capsys.readouterr().err
+
+
+def test_registration_outside_a_git_repository_is_refused_naming_the_run(
+    protocol: dict[str, Any],
+    lab: dict[str, Any],
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    alone = tmp_path_factory.mktemp("alone")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(alone.parent))
+    path = write_run(alone / "stray.json", run(protocol))
+    assert mc.cmd_register("L", path, "f" * 40, "anchor") == 1
+    assert "stray.json" in capsys.readouterr().err
+    assert "L" not in mc.load_refs()
+
+
 def test_a_reference_registered_from_two_runs_is_judged_as_their_pool(
     protocol: dict[str, Any], lab: dict[str, Any]
 ) -> None:
