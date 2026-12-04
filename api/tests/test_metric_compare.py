@@ -550,9 +550,10 @@ def test_every_registered_run_hashes_to_its_pin_in_a_checkout() -> None:
             ["git", "cat-file", "--filters", f"HEAD:{item['run']}"],
             cwd=ROOT,
             capture_output=True,
-            check=True,
-        ).stdout
-        assert hashlib.sha256(written).hexdigest() == item["run_sha256"], item["run"]
+            check=False,
+        )
+        assert written.returncode == 0, f"{item['run']} is registered but not committed at HEAD"
+        assert hashlib.sha256(written.stdout).hexdigest() == item["run_sha256"], item["run"]
 
 
 def test_registration_refuses_a_run_whose_checkout_writes_other_bytes(
@@ -602,6 +603,34 @@ def test_registration_outside_a_git_repository_is_refused_naming_the_run(
     assert mc.cmd_register("L", path, "f" * 40, "anchor") == 1
     assert "stray.json" in capsys.readouterr().err
     assert "L" not in mc.load_refs()
+
+
+def test_a_legacy_or_pooled_registration_refuses_a_checkout_mismatch_in_any_run(
+    protocol: dict[str, Any], lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    (lab["dir"] / ".gitattributes").write_bytes(b"*.json text eol=lf\n")
+    good = write_run(lab["dir"] / "good.json", contract_run(protocol, []))
+    lower = contract_run(protocol, families_of(protocol, "long_tail", 2))
+    bad = write_run(lab["dir"] / "bad.json", lower)
+    Path(bad).write_bytes(Path(bad).read_bytes() + b"\r\n")  # the second run of the pool
+    assert mc.cmd_register("A0", bad, "f" * 40, "old anchor", legacy=True) == 1
+    assert mc.cmd_register("L", [good, bad], "f" * 40, "two runs of main") == 1
+    assert capsys.readouterr().err.count("bad.json") == 2
+    assert mc.load_refs() == {}
+
+
+def test_promotion_refuses_a_checkout_mismatch_before_it_records_a_pass(
+    protocol: dict[str, Any], lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    register(lab, "L", contract_run(protocol, []))
+    (lab["dir"] / ".gitattributes").write_bytes(b"*.json text eol=lf\n")
+    path = write_run(lab["dir"] / "next.json", contract_run(protocol, []))
+    Path(path).write_bytes(Path(path).read_bytes() + b"\r\n")
+    before = mc.load_refs()["L"]
+    assert mc.cmd_promote(path) == 1
+    assert "next.json" in capsys.readouterr().err
+    assert mc.load_refs()["L"] == before
+    assert not (lab["dir"] / "ledger.jsonl").exists()
 
 
 def test_a_reference_registered_from_two_runs_is_judged_as_their_pool(
