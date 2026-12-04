@@ -1,0 +1,58 @@
+CC-167 pre-flight facts. 2026-12-04T11:45:16-06:00 HEAD 775a5118573c38502940602522cad3ff8ca1e047 (main)
+
+== F1 registered runs: disk bytes vs run_sha256, and the LF blob, for every run in references.json ==
+A evidence/slice-6/cc-114/e2e-post/latest-after-demo.json: registered 782d5b39ec8e disk 782d5b39ec8e blob 782d5b39ec8e checkout(--filters) 782d5b39ec8e match=yes
+A0 evidence/slice-6/cc-114/anchor/latest-after-demo.json: registered 8a57b95714ea disk 8a57b95714ea blob 8a57b95714ea checkout(--filters) 8a57b95714ea match=yes
+L evidence/metrics/runs/cc118-b1.json: registered b63923c85eb5 disk b63923c85eb5 blob 8e12f22b524d checkout(--filters) b63923c85eb5 match=yes
+L evidence/metrics/runs/cc118-b2.json: registered ac32dd150e3c disk ac32dd150e3c blob 548dbf08a882 checkout(--filters) ac32dd150e3c match=yes
+
+== F2 bridges.json files ==
+evidence/metrics/bridges.json
+1 bridges; keys ['from_cohorts', 'from_scorer', 'note', 'ref', 'rescored_run', 'rescored_sha256', 'to_cohorts', 'to_scorer']
+
+== F3 .gitattributes rules on evidence/metrics/runs ==
+5:* text=auto eol=lf
+8:*.png binary
+9:*.npz binary
+10:*.parquet binary
+11:*.pdf binary
+14:evidence/metrics/runs/cc118-b[12].json text eol=crlf
+16:evidence/metrics/runs/cc159-post*.json -text
+evidence/metrics/runs/cc118-b1.json: eol: crlf
+evidence/metrics/runs/cc118-b1.json: text: set
+evidence/metrics/runs/cc159-post.json: eol: lf
+evidence/metrics/runs/cc159-post.json: text: unset
+
+== F4 registration hashes the working copy: scripts/metric_compare.py ==
+765:        and hashlib.sha256((ROOT / item["run"]).read_bytes()).hexdigest() == item.get("run_sha256")
+1268:            {"run": path, "run_sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}
+1316:    digest = hashlib.sha256(full.read_bytes()).hexdigest() if full.is_file() else ""
+
+== F5 git core.autocrlf here ==
+true
+
+== F6 metric_compare.py is in closure.E2E_PATHS (owes pre-PR and post-merge E2E) ==
+68:    "scripts/metric_compare.py",
+
+== F7 existing tests touching run_sha256 ==
+416:def register(lab: dict[str, Any], name: str, made: mc.Run, scorer: str = "s1") -> None:
+424:        "run_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+470:    register(lab, "L", old, scorer="s0")  # scored by an older scorer
+480:    register(lab, "L", run(protocol, losing("long_tail", ids)), scorer="s0")
+495:    register(lab, "L", run(protocol, losing("long_tail", ids)), scorer="s0")  # 12 failing
+503:def test_a_bridge_whose_rescored_run_is_not_pinned_is_refused(
+507:    register(lab, "L", run(protocol, losing("long_tail", ids)), scorer="s0")
+515:def test_a_registered_reference_cannot_be_replaced(
+518:    register(lab, "L", run(protocol))
+520:    assert mc.cmd_register("L", path, "b" * 40, "again") == 1
+526:    register(lab, "L", run(protocol))
+532:def test_a_reference_registered_from_two_runs_is_judged_as_their_pool(
+539:    assert mc.cmd_register("L", [whole, lower], "f" * 40, "two runs of main") == 0
+559:    register(lab, "L", contract_run(protocol, []))
+641:    register(lab, "L", contract_run(protocol, []))
+
+== F8 metric_compare compare on a stored run shows no reference-file FAIL for L ==
+  FAIL           rate L       p95 vs reference              31.268s vs 27.464s, may rise 2.5s
+  (PASS)         hard L       lost questions                0 answered in every reference trial and in no candidate trial; blocks from 2 runs per side
+  PASS           hard L       reference label               re-anchor (owner decision 2026-11-30): the two same-window runs of main 7da1cc0 on index 73e58b04f298 from CC-118's pre-PR E2E; the previous L (29c0518, index 377cd59fe62a) cannot be reproduced from current Census metadata
+VERDICT FAIL
