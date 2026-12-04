@@ -62,49 +62,105 @@ destination = "evidence/cc-150/gate2-cold-r3.txt and evidence/cc-150/gate2-r3.tx
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 expected = "a setup check (scripts/e2e_setup.py check) is the first step of the make eval and make demo recipes and runs at the start of scripts/e2e_capture.py, before verify_golden_places.py and npm ci; against an empty worktree with the network stubbed to raise, each recipe's first step exits non-zero, names each missing or empty path and the AC3 command, and records zero requests. make eval requires index_store/{lexical.json.gz, semantic.npz, availability.json.gz}; make demo and make e2e also require data/raw/acs5/, data/raw/acs1/ and data/raw/census_ref/counties.zip. scripts/e2e_setup.py is in closure.E2E_PATHS. Each case mutation-checked by removing the guard"
+observed = "48 passed in api/tests/test_e2e_setup.py at the head: each recipe's first step (make eval, make demo, e2e_capture) exits non-zero against an empty worktree with the network stubbed, names each missing path and the provision command, and records zero requests; e2e_setup.py is in closure.E2E_PATHS."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_setup.py", "Makefile", "scripts/e2e_capture.py", "scripts/eval_retrieval.py", "scripts/run_demo.py", "scripts/run_grid.py", "api/tests/test_e2e_setup.py", "scripts/closure.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 expected = "eval_retrieval.py has no stub fallback and no offline flag; with index_store/ missing or empty it exits non-zero, prints no 'scoring the stub' line and leaves evidence/latest.json byte-identical"
+observed = "48 passed at the head: eval_retrieval.py has no stub fallback and no offline flag; with index_store/ missing or empty it exits non-zero, prints no 'scoring the stub' line and leaves evidence/latest.json byte-identical."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/eval_retrieval.py", "scripts/e2e_setup.py", "api/tests/test_e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run python scripts/e2e_setup.py provision'
 expected = "with .e2e-reference/ in the main checkout populated once at anchor L's index_hash (73e58b04f298 at 2026-11-30), the command run with no --from in a fresh linked worktree empties the destination index_store/ and data/raw/, copies both byte for byte, verifies every copied file against the source, prints anchor L's index_hash (73e58b04f298) and exits 0; it exits non-zero when the hash differs; docs/playbooks/run-slice.md section 6 names the command with net-zero doc lines (<= 1825)"
+observed = "In the fresh linked worktree ../census-concierge-cc150-e2e2 at 40cffc6, provision with no --from exited 0 and printed index_hash 73e58b04f298, anchor L's hash read from references.json at run time (73e58b04f298); the r4 run had 10 of 10 exit 0. run-slice.md line 103 names the command; doc lines 1825 of 1825."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/ac3-provision-e2e.txt", sha256 = "ce7787f1289931d6eb8a9738503b0280e68c36180ae3a0597e91537a1578e500" }, { path = "evidence/cc-150/ac3-provision-r4.txt", sha256 = "3de16c026ff258289b501d763ebdeea65df3a3cbe2a5b8c3d6bd93fa6af51599" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_setup.py", "docs/playbooks/run-slice.md", "api/tests/test_e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = 'make e2e SLICE=6 TICKET=CC-150 PHASE=pre'
 expected = "in a fresh worktree after AC3, the make e2e transcript header (written by scripts/e2e_capture.py before its first step) records anchor L's index_hash (73e58b04f298 at 2026-11-30) and the presence of data/raw/acs5/, data/raw/acs1/ and data/raw/census_ref/counties.zip; checked with head -n 12 only, never a transcript Read"
+observed = "head -n 12 of the make e2e transcript at 40cffc6, read header only: index_hash 73e58b04f298 and data/raw/acs5/ (27 files), data/raw/acs1/ (27 files) and data/raw/census_ref/counties.zip (141524 bytes) recorded before the first step."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/slice-6/cc-150-e2e-pre.txt", sha256 = "011115da762d2ba6d1c24b6de2887427a7a2c008dfb43e4ea0782e86fadd5cb0" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_capture.py", "scripts/e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "TC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 expected = "with index_store/ empty, make eval, make demo and make e2e each exit non-zero before any network call: no Census call (including verify_golden_places.py), no OpenAI or Gemini call, no npm ci (network stubbed to raise; zero requests recorded)"
+observed = "48 passed at the head: with index_store/ empty, make eval, make demo and make e2e each exit non-zero before any network call (no Census, OpenAI or Gemini call, no npm ci; zero requests recorded)."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_setup.py", "Makefile", "scripts/e2e_capture.py", "scripts/eval_retrieval.py", "scripts/run_demo.py", "scripts/run_grid.py", "api/tests/test_e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "TC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 expected = "with index_store/ present and data/raw/ absent, or with only data/raw/census_ref/counties.zip missing, make demo and make e2e exit non-zero before their first network call, while make eval's setup check passes"
+observed = "48 passed at the head: with index_store/ present and data/raw/ absent, or counties.zip alone missing, make demo and make e2e exit non-zero before their first network call while make eval's check passes."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_setup.py", "Makefile", "scripts/e2e_capture.py", "scripts/eval_retrieval.py", "scripts/run_demo.py", "scripts/run_grid.py", "api/tests/test_e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "TC3"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 # One row per id and one command string per row (closure.py), so the scoreboard half is named here.
 expected = "check half (this command): with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged. Scoreboard half (not this command): the owed pre-PR and post-merge E2E (make e2e, or the make eval / make demo recipe lines at --repeat 3) write evidence/latest.json whose demo.index_hash is anchor L's index_hash (73e58b04f298); both halves must hold for PASS"
+observed = "Check half: 48 passed at the head. Scoreboard half: the pre-PR E2E at 40cffc6 (repeat 3) wrote evidence/latest.json with demo.index_hash 73e58b04f298; long_tail answered 0.725, overall 0.79, p95 22.194 (CC-140 exception baseline 28.844), retrieval@10 0.9, selector@1 0.725; grid 210/210 trials pass 0.99; conversation step passed."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/e2e-pre.txt", sha256 = "7986ec5fe5db85a5daeee93ca659623bf6c9e199ddce83c2b7274254e5ed05fc" }, { path = "evidence/latest.json", sha256 = "50454bf48593fe31759a0e604ea3701bf123127bdd8097d7694c3936b607f010" }, { path = "evidence/grid-latest.json", sha256 = "d01b18a916d70ac9120852f0b6ebeb2686112dce422ea10ad36bfe0e93cfd1cb" }, { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }, { path = "evidence/cc-150/fixes.txt", sha256 = "70c215d462608812e70e0c2f0fa6b0779d9203d7b088aba550749b9a69887dd4" }, { path = "evidence/cc-150/fixes-r2.txt", sha256 = "6833bb5c2cd74354de820df214d59d0902619a6ae777ae498ef81bd9542367b4" }, { path = "evidence/cc-150/fixes-r3.txt", sha256 = "2fc4c4cd7993d2524ba67ca230c975567aae9dcc3cc043ffb2131ee8ea27ad3d" }, { path = "evidence/cc-150/fixes-r4.txt", sha256 = "10d3179d7ce8620d53526a2a3820598c89f5197ecb55824ad54eecfd113a20a1" }, { path = "evidence/cc-150/fixes-r4b.txt", sha256 = "144afa2ac6df46f3d32b10a86c98c7d345da171b9ec3f26a8cd31df30be9ca67" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/e2e_setup.py", "Makefile", "scripts/e2e_capture.py", "scripts/eval_retrieval.py", "scripts/run_demo.py", "scripts/run_grid.py", "api/tests/test_e2e_setup.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1.txt", sha256 = "4f8863a2f2c58830322e221a1adea11ca6d2b5ac12614df2c463c2f58d0bd8cf" }
+reviewer = "Independent Gate 1 (gate1.txt) and Gate 2 rounds 1-3 (gate2*.txt); fix rounds re-mutated (fixes*.txt). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "AC5"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_demo_harness.py api/tests/test_grid_scorer.py -q -k "harness_client or concurrent_trial"'
 expected = "run_demo.app_client starts the app on a SelectorEventLoop (mutation: drop the loop factory and it fails on Windows); run_demo.py and run_grid.py both open the app through it, run_grid once per run with every concurrent trial reaching it (mutation: a client per trial starts the app per trial); and the pre-PR E2E's redirected output evidence/cc-150/e2e-pre.txt holds no \"error connecting in 'pool-1'\" line; both halves must hold for PASS"
+observed = "5 passed at the head (the loop tests and the grid single-client test). The pre-PR E2E at 40cffc6 output holds 0 \"error connecting in 'pool-1'\" lines; run_demo and e2e_conversation ended errors=0. Gate 2 r3 F1 (per-trial client clobbering the pool) fixed in 0136153; reviewer repro 210 trials pass 1.0, one pool."
+evidence = [{ path = "evidence/cc-150/closure-verification.txt", sha256 = "ec65c7fb130d26942922b8f950817c993190ca2c3f9f3cba6fcb8b481149a6dd" }, { path = "evidence/cc-150/e2e-pre.txt", sha256 = "7986ec5fe5db85a5daeee93ca659623bf6c9e199ddce83c2b7274254e5ed05fc" }, { path = "evidence/cc-150/gate1-r2.txt", sha256 = "82914e2a2e5c05ad750d24cdf90f8bb14b075f6034544b99e4d5c279185d9e4d" }, { path = "evidence/cc-150/fixes-r5.txt", sha256 = "c242a20d14fa8f2382128436bafda2c1cf165e0891886a143a4134d1c913fd87" }]
+tested_head = "dd62197a300f5eb61ac383e55a648d86c6ac627e"
+affects = ["scripts/run_demo.py", "scripts/run_grid.py", "api/tests/test_demo_harness.py", "api/tests/test_grid_scorer.py"]
+new_tests = true
+mutation = { path = "evidence/cc-150/gate1-r2.txt", sha256 = "82914e2a2e5c05ad750d24cdf90f8bb14b075f6034544b99e4d5c279185d9e4d" }
+reviewer = "Independent Gate 1 r2 (gate1-r2.txt, 6 GOOD 0 BAD) and Gate 2 r3 cold and invariants passes; F1 fix mutation-checked in fixes-r5.txt (M8 GOOD). Re-run at the head in closure-verification.txt."
