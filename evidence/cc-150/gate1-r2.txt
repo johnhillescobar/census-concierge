@@ -1,0 +1,210 @@
+# Gate 1 r2 -- CC-150 AC5 only (owner amendment 2026-12-04)
+$ git branch --show-current
+fix/cc-150-e2e-setup-guard
+$ git rev-parse HEAD (start)
+82e0f6e9425d5abda467248650e00d129d0a4ee5
+$ git status --porcelain (empty = clean)
+?? evidence/cc-150/gate1-r2.txt
+AC5 change: 0b9b764 (run_demo.app_client + call sites in run_demo.py, run_grid.py; test ...psycopg_async_accepts)
+new tests: 82e0f6e
+
+## Adversarial matrix for AC5
+| Probe | Covered by |
+| --- | --- |
+| helper drops the loop factory (bare TestClient on Windows' Proactor) | ...psycopg_async_accepts (class) + ...factory_uvicorn_is_given (identity) -- M1 |
+| Linux CI: default loop is already a selector, so a class check cannot fail there; same under a session-wide WindowsSelectorEventLoopPolicy (conftest event_loop_policy) | ...factory_uvicorn_is_given asserts the lifespan loop is the one src.loop.selector_factory made -- M1, M2 |
+| helper uses a selector loop that is not the one uvicorn is given (src.loop) | ...factory_uvicorn_is_given -- M2 |
+| run_demo.main still starts the app on a bare TestClient | ...entered_harness_client[run_demo.py] -- M3 |
+| run_grid trial still starts the app on a bare TestClient | ...entered_harness_client[run_grid.py] -- M4 |
+| run_demo calls app_client but never enters it (no lifespan, loop per request) | ...entered_harness_client[run_demo.py] -- M5 |
+| run_grid calls app_client but never enters it | ...entered_harness_client[run_grid.py] -- M6 |
+| run_grid loses the import (NameError only at trial time; trials swallow exceptions) | ruff F821 in make check -- M7 (lint, not a test) |
+| import cycle run_grid -> run_demo -> run_grid | test_grid_scorer.py and test_e2e_setup.py import run_grid at collection; run_demo imports no run_grid (grep below) |
+| helper returns an unentered client to its caller and the lifespan never runs | both loop tests assert len(seen) == 1 |
+| Postgres pool actually opens in the real run (no "error connecting in 'pool-1'") | NOT a Gate 1 item: AC5's second command is the pre-PR E2E (evidence/cc-150/e2e-pre.txt), not run here |
+
+$ grep -n "run_grid" scripts/run_demo.py (empty = no cycle)
+$ grep -ln "^import run_grid" api/tests/*.py
+api/tests/test_e2e_setup.py
+api/tests/test_grid_scorer.py
+
+$ uv run pytest api/tests/test_demo_harness.py::test_the_harness_client_starts_the_app_on_a_loop_psycopg_async_accepts api/tests/test_demo_harness.py::test_the_harness_client_runs_the_app_on_the_factory_uvicorn_is_given api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_demo.py] api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_grid.py] -q
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 0.28s
+exit 0
+
+## Mutation check (one behaviour at a time; covering tests only; git checkout after each)
+
+=== M1 drop the loop factory from run_demo.app_client (bare TestClient, platform default loop)
+$ git diff --stat
+ scripts/run_demo.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_the_harness_client_starts_the_app_on_a_loop_psycopg_async_accepts
+FAILED api/tests/test_demo_harness.py::test_the_harness_client_runs_the_app_on_the_factory_uvicorn_is_given
+2 failed, 1 warning in 0.58s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M2 app_client passes asyncio.SelectorEventLoop, not src.loop.selector_factory
+$ git diff --stat
+ scripts/run_demo.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_the_harness_client_runs_the_app_on_the_factory_uvicorn_is_given
+1 failed, 1 warning in 1.20s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M3 run_demo.main back to a bare TestClient
+$ git diff --stat
+ scripts/run_demo.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_demo.py]
+1 failed, 1 warning in 6.75s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M4 run_grid trial back to a bare TestClient
+$ git diff --stat
+ scripts/run_grid.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_grid.py]
+1 failed, 1 warning in 8.96s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M5 run_demo.main calls app_client without entering it
+$ git diff --stat
+ scripts/run_demo.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_demo.py]
+1 failed, 1 warning in 0.97s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M6 run_grid trial calls app_client without entering it
+$ git diff --stat
+ scripts/run_grid.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+GOOD
+FAILED api/tests/test_demo_harness.py::test_each_harness_starts_the_app_only_through_the_entered_harness_client[run_grid.py]
+1 failed, 1 warning in 0.51s
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+=== M7 run_grid drops 'from run_demo import app_client' (lint-covered, not a new test)
+$ git diff --stat
+ scripts/run_grid.py | 1 -
+ 1 file changed, 1 deletion(-)
+GOOD (ruff)
+F821 Undefined name `app_client`
+Found 1 error.
+restored; git status --porcelain: ?? evidence/cc-150/gate1-r2.txt (this file, being written; scripts/ clean)
+
+## make check (once, at the end; make is not installed here, so its recipe lines from the Makefile, in order)
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+320 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m not integration
+........................................................................ [ 91%]
+..sssssssssss..s.ss..................................................... [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.................                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2642 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 384.77s (0:06:24)
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+exit 0
+
+$ npm --prefix web ci
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts dataset, year list, and overlapping-ACS5 together [33m 408[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22muses the original question even if the chat input changed [33m 318[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mclears a chat error after a successful plan apply [33m 303[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 4836[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows a loading state distinct from idle while the request is in flight [33m 347[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 349[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mmoves keyboard focus to canvas status after submit and to the alert after an error [33m 304[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 06:52:21
+[2m   Duration [22m 17.53s[2m (transform 5.50s, setup 11.72s, collect 13.58s, tests 12.06s, environment 50.72s, prepare 4.54s)[22m
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp8o94i1aq\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp8o94i1aq\schema.d.ts [53.3ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         29.352 <= 20
+        run 2026-12-03T15:12:55+00:00; slowest trial 39.053s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.575 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  excpt answered_rate            0.675 >= 0.7
+        exception: baseline 0.683, CC-148 restores it, approved 2026-11-25 John Hill
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (3 excepted by the owner).
+exit 0
+
+## Tally
+6 GOOD 0 BAD (test mutations M1-M6); M7 GOOD by ruff F821, not counted as a test
+check recipe: 10 of 10 steps exit 0 (no census_http timing flake this run)
+AC5's second command (pre-PR E2E output free of "error connecting in 'pool-1'") is not run in Gate 1
+$ git rev-parse HEAD (end; this file is committed on top of it)
+82e0f6e9425d5abda467248650e00d129d0a4ee5
+$ git status --porcelain
+?? evidence/cc-150/gate1-r2.txt
