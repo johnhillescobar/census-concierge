@@ -1,5 +1,5 @@
 ticket = "CC-150"
-required = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3"]
 # Criteria printed by `scripts/brief.py preflight CC-150` at pre-flight 2026-11-30
 # (evidence/cc-150/preflight.txt), at origin/main 7da1cc0. The owner reworded AC1-AC4 and TC1-TC3
 # from the pre-flight answers (all six defaults, 2026-11-30) before approving, so the fingerprint is
@@ -33,6 +33,24 @@ reason = "main re-anchored reference run L on index 73e58b04f298 (CC-118, b2ff1e
 destination = "CC-150 (this ticket)"
 criteria_sha256 = "4ad5d3fc3e8deabfe9e73053b54d7206bf63009ea2d25ce54f870273432fc28e"
 approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+
+# Adds AC5 to scope and removes no row (it carries criteria_sha256): AC5 needs evidence.
+[[amendment]]
+id = "AC5"
+date = "2026-12-04"
+owner = "John Hill Escobar"
+reason = "owner decision 2026-12-04 to fold the harness event-loop fix into this ticket rather than file one: the interrupted pre-PR E2E at 4998281 showed run_demo's bare TestClient on Windows' Proactor loop, where psycopg async cannot open the pool (10 s PoolTimeout per startup, per trial in run_grid). Owner pasted AC5 into the description and commented Approved: on the proposal comment (focusedCommentId=11081), 2026-12-04T06:37"
+destination = "CC-150 (this ticket)"
+criteria_sha256 = "1454473cabe39d5ac68ba4cc1cb46204fd49a0ffc3e48adfe4ab87e7041aa4ab"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "TC1", "TC2", "TC3"]
+
+[[amendment]]
+id = "gate2-cap-5"
+date = "2026-12-04"
+owner = "John Hill Escobar"
+gate2_cap = 5
+reason = "the AC5 change owes one Gate 2 re-run on its fix commit; the four existing transcripts (gate2-cold, gate2, gate2-cold-r2, gate2-r2) cover earlier revisions. Requested in the proposal comment (focusedCommentId=11081) the owner approved 2026-12-04T06:37"
+destination = "evidence/cc-150/gate2-cold-r3.txt"
 
 [[row]]
 id = "AC1"
@@ -76,3 +94,9 @@ status = "NOT RUN"
 command = 'uv run pytest api/tests/test_e2e_setup.py -q'
 # One row per id and one command string per row (closure.py), so the scoreboard half is named here.
 expected = "check half (this command): with both present (a fixture store and cache), the check passes, prints nothing that changes the scoreboard, and the entry scripts proceed unchanged. Scoreboard half (not this command): the owed pre-PR and post-merge E2E (make e2e, or the make eval / make demo recipe lines at --repeat 3) write evidence/latest.json whose demo.index_hash is anchor L's index_hash (73e58b04f298); both halves must hold for PASS"
+
+[[row]]
+id = "AC5"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_demo_harness.py -q -k harness_client'
+expected = "run_demo.app_client starts the app on a SelectorEventLoop (the new test; mutation: drop the loop factory and it fails on Windows); run_demo.py and run_grid.py both open the app through it; and the pre-PR E2E's redirected output evidence/cc-150/e2e-pre.txt holds no \"error connecting in 'pool-1'\" line; both halves must hold for PASS"
