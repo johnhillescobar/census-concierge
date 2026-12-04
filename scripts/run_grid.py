@@ -110,12 +110,11 @@ def main() -> int:
 
     from src.main import app
 
-    def trial(job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+    def trial(client: Any, job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         round_id, cell = job
         status, crashed, error = 0, "", ""
         try:
-            with app_client(app) as client:
-                response = client.post("/ask", json={"question": cell["question"]})
+            response = client.post("/ask", json={"question": cell["question"]})
             status = response.status_code
             body = response.json() if status == 200 else {}
             body = body if isinstance(body, dict) else {}
@@ -145,8 +144,10 @@ def main() -> int:
         for cell in cells
         if (cell["id"], r) not in seen
     ][: args.batch or None]
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for row in pool.map(trial, jobs):
+    # One client for the run, as uvicorn serves one app: the lifespan keeps one pool in app.state,
+    # so a client per trial would close another trial's pool, from another loop.
+    with app_client(app) as client, ThreadPoolExecutor(max_workers=args.workers) as pool:
+        for row in pool.map(lambda job: trial(client, job), jobs):
             with log.open("a") as handle:
                 handle.write(json.dumps(row) + chr(10))
     ids = {cell["id"] for cell in cells}
