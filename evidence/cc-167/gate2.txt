@@ -1,0 +1,286 @@
+=== Gate 2 invariants pass CC-167, range 775a511..b91292b
+HEAD at start: b91292bb048da1f7403b748c450c880390743e80
+date: 2026-12-04T18:55:07Z
+
+$ uv run python scripts/jira_fetch.py issue CC-167 --md
+## CC-167 — Anchor L's registered run hashes come from a CRLF working copy, so metric_compare fails L on every checkout
+
+- Type: Bug
+- Status: To Do
+- Epic: CC-142
+
+### Description
+
+Why. scripts/metric_compare.py compare fails the anchor row on every checkout: 'FAIL hard L reference file: run file changed since registration'. Anchor L's two runs, evidence/metrics/runs/cc118-b1.json and cc118-b2.json, do not hash to the run_sha256 registered in evidence/metrics/references.json (b63923c8... and ac32dd15...). The committed (LF) bytes hash to 8e12f22b524dec18... and 548dbf08a88250b6...
+
+Cause (checked 2026-11-30 and again on main b3b8b14, 2026-12-03). The re-anchor in CC-118 (b2ff1ef) registered the hashes from the CRLF working copy in ../census-concierge-cc118 (core.autocrlf=true). Git stores the files as LF (.gitattributes eol=lf), so every fresh checkout, main included, fails the pin. Stripping CR from the CC-118 copy reproduces main's hash exactly.
+
+Effect. Every ticket's metric_compare against L fails on this row regardless of its numbers, so no post-merge E2E can be judged green and no ticket that owes one can close. Seen on CC-150's pre-PR E2E (evidence on the CC-150 PR).
+
+Acceptance criteria (draft, for owner approval at pre-flight):
+
+- AC1: a test checks that every registered run's checkout bytes match its run_sha256, so a bad registration fails make check.
+
+- AC2: registration refuses when the working-copy bytes differ from what git checks out for that file.
+
+- Not in this ticket: removing the CC-159 CRLF exception, which would move anchor L's hashes and is your call.
+
+
+Found by. CC-150 pre-PR E2E.
+
+### Last 4 comment(s), oldest first
+
+#### 2026-12-04T11:39:52.038-0600 — Johndataanalytics
+
+Pre-flight facts on main 775a511 (2026-12-04), proposing reworded criteria for the owner to paste into the description and approve:
+
+- The symptom is already fixed. CC-159 (eb41384, 2026-12-03) added `evidence/metrics/runs/cc118-b[12].json text eol=crlf` to .gitattributes, so every checkout writes CRLF bytes that hash to the registered run_sha256 (b63923c8..., ac32dd15...). On main: disk hashes = registered; blobs stay LF (8e12f22b..., 548dbf08...). CC-150's pre-PR and post-merge metric_compare runs showed no 'reference file' FAIL (VERDICT PASS).
+- Draft AC1 (re-register L with the LF blob hashes) would now break L: with eol=crlf on checkout, disk would no longer match.
+- Draft AC2 still holds: metric_compare.py registers run_sha256 from the working copy's bytes (lines 1268, 1316), so a CRLF working copy can register a hash no fresh checkout reproduces unless someone adds a per-file .gitattributes exception, as CC-159 had to.
+
+Proposed criteria:
+
+- AC1. Every run registered in evidence/metrics/references.json hashes to its run_sha256 in a fresh checkout. A test checks every registered run against the bytes git checks out, so a later registration that only matches one working copy fails make check. Command: a new test, mutation-checked by changing one registered hash.
+
+- AC2. Registration hashes the bytes a fresh checkout produces, not the working copy: registering a run whose working-copy bytes differ from what git checks out for it refuses, with a message naming the file. Command: a new test with a CRLF working copy of an LF-stored file, mutation-checked by removing the guard.
+
+- Not in this ticket: removing the cc118-b[12] eol=crlf exception (re-registering L would move the anchor's hashes; owner decision).
+
+#### 2026-12-04T11:43:49.522-0600 — John Hill Escobar
+
+Approved:
+
+- AC1: a test checks that every registered run's checkout bytes match its run_sha256, so a bad registration fails make check.
+
+- AC2: registration refuses when the working-copy bytes differ from what git checks out for that file.
+
+- Not in this ticket: removing the CC-159 CRLF exception, which would move anchor L's hashes and is your call.
+
+#### 2026-12-04T11:47:18.969-0600 — Johndataanalytics
+
+Pre-flight decisions (facts and commands: evidence/cc-167/preflight.txt on branch fix/cc-167-register-checkout-bytes):
+- D1 (owner): old draft AC1/AC2 deleted from the description; the reworded AC1/AC2 are the criteria (fingerprint e7a7cd788c6b).
+- D2 (owner): AC1 covers every run behind references.json (A, A0, L) and every rescored_run in bridges.json.
+- D3 (owner): AC2 asks git's own filters what a checkout writes (hash-object --path, then cat-file --filters), so an uncommitted run can register; no hand-written CRLF rules.
+- D4 (default): no re-registration; L's hashes and the CC-159 eol=crlf exception stay as they are.
+- D5 (default): pre-PR and post-merge E2E are owed (scripts/metric_compare.py is in closure.E2E_PATHS).
+Facts: all four registered runs (A, A0, L b1, L b2) hash to run_sha256 on disk; git cat-file --filters reproduces the registered bytes for each, including L's CRLF bytes. Next: the owner's "Approved:" comment (it must follow the last description edit), then implement.
+
+#### 2026-12-04T11:49:05.695-0600 — John Hill Escobar
+
+Approved:
+
+Decisions (posted to CC-167, each tagged owner or default):
+
+- D1 (owner): the old draft criteria are deleted; the reworded AC1 and AC2 stand.
+
+- D2 (owner): AC1's test covers every run behind A, A0 and L, plus the rescored run in bridges.json. It passes each through git's checkout filters and compares against the registered hash.
+
+- D3 (owner): AC2's registration asks git's own filters what a checkout would write, so a run that isn't committed yet can still register. A mismatch refuses, naming the file.
+
+- D4 (default): no re-registration. L's hashes and CC-159's CRLF exception stay as they are.
+
+- D5 (default): a pre-PR and a post-merge E2E are owed, because metric_compare.py is in closure.E2E_PATHS.
+[exit 0]
+
+$ uv run python scripts/closure.py check evidence/closure/CC-167.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+CLOSURE BLOCKED: 2 problem(s)
+[exit 1]
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.606 <= 20
+        run 2026-12-04T17:04:08+00:00; slowest trial 32.626s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1             0.75 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+[exit 0]
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+[exit 0]
+
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+
+$ uv run ruff format --check .
+320 files already formatted
+[exit 0]
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+...........................................................sssssssssssss [ 29%]
+ssss..sss............................................................... [ 32%]
+.....................................................xxxx......x........ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+.........sssssssssss..s.ss.............................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+........................                                                 [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2649 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 393.08s (0:06:33)
+[exit 0]
+
+$ uv run pytest -q api/tests/test_metric_compare.py
+........................................................................ [ 41%]
+........................................................................ [ 83%]
+.............................                                            [100%]
+============================== warnings summary ===============================
+api/tests/test_metric_compare.py::test_a_run_compared_with_itself_passes
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+173 passed, 1 warning in 84.23s (0:01:24)
+[exit 0]
+
+$ uv run pytest api/tests/test_metric_compare.py -q -k "checkout or outside_a_git"   (closure row command; NOT recorded as a row)
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+6 passed, 167 deselected, 1 warning in 9.02s
+[exit 0]
+
+$ git diff --stat 775a511 b91292b
+ api/tests/test_metric_compare.py | 108 +++++++++++-
+ evidence/cc-167/fixes.txt        |  24 +++
+ evidence/cc-167/gate1.txt        | 189 +++++++++++++++++++++
+ evidence/cc-167/gate2-cold.txt   | 348 +++++++++++++++++++++++++++++++++++++++
+ evidence/cc-167/preflight.txt    |  58 +++++++
+ evidence/closure/CC-167.toml     |  25 +++
+ scripts/metric_compare.py        |  38 ++++-
+ 7 files changed, 787 insertions(+), 3 deletions(-)
+
+$ git diff 775a511 b91292b --name-only -- api/src web evals data docs Makefile pyproject.toml uv.lock budgets.toml
+[none above = no product, doc or budget file touched]
+
+=== Review (docs/playbooks/review-pr.md), beyond the machines
+
+Machines: check_budgets 0, check_invariants --base origin/main 0 (regex delta +0, no budget
+increase), ruff check/format 0, mypy 0, pytest not-integration 2649 passed 0 failed,
+test_metric_compare.py 173 passed. closure.py --pre-merge exits 1: AC1, AC2 NOT RUN - expected,
+the pre-PR E2E is owed first (scripts/metric_compare.py is in closure.E2E_PATHS).
+
+Claim. A run can no longer be registered or promoted as a reference with a run_sha256 that only
+this working copy reproduces; make check fails if any pinned run (A, A0, L, bridges rescored_run)
+does not hash to its pin as a checkout writes it. Tooling for the metric harness; no user-facing
+answer changes.
+
+Scope. 7 files, 2 of them code (scripts/metric_compare.py +38/-3, its test file); rest evidence.
+Nothing outside AC1/AC2; CC-159's eol=crlf exception untouched (Not in this ticket honoured).
+No response path, no CensusURL, no api/src, no docs/ARCHITECTURE.md shape change.
+
+Fix commit e78614c, checked for correctness:
+- F1: cmd_promote now calls check_pins(paths) before run_compare(record=True) appends the
+  ledger row, and catches PlanError from build_entry as "not promoted: ...", return 1. Order is
+  right: the head check (no ledger write) -> pins -> compare+record -> build_entry -> write_refs.
+  The new promote test asserts no ledger.jsonl in METRICS (= lab tmp_path, so not vacuous), L
+  unchanged, and the file named on stderr; M9 shows it fails without the early check.
+- F2: legacy and pooled-second-run refusals tested; M10/M11 killed.
+- F3: committed-run test uses check=False and asserts returncode with a message naming the run.
+- F5: getattr(exc, "stderr", b"") handles both CalledProcessError (bytes stderr, since
+  capture_output without text) and OSError (no attribute -> str(exc)). Correct.
+- Info: promote now runs check_pins twice (explicitly, then inside build_entry): three extra git
+  processes per run, harmless; the build_entry handler is defence in depth.
+Accepted-without-change items: F4 acceptable (Windows make check was already over 60 s before
+this diff; Linux/CI cost about 2 s). F6 acceptable (guarantee rests on .gitattributes:5 and the
+committed-run test catches drift in CI). F7 acceptable (predates the diff, not in AC scope).
+
+Tests: behaviour, not wording; no prompt/LLM-prose assertions; no constant-return fake; no
+ticket-named test. AC1 mutation (change one hash) and AC2 mutation (remove guard) in gate1.txt.
+
+Follow-ups (none silent-wrong-answer):
+- LOW process: Jira CC-167 status is still "To Do" during Gate 2.
+- LOW: F4, make check on Windows ~+45 s from per-test git init (accepted).
+
+VERDICT  Ready with follow-ups - for the next phase (pre-PR E2E). Not mergeable until AC1/AC2
+closure rows are run and PASS with commit-specific evidence and closure.py --pre-merge exits 0.
+
+HEAD at end: b91292bb048da1f7403b748c450c880390743e80
+date: 2026-12-04T19:04:16Z
