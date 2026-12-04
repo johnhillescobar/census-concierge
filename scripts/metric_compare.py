@@ -1221,6 +1221,32 @@ def cmd_freeze() -> int:
     return 0
 
 
+def checkout_bytes(path: str) -> bytes:
+    """What a checkout writes for this file, committed or not: its working-copy bytes through
+    git's own clean filter for its path, then its checkout filter (.gitattributes, autocrlf)."""
+    full = ROOT / path
+
+    def git(*args: str) -> bytes:
+        return subprocess.run(
+            ["git", *args], cwd=full.parent, capture_output=True, check=True
+        ).stdout
+
+    try:  # hash-object's --path is relative to the working directory, cat-file's to the top level
+        blob = git("hash-object", "-w", f"--path={full.name}", full.name).decode().strip()
+        top = git("rev-parse", "--show-prefix").decode().strip() + full.name
+        return git("cat-file", "--filters", f"--path={top}", blob)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        why = (getattr(exc, "stderr", b"") or b"").decode(errors="replace").strip() or str(exc)
+        raise PlanError(f"{path}: git cannot say what a checkout writes for it ({why})") from exc
+
+
+def check_pins(paths: list[str]) -> None:
+    """Refuse a run whose pin would hold only on this working copy, not on every checkout."""
+    for path in paths:
+        if checkout_bytes(path) != (ROOT / path).read_bytes():
+            raise PlanError(f"{path}: a checkout writes other bytes than this working copy has")
+
+
 def build_entry(
     run_paths: str | list[str], head: str, label: str, *, legacy: bool
 ) -> dict[str, Any]:
@@ -1229,6 +1255,7 @@ def build_entry(
     stated, not inferred from a label."""
     paths = _pool(run_paths)
     runs = [load_run(path) for path in paths]
+    check_pins(paths)  # the pin must hold on every checkout, not only on this working copy
     if not legacy:  # a legacy run predates the stamp; any other must be what its entry says
         stamps = [run.hashes for run in runs]
         if not all(stamps) or any(s["head"] != head or s["dirty"] is not False for s in stamps):
@@ -1377,6 +1404,11 @@ def cmd_promote(run_paths: str | list[str]) -> int:
     if len(heads) != 1 or not produced or not _reachable(produced, MAIN):
         print(f"not promoted: the runs' one head is not recorded or not on {MAIN}", file=sys.stderr)
         return 1
+    try:  # before the ledger row: a PASS is not recorded for bytes no checkout has
+        check_pins(paths)
+    except PlanError as exc:
+        print(f"not promoted: {exc}", file=sys.stderr)
+        return 1
     final, checks = run_compare(paths, ["L"], {}, True, [])
     below = [c.name for c in checks if c.kind == "rate" and (c.worse or 0) > EPS]
     if final != "PASS" or below:
@@ -1384,7 +1416,11 @@ def cmd_promote(run_paths: str | list[str]) -> int:
         print(f"not promoted{why}", file=sys.stderr)
         return 1
     # the head that produced the runs, not the one checked out
-    entry = build_entry(paths, produced, "accepted post-merge reference", legacy=False)
+    try:
+        entry = build_entry(paths, produced, "accepted post-merge reference", legacy=False)
+    except PlanError as exc:
+        print(f"not promoted: {exc}", file=sys.stderr)
+        return 1
     write_refs({**refs, "L": entry})  # one write: no state in which L is missing
     print(f"L is now {entry['head'][:7]}")
     return 0

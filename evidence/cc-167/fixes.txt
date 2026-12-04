@@ -1,0 +1,24 @@
+CC-167 Gate 2 cold fixes. 2026-12-04T12:52:14-06:00 HEAD 12d3247887deb74fca289efc4da8f51b3c5f0b81 + working tree:
+ api/tests/test_metric_compare.py | 35 ++++++++++++++++++++++++++++++++---
+ scripts/metric_compare.py        | 25 ++++++++++++++++++++-----
+ 2 files changed, 52 insertions(+), 8 deletions(-)
+
+F1 fix: promote checks the pins before run_compare records a ledger row, and catches PlanError from build_entry. F2: two new tests (legacy and pooled refusal; promote refusal). F3: the AC1 test names an uncommitted run instead of raising CalledProcessError. F5: the refusal carries git's stderr. F4 (test time) and F6/F7 (info) accepted, no change.
+
+== new tests at fix
+2 passed, 171 deselected, 1 warning in 3.37s
+== M9 promote skips the pin check before recording (F1)
+FAILED api/tests/test_metric_compare.py::test_promotion_refuses_a_checkout_mismatch_before_it_records_a_pass
+1 failed, 1 passed, 171 deselected, 1 warning in 6.72s
+== M10 legacy registrations skip the pin check (F2 survivor 1)
+FAILED api/tests/test_metric_compare.py::test_a_legacy_or_pooled_registration_refuses_a_checkout_mismatch_in_any_run
+1 failed, 1 passed, 171 deselected, 1 warning in 1.41s
+== M11 only the first run of a pool is checked (F2 survivor 2)
+FAILED api/tests/test_metric_compare.py::test_a_legacy_or_pooled_registration_refuses_a_checkout_mismatch_in_any_run
+1 failed, 1 passed, 171 deselected, 1 warning in 2.75s
+
+restored:  1 file changed, 20 insertions(+), 5 deletions(-)
+== whole file
+173 passed, 1 warning in 84.75s (0:01:24)
+end 2026-12-04T12:54:06-06:00
+GOOD M9, GOOD M10, GOOD M11 (each new test failed on its mutation): 3 GOOD 0 BAD

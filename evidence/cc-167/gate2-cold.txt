@@ -1,0 +1,348 @@
+Gate 2, pass 1 - cold review, generic bugs - CC-167
+===================================================
+
+Reviewer   gate2-cold agent (model claude-fable-5-2). Inputs from the caller: the repository path,
+           the review base, the review head and this evidence path. Nothing else.
+Date       2026-12-04
+Procedure  CLAUDE.md; docs/playbooks/run-slice.md section 4; docs/process-evidence.md (matrix)
+
+VERDICT    FINDINGS: 1 medium, 4 low, 2 informational. No wrong pin and no silent wrong answer was
+           found: the new check held on Windows and on Linux against every byte-level probe. The
+           medium is that `promote` meets the new refusal with an uncaught traceback, after it has
+           written a PASS row to the ledger.
+
+
+1. What was reviewed
+--------------------
+repo          C:\Users\johnh\Dropbox\Python\census-concierge
+branch        fix/cc-167-register-checkout-bytes
+HEAD          7315eae75226a54e6d76a118c17bfaa3f23a2429
+review base   775a5118573c38502940602522cad3ff8ca1e047   (git merge-base of base and head: itself)
+review head   7315eae75226a54e6d76a118c17bfaa3f23a2429   (= HEAD)
+git status --short    empty at the start, and empty again just before this file was first written
+commits in the range  a706be7 5e772f5 8853b33 eddaa10 7315eae
+
+$ git diff --stat 775a511 7315eae
+ api/tests/test_metric_compare.py |  79 +++++++++++++++-
+ evidence/cc-167/gate1.txt        | 189 +++++++++++++++++++++++++++++++++++++++
+ evidence/cc-167/preflight.txt    |  58 ++++++++++++
+ evidence/closure/CC-167.toml     |  25 ++++++
+ scripts/metric_compare.py        |  21 +++++
+ 5 files changed, 370 insertions(+), 2 deletions(-)
+
+Reviewed: the code diff only, that is scripts/metric_compare.py and
+api/tests/test_metric_compare.py. Not read before the findings in section 3 were written to this
+file: the slice plan, the Jira ticket, evidence/cc-167/gate1.txt, evidence/cc-167/preflight.txt,
+evidence/closure/CC-167.toml, and any explanation from the caller (none was given). Section 9
+says what was read afterwards and what it changed (no finding).
+
+Where things ran. No product or test file was changed, nothing was committed or pushed, and
+nothing ran against a live system or wrote to Jira.
+- In the reviewed repository: read-only git commands, and one run of
+  api/tests/test_metric_compare.py at HEAD with -p no:cacheprovider (its registrations happen in
+  pytest's temporary repositories; the one test that asks the real repository only reads).
+- Every probe and every mutant: scratch clones of 775a511 and of 7315eae, outside the repository
+  (git clone --no-hardlinks into the session scratchpad on Windows; a second pair under /tmp in WSL
+  Ubuntu for the Linux leg, removed afterwards).
+Platforms: win32, Python 3.12.12, git 2.52.0.windows.1, core.autocrlf=true (system gitconfig);
+Linux 6.6 WSL2 Ubuntu, Python 3.12.3, git 2.43.0, core.autocrlf unset.
+
+
+2. What the diff does, read from the code alone
+-----------------------------------------------
+scripts/metric_compare.py
+  :1224-1239  checkout_bytes(path): from the file's own directory it runs
+              git hash-object -w --path=<name> <name>     (the working copy through the clean filter)
+              git rev-parse --show-prefix                 (the directory, relative to the top level)
+              git cat-file --filters --path=<prefix+name> <blob>   (that blob through checkout)
+              and turns any git failure or OSError into a PlanError.
+  :1250-1252  build_entry refuses a run whose checkout bytes differ from its working-copy bytes.
+              build_entry has two callers: cmd_register (:1317) and cmd_promote (:1408).
+api/tests/test_metric_compare.py
+  :399-402    git_repo(): `git init -q` in a directory.
+  :409        the `lab` fixture now makes its tmp_path a git repository (61 of the file's 141 test
+              functions use it).
+  :540-555    a test that every run pinned in the committed references.json and bridges.json hashes
+              to its pin when read as `git cat-file --filters HEAD:<run>`.
+  :558-604    three tests of registration: refused on other bytes (:558), the rule of a
+              subdirectory (:577), refused outside any git repository (:592).
+  :1637,:1682 two existing tests get a git repository as their directory.
+
+
+3. Findings, most severe first
+------------------------------
+Each was reproduced unless it says otherwise. Probe names (P1, P12, ...) refer to the scratch
+scripts listed in section 7; their decisive lines are quoted here. <tmp> stands for pytest's
+temporary directory.
+
+F1  MEDIUM   `promote` crashes on the new refusal, after appending a PASS row to the ledger
+    scripts/metric_compare.py:1408 (the call), raised from :1252 (or :1239); no handler in
+    cmd_promote (:1385-1411) or in main (:1455-1456, :1463). cmd_register has one (:1316-1320).
+
+    Failure scenario. The owner promotes a post-merge run on Windows. scripts/run_demo.py:670
+    writes a run with Path.write_text(json.dumps(merged, indent=2)), which on win32 puts CRLF on
+    disk; .gitattributes:5 (`* text=auto eol=lf`) makes a checkout write LF. `metric_compare.py
+    promote RUN` then: compares, prints VERDICT PASS, appends the PASS row to
+    evidence/metrics/ledger.jsonl (run_compare with record=True, :1401, the row carrying the
+    sha256 of the CRLF bytes), and only then reaches build_entry, which raises PlanError. Nothing
+    catches it: the owner gets a Python traceback instead of a `not promoted: ...` line. L is not
+    moved, so this fails closed; what is left behind is a PASS row in the append-only ledger for
+    bytes no checkout will ever have, and a second row once the file is fixed and promote is run
+    again. The same file given to `register` is refused cleanly. On the development platform this
+    is the first thing promote does with a freshly written run, not a corner case. At the review
+    base the same call returned 0, so the uncaught path is new in this diff.
+
+    $ python -c "...Path('wt-probe.json').write_text(json.dumps({'a': 1, 'b': [1, 2]}, indent=2), encoding='utf-8')..."
+    win32 3.12.12 b'{\r\n  "a": 1,\r\n  "b": [\r\n    1,\r\n    2\r\n  ]\r\n}'
+
+    P12, review base 775a511 (lab fixture, .gitattributes `* text=auto eol=lf`, L registered,
+    candidate rewritten with the run_demo.py:670 call, then mc.cmd_promote):
+    P12 base: bytes on disk carry CRLF: True
+    P12 base: cmd_promote returned 0
+    P12, review head 7315eae, the same steps:
+    P12 head: bytes on disk carry CRLF: True
+    P12 head: cmd_promote RAISED PlanError via cmd_promote:1408 -> build_entry:1252
+    P12 head: stderr: <empty>
+    P12 head: ledger rows now: 1 | verdicts: ['PASS']
+    P12 head: L still the old one: True
+    P12b head: cmd_register -> 1 | stderr: not registered: <tmp>\fresh.json: a checkout writes other bytes than this working copy has
+    P1b control, LF working copy: cmd_promote -> 0
+    P15, through main() with sys.argv set, head:
+    P15 promote : main() RAISED PlanError (python would print a traceback, exit 1) | stderr starts: <empty>
+    P15 register: main() returned 1 | stderr starts: not registered:
+
+    Not run: the real command line end to end (it needs runs stamped at a head reachable from
+    main). That the process then prints a traceback and exits 1 is read from :1463, not observed.
+
+F2  LOW      Two mutants of the new check survive the whole test file
+    scripts/metric_compare.py:1250; api/tests/test_metric_compare.py:558-604 (the new tests)
+
+    Failure scenario. The loop at :1250 sits directly above `if not legacy:` (:1253). Moving it
+    under that switch, or checking only the first run of a pool, leaves every test green. A and A0
+    are legacy registrations and L is a pool of two runs, so both are the shapes actually stored.
+    Either regression would pin an unchecked working copy again. The committed-run test (:540)
+    would still catch the bad pin, but only after it was committed and only for a file whose
+    checkout differs. No test registers with legacy=True or a pool against a run that must be
+    refused, and no test covers promote meeting a refusal (F1).
+
+    Scratch clone of 7315eae, one line of scripts/metric_compare.py changed, whole file run:
+    === mutant no_check        `for path in []:`                        (control, run with -x)
+    FAILED api/tests/test_metric_compare.py::test_registration_refuses_a_run_whose_checkout_writes_other_bytes
+    === mutant legacy_exempt   `for path in ([] if legacy else paths):`
+    171 passed, 1 warning in 64.49s (0:01:04)
+    === mutant first_of_pool   `for path in paths[:1]:`
+    171 passed, 1 warning in 62.76s (0:01:02)
+    The unmutated code does refuse both (P14):
+    P14 head: legacy CRLF -> 1 | pool [LF, CRLF] -> 1
+
+F3  LOW      The committed-run test is red between a registration and its commit, and does not say why
+    api/tests/test_metric_compare.py:540-555 (references.json read from the working tree at
+    :543-544, the git call with check=True at :549-554, the assertion at :555)
+
+    Failure scenario. The test reads references.json from the working tree but each run's bytes
+    from HEAD. After a `register` or `promote` that the new code accepted, and until the run file
+    is committed, `git cat-file --filters HEAD:<run>` exits 128; check=True raises
+    CalledProcessError and the assertion that names the run (:555) is never reached. `make check`
+    is red in that window with a git exit status and no hint that the cure is to commit. Staging is
+    not enough. The same bare error is what a reader gets for a run path that HEAD cannot resolve
+    (F7).
+
+    P3, scratch clone of 7315eae: a copy of evidence/metrics/runs/main-b1.json under a new name,
+    then `python scripts/metric_compare.py register PROBE <it> --head <HEAD> --label probe --legacy`
+    registered PROBE at 7315eae: {...}; blockers: [...]
+    register rc=0
+    -- untracked run, references.json modified:
+    E   subprocess.CalledProcessError: Command '['git', 'cat-file', '--filters', 'HEAD:evidence/metrics/runs/probe-lf.json']' returned non-zero exit status 128.
+    1 failed, 1 warning in 1.38s
+    -- both staged, not committed:
+    E   subprocess.CalledProcessError: Command '['git', 'cat-file', '--filters', 'HEAD:evidence/metrics/runs/probe-lf.json']' returned non-zero exit status 128.
+    1 failed, 1 warning in 1.38s
+    -- committed:
+    1 passed, 1 warning in 1.32s
+
+F4  LOW      The test file takes about 45 seconds longer on the development platform
+    api/tests/test_metric_compare.py:409 (`git init` for every test that uses `lab`),
+    scripts/metric_compare.py:1229-1237 (three git processes for every registered run)
+
+    Failure scenario. Makefile:9 calls `make check` the fast gate that "must stay under 60 seconds
+    or it stops getting run". On this Windows machine a git process costs about a quarter of a
+    second, so the one file goes from about 26 s to about 70 s. The gate was not under 60 s here
+    before either (the test selection alone took 327 s at the base), so this does not cross the
+    line; it adds roughly a tenth to a gate that is already slow on Windows. On Linux the cost is
+    about 2 s.
+
+    Windows, this file alone, scratch clones, nothing else running:
+      base 775a511   167 passed, 1 warning in 26.28s      (again: 25.57s)
+      head 7315eae   171 passed, 1 warning in 70.02s      (again: 71.49s)
+      head, in the reviewed repository itself: 171 passed, 1 warning in 69.59s
+    Where it goes, from --durations=0 at head: 68 test setups total 16.84 s (base: 0.1 s), about
+    0.25 s for each `git init`, and the test calls total 54.03 s (base: 24.96 s). The four new
+    tests account for about 6 s; the rest is the fixture and the git calls inside tests that
+    already registered or promoted.
+    Linux (WSL Ubuntu, git 2.43.0), this file alone:
+      base 775a511   167 passed in 11.80s
+      head 7315eae   171 passed in 14.01s                 (again: 13.91s)
+    Windows, the whole `make test` selection (pytest -q -m "not integration"), scratch clones, one
+    run each; the head run shared the machine with the Linux leg, so read it as approximate:
+      base 775a511   2643 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 326.63s (0:05:26)
+      head 7315eae   2647 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 358.07s (0:05:58)
+
+F5  LOW      The refusal drops git's own reason
+    scripts/metric_compare.py:1229-1232 (stderr captured and discarded), :1238-1239
+
+    Failure scenario. When git itself refuses, the user reads the argument list and "exit status
+    128" and nothing about why: not a repository, core.safecrlf, a dubious-ownership refusal and a
+    missing object all look the same.
+
+    P6 (lab repository, `*.json text eol=lf`, core.safecrlf=true, a CRLF run):
+    P6 git itself says: 128 fatal: CRLF would be replaced by LF in crlf.json
+    P6 register -> 1 | stderr: not registered: <tmp>\crlf.json: git cannot say what a checkout writes for it (Command '['git', 'hash-object', '-w', '--path=crlf.json', 'crlf.json']' returned non-zero exit status 128.)
+
+F6  INFO     "Every checkout" is this clone's rules; the guarantee rests on .gitattributes:5
+    scripts/metric_compare.py:1224-1226 (docstring), :1250 (comment)
+
+    No failing scenario at this head. checkout_bytes answers with this clone's attributes and
+    config. Where no `eol` attribute covers the path, the answer follows core.autocrlf: a CRLF
+    working copy is accepted and an LF one refused under autocrlf=true, and the accepted pin does
+    not hold on an autocrlf=false checkout (P2). Today `* text=auto eol=lf` at .gitattributes:5
+    covers every path, and under it both settings give the same answer (P10) and the committed-run
+    test passes under both (P9). So the comment at :1250 is true because of that line, not because
+    of the code. Unreproduced, reasoned from where git reads attributes: an uncommitted
+    .gitattributes edit or .git/info/attributes giving a path `eol=crlf` would be accepted here
+    and fail elsewhere; CI would then catch it through the committed-run test.
+
+    P2 (lab repository with no .gitattributes, core.autocrlf=true set in it):
+    P2 autocrlf=true, no eol attribute: register CRLF -> 0 | LF -> 1
+    P2 pin                          : 528d033cfe1e03c5b3b038e3f41fef5d0474eab02b532c6222436373b9f9f283
+    P2 checkout here (autocrlf=true) : 528d033cfe1e03c5b3b038e3f41fef5d0474eab02b532c6222436373b9f9f283
+    P2 checkout with autocrlf=false  : b563fccef1c5bf91898086a7da22e648397825efc3eb53fb866ec4328bef7dd7
+    P2 pin holds on the other checkout: False
+    P10 (scratch clone of 7315eae, the real .gitattributes, new files under evidence/metrics/runs):
+      autocrlf=false probe-lf   checkout==working copy: True
+      autocrlf=false probe-crlf checkout==working copy: False
+      autocrlf=true  probe-lf   checkout==working copy: True
+      autocrlf=true  probe-crlf checkout==working copy: False
+    P9 (same clone, test_every_registered_run_hashes_to_its_pin_in_a_checkout):
+      as cloned: 1 passed    autocrlf=false: 1 passed    autocrlf=true: 1 passed
+
+F7  INFO     Registration still accepts a path no other checkout can read (not introduced here)
+    scripts/metric_compare.py:1288-1291 (the path is stored as given); unchanged by this diff
+
+    The new check asks what a checkout would write for the bytes, not whether a checkout will have
+    the file. An ignored run and a run path typed with backslashes both pass it and are pinned.
+    The committed-run test does catch the backslash path once committed, with the bare
+    CalledProcessError of F3. Reported because the comment at :1250 claims more than the check
+    covers; the acceptance itself predates the diff.
+
+    P4:  P4 git check-ignore says ignored: True | register -> 0
+    P11 (scratch clone of 7315eae, `register PROBEBS 'evidence\metrics\runs\probe-bs.json' ...`):
+      register rc=0
+      stored run path: evidence\metrics\runs\probe-bs.json
+      fatal: path 'evidence\metrics\runs\probe-bs.json' exists on disk, but not in 'HEAD'
+      (test, after commit) E   subprocess.CalledProcessError: Command '['git', 'cat-file', '--filters', 'HEAD:evidence\\metrics\\runs\\probe-bs.json']' returned non-zero exit status 128.
+      on POSIX the stored path is one file name: PurePosixPath('/repo') / path -> name 'evidence\metrics\runs\probe-bs.json'
+
+
+4. Probes that found nothing
+----------------------------
+- The two git claims in the comment at :1234, asked of git 2.52.0.windows.1 from a subdirectory
+  (P13). hash-object's --path is relative to the working directory: --path=raw.json gives the
+  unfiltered blob ebe2434 (the `sub/raw.json -text` rule applied), --path=sub/raw.json gives the
+  LF blob 0187f3b (the rule missed). cat-file's --path is relative to the top level:
+  --path=win.json writes LF, --path=sub/win.json writes CRLF. Both as the comment says. Nothing.
+- Mixed line endings, no final newline, a lone CR (P8, checkout_bytes called directly): for a
+  mixed file the checkout bytes differ from the working copy under eol=lf and under eol=crlf, so
+  registration would refuse it; a uniform CRLF file comes back unchanged under eol=crlf; a file
+  with no line ending and one ending in a lone CR come back unchanged. Nothing.
+- Directory and file names git might quote (P7): a rule naming `runs <e-acute>t<e-acute>/win.json`
+  is honoured (win 0, lf 0, bad 1), and a path with spaces in the directory and the file name
+  registers. rev-parse --show-prefix prints the prefix unquoted, as UTF-8. Nothing.
+- pytest's temporary directory inside a git repository (--basetemp inside the scratch clone): the
+  outside-a-repository test still passes, so GIT_CEILING_DIRECTORIES does its job on Windows
+  paths. `2 passed`. Nothing.
+- A refused registration leaves one loose blob behind (P5: loose objects before 0, after 1). It
+  is the blob `git add` would write for that file, and nothing is written when the content is
+  already committed. Nothing to fix.
+- Linux checkout (L1, WSL Ubuntu, git 2.43.0, a fresh clone checked out at 7315eae): for all five
+  pinned runs the bytes on disk hash to the pin, `git cat-file --filters HEAD:<run>` hashes to the
+  pin, and checkout_bytes equals the bytes on disk; cc118-b1.json and cc118-b2.json are CRLF on
+  disk there, as their rule says. Nothing.
+- The test file on Linux (L2): 171 passed at head, 167 at base (pytest from PyPI, --noconftest,
+  no project install). Nothing.
+- The reviewed repository after all of this: `git status --short` showed nothing before this file
+  was written, and HEAD was unchanged.
+
+
+5. Adversarial matrix (docs/process-evidence.md)
+------------------------------------------------
+The matrix has four rows, all from slice 0 and all about the retrieval index. The code diff
+touches scripts/metric_compare.py and its test file only.
+- Identical inputs ranked by float noise: does not apply; no embedding, ranking or index code.
+- A family returned by one member: does not apply; no table selection.
+- A ranking change measured on the tuning set alone: does not apply; no ranking change and no
+  metric is claimed by this diff.
+- "Expect the largest jump" checked against the number, not the intuition: no expected number in
+  this diff. The row's point, and the file's "verify library behaviour, never from memory", was
+  applied to what the diff does assert about git: the two --path claims (P13, section 4), "what a
+  checkout writes" on a second platform (L1) and under both autocrlf settings (P9, P10, P2).
+
+
+6. Not run, and why
+-------------------
+- The real `promote` command line end to end (F1): it needs runs stamped at a head reachable from
+  main; reproduced in-process through cmd_promote and through main() instead.
+- CI itself (ubuntu-latest and its git): not available here. The Linux leg ran on WSL Ubuntu with
+  git 2.43.0, which is not the CI image.
+- Pass 2 of Gate 2 (project invariants, docs/playbooks/review-pr.md) and the machines it starts
+  with (make check as a whole, check_invariants, check_budgets, closure.py): not this pass.
+- make eval and make demo: not this pass.
+
+
+7. Scratch files
+----------------
+All under C:\Users\johnh\AppData\Local\Temp\claude\s\058839020943\scratchpad (session scratch, may
+be cleared at any time; the decisive output is quoted above):
+  head\, base\                                  clones of 7315eae and 775a511
+  head\api\tests\test_zz_gate2_probe.py         P1, P1b, P2, P4, P5, P6, P7, P8
+  head\api\tests\test_zz_gate2_probe2.py        P12, P12b, P14
+  base\api\tests\test_zz_gate2_probe_base.py    P12 at the base
+  probe3\test_zz_gate2_probe3.py                P15
+  p3.sh (P3, P9, P10, P11), p13.sh (P13), mutate.py and mutants.sh (F2), suite-time.sh (F4),
+  gate2cold-wsl.sh (L1, L2)
+  probe-results.txt, probe-results-base.txt, p3-out.txt, p13-out.txt, mutants-out.txt,
+  suite-time-out.txt, gate2cold-wsl-out.txt, head-durations.txt, base-durations.txt
+Reviewer's own slip, for the record: the scratchpad already held files from an earlier session.
+One of them was named mutate.py, and writing this review's mutate.py replaced it; its earlier
+content is gone. `rm -rf base head gitclaims` was also run there before the directory was known
+to be shared; whether any of those three existed beforehand is not known. No file in the
+repository was affected.
+
+
+8. Verdict
+----------
+FINDINGS: 1 medium (F1), 4 low (F2 to F5), 2 informational (F6, F7). The check does what its code
+says on both platforms tried; nothing here makes a pin wrong. F1 is the one to fix before the
+owner next runs promote on Windows.
+
+
+9. Read after the findings above were written
+---------------------------------------------
+Sections 1 to 8 were written to this file first. Then, and only then, these were read:
+evidence/cc-167/gate1.txt (the mutant headings and the summary line only),
+evidence/closure/CC-167.toml and evidence/cc-167/preflight.txt. The slice plan, the Jira ticket
+and the other scratch files of the earlier session were not read at all. This file was then
+rewritten once to add this section, the head line of the whole-selection timing in F4, and four
+corrections of detail (the count of tests using `lab`, the line range in F3, "about 6 s" for the
+new tests, the wording of the P8 bullet). No finding, severity or verdict changed.
+
+What the later reading adds:
+- F2: Gate 1 lists eight mutants (M1 to M8). Neither `legacy_exempt` nor `first_of_pool` is among
+  them, so the two survivors are additions to its list, not a disagreement with it.
+- F3: criterion AC1 itself asks for `git cat-file --filters HEAD:<path>`. The window in F3 follows
+  from the criterion as the owner approved it; whether to keep it is the owner's call.
+- F1: criterion AC2 speaks of "registration" and of refusing "with a message naming the file".
+  promote is the other caller of the same build_entry and is not named in either criterion.
+- The closure rows' command, `pytest api/tests/test_metric_compare.py -q -k checkout`, selects
+  three of the four new tests (3/171 collected). The fourth,
+  test_registration_outside_a_git_repository_is_refused_naming_the_run, has no "checkout" in its
+  name and is not run by that command; it does run in the whole file.

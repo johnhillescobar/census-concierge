@@ -1,0 +1,189 @@
+CC-167 Gate 1. 2026-12-04T12:08:09-06:00 HEAD at start eddaa10cc0b50829c688ba04c8a155e1ec17b3c9 (code under test 8853b33, new tests eddaa10)
+Mutation verdicts: 8 GOOD 0 BAD (M1-M8 below, each above its real failure counts).
+
+== Adversarial matrix (AC1, AC2) ==
+Probe outputs: scratchpad probe.py run before the tests were written (results inline below, re-run here).
+
+AC2 - registration refuses when working-copy bytes differ from what git checks out
+ P1 run at the repo root, CRLF working copy of an eol=lf file -> refused, named. Covered: REFUSE (existing).
+ P2 run in a subdirectory with a path-anchored rule (sub/deep/win.json eol=crlf): hash-object
+    --path is cwd-relative, cat-file --path is top-level-relative; a wrong prefix silently falls
+    back to *.json eol=lf. Untested before -> NEW test SUBDIR (M3 drops the prefix).
+ P3 -text file with CRLF (like cc159-post*.json) registers; binary likewise (probe: equal under
+    both autocrlf values). -text covered by NEW SUBDIR; binary probe only (same code path as -text).
+ P4 eol=crlf file with CRLF registers, LF working copy of it refused. Covered: REFUSE (CRLF accepted),
+    probe (LF refused).
+ P5 core.autocrlf true vs false: every rule in this repo sets eol or -text, so the result must not
+    depend on it. Baseline below runs the four tests under both values; probe agrees for every case.
+    Files with text=auto and NO eol attribute do depend on core.eol/autocrlf (Windows native CRLF vs
+    Linux LF); the repo's top rule `* text=auto eol=lf` removes that case. Not a code finding.
+ P6 uncommitted run (untracked file) registers or is refused on its bytes: hash-object -w needs no
+    index entry. Covered: REFUSE (all lab files are untracked).
+ P7 run outside any git repository -> PlanError naming the file, cmd_register returns 1, nothing
+    written. Untested before -> NEW test OUTSIDE (GIT_CEILING_DIRECTORIES pins "outside").
+ P8 git missing (OSError) / failing (CalledProcessError): same except clause as P7; M4 swallows it.
+ P9 path relative to ROOT vs absolute vs backslashed: probe on the four real registered runs gives
+    checkout==disk for all three spellings. Probe only (ROOT / path is pathlib, no string building).
+
+AC1 - every registered run's checkout bytes match its run_sha256
+ Q1 vacuous pass if references.json/bridges.json yield no runs: `assert len(pinned) >= 5`. M7.
+ Q2 a changed registered hash (L) fails make check. M5.
+ Q3 the bridge's rescored run is held too. M6.
+ Q4 the test must use checkout filters, not the raw blob (the LF blob is exactly the CC-118 bug's
+    mismatch for L). M8 (test mutated).
+ Q5 Linux CI fresh checkout: the test reads HEAD:<path> through cat-file --filters with the working
+    tree's .gitattributes; eol=crlf/-text rules apply identically on Linux (P5: result independent of
+    autocrlf). A run registered but not committed fails the test (HEAD:<path> missing), which is
+    the intended failure.
+
+== Probe (checkout_bytes against temp repos and the real registered runs) ==
+$ uv run python probe.py <repo>
+-- core.autocrlf=true
+  root lf.json LF: checkout==working True
+  root crlf.json CRLF: checkout==working False
+  sub/deep/win.json CRLF (eol=crlf path-anchored): checkout==working True
+  sub/deep/win.json-as-LF: checkout==working False
+  sub/deep/lf.json LF: checkout==working True
+  sub/deep/rawx.json CRLF (-text): checkout==working True
+  sub/deep/x.bin CRLF (binary): checkout==working True
+  auto/y.txt CRLF (text=auto, autocrlf decides): checkout==working True
+  auto/z.txt LF (text=auto, autocrlf decides): checkout==working False
+  outside any repo: PlanError names file True
+-- core.autocrlf=false
+  root lf.json LF: checkout==working True
+  root crlf.json CRLF: checkout==working False
+  sub/deep/win.json CRLF (eol=crlf path-anchored): checkout==working True
+  sub/deep/win.json-as-LF: checkout==working False
+  sub/deep/lf.json LF: checkout==working True
+  sub/deep/rawx.json CRLF (-text): checkout==working True
+  sub/deep/x.bin CRLF (binary): checkout==working True
+  auto/y.txt CRLF (text=auto, autocrlf decides): checkout==working True
+  auto/z.txt LF (text=auto, autocrlf decides): checkout==working False
+  outside any repo: PlanError names file True
+-- real repo, registered runs, relative and absolute path
+  evidence/metrics/runs/cc118-b1.json: rel True abs True backslash True
+  evidence/metrics/runs/cc118-b2.json: rel True abs True backslash True
+  evidence/metrics/runs/cc159-post.json: rel True abs True backslash True
+  evidence/slice-6/cc-114/anchor/latest-after-demo.json: rel True abs True backslash True
+
+== Baseline: the four checkout tests, under core.autocrlf true and false ==
+$ GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true uv run pytest -q -k <four>
+4 passed, 167 deselected in 5.89s
+$ GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false uv run pytest -q -k <four>
+4 passed, 167 deselected in 9.22s
+
+== Mutations (each reverted with git checkout before the next) ==
+
+### GOOD  M1 AC2 guard removed from build_entry
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_registration_refuses_a_run_whose_checkout_writes_other_bytes or test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory or test_registration_outside_a_git_repository_is_refused_naming_the_run'
+FAILED api/tests/test_metric_compare.py::test_registration_refuses_a_run_whose_checkout_writes_other_bytes
+FAILED api/tests/test_metric_compare.py::test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory
+FAILED api/tests/test_metric_compare.py::test_registration_outside_a_git_repository_is_refused_naming_the_run
+3 failed, 168 deselected in 1.18s
+
+### GOOD  M2 checkout_bytes asks git nothing (returns the working copy)
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_registration_refuses_a_run_whose_checkout_writes_other_bytes or test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory or test_registration_outside_a_git_repository_is_refused_naming_the_run'
+FAILED api/tests/test_metric_compare.py::test_registration_refuses_a_run_whose_checkout_writes_other_bytes
+FAILED api/tests/test_metric_compare.py::test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory
+FAILED api/tests/test_metric_compare.py::test_registration_outside_a_git_repository_is_refused_naming_the_run
+3 failed, 168 deselected in 1.10s
+
+### GOOD  M3 cat-file --path drops the subdirectory prefix (bare file name)
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory'
+FAILED api/tests/test_metric_compare.py::test_registration_reads_the_checkout_rule_for_a_run_in_a_subdirectory
+1 failed, 170 deselected in 1.02s
+
+### GOOD  M4 a git failure is swallowed (working copy assumed)
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_registration_outside_a_git_repository_is_refused_naming_the_run'
+FAILED api/tests/test_metric_compare.py::test_registration_outside_a_git_repository_is_refused_naming_the_run
+1 failed, 170 deselected in 0.72s
+
+### GOOD  M5 AC1: one registered hash in references.json changed (L, cc118-b1)
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_every_registered_run_hashes_to_its_pin_in_a_checkout'
+FAILED api/tests/test_metric_compare.py::test_every_registered_run_hashes_to_its_pin_in_a_checkout
+1 failed, 170 deselected in 0.88s
+
+### GOOD  M6 AC1: the bridge's rescored_sha256 changed
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_every_registered_run_hashes_to_its_pin_in_a_checkout'
+FAILED api/tests/test_metric_compare.py::test_every_registered_run_hashes_to_its_pin_in_a_checkout
+1 failed, 170 deselected in 1.10s
+
+### GOOD  M7 AC1 vacuous: entry_runs yields no runs
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_every_registered_run_hashes_to_its_pin_in_a_checkout'
+FAILED api/tests/test_metric_compare.py::test_every_registered_run_hashes_to_its_pin_in_a_checkout
+1 failed, 170 deselected in 0.35s
+
+### GOOD  M8 AC1 test reads the stored blob without checkout filters (test mutated)
+$ uv run pytest -q api/tests/test_metric_compare.py -k 'test_every_registered_run_hashes_to_its_pin_in_a_checkout'
+FAILED api/tests/test_metric_compare.py::test_every_registered_run_hashes_to_its_pin_in_a_checkout
+1 failed, 170 deselected in 1.27s
+
+(M8 replaces the checkout filters with the raw LF blob, the pre-CC-159 bug's bytes for L.)
+
+$ git status --short (after restores)
+?? evidence/cc-167/gate1.txt
+
+
+== make check recipe lines (make not used), HEAD eddaa10cc0b50829c688ba04c8a155e1ec17b3c9 ==
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+320 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration" -p no:warnings
+........................................................................ [ 91%]
+.......sssssssssss..s.ss................................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+......................                                                   [100%]
+2647 passed, 34 skipped, 1 deselected, 5 xfailed in 378.32s (0:06:18)
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+$ npm --prefix web ci
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+$ npm --prefix web test
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 12:16:19
+[2m   Duration [22m 18.00s[2m (transform 4.29s, setup 13.51s, collect 8.73s, tests 16.85s, environment 49.98s, prepare 3.55s)[22m
+
+exit 0
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpqgq6sql1\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpqgq6sql1\schema.d.ts [95.2ms]
+packages/client is up to date.
+exit 0
+$ uv run python scripts/check_budgets.py
+  ok    selector_at_1             0.75 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+== Summary: 8 GOOD 0 BAD; make check recipe lines all exit 0; HEAD at end eddaa10cc0b50829c688ba04c8a155e1ec17b3c9 ==
