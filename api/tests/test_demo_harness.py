@@ -712,3 +712,23 @@ def test_a_checkout_that_turned_dirty_part_way_carries_no_stamp(
     assert run_demo.unmoved(started) == {}
     monkeypatch.setattr(run_demo, "provenance", lambda: {"head": "a" * 40, "dirty": False})
     assert run_demo.unmoved(started) == started
+
+
+def test_the_harness_client_starts_the_app_on_a_loop_psycopg_async_accepts() -> None:
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+
+    seen: list[asyncio.AbstractEventLoop] = []
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # noqa: ANN202 - FastAPI's lifespan shape
+        seen.append(asyncio.get_running_loop())
+        yield
+
+    with run_demo.app_client(FastAPI(lifespan=lifespan)):
+        pass
+    # psycopg's async pool refuses ProactorEventLoop, Windows' default; the app's lifespan opens it.
+    assert len(seen) == 1
+    assert isinstance(seen[0], asyncio.SelectorEventLoop)

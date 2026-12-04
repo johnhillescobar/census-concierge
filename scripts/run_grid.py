@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "api"))
 
 import e2e_setup  # noqa: E402
 from label_grid_ambiguity import county_geoids  # noqa: E402
+from run_demo import app_client  # noqa: E402
 from src.geo_list import STATES  # noqa: E402
 
 
@@ -107,14 +108,13 @@ def main() -> int:
     if args.limit:
         cells = cells[: args.limit]
 
-    from fastapi.testclient import TestClient
     from src.main import app
 
     def trial(job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         round_id, cell = job
         status, crashed, error = 0, "", ""
         try:
-            with TestClient(app) as client:
+            with app_client(app) as client:
                 response = client.post("/ask", json={"question": cell["question"]})
             status = response.status_code
             body = response.json() if status == 200 else {}

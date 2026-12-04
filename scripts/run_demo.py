@@ -50,6 +50,14 @@ _LEAK = re.compile(r"(?i)[?&]key=(?!REDACTED)[^&\s]+")
 CENSUS_TOOLS = frozenset({"fetch_data", "resolve_geography"})
 
 
+def app_client(app: Any) -> Any:
+    """A TestClient on the loop uvicorn is given (src.loop): psycopg async cannot use Proactor."""
+    from fastapi.testclient import TestClient
+    from src.loop import selector_factory
+
+    return TestClient(app, backend_options={"loop_factory": selector_factory})
+
+
 def short_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
@@ -594,7 +602,6 @@ def main() -> int:
         print("No in-scope questions.")
         return 1
 
-    from fastapi.testclient import TestClient
     from src.main import app
     from src.prompts import ROLE
     from src.retrieval.index import index_hash
@@ -613,7 +620,7 @@ def main() -> int:
     started = provenance()  # taken before the first question: the code that is being measured
     trials: list[Trial] = []
     # Entered as a context manager: a bare TestClient leaves one event loop alive per request.
-    with TestClient(app) as client:
+    with app_client(app) as client:
         served = inspect_served_build(client)
         print(
             f"served_build  GET / {served['status_code']}  "
