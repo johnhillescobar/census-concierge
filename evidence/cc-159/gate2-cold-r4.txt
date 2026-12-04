@@ -1,0 +1,73 @@
+﻿CC-159 Gate 2, cold code review, round 4
+Repo C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-review-r4
+Branch detached HEAD (fix/cc-159-review-findings also points at this commit)
+Review base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+Review head and checked-out HEAD 215fc3c66c059ece8171d7854fe85bb1a6c97bd3
+Initial git status --short was empty.
+Verdict: changes required. Three reproduced findings.
+
+P1. A historical total can silently become the latest year's total.
+api/src/tools.py:122, api/src/finish.py:418
+BuildUrlInput defines omitted variables as 001E. record_request remembers a
+failed fixed-vintage build only when args["variables"] is truthy. The finish
+pass retries the same table with no vintage, reads the latest total, and even
+rewrites requested_years to that latest year. This is an uncovered case of
+the historical-selection recovery fix.
+Reproduction through run_ask, using the offline test_ask_loop._limit_tools
+fake geography and transport, returning table facts only for ACS5 2024:
+  scripted build_url(table_id="B01001", vintage=2018), then model "Done"
+  requested_years=[2024] attempted_years=[2024] omitted_years=[] rows=1
+  URL path=/data/2024/acs/acs5; generated row text explicitly says acs5 2024.
+  Control: identical call with variables=["001E"]
+  answer="B01001 is not in acs5 2018" requested_years=[2018]
+  attempted_years=[] urls=[] rows=0.
+Expected identical preservation of the requested vintage for these equivalent
+ways of selecting the total. No Census transport call should run for 2024.
+
+P1. An omitted vintage can supply the universe displayed for a returned row.
+api/src/tools.py:352, api/src/tools.py:423, api/src/fetch.py:85
+BuildUrlTool takes the newest candidate's universe. Fetch planning can omit
+that year for ACS5 overlap and execute an older year. absorb_fetch updates
+the successful vintages and dataset but leaves the template universe in place.
+Reproduction through run_ask and _limit_tools, with 001E in each ACS5 year,
+2018 and 2024 universe Households, 2019 universe Families, no ACS1 years.
+Model builds B01001, variables=["001E"], years=[2018,2019], then stops.
+  requested [2018, 2019] attempted [2018] omitted [2019] universe Families
+  rows [('2018', '1')]
+  rendered: B01001_001E: 1 (margin of error 1), Harris County, Texas
+  (0500000US48201), acs5 2018.
+  Universe: Families
+The sole returned row's source metadata says Households. Use the universe
+from the execution vintage/dataset represented by the row, including when
+the chosen template year drops out of the plan.
+
+P2. A completely unavailable build reports no omitted years or reasons.
+api/src/fetch.py:154, api/src/contract.py:380
+series_from_record sets only requested_years for failed_selection. The
+response contract defines omitted_years as requested years not attempted.
+Reproduction through run_ask and _limit_tools. Table only exists in 2024
+with 001E. Model builds B01001, variables=["002E"], years=[2018,2019],
+then stops. The build and retry both correctly refuse.
+  answer="B01001 is not in acs5 2018; B01001 is not in acs5 2019"
+  requested_years=[2018,2019] attempted_years=[] omitted_years=[]
+  omission_reasons=[] urls=[] rows=0
+Both requested years went unattempted. Structured consumers get no
+per-year omission information. Populate the two omitted years and their
+corresponding reasons where the build determines availability.
+
+Offline regression checks, using reviewed checkout's api on PYTHONPATH:
+  python -B -m pytest -q api/tests/test_ask_loop.py api/tests/test_fetch_years.py -p no:cacheprovider
+  196 passed, 1 warning in 4.28s
+  python -B -m pytest -q api/tests/test_ask_tools.py -p no:cacheprovider --tb=short -m "not integration"
+  141 passed, 1 deselected, 1 warning in 2.26s
+The first exploratory pytest command omitted PYTHONPATH and resolved the
+shared environment's editable package. Both final runs above explicitly
+bound the checkout. The tool suite initially had three Windows temporary
+directory permission errors; the authorized rerun completed. The deselection
+is the live integration test. All reproductions used fake transport.
+
+Adversarial matrix: checked family/member handling through the offline
+tool suite. The search wiring is equivalent. No ranking tie, embedding
+rebuild, retriever tuning, or ranking metric changed in the reviewed diff.
+Reviewed probe/data transport sharing and failed geography rollback against
+the focused tests. No additional reproduced findings in those paths.

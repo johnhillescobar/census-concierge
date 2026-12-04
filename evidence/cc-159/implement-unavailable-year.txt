@@ -1,0 +1,55 @@
+CC-159 corrective implementation, 2026-12-03
+
+Branch fix/cc-159-review-findings. Clean phase input d8a49ad364a4f88b5aefaa536d207d3a35d1a9a7
+contains Gate 1 findings for product c2a339edff78a2e4f2056b090ba371b3f842dfeb.
+Corrective PR base a87c42454f5b1d600002ef58199c04ecb7bc4cde.
+Implementation brief, Jira issue and pre-merge closure check read on the phase input.
+Jira lists AC1-AC12 and the historical-estimate finding. The closure form passed.
+The prior Gate 1 record contains the AC matrix and the failing independent G1-1 probe.
+
+When a selection fails in every template candidate, build_url now reports the Census
+metadata failure for each requested vintage. A latest-release lookup still supplies a
+template when it succeeds. When it also fails, its error cannot replace the requested
+year's error. The failed artifact records the request years, including an explicit
+vintage. Without a built URL or executed fetch, the response and editable plan return
+those years and leave the attempted years empty.
+
+BAD on phase input with expanded regression cases, before the product edit
+  python -m pytest -p no:cacheprovider -q --tb=short api/tests/test_ask_loop.py -k historical_selection_survives
+  8 failed, 5 passed, 143 deselected.
+  The build and frame cases for 2018 and for [2017, 2018], plus the plan case for
+  2018, lost the requested vintage from the answer. The explicit 2018 vintage
+  case and both latest-release failures returned [] for requested years.
+  An independent reproduction with the previous product and its exact assertions
+  is preserved in gate1-findings.txt at G1-1.
+
+GOOD on the source blobs below
+  Same focused pytest command: 13 passed, 143 deselected.
+  Tested years from build arguments, the parallel frame, an override plan, and an
+  explicit vintage. The multi-year failure covers a missing table in 2017 alongside
+  a missing estimate in 2018. Every unavailable case checks the requested years in
+  both output locations, empty attempted years, zero data calls, no rows and no URLs.
+
+  Original independent probe, replayed directly from its preserved source:
+  (Get-Content -LiteralPath evidence/cc-159/gate1-findings.txt)[655..682] | & ../../.venv/Scripts/python.exe -B -
+  2018 request: variables not in acs5 2018: ['B01001_002E'] plan requested [2018] requested [2018] attempted [] data requests 0
+  exit 0
+
+  With this worktree's api first on PYTHONPATH, shared Python 3.12:
+  python -B -m pytest -p no:cacheprovider -q --tb=short -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_fetch_years.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_vintages.py
+  422 passed, 1 deselected, 1 pytest-asyncio deprecation warning. An initial sandboxed
+  invocation got permission errors from three pytest temporary-directory fixtures.
+  The same invocation with access to that directory passed.
+  ruff check --no-cache .: All checks passed!
+  ruff format --check .: 318 files already formatted
+  python -m mypy api/src: Success: no issues found in 30 source files
+  python scripts/check_invariants.py --base a87c42454f5b1d600002ef58199c04ecb7bc4cde:
+  All invariants held, 50 regex call sites, delta +0.
+  python scripts/check_budgets.py: All budgets met (2 existing owner exceptions).
+  API source 5247/5249 LOC, largest file 411/411, 30/40 API files.
+
+Git blob IDs for the staged implementation and tests:
+  b296ad6efd7cd601c41c25188409c31becdcc81c  api/src/fetch.py
+  bb6ec8b6e8772e442f5e21287dd555103651539e  api/src/tools.py
+  01a7007fa1fe68943fb159745a5d2af3e00b8781  api/src/vintages.py
+  25f03ec126a1ecccb83aed2d00eb35e231e92077  api/tests/test_ask_loop.py

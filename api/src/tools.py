@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from src.census_url import CENSUS_API, CensusURL
 from src.contract import GeoSpec
+from src.retrieval.availability import REASON_VARIABLE
 from src.retrieval.rerank import POOL_DEPTH
+from src.vintages import REASON_NO_URL, drop_unpublished
 
 # --- markers. Direct BaseModel subclasses named these are excluded from the
 # domain-model budget; every tool I/O class subclasses one of them instead. ---
@@ -98,7 +100,7 @@ class BuildUrlInput(ToolInput):
         description="All ACS vintage end years the user requests for a series.",
     )
     dataset: Literal["acs5", "acs1"] = Field(default="acs5", description="acs5 or acs1.")
-    vintage: int | None = Field(default=None, description="End year. Empty means latest ACS5.")
+    vintage: int | None = Field(default=None, description="Template end year, if explicitly fixed.")
     for_spec: str | None = Field(default=None, description="Census for=, e.g. county:201")
     in_spec: str | None = Field(default=None, description="Census in=, e.g. state:48")
 
@@ -115,6 +117,30 @@ class BuildUrlResult(ToolResult):
     years: list[int] = Field(default_factory=list)
     estimates: int = 0
     get_count: int = 0  # NAME, GEO_ID and every E/M sent; over GET_LIMIT it is a Refusal
+    _retry_args: dict[str, Any] = PrivateAttr(default_factory=dict)
+    _unavailable: set[int] = PrivateAttr(default_factory=set)
+
+    def record_request(self, record: Any, args: dict[str, Any]) -> str:
+        self.years = self.years or args.get("years") or []
+        selected = self.years or args.get("variables") or self._unavailable
+        failed = not self.ok and not self.get_count and selected
+        record.failed_selection = self if failed else None
+        if failed:
+            self._retry_args = {
+                k: v
+                for k, v in args.items()
+                if k in {"table_id", "variables", "dataset", "vintage", "years"}
+            }
+        if not self.years and "years" not in args and record.frame_years is None:
+            return "; specify end years on your next call (years=[] for latest)"
+        return ""
+
+    def omission_reasons(self, published: Callable[[str], set[int]] | None) -> list[str]:
+        known = {self.dataset: published(self.dataset)} if published else None
+        _, absent, reasons = drop_unpublished(self.dataset, self.years, known)
+        codes = dict.fromkeys(self._unavailable, REASON_VARIABLE)
+        codes.update(zip(absent, reasons, strict=True))
+        return [codes.get(year, REASON_NO_URL) for year in self.years]
 
 
 UNPUBLISHED_SLACK = 20  # extra candidates fetched so tables the vintage lacks can be dropped
@@ -246,27 +272,6 @@ def pair_margins(variable_ids: list[str]) -> list[str]:
     return list(dict.fromkeys(paired))
 
 
-def _build_fail(
-    table_id: str,
-    dataset: str,
-    year: int,
-    detail: str,
-    variables: list[str] | None = None,
-    universe: str = "",
-) -> tuple[str, BuildUrlResult]:
-    fail = BuildUrlResult(
-        ok=False,
-        url="",
-        table_id=table_id,
-        variables=list(variables or []),
-        dataset=dataset,
-        vintage=year,
-        detail=detail,
-        universe=universe,
-    )
-    return fail.detail, fail
-
-
 class SearchTablesTool(BaseTool):
     name: str = "search_tables"
     description: str = "Find candidate ACS tables for a question."
@@ -354,8 +359,26 @@ class BuildUrlTool(BaseTool):
         for_spec: str | None = None,
         in_spec: str | None = None,
     ) -> tuple[str, BuildUrlResult]:
-        variables = list(variables or [])
-        year = vintage if vintage is not None else self.latest_vintage(dataset)
+        requested = list(dict.fromkeys(years or ([vintage] if vintage is not None else [])))
+        candidates = [vintage] if vintage is not None else sorted(requested, reverse=True)
+        if vintage is None and (latest := self.latest_vintage(dataset)) not in candidates:
+            candidates.append(latest)  # Keep an as-built template for a wholly omitted range.
+
+        def fail(
+            year: int, detail: str, selected: list[str] | None, universe: str = ""
+        ) -> tuple[str, BuildUrlResult]:
+            return detail, BuildUrlResult(
+                ok=False,
+                url="",
+                table_id=table_id,
+                variables=selected or [],
+                dataset=dataset,
+                vintage=year,
+                detail=detail,
+                universe=universe,
+                years=requested,
+            )
+
         allowed = self.allowed_tables()
         if not allowed or table_id not in allowed:
             detail = (
@@ -363,48 +386,32 @@ class BuildUrlTool(BaseTool):
                 if not allowed
                 else f"{table_id} is not in the search pool or its family members"
             )
-            return _build_fail(table_id, dataset, year, detail)
-        facts = self.table_facts(dataset, year, table_id)
-        if facts is None:
-            return _build_fail(table_id, dataset, year, f"{table_id} is not in {dataset} {year}")
-        suffixes: list[str] = list(facts.get("variables") or [])
-        if not variables:
-            variables = [f"{table_id}_001E"]
-        normalized: list[str] = []
-        missing: list[str] = []
-        for variable_id in variables:
-            full = (
-                variable_id
-                if variable_id.startswith(f"{table_id}_")
-                else f"{table_id}_{variable_id}"
-            )
-            suffix = full.removeprefix(f"{table_id}_")
-            if suffix.endswith("M"):
-                estimate = f"{suffix[:-1]}E"
-                if estimate not in suffixes:
-                    missing.append(full)
-                else:
-                    estimate_id = f"{table_id}_{estimate}"
-                    if estimate_id not in normalized:
-                        normalized.append(estimate_id)
-            elif suffix not in suffixes:
-                missing.append(full)
-            if full not in normalized:
-                normalized.append(full)
-        variables = normalized
-        if missing:
-            return _build_fail(
-                table_id, dataset, year, f"variables not in {dataset} {year}: {missing}", variables
-            )
-        paired = pair_margins(variables)
+            return fail(candidates[0], detail, variables)
+        suffixes = [v.removeprefix(f"{table_id}_") for v in variables or ["001E"]]
+        estimates = {v: v[:-1] + "E" if v.endswith("M") else v for v in suffixes}
+        failures = {}
+        for year in candidates:
+            facts = self.table_facts(dataset, year, table_id)
+            if facts is None:
+                failures[year] = f"{table_id} is not in {dataset} {year}"
+                continue
+            published = set(facts.get("variables") or [])
+            missing = [f"{table_id}_{v}" for v, e in estimates.items() if e not in published]
+            if not missing:
+                break
+            failures[year] = f"variables not in {dataset} {year}: {missing}"
+        else:
+            reported = candidates if vintage is not None or not requested else requested
+            detail, result = fail(reported[0], "; ".join(failures[y] for y in reported), variables)
+            result._unavailable = set(failures)
+            return detail, result
+        paired = pair_margins([f"{table_id}_{e}" for e in estimates.values()])
         geography = self.last_geography()
         for_clause = (for_spec or "").strip() or (geography.for_spec if geography else "")
         in_clause = (in_spec or "").strip() or (geography.in_spec if geography else "")
         allowed_geo = self.allowed_geographies()
         if not for_clause or (for_clause, in_clause, dataset) not in allowed_geo:
-            return _build_fail(
-                table_id,
-                dataset,
+            return fail(
                 year,
                 "resolve_geography before build_url, or pass a for_spec from its matches",
                 paired,
@@ -415,9 +422,9 @@ class BuildUrlTool(BaseTool):
         if in_clause:
             query += f"&in={in_clause}"
         url = CensusURL(f"{CENSUS_API}/{year}/acs/{dataset}?{query}")
-        estimates = sum(1 for column in paired if column.endswith("E"))
+        count = sum(1 for column in paired if column.endswith("E"))
         over = len(get_cols) > GET_LIMIT  # failed, but the URL is kept to show; never fetched
-        detail = Refusal(estimates, len(get_cols)).detail if over else ""
+        detail = Refusal(count, len(get_cols)).detail if over else ""
         result = BuildUrlResult(
             ok=not detail,
             url=str(url),
@@ -427,8 +434,8 @@ class BuildUrlTool(BaseTool):
             vintage=year,
             detail=detail,
             universe=str(facts.get("universe") or ""),
-            estimates=estimates,
+            estimates=count,
             get_count=len(get_cols),
-            years=list(dict.fromkeys(years or ([vintage] if vintage else []))),
+            years=requested,
         )
         return detail or str(url), result

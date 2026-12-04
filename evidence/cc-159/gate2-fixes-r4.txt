@@ -1,0 +1,50 @@
+CC-159 corrective implementation, 2026-12-03
+
+Branch fix/cc-159-review-findings. Clean phase input ad32edfe1a93b06a247ab2e6780f6fc5cd9edcec.
+PR #172 base a87c42454f5b1d600002ef58199c04ecb7bc4cde. Both reviews of product
+215fc3c66c059ece8171d7854fe85bb1a6c97bd3 are in gate2-cold-r4.txt and gate2-r4.txt.
+The implementation brief and live issue identify twelve approved criteria, AC1 through AC12.
+The pre-merge closure check passed for the previous product. The December 3 amendment
+authorizes eight review records, now used. This phase corrects the three review findings.
+
+1. An unavailable fixed vintage keeps its implicit, empty, or explicit 001E total selection
+   through recovery. The 2018 regression observes zero data calls, rows, or attempted
+   years and retains [2018] in both the output and editable plan.
+2. The response reads the universe for every returned row vintage in the executed dataset.
+   The regressions cover ACS5 overlap, an attempted release that failed, and an ACS1
+   series built from ACS5 metadata. A compatible pair of published household labels
+   is associated with the correct years in both the response field and rendered answer.
+   This holds when 21 estimates per year put the second year beyond the 20-figure cap.
+3. An unavailable build lists each requested, unattempted year in order with its reason.
+   The build records the releases it checked. Known unpublished releases use the same
+   dataset-specific codes as the fetch planner. A year left unchecked by a fixed-template
+   failure reports no_url. The build, model frame, editable plan and explicit vintage
+   fixtures all preserve their original years.
+
+BAD, final tests against the pre-fix implementation
+  Working directory .worktrees/cc-159-fix-findings, shared Python 3.12.
+  Set PYTHONPATH to ../cc-159-review-r4/api and preload src.ask before pytest.main.
+  src.ask.__file__ resolved to that clean detached review source at 215fc3c.
+  pytest -q -p no:cacheprovider api/tests/test_ask_loop.py -k "historical_selection_survives or universe_describes_only_returned or unavailable_fixed_vintage or failed_fixed_template" --tb=no
+  16 failed, 5 passed, 143 deselected. All eight newly introduced cases failed.
+  Eight existing historical cases also failed their new omission assertions.
+
+GOOD, same selectors against this worktree's api first on PYTHONPATH
+  21 passed, 143 deselected, 1 warning in 1.66s.
+  pytest -q -p no:cacheprovider -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_fetch_years.py api/tests/test_figures.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_vintages.py api/tests/test_guards.py
+  683 passed, 1 deselected, 1 warning in 7.20s. Approved temp-directory access
+  allowed three Windows temporary fixture setups. The deselection is live integration.
+  ruff check . passed. ruff format --check . reported 318 formatted files.
+  mypy api/src passed for all 30 files. git diff --check passed.
+  check_budgets.py passed at 5249/5249 API LOC, 411/411 largest file and 1825/1825 doc
+  lines with the two existing owner exceptions. check_invariants.py --base a87c424
+  passed with 50 API regex call sites, delta zero.
+
+Tested git blobs
+  f7e489c5012f346f83e1750f226bc4b1941bfa89 api/src/ask.py
+  d39e40a737a7f0244c5fd2b64b8f8c70bfd31d0b api/src/fetch.py
+  337efe4fba7fad95b5ab1b03711a1aace071f9da api/src/figures.py
+  522e3602dd80a57bf8bf5bcd431db4bbee9c807c api/src/tools.py
+  7d75edae9e98d2398565108806a1039ec3544b2c api/src/vintages.py
+  5f6ec93987f0bdb7fda9f89d8fe2ea708e0145e5 api/tests/test_ask_loop.py
+  fbb00c53855377eec96ddd20f5d64fa636a569d2 docs/ask-path.md

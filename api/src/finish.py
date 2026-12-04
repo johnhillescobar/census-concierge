@@ -118,6 +118,8 @@ def shown_answer(answer: str, record: Any) -> str:
     fresh = len(refusals) - int(getattr(record, "refusal_mark", 0) or 0)
     if failed and tool == "build_url" and fresh >= 2:
         return str(refusals[-1].detail)
+    if not record.url and (selection := record.failed_selection):
+        return str(selection.detail)
     fetched = getattr(record, "fetch", None)
     if failed and record.rows and getattr(fetched, "ok", False):
         return degraded_answer(record)
@@ -134,6 +136,9 @@ _SNAPSHOT = ("geographies", "geo_status", "geography", "geo_queries", "url", "ro
     "universe",
     "vintages",
     "retained_urls",
+    "previous_fetch",
+    "pending_refusal",
+    "replaced",
 )
 
 
@@ -410,6 +415,8 @@ async def finish_tools(
             and (getattr(record, "built_table", "") or not getattr(record, "refusals", []))
         ):
             args = {"table_id": table}
+            if selection := record.failed_selection:
+                args = selection._retry_args.copy()
             if wants_acs1(question):
                 args["dataset"] = "acs1"
             await dispatch(build, {"id": "build_url", "args": args}, record)

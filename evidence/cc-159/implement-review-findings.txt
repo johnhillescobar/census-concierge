@@ -1,0 +1,46 @@
+CC-159 corrective implementation
+
+Branch fix/cc-159-review-findings
+Parent a87c42454f5b1d600002ef58199c04ecb7bc4cde
+Inputs evidence/cc-159/gate2-cold-r3.txt and evidence/cc-159/gate2-r3.txt
+The regression results below cover the product and tests in this commit.
+
+The implement brief and Jira issue retained the original twelve approved
+criteria. The incoming closure manifest passed its pre-merge structural check.
+The prior merged-head reviews reproduced three failures despite the earlier
+criterion passes. This record covers their correction.
+
+1. A synthetic table publishes its second estimate only in 2019. run_ask
+   selects that estimate and its margin from a single year or a mixed series.
+   The plan, requested years, omitted years, outgoing Census URL and returned
+   row are checked. Tests exercise build years, the parallel model report and
+   a plan override. An unavailable selection produces its diagnostic without
+   a data request for a substitute measure.
+2. Five comparison probes enter a synchronized fake transport. One reports
+   404 while peers are held until a data request arrives. Fetching all five
+   ACS5 legs succeeds with a measured peak of five logical calls.
+3. A real resolver with an empty listing rejects a proposed parent repair.
+   The original rows remain, no replacement warning appears, and the next
+   fetch completes a previously refused 30-estimate selection.
+
+Regression replay, from this worktree with the shared Python 3.12 environment:
+  python -m pytest -p no:cacheprovider -q --tb=short api/tests/test_ask_loop.py api/tests/test_fetch_years.py -k "historical_selection_survives or rejected_parent_repair_preserves or share_the_comparison_concurrency"
+
+GOOD  PYTHONPATH=<corrective worktree>/api
+  9 passed, 181 deselected.
+BAD   PYTHONPATH=<cc-159-verify-merged worktree>/api
+  9 failed, 181 deselected. Verified src.ask.__file__ in that worktree.
+  git diff --quiet 8280bc4 a87c424 -- api/src exited 0.
+  The old product fetched the total or dropped the requested historical year,
+  exceeded five simultaneous logical requests (peak six), and reported a
+  replacement after the failed repair.
+
+Affected-module run, using this worktree on PYTHONPATH:
+  python -m pytest -p no:cacheprovider -q --tb=short api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_fetch_years.py api/tests/test_plan_override.py -m "not integration"
+  378 passed, 1 deselected.
+
+ruff check and format --check on api/src and api/tests passed.
+mypy api/src passed (30 source files).
+check_budgets.py passed (5,248 API source lines, largest file 411).
+No budget or waiver change. The independent gates and live measurements are
+separate phases.

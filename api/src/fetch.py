@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import batched
+from threading import BoundedSemaphore
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -68,6 +69,7 @@ class FetchDataResult(ToolResult):
     _defaulted: bool = PrivateAttr(default=False)
     _selection: set[str] = PrivateAttr(default_factory=set)
     _append: bool = PrivateAttr(default=False)
+    _universes: dict[str, str] = PrivateAttr(default_factory=dict)
     labels: dict[str, dict[str, str]] = Field(default_factory=dict)
 
 
@@ -87,6 +89,11 @@ def absorb_fetch(record: Any, artifact: FetchDataResult) -> None:
         record.url = record.url.with_dataset(artifact.dataset)
     if artifact.attempted_years:
         record.vintages = [(dataset, year) for year in artifact.attempted_years]
+    if record.table_facts and artifact.rows:
+        for year in dict.fromkeys(str(row["year"]) for row in artifact.rows):
+            facts = record.table_facts(dataset, int(year), record.table_id) or {}
+            artifact._universes[year] = facts.get("universe") or "unpublished"
+        record.universe = "; ".join(figures.by_vintage(artifact._universes.items()))
 
 
 def unique_years(years: list[int]) -> list[int]:
@@ -121,7 +128,7 @@ def clear_series(record: Any, built: Any = None) -> None:
         record.fetch = None
         return
     if record.previous_fetch:
-        record.replaced.update(record.previous_fetch._selection)
+        record.replaced = record.replaced | record.previous_fetch._selection
         record.previous_fetch = record.pending_refusal = None
     _kept_urls(record)
     record.url, record.rows, record.fetch, record.table_id = None, [], None, ""
@@ -150,6 +157,12 @@ def series_from_record(record: Any) -> dict[str, Any]:
     if isinstance(artifact, FetchDataResult):
         urls = list(artifact.urls) or urls
         years = {key: list(getattr(artifact, key)) for key in _SERIES}
+    elif not built and (failed := record.failed_selection):
+        years.update(
+            requested_years=failed.years,
+            omitted_years=failed.years,
+            omission_reasons=failed.omission_reasons(record.published_vintages),
+        )
     if record.retained_legs:
         urls = [leg.url for leg in record.retained_legs]
         if built and not years["legs"] and str(built) not in urls:
@@ -182,38 +195,34 @@ def _rows_from_payload(payload: Any) -> list[dict[str, str | None]] | None:
 
 
 def _pack(
-    *,
-    ok: bool,
     legs: list[RequestLeg],
     rows: list[dict[str, str | None]],
     requested: list[int],
-    omitted: list[int],
-    reasons: list[str],
-    detail: str,
-    dataset: str = "",
+    plan: VintagePlan,
+    *,
+    detail: str = "",
     acs1_ineligible: bool = False,
 ) -> FetchDataResult:
     urls = [leg.url for leg in legs]
-    attempted = unique_years([leg.year for leg in legs])
     succeeded = unique_years([leg.year for leg in legs if leg.ok])
     failed = unique_years([leg.year for leg in legs if not leg.ok])
     chosen = next((leg for leg in legs if not leg.ok), next(iter(legs), None))
     return FetchDataResult(
-        ok=ok,
+        ok=bool(succeeded),
         url=urls[0] if urls else "",
         urls=urls,
         rows=rows,
         status_code=chosen.status_code if chosen else 0,
-        detail=detail,
+        detail=chosen.detail if chosen else detail,
         legs=legs,
         requested_years=requested,
-        attempted_years=attempted,
+        attempted_years=unique_years([leg.year for leg in legs]),
         succeeded_years=succeeded,
         failed_years=failed,
-        omitted_years=omitted,
-        omission_reasons=reasons,
-        dataset=dataset,
-        acs1_ineligible=acs1_ineligible,
+        omitted_years=plan.omitted,
+        omission_reasons=plan.reasons,
+        dataset=plan.dataset,
+        acs1_ineligible=plan.acs1_ineligible or acs1_ineligible,
     )
 
 
@@ -305,16 +314,14 @@ class FetchDataTool(BaseTool):
     prior_fetch: Callable[[], FetchDataResult | None] | None = None
     allow_overlapping_acs5: bool = False
     recovery: bool = False
+    _slots: BoundedSemaphore = PrivateAttr(default_factory=lambda: BoundedSemaphore(MAX_IN_FLIGHT))
 
     def _run(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError("fetch_data is async-only")
 
-    def _get(self, live: str) -> tuple[int, Any]:
-        return self.http_get(live) if self.http_get is not None else _census_get(live)
-
-    @staticmethod
-    def census(url: CensusURL, key: str) -> tuple[int, Any]:
-        return _census_get(url.with_key(key))
+    def census(self, url: CensusURL) -> tuple[int, Any]:
+        with self._slots:
+            return (self.http_get or _census_get)(url.with_key(self.census_key()))
 
     def _fetch_one(
         self, template: CensusURL, year: int, for_spec: str = ""
@@ -322,7 +329,7 @@ class FetchDataTool(BaseTool):
         census_url = template.with_year(year)
         parsed: list[dict[str, str | None]] | None = None
         try:
-            status, payload = self._get(census_url.with_key(self.census_key()))
+            status, payload = self.census(census_url)
             parsed = _rows_from_payload(payload) if status == 200 else None
             detail = (
                 ""
@@ -357,15 +364,8 @@ class FetchDataTool(BaseTool):
         if not requested and built and built.year:
             requested = [built.year]
         if built is None or not requested:
-            result = _pack(
-                ok=False,
-                legs=[],
-                rows=[],
-                requested=requested,
-                omitted=requested,
-                reasons=[REASON_NO_URL] * len(requested),
-                detail="call build_url before fetch_data",
-            )
+            plan = VintagePlan("", [], requested, [REASON_NO_URL] * len(requested))
+            result = _pack([], [], requested, plan, detail="call build_url before fetch_data")
             return result.detail, result
         published = {d: self.published(d) for d in ("acs5", "acs1")} if self.published else None
         series = is_series(requested, published) and not self.allow_overlapping_acs5
@@ -374,11 +374,7 @@ class FetchDataTool(BaseTool):
         specs = self.last_geographies() if self.last_geographies else []
         eligible = None
         if series and built.dataset != "acs1":
-
-            def probe(url: CensusURL) -> tuple[int, Any]:
-                return self._get(url.with_key(self.census_key()))
-
-            eligible = await asyncio.to_thread(acs1_eligible, built, published, probe, specs)
+            eligible = await asyncio.to_thread(acs1_eligible, built, published, self.census, specs)
 
         def planned(dataset: str, eligible: bool | None) -> VintagePlan:
             return fetch_plan(
@@ -443,18 +439,8 @@ class FetchDataTool(BaseTool):
             updated = [{**held.pop(row.get("GEO_ID"), {}), **row} for row in part]
             chunks[key] = updated + list(held.values())
         rows = [row for part in chunks.values() for row in part]
-        ok = any(leg.ok for leg in legs)
-        detail = next((leg.detail for leg in legs if not leg.ok), "")
         result = _pack(
-            ok=ok,
-            legs=legs,
-            rows=rows,
-            requested=requested,
-            omitted=plan.omitted,
-            reasons=plan.reasons,
-            detail=detail,
-            dataset=plan.dataset,
-            acs1_ineligible=plan.acs1_ineligible or (self.recovery and unavailable_acs1),
+            legs, rows, requested, plan, acs1_ineligible=self.recovery and unavailable_acs1
         )
         result._chunks, result._append, result._selection = chunks, bool(append), selected
         result._defaulted = defaulted

@@ -1,0 +1,535 @@
+CC-159 independent Gate 1 following round-four corrections, December 3, 2026
+Detached worktree cc-159-gate1-after-r4. PR #172 base a87c42454f5b1d600002ef58199c04ecb7bc4cde. Previous review records are retained at ad32edfe1a93b06a247ab2e6780f6fc5cd9edcec.
+
+$ git rev-parse HEAD
+dcd411e526da0d7e8cabb01119ddee3d6f4bda87
+exit 0
+
+$ git status --short --branch --untracked-files=no
+## HEAD (no branch)
+exit 0
+
+Initial git status, before temporary verification tooling: clean, detached. The live Jira description is In Progress with approved AC1-AC12. Incoming closure check blocked all 12 as stale since dadddef. Two December 3 amendments authorize eight Gate 2 records, all accounted for. This run is Gate 1 only.
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -c "from pathlib import Path; from src import ask; print(ask.__file__); assert Path(ask.__file__).resolve() == Path('api/src/ask.py').resolve()"
+C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-gate1-after-r4\api\src\ask.py
+exit 0
+
+GOOD preserved probe: evidence/cc-159/gate1-findings.txt, lines 656-683 verbatim on stdin
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -
+2018 request: variables not in acs5 2018: ['B01001_002E'] plan requested [2018] requested [2018] attempted [] data requests 0
+exit 0
+
+GOOD preserved probe: evidence/cc-159/gate2-cold-r3.txt, lines 21-85 verbatim on stdin
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -
+comparison concurrency: cap= 5 peak= 5 legs= 5
+full historical response: ['B01001_002E'] [2019]
+failed real resolver repair: False rows identical: True before: [] after: []
+exit 0
+
+GOOD round-four reproductions. Original scripted inputs and fixture conditions transcribed from gate2-cold-r4.txt below.
+import asyncio, sys
+from unittest.mock import AsyncMock, patch
+sys.path[:0] = ["api", "api/tests"]
+import test_ask_loop as t
+from src import fetch
+from src.ask import ExecutionRecord, run_ask
+
+async def probe(args, facts, published=None):
+    rec, sent = ExecutionRecord(), []
+    tools = t._limit_tools(rec, sent)
+    tools["build_url"].table_facts = facts
+    if published:
+        tools["fetch_data"].published = published
+    queue = [{"tool_calls": [{"id": "b", "name": "build_url", "args": args}]}, {"content": "Done"}]
+    out = await run_ask("Historical measure", complete=t._scripted(queue), tools=tools, record=rec)
+    print(args, "requested", out.requested_years, "attempted", out.attempted_years, "omitted", out.omitted_years, "reasons", out.omission_reasons, "rows", len(out.rows), "universe", out.universe, "data calls", len(sent), "answer", out.answer)
+    return out, sent
+
+async def main():
+    fixed = {"table_id": "B01001", "vintage": 2018}
+    def latest(d,y,tbl):
+        return {"variables":["001E"],"universe":"Households"} if y == 2024 else None
+    for args in [fixed, {**fixed,"variables":["001E"]}]:
+        out, sent = await probe(args,latest)
+        assert out.requested_years == out.plan.requested_years == out.omitted_years == [2018]
+        assert not out.attempted_years and not out.urls and not out.rows and not sent
+    series = {"table_id":"B01001","variables":["001E"],"years":[2018,2019]}
+    def facts(d,y,tbl):
+        return {"variables":["001E"],"universe":"Families" if y == 2019 else "Households"}
+    out,sent = await probe(series,facts,lambda d: {2018,2019,2024} if d == "acs5" else set())
+    assert out.attempted_years == [2018] and out.omitted_years == [2019] and len(sent)==1
+    assert {row["year"] for row in out.rows} == {"2018"}
+    assert out.universe == "Households" and "Universe: Households" in out.answer and "Families" not in out.answer
+    out,sent = await probe({**series,"variables":["002E"]},latest)
+    assert out.requested_years == out.omitted_years == [2018,2019] and not out.attempted_years
+    assert out.omission_reasons == ["variable_not_in_vintage"]*2 and not out.urls and not out.rows and not sent
+
+with patch.object(fetch.figures,"labels_for",new=AsyncMock(return_value={})):
+    asyncio.run(main())
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -
+{'table_id': 'B01001', 'vintage': 2018} requested [2018] attempted [] omitted [2018] reasons ['variable_not_in_vintage'] rows 0 universe  data calls 0 answer B01001 is not in acs5 2018
+{'table_id': 'B01001', 'vintage': 2018, 'variables': ['001E']} requested [2018] attempted [] omitted [2018] reasons ['variable_not_in_vintage'] rows 0 universe  data calls 0 answer B01001 is not in acs5 2018
+{'table_id': 'B01001', 'variables': ['001E'], 'years': [2018, 2019]} requested [2018, 2019] attempted [2018] omitted [2019] reasons ['overlapping_vintage'] rows 1 universe Households data calls 1 answer Done
+
+B01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2018.
+Universe: Households
+{'table_id': 'B01001', 'variables': ['002E'], 'years': [2018, 2019]} requested [2018, 2019] attempted [] omitted [2018, 2019] reasons ['variable_not_in_vintage', 'variable_not_in_vintage'] rows 0 universe  data calls 0 answer B01001 is not in acs5 2018; B01001 is not in acs5 2019
+exit 0
+
+GOOD manifest acceptance selectors, AC1-AC6 and AC8-AC12; expanded corrective cases
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -v api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send api/tests/test_ask_one.py::test_the_summary_prints_refused_urls api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases api/tests/test_ask_loop.py::test_failed_fixed_template_distinguishes_omitted_year_reasons
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-gate1-after-r4
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 33 items
+
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args0] PASSED [  3%]
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args1] PASSED [  6%]
+api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage PASSED [  9%]
+api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair PASSED [ 12%]
+api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url PASSED [ 15%]
+api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented PASSED [ 18%]
+api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice PASSED [ 21%]
+api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered PASSED [ 24%]
+api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal PASSED [ 27%]
+api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send PASSED [ 30%]
+api/tests/test_ask_one.py::test_the_summary_prints_refused_urls PASSED   [ 33%]
+api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url PASSED [ 36%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0] PASSED [ 39%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years1] PASSED [ 42%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2] PASSED [ 45%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years3] PASSED [ 48%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years4] PASSED [ 51%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5] PASSED [ 54%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years6] PASSED [ 57%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7] PASSED [ 60%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8] PASSED [ 63%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9] PASSED [ 66%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10] PASSED [ 69%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11] PASSED [ 72%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12] PASSED [ 75%]
+api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection0] PASSED [ 78%]
+api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection1] PASSED [ 81%]
+api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection2] PASSED [ 84%]
+api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[overlap] PASSED [ 87%]
+api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[failed] PASSED [ 90%]
+api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[multiple] PASSED [ 93%]
+api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[acs1] PASSED [ 96%]
+api/tests/test_ask_loop.py::test_failed_fixed_template_distinguishes_omitted_year_reasons PASSED [100%]
+
+======================== 33 passed, 1 warning in 2.18s ========================
+exit 0
+
+GOOD AC7, unchanged budgets at both PR bases and structural constraints.
+$ git diff --exit-code a87c42454f5b1d600002ef58199c04ecb7bc4cde HEAD -- budgets.toml
+
+exit 0
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B scripts/check_invariants.py --base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+exit 0
+
+$ git diff --exit-code 1b41e5679ba1f44293e6eda3e81932d70debf3fb HEAD -- budgets.toml
+
+exit 0
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B scripts/check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 55, delta -5)
+
+All invariants held.
+exit 0
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B scripts/check_budgets.py --structural-only
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+exit 0
+
+BAD Only remember explicit nonempty variables when storing a failed build
+api/src/tools.py
+- self.years or args.get("variables") or self._unavailable
++ args.get("variables")
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection0]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_unavailable_fixed_vintage_keeps_the_requested_total[selection0] _____
+api\tests\test_ask_loop.py:2197: in test_unavailable_fixed_vintage_keeps_the_requested_total
+    assert not sent and not result.urls and not result.rows
+E   AssertionError: assert (not ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'])
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection0]
+1 failed, 1 warning in 1.88s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection1]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_unavailable_fixed_vintage_keeps_the_requested_total[selection1] _____
+api\tests\test_ask_loop.py:2197: in test_unavailable_fixed_vintage_keeps_the_requested_total
+    assert not sent and not result.urls and not result.rows
+E   AssertionError: assert (not ['https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01001_001E,B01001_001M&for=county:201&in=state:48&key=secret'])
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection1]
+1 failed, 1 warning in 1.47s
+exit 1
+
+Restored original bytes for api/src/tools.py
+
+BAD Drop the availability reason for a table or estimate absent in the requested release
+api/src/tools.py
+- dict.fromkeys(self._unavailable, REASON_VARIABLE)
++ dict.fromkeys(self._unavailable, REASON_NO_URL)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_unavailable_fixed_vintage_keeps_the_requested_total[selection2] _____
+api\tests\test_ask_loop.py:2200: in test_unavailable_fixed_vintage_keeps_the_requested_total
+    assert result.omission_reasons == ["variable_not_in_vintage"]
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total[selection2]
+1 failed, 1 warning in 1.56s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years2] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+1 failed, 1 warning in 1.68s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years5] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+1 failed, 1 warning in 1.66s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years7] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7]
+1 failed, 1 warning in 2.69s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years8] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url', 'no_url'] == ['variable_no...t_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+1 failed, 1 warning in 1.55s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years9] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9]
+1 failed, 1 warning in 1.66s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_historical_selection_survives_build_and_recovery[frame-years10] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url', 'no_url'] == ['variable_no...t_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10]
+1 failed, 1 warning in 1.44s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[plan-years11] _____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11]
+1 failed, 1 warning in 1.56s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_historical_selection_survives_build_and_recovery[vintage-years12] ____
+api\tests\test_ask_loop.py:2173: in test_historical_selection_survives_build_and_recovery
+    assert result.omission_reasons == ["variable_not_in_vintage"] * len(years)
+E   AssertionError: assert ['no_url'] == ['variable_not_in_vintage']
+E     
+E     At index 0 diff: 'no_url' != 'variable_not_in_vintage'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+1 failed, 1 warning in 1.51s
+exit 1
+
+Restored original bytes for api/src/tools.py
+
+BAD Use the build template universe even after the successful data fetch
+api/src/fetch.py
+- record.universe = "; ".join(figures.by_vintage(artifact._universes.items()))
++ record.universe = record.universe
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[overlap]
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_universe_describes_only_returned_releases[overlap] ___________
+api\tests\test_ask_loop.py:2250: in test_universe_describes_only_returned_releases
+    assert result.universe == "Households" and "Universe: Households" in result.answer
+E   AssertionError: assert ('Families' == 'Households'
+E     
+E     - Households
+E     + Families)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[overlap]
+1 failed, 1 warning in 1.72s
+exit 1
+
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[failed]
+F                                                                        [100%]
+================================== FAILURES ===================================
+___________ test_universe_describes_only_returned_releases[failed] ____________
+api\tests\test_ask_loop.py:2250: in test_universe_describes_only_returned_releases
+    assert result.universe == "Households" and "Universe: Households" in result.answer
+E   AssertionError: assert ('Hshld' == 'Households'
+E     
+E     - Households
+E     + Hshld)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[failed]
+1 failed, 1 warning in 1.43s
+exit 1
+
+Restored original bytes for api/src/fetch.py
+
+BAD Read ACS5 metadata when ACS1 was actually fetched
+api/src/fetch.py
+- record.table_facts(dataset, int(year), record.table_id)
++ record.table_facts("acs5", int(year), record.table_id)
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[acs1]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____________ test_universe_describes_only_returned_releases[acs1] _____________
+api\tests\test_ask_loop.py:2244: in test_universe_describes_only_returned_releases
+    assert result.universe == "Workers" and "Universe: Workers" in result.answer
+E   AssertionError: assert ('2018: Househ...019: Families' == 'Workers'
+E     
+E     - Workers
+E     + 2018: Households; 2019: Families)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[acs1]
+1 failed, 1 warning in 1.89s
+exit 1
+
+Restored original bytes for api/src/fetch.py
+
+BAD Restrict narrative metadata to the releases visible before the 20-figure cap
+api/src/figures.py
+- for row in rows
+    ):
++ for row, _key, _year in shown
+    ):
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[multiple]
+F                                                                        [100%]
+================================== FAILURES ===================================
+__________ test_universe_describes_only_returned_releases[multiple] ___________
+api\tests\test_ask_loop.py:2238: in test_universe_describes_only_returned_releases
+    assert (
+E   AssertionError: assert ('2018: Universe: Households' in 'Done\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2018.\nB01001_002E: 1 (margin...rris County, Texas (0500000US48201), acs5 2018.\n20 of 42 figures shown; the table has the rest.\nUniverse: Households')
+E    +  where 'Done\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2018.\nB01001_002E: 1 (margin...rris County, Texas (0500000US48201), acs5 2018.\n20 of 42 figures shown; the table has the rest.\nUniverse: Households' = AskResponse(answer='Done\n\nB01001_001E: 1 (margin of error 1), Harris County, Texas (0500000US48201), acs5 2018.\nB01...ine', x='year', y='estimate', series_by=None, title='B01001', show_moe=True), chart_unavailable=False, refused_urls=[]).answer
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases[multiple]
+1 failed, 1 warning in 1.90s
+exit 1
+
+Restored original bytes for api/src/figures.py
+
+BAD Drop publication-based omission reasons after the template check
+api/src/tools.py
+- codes.update(zip(absent, reasons, strict=True))
++ codes.update({})
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_failed_fixed_template_distinguishes_omitted_year_reasons
+F                                                                        [100%]
+================================== FAILURES ===================================
+________ test_failed_fixed_template_distinguishes_omitted_year_reasons ________
+api\tests\test_ask_loop.py:2264: in test_failed_fixed_template_distinguishes_omitted_year_reasons
+    assert result.omission_reasons == ["no_url", "vintage_gap_2020", "unpublished_vintage"]
+E   AssertionError: assert ['no_url', 'v...ge', 'no_url'] == ['no_url', 'v...shed_vintage']
+E     
+E     At index 1 diff: 'variable_not_in_vintage' != 'vintage_gap_2020'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_failed_fixed_template_distinguishes_omitted_year_reasons
+1 failed, 1 warning in 1.84s
+exit 1
+
+Restored original bytes for api/src/tools.py
+
+BAD Discard omitted years from a failed build while keeping its requested years
+api/src/fetch.py
+- omitted_years=failed.years,
++ omitted_years=[],
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years8] _____
+api\tests\test_ask_loop.py:2172: in test_historical_selection_survives_build_and_recovery
+    assert result.omitted_years == years
+E   assert [] == [2017, 2018]
+E     
+E     Right contains 2 more items, first extra item: 2017
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+1 failed, 1 warning in 1.48s
+exit 1
+
+Restored original bytes for api/src/fetch.py
+
+GOOD rerun corrected cases after all restores
+$ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery api/tests/test_ask_loop.py::test_unavailable_fixed_vintage_keeps_the_requested_total api/tests/test_ask_loop.py::test_universe_describes_only_returned_releases api/tests/test_ask_loop.py::test_failed_fixed_template_distinguishes_omitted_year_reasons
+.....................                                                    [100%]
+21 passed, 1 warning in 1.50s
+exit 0
+
+GOOD restored tracked product, documentation and tests
+$ git diff --exit-code HEAD -- api docs web scripts budgets.toml
+
+exit 0
+
+GOOD affected API suite, same worktree's api first on PYTHONPATH, Python 3.12.12
+$ python -B -m pytest -q -p no:cacheprovider --tb=short -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_fetch_years.py api/tests/test_figures.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_vintages.py api/tests/test_guards.py
+Initial run: 680 passed, 1 deselected, 1 warning, 3 errors in 9.18s
+Three temporary-directory setups were denied by Windows. The authorized rerun of the identical command completed:
+683 passed, 1 deselected, 1 warning in 21.19s
+exit 0
+The deselection is the live integration test. Scope for this Gate 1 is the offline fixtures and structural checks.
+
+Prior Gate 1 transcripts retain the isolated reversions for each earlier test and the 18 frontend checks. The corrective diff from ad32edf changes no frontend source or frontend tests. The API checks replayed the refusal resubmission, plan fields, chunk recovery, fetching and rendered metadata. The four slice-0 adversarial-matrix rows concern embedding ties, cohort-only families, tuning-set isolation and retrieval scoring. This corrective diff does not change retrieval, ranking data, embeddings or scoring. The historical request, dataset-switch, omitted and failed release cases exercise the analogous risk of reporting valid metadata for the wrong result.
+
+Earlier evidence and mutation hashes verified against file bytes:
+a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7  evidence/cc-159/closure-verification.txt
+76bb9cb6ef477231ce2a6f6b130ba535dc0d43c82ef67e178b4f5ff943843ab0  evidence/cc-159/gate1-findings-r2.txt
+d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9  evidence/cc-159/gate1-findings.txt
+84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b  evidence/cc-159/gate1-r3.txt
+4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503  evidence/cc-159/gate1-r4.txt
+
+PASS on dcd411e. All twelve manifest criteria passed; seven independent production reversions produced seventeen single-case assertion failures covering all eight new cases and all eight strengthened cases. All twenty-one focused cases passed after the original bytes were restored.

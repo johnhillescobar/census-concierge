@@ -1,0 +1,245 @@
+CC-159 Gate 2 independent project-invariants review, round 4
+Date 2026-12-03. PR #172, fix/cc-159-review-findings.
+Base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+Reviewed detached HEAD 215fc3c66c059ece8171d7854fe85bb1a6c97bd3
+Verified Gate 1 product dadddef9d3abdad96b99d156eaf6f92a024587cd
+Independent cold pass: evidence/cc-159/gate2-cold-r4.txt
+Initial tracked status clean. The prior cold report was present locally.
+This review used the shared Python 3.12 environment with this checkout's api first on PYTHONPATH.
+
+Verdict: Not yet. A total requested for 2018 can silently return a 2024 value. The published universe can also describe a year with zero returned rows. Both are blocking wrong answers. A third finding affects the machine-readable omission record. The cold reviewer reproduced each through run_ask. This invariants pass checked the findings against the contract and Gate 1 coverage and did not repeat that cold pass.
+
+The phase brief and live Jira issue confirmed twelve approved criteria, AC1 through AC12, with no separately enumerated TC. Automatic chunk splitting belongs to CC-82. The owner's December 3 amendment permits this fourth pair of Gate 2 reviews, bringing the allowance to eight. The manifest describes the corrective product tested at dadddef. The comparison below confirms the same product, tests and docs at the reviewed head. Gate 1 and the pre-merge manifest cover their named cases. The corrective product still needs live head evidence and post-merge evidence.
+
+Machine checks
+
+$ & ../../.venv/Scripts/python.exe scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5247 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         26.695 <= 20
+        run 2026-12-02T01:50:26+00:00; slowest trial 35.753s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.675 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate            0.708 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+exit 0
+
+$ & ../../.venv/Scripts/python.exe scripts/check_invariants.py --base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+exit 0
+
+$ & ../../.venv/Scripts/ruff.exe check .
+All checks passed!
+exit 0
+
+$ & ../../.venv/Scripts/ruff.exe format --check .
+318 files already formatted
+exit 0
+
+$ & ../../.venv/Scripts/mypy.exe api/src
+Success: no issues found in 30 source files
+exit 0
+
+The initial sandboxed pytest could not create its Windows temp fixtures. First-error diagnostic and summary of that infrastructure run:
+E   PermissionError: [WinError 5] Access is denied: 'C:\\Users\\johnh\\AppData\\Local\\Temp\\pytest-of-johnh'
+1 failed, 1678 passed, 34 skipped, 1 deselected, 5 xfailed, 3 warnings, 903 errors in 126.38s (0:02:06)
+
+The complete suite was then run with approved temporary-directory access and the same checkout and selection:
+$ & ../../.venv/Scripts/python.exe -m pytest -q -m 'not integration'
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+...................................................sssssssssssssssss..ss [ 30%]
+s................................................................xxxx... [ 32%]
+...x.................................................................... [ 35%]
+........................................................................ [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+..............sssssssssss..s.ss......................................... [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.............................                                            [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2582 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 592.56s (0:09:52)
+exit 0
+
+Project-invariants findings
+
+P1. tools.py:122, finish.py:418. An omitted variables field selects 001E under BuildUrlInput. The historical retry only records a failure if args.get("variables") is truthy. The cold probe for vintage=2018 with only 2024 available returned a 2024 row and reported 2024 as requested. Explicit ["001E"] preserved 2018 with no HTTP data request. This violates the Census-domain rule against silently substituting a year. The corrective historical regression uses an explicitly named 002E for each source and cannot distinguish these two encodings of 001E.
+
+P1. tools.py:352 and :423, fetch.py:85. The build template supplies the universe, even if fetch planning omits that vintage for overlap. In the recorded example, only the 2018 Households row ran. The response displayed Families from omitted 2019. This violates the published-universe requirement for a data answer. The historical fixture supplies "Total population" in every year, so its successful MOE, column and URL checks cannot establish the right universe.
+
+P2. fetch.py:154, contract.py:380. A completely unavailable selection produces requested_years=[2018,2019], attempted_years=[], omitted_years=[], omission_reasons=[]. The contract defines omitted years as requested vintages that were never attempted and requires a reason per omitted vintage. The answer text names both years, but structured clients get no omission entries. The Gate 1 unavailable-year checks assert request/attempt lists and explanatory text, leaving this branch untested for omissions.
+
+Scope and implementation checks
+
+The PR's user-facing claim covers retrieval of a selected historical estimate and its margin, comparison request concurrency, and preservation of selection after a failed geography repair. The latter two are supported by the original Gate 1 reproductions. The default-total case restricts the historical claim. Fifteen files changed: seven product modules, two test modules, one live-path catalog, four evidence files and the closure matrix. This is CC-77 follow-up work alongside slice 6. It adds no splitter, dependency, model, route, graph node or tool. Transport still attaches the Census key via CensusURL.with_key(). Estimates and margins go to the response directly. The changed code adds no question-word parser, prompt examples or evaluation phrasing. The historical mock varies publication by table and year; the repair test uses a rejecting resolver; the concurrency test measures active transport calls and checks per-leg results. These tests exercise behavior. The rule for derived user-facing values and the cap remain in force.
+
+Acceptance evidence
+
+The pre-merge closure checker validated the recorded hashes with all twelve rows marked PASS. The scoped command below independently ran each pytest selector in the manifest. AC7 is covered by the budget-file diff, the budgets checker and --base invariants. There are twelve tests for eleven selectors because the two-chunk test is parameterized. Gate 1 recorded the original reproductions, 36 acceptance/corrective cases, 662 affected tests and nine targeted negative runs for six deliberate reversions on dadddef. Earlier pinned mutation evidence covers the original and previous corrective tests. No row is declined. At 215fc3c the observed results support the following specific examples.
+
+AC1    A 30-estimate refusal followed by fetched 1-24 and 25-30 chunks returns all 30 with omitted/null append.
+AC2    The refusal-only editable plan retains its requested series through resubmission. The named 002E historical failure case keeps [2018] and dispatches zero data requests. This fixture does not clear the default-total P1 above.
+AC3    A later valid repair updates plan geography/dataset. Rejected repair preserves the preceding selection for the next chunk.
+AC4    A refused county URL can raise geography_level_mismatch for a stated tract.
+AC5    Verified refusal counts 24/30/50/62 survive the figure check.
+AC6    Two consecutive oversized builds return the limit diagnostic.
+AC7    No budget edit in the corrective diff. The structural checks pass with two existing owner metric exceptions.
+AC8    A completed fetch followed by two oversized refusals keeps the fetched rows and avoids claiming recovery.
+AC9    Clearing the active URL after a later B19013 fetch preserves its table and Households universe. This example holds the executed vintage's metadata constant. It cannot clear the mixed-vintage universe finding.
+AC10   The 2015-2024 refusal lists the 2015 and 2020 legs expected from planning. The mixed probe/data test also observed peak five.
+AC11   The diagnostic CLI shows the count and copyable refused URL for a refusal-only answer.
+AC12   The ask-path catalog directs readers to refused_urls after build_url rejects the get limit.
+
+Review of prescriptive documentation
+
+Read every path expanded from check_budgets.DOC_PATTERNS (inventory below), plus docs/ARCHITECTURE.md and docs/process-evidence.md. AC12 agrees across the ask-path and requirements catalogs on the difference between attempted and refused URLs. The changed five-slot statement agrees with the measured application transport calls. The historical-recovery text describes an explicit-vintage template and retry of selected variables. In a conventional omitted-variable total selection the P1 probe contradicts that description and the Census-domain rule. The two other cold findings contradict the published-universe and dropped-years contracts.
+
+Cross-document discrepancies, including inherited ones:
+* The Python and frontend rules call the chart role "series". The live ask-path schema names it "series_by" and includes show_moe.
+* CLAUDE.md and the guardrails ban interpreting user wording with a keyword or regular-expression fallback. DESIGN describes the migration as a target; ask-path still documents live comparison-word splitting and geography inference. The catalog assigns removal to CC-104.
+* The Python rule says numbers must never pass back through the model. The run-slice phase gate allows the model to read fetched figures. The requirements also describe accepting a number in model framing or a chart title if carried in the response. Those sentences differ in scope. The corrected paths still render the data directly.
+* The variable-limit entry says build_url fails before HTTP. The refusal planner can issue a separate NAME/GEO_ID eligibility request. The oversized data URL itself remains unsent. The "as fetch_data would have sent it" wording also needs the documented all-years-omitted template exception.
+* The generic PLAN "Every PR" line asks for URL/MOE/GEOID/universe on every response path; CLAUDE.md, requirements and the Census-domain rule explicitly exempt incomplete-geography refusals. The more specific refusal rule applies. DESIGN §9 and PLAN's slice-6 scope allow CC-122 bounded computations, while the PLAN "After" paragraph says to build none of those phase-2 foundations before slice 8. This wording predates this correction and has no bearing on the three defects.
+
+Live and closure evidence
+
+The committed budget snapshot includes earlier measured retrieval, answered rate and p95. PR #172 explicitly attributes the earlier public and sealed scores to the previous product. It supplies no corrective-head live comparison or sealed close aggregate. Under PLAN's metric protocol the previous scores cannot clear the corrected head. The pre-merge closure form passed. The ordinary closure check correctly blocks before the corrective product lands on main. Live pre-merge comparison, owner merge, post-merge verification and sealed close evidence remain pending. No sealed dataset, trial rows or E2E transcript was read. The next permitted product step is correction of the three recorded failures with regression and mutation verification. The two December 3 records use the owner's full eight-record Gate 2 allowance.
+
+Additional verification output
+
+$ git rev-parse HEAD
+215fc3c66c059ece8171d7854fe85bb1a6c97bd3
+exit 0
+
+$ git diff --exit-code dadddef9d3abdad96b99d156eaf6f92a024587cd..215fc3c66c059ece8171d7854fe85bb1a6c97bd3 -- api docs web scripts budgets.toml evals Makefile
+
+exit 0
+
+$ git diff --exit-code a87c424..215fc3c -- budgets.toml
+
+exit 0
+
+$ & ../../.venv/Scripts/python.exe scripts/closure.py check evidence/closure/CC-159.toml --pre-merge
+CLOSURE OK
+exit 0
+
+$ & ../../.venv/Scripts/python.exe scripts/closure.py check evidence/closure/CC-159.toml
+  BLOCKED  post_merge: the work tested at dadddef is not on origin/main
+CLOSURE BLOCKED: 1 problem(s)
+exit 1
+
+$ & ../../.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q -v --disable-warnings @selectors  # each pytest selector in the closure manifest, in row order
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-review-r4
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 12 items
+
+api\tests\test_ask_loop.py ..........                                    [ 83%]
+api\tests\test_ask_one.py .                                              [ 91%]
+api\tests\test_process.py .                                              [100%]
+
+======================== 12 passed, 1 warning in 1.48s ========================
+exit 0
+
+$ Expand check_budgets.DOC_PATTERNS with pathlib.Path.glob and sum UTF-8 splitlines per distinct file
+.agents/skills/review-pr/SKILL.md
+.agents/skills/run-slice/SKILL.md
+.claude/DESIGN.md
+.claude/PLAN.md
+.claude/skills/review-pr/SKILL.md
+.claude/skills/run-slice/SKILL.md
+.cursor/commands/review-pr.md
+.cursor/commands/run-slice.md
+.cursor/rules/00-guardrails.mdc
+.cursor/rules/10-api-python.mdc
+.cursor/rules/20-web-typescript.mdc
+.cursor/rules/30-evals-and-tests.mdc
+.cursor/rules/40-census-domain.mdc
+AGENTS.md
+CLAUDE.md
+docs/ask-path.md
+docs/playbooks/review-pr.md
+docs/playbooks/run-slice.md
+docs/requirements.md
+docs/retrieval.md
+docs/slices.md
+21 files 1825 lines
+exit 0

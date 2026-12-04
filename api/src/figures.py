@@ -7,6 +7,7 @@ carries; a text with any other number is dropped and the rendered figures stand 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from typing import Any
 
 from src.retrieval import metadata
@@ -78,6 +79,13 @@ def _shown(raw: str) -> str:
         return raw
 
 
+def by_vintage(values: Iterable[tuple[str, str]]) -> list[str]:
+    grouped: dict[str, list[str]] = {}
+    for year, value in values:
+        grouped.setdefault(value, []).append(year)
+    return [v if len(grouped) == 1 else f"{', '.join(years)}: {v}" for v, years in grouped.items()]
+
+
 def _render(rows: list[dict[str, str | None]], record: Any) -> tuple[list[str], list[str]]:
     """The figure sentences, and the texts (labels, titles, universe) they rest on."""
     shown, total = _cells(rows)
@@ -101,31 +109,26 @@ def _render(rows: list[dict[str, str | None]], record: Any) -> tuple[list[str], 
         lines.append(f"{label}: {value}" + "".join(f", {p}" for p in (place, vintage) if p) + ".")
     if total > MAX_FIGURES:
         lines.append(f"{MAX_FIGURES} of {total} figures shown; the table has the rest.")
+    if not shown:
+        return lines, texts
     table_facts = getattr(record, "table_facts", None)
-    table = shown[0][1].split("_")[0] if shown else ""
-    about: dict[str, list[str]] = {}
+    table = shown[0][1].split("_")[0]
+    about = []
+    universes = getattr(getattr(record, "fetch", None), "_universes", {})
     for dataset, year in dict.fromkeys(
-        (str(row.get("dataset") or ""), year) for row, _key, year in shown
+        (str(row.get("dataset") or ""), str(row.get("year") or "")) for row in rows
     ):
         facts = (
             table_facts(dataset, int(year), table) if table_facts and year.isdigit() else None
         ) or {}
-        title, universe = (
-            facts.get("title"),
-            facts.get("universe") or getattr(record, "universe", ""),
-        )
-        text = " ".join(
-            [
-                f"Table {table}: {title}." if title else "",
-                f"Universe: {universe}" if universe else "",
-            ]
-        ).strip()
+        title = facts.get("title")
+        universe = facts.get("universe") or universes.get(year) or getattr(record, "universe", "")
+        title_line = f"Table {table}: {title}." if title else ""
+        text = f"{title_line} Universe: {universe}".strip() if universe else title_line
         if text:
-            about.setdefault(text, []).append(year)
-    texts += list(about)
-    lines += [
-        text if len(about) == 1 else f"{', '.join(years)}: {text}" for text, years in about.items()
-    ]
+            about.append((year, text))
+            texts.append(text)
+    lines += by_vintage(about)
     return lines, texts
 
 
@@ -185,6 +188,9 @@ def checked(prose: str, rows: list[dict[str, str | None]], record: Any) -> tuple
     The answer is the model's framing followed by the rendered figures. A framing that states
     a number the response does not carry is replaced by the rendered figures alone.
     """
+    failed = getattr(record, "failed_selection", None)
+    if not rows and failed and prose == failed.detail:
+        return prose, ""  # The build supplied this diagnostic, including its vintage and IDs.
     lines, _texts = _render(rows, record)
     if not lines and not _numbers(prose):
         return prose, ""

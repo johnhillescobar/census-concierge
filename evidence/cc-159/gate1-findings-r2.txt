@@ -1,0 +1,390 @@
+CC-159 independent corrective Gate 1, 2026-12-03
+Draft PR #172. Branch fix/cc-159-review-findings, verified in a fresh detached worktree.
+PR base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+Tested HEAD dadddef9d3abdad96b99d156eaf6f92a024587cd
+Prior Gate 1 d8a49ad364a4f88b5aefaa536d207d3a35d1a9a7 tested c2a339e. Initial git status: ## HEAD (no branch), no changes.
+
+PASS. The unavailable 2018 estimate is attributed to 2018. Both the response and editable plan preserve [2018], attempted years are empty, and no data is requested. All twelve approved ACs passed on the corrected head. The three original cold probes also passed. Gate 2 and live end-to-end verification remain separate phases.
+
+Reconstruction: scripts/brief.py gate1 CC-159 printed the Gate 1 instructions; scripts/jira_fetch.py issue CC-159 --md confirmed In Progress, AC1-AC12, and G1-1 from the earlier Gate 1. The incoming pre-merge closure check marked AC1-AC11 stale since c2a339e. The 2026-11-30 owner's scope and approval fingerprint are preserved in evidence/closure/CC-159.toml. Automatic splitting belongs to CC-82. The existing allowance for six Gate 2 transcripts is recorded in the manifest.
+
+This round changes the builder failure artifact and diagnostic, top-level requested years and editable plan years. The existing historical test gained six cases and stronger checks in the two latest-year negative controls. The controlled fake transport and catalog exercise the normal run_ask path. Distinct requested reasons include missing table (2017) and missing estimate (2018). Checked all affected rows including the CLI surface, plus unchanged AC12. The prior evidence for old test mutations and the 18 frontend checks remains applicable: the frontend was untouched and the current plan checks cover its API fields. The prior Gate 1 mutation report also covers each of the nine earlier corrective cases. Its historical-year behavior was rechecked on this revision. No changes to embedding inputs, family ranking, tuning sets or ranking metrics are in the corrective diff. This review draws no retrieval metric or live end-to-end result from local tests.
+
+Every Python command below used the shared Python 3.12 environment, with this worktree's api directory first on PYTHONPATH. Each scoped mutation ran in its own pytest process, alone and without writing bytecode. Assertions below are the actual failures. All six newly added parameter cases and both strengthened negative controls failed at least one reverted behavior.
+
+Change since the prior Gate 1.
+git diff --stat d8a49ad HEAD
+ api/src/fetch.py                               |  2 +
+ api/src/tools.py                               | 57 ++++++++++++--------------
+ api/src/vintages.py                            |  2 +
+ api/tests/test_ask_loop.py                     | 16 ++++++--
+ evidence/cc-159/implement-unavailable-year.txt | 55 +++++++++++++++++++++++++
+ 5 files changed, 97 insertions(+), 35 deletions(-)
+exit 0
+
+GOOD G1-1. Verbatim saved independent reproduction, including its assertions.
+(Get-Content -Encoding utf8 evidence/cc-159/gate1-findings.txt)[655..682] | & ../../.venv/Scripts/python.exe -B -
+2018 request: variables not in acs5 2018: ['B01001_002E'] plan requested [2018] requested [2018] attempted [] data requests 0
+exit 0
+
+GOOD original historical selection, concurrency and rejected resolver repair. Verbatim probe from the earlier cold review.
+(Get-Content -Encoding utf8 evidence/cc-159/gate2-cold-r3.txt)[20..84] | & ../../.venv/Scripts/python.exe -B -
+comparison concurrency: cap= 5 peak= 5 legs= 5
+full historical response: ['B01001_002E'] [2019]
+failed real resolver repair: False rows identical: True before: [] after: []
+exit 0
+
+GOOD acceptance and corrective tests, unmodified HEAD. AC1-AC6 and AC8-AC12 use the manifest selectors. AC7 follows below.
+& ../../.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider --tb=short -vv --disable-warnings api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send api/tests/test_ask_one.py::test_the_summary_prints_refused_urls api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe
+rootdir: C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-159-findings-gate1-r2
+configfile: pyproject.toml
+plugins: anyio-4.14.2, langsmith-0.11.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 36 items
+
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args0] PASSED [  2%]
+api/tests/test_ask_loop.py::test_two_fetched_chunks_are_not_silently_collapsed[fetch_args1] PASSED [  5%]
+api/tests/test_ask_loop.py::test_resubmitting_a_refusal_plan_does_not_pin_one_vintage PASSED [  8%]
+api/tests/test_ask_loop.py::test_a_refusal_does_not_freeze_places_across_a_later_repair PASSED [ 11%]
+api/tests/test_ask_loop.py::test_geography_level_mismatch_sees_a_refused_url PASSED [ 13%]
+api/tests/test_ask_loop.py::test_the_limit_numbers_are_not_stripped_as_invented PASSED [ 16%]
+api/tests/test_ask_loop.py::test_two_over_limit_builds_do_not_answer_build_url_failed_twice PASSED [ 19%]
+api/tests/test_ask_loop.py::test_refusals_after_a_fetch_do_not_say_recovered PASSED [ 22%]
+api/tests/test_ask_loop.py::test_a_cleared_url_does_not_revive_an_older_refusal PASSED [ 25%]
+api/tests/test_ask_loop.py::test_refused_urls_match_the_years_fetch_data_would_send PASSED [ 27%]
+api/tests/test_ask_one.py::test_the_summary_prints_refused_urls PASSED   [ 30%]
+api/tests/test_process.py::test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url PASSED [ 33%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[omitted] PASSED [ 36%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[null] PASSED [ 38%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[empty] PASSED [ 41%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[correction] PASSED [ 44%]
+api/tests/test_ask_loop.py::test_fetch_correction_and_recovery_use_structured_years[recovery] PASSED [ 47%]
+api/tests/test_ask_loop.py::test_a_pinned_refusal_plan_keeps_the_override_years PASSED [ 50%]
+api/tests/test_ask_loop.py::test_a_recompared_place_does_not_keep_the_dropped_place PASSED [ 52%]
+api/tests/test_ask_loop.py::test_a_shorter_refetch_drops_the_years_it_did_not_ask_for PASSED [ 55%]
+api/tests/test_ask_loop.py::test_a_failed_rebuild_does_not_keep_the_table_it_cleared PASSED [ 58%]
+api/tests/test_ask_loop.py::test_a_refusal_after_a_failed_rebuild_keeps_that_refusal_together PASSED [ 61%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years0] PASSED [ 63%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years1] PASSED [ 66%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2] PASSED [ 69%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years3] PASSED [ 72%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years4] PASSED [ 75%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5] PASSED [ 77%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years6] PASSED [ 80%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7] PASSED [ 83%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8] PASSED [ 86%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9] PASSED [ 88%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10] PASSED [ 91%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11] PASSED [ 94%]
+api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12] PASSED [ 97%]
+api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk PASSED [100%]
+
+======================== 36 passed, 1 warning in 3.29s ========================
+exit 0
+
+GOOD AC7 original base, budget file
+git diff --exit-code 1b41e5679ba1f44293e6eda3e81932d70debf3fb HEAD -- budgets.toml
+
+exit 0
+
+GOOD AC7 PR base, budget file
+git diff --exit-code a87c42454f5b1d600002ef58199c04ecb7bc4cde HEAD -- budgets.toml
+
+exit 0
+
+GOOD AC7 original base, invariants
+& ../../.venv/Scripts/python.exe scripts/check_invariants.py --base 1b41e5679ba1f44293e6eda3e81932d70debf3fb
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 55, delta -5)
+
+All invariants held.
+exit 0
+
+GOOD AC7 PR base, invariants
+& ../../.venv/Scripts/python.exe scripts/check_invariants.py --base a87c42454f5b1d600002ef58199c04ecb7bc4cde
+
+INVARIANTS
+
+  ok    banned agent frameworks
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+exit 0
+
+GOOD AC7 and AC12 structural counts
+& ../../.venv/Scripts/python.exe scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5247 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+exit 0
+
+GOOD affected modules including the tests used by the previous corrective Gate 1. The initial sandboxed invocation failed with WinError 5 in pytest temporary directory setup. The rerun below had access to the standard pytest temporary directory.
+
+& ../../.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q --tb=short -m "not integration" api/tests/test_ask_loop.py api/tests/test_ask_tools.py api/tests/test_finish.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_ask_responses.py api/tests/test_execution_isolation.py api/tests/test_fetch_years.py api/tests/test_vintages.py api/tests/test_ask_one.py api/tests/test_guards.py api/tests/test_process.py
+........................................................................ [ 10%]
+........................................................................ [ 21%]
+........................................................................ [ 32%]
+........................................................................ [ 43%]
+........................................................................ [ 53%]
+...............................xxxx......x.............................. [ 64%]
+........................................................................ [ 75%]
+........................................................................ [ 86%]
+........................................................................ [ 97%]
+...................                                                      [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+662 passed, 1 deselected, 5 xfailed, 1 warning in 29.72s
+exit 0
+
+BAD Attribute metadata failure to the latest catalog attempted
+ api\src\tools.py
+ reported = candidates if vintage is not None or not requested else requested
+ -> reported = [candidates[-1]]
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years7] _____
+api\tests\test_ask_loop.py:2168: in test_historical_selection_survives_build_and_recovery
+    assert all(str(year) in result.answer for year in years)
+E   assert False
+E    +  where False = all(<generator object test_historical_selection_survives_build_and_recovery.<locals>.<genexpr> at 0x0000022CDF108820>)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years7]
+1 failed, 1 warning in 1.77s
+  exit 1
+BAD Attribute metadata failure to the latest catalog attempted
+ api\src\tools.py
+ reported = candidates if vintage is not None or not requested else requested
+ -> reported = [candidates[-1]]
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years9] _____
+api\tests\test_ask_loop.py:2168: in test_historical_selection_survives_build_and_recovery
+    assert all(str(year) in result.answer for year in years)
+E   assert False
+E    +  where False = all(<generator object test_historical_selection_survives_build_and_recovery.<locals>.<genexpr> at 0x000002C218428820>)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years9]
+1 failed, 1 warning in 1.95s
+  exit 1
+BAD Attribute metadata failure to the latest catalog attempted
+ api\src\tools.py
+ reported = candidates if vintage is not None or not requested else requested
+ -> reported = [candidates[-1]]
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[plan-years11] _____
+api\tests\test_ask_loop.py:2168: in test_historical_selection_survives_build_and_recovery
+    assert all(str(year) in result.answer for year in years)
+E   assert False
+E    +  where False = all(<generator object test_historical_selection_survives_build_and_recovery.<locals>.<genexpr> at 0x0000010B64449000>)
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[plan-years11]
+1 failed, 1 warning in 1.57s
+  exit 1
+Restored original bytes: api\src\tools.py
+BAD Omit the second requested year's reason
+ api\src\tools.py
+ "; ".join(failures[y] for y in reported)
+ -> failures[reported[0]]
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years8] _____
+api\tests\test_ask_loop.py:2167: in test_historical_selection_survives_build_and_recovery
+    assert "B01001_002E" in result.answer
+E   AssertionError: assert 'B01001_002E' in 'B01001 is not in acs5 2017'
+E    +  where 'B01001 is not in acs5 2017' = AskResponse(answer='B01001 is not in acs5 2017', urls=[], requested_years=[2017, 2018], attempted_years=[], succeeded_...unty': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False, refused_urls=[]).answer
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years8]
+1 failed, 1 warning in 1.73s
+  exit 1
+BAD Omit the second requested year's reason
+ api\src\tools.py
+ "; ".join(failures[y] for y in reported)
+ -> failures[reported[0]]
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10]
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_historical_selection_survives_build_and_recovery[frame-years10] _____
+api\tests\test_ask_loop.py:2167: in test_historical_selection_survives_build_and_recovery
+    assert "B01001_002E" in result.answer
+E   AssertionError: assert 'B01001_002E' in 'B01001 is not in acs5 2017'
+E    +  where 'B01001 is not in acs5 2017' = AskResponse(answer='B01001 is not in acs5 2017', urls=[], requested_years=[2017, 2018], attempted_years=[], succeeded_...unty': '201'})], allow_overlapping_acs5=False), combined_rows=[], chart=None, chart_unavailable=False, refused_urls=[]).answer
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years10]
+1 failed, 1 warning in 2.62s
+  exit 1
+Restored original bytes: api\src\tools.py
+BAD Lose explicitly fixed vintage on a failed selection
+ api\src\tools.py
+ variables=selected or [],
+                dataset=dataset,
+                vintage=year,
+                detail=detail,
+                universe=universe,
+                years=requested,
+ -> variables=selected or [],
+                dataset=dataset,
+                vintage=year,
+                detail=detail,
+                universe=universe,
+                years=list(years or []),
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_historical_selection_survives_build_and_recovery[vintage-years12] ____
+api\tests\test_ask_loop.py:2170: in test_historical_selection_survives_build_and_recovery
+    assert result.requested_years == result.plan.requested_years == years
+E   assert [] == [2018]
+E
+E     Right contains one more item: 2018
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+1 failed, 1 warning in 2.35s
+  exit 1
+Restored original bytes: api\src\tools.py
+BAD Drop failed selection's requested years from response
+ api\src\fetch.py
+ years["requested_years"] = record.failed_selection.years
+ -> years["requested_years"] = []
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[build-years2] _____
+api\tests\test_ask_loop.py:2170: in test_historical_selection_survives_build_and_recovery
+    assert result.requested_years == result.plan.requested_years == years
+E   assert [] == [2024]
+E
+E     Right contains one more item: 2024
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[build-years2]
+1 failed, 1 warning in 1.69s
+  exit 1
+Restored original bytes: api\src\fetch.py
+BAD Drop failed selection's requested years from editable plan
+ api\src\vintages.py
+ return [], failed.years, failed.dataset
+ -> return [], [], failed.dataset
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+F                                                                        [100%]
+================================== FAILURES ===================================
+_____ test_historical_selection_survives_build_and_recovery[frame-years5] _____
+api\tests\test_ask_loop.py:2170: in test_historical_selection_survives_build_and_recovery
+    assert result.requested_years == result.plan.requested_years == years
+E   assert [2024] == []
+E
+E     Left contains one more item: 2024
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[frame-years5]
+1 failed, 1 warning in 1.60s
+  exit 1
+Restored original bytes: api\src\vintages.py
+BAD Count a failed metadata check as an attempted data vintage
+ api\src\vintages.py
+ return [], failed.years, failed.dataset
+ -> return failed.years, failed.years, failed.dataset
+ C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_historical_selection_survives_build_and_recovery[vintage-years12] ____
+api\tests\test_ask_loop.py:2171: in test_historical_selection_survives_build_and_recovery
+    assert result.attempted_years == result.plan.years == []
+E   assert [] == [2018]
+E
+E     Right contains one more item: 2018
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery[vintage-years12]
+1 failed, 1 warning in 1.56s
+  exit 1
+Restored original bytes: api\src\vintages.py
+
+GOOD all 15 corrective cases after restoring original bytes.
+& ../../.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider --disable-warnings --tb=short -q api/tests/test_ask_loop.py::test_historical_selection_survives_build_and_recovery api/tests/test_ask_loop.py::test_rejected_parent_repair_preserves_the_fetched_selection_and_next_chunk api/tests/test_fetch_years.py::test_probe_and_data_requests_share_the_comparison_concurrency_limit
+...............                                                          [100%]
+15 passed, 1 warning in 1.77s
+exit 0
+
+Product, tests and documentation verified identical to tested HEAD after all restores.
+git diff --exit-code HEAD -- api/src api/tests docs
+
+exit 0
+
+Prior rows: all reused evidence file hashes verified from the worktree.
+SHA-256 of each unique evidence/mutation file in the incoming manifest, matched against its pin:
+a0071fad30a1b80de7243b047b5d44291292dfea9e24138208289ce871b3abc7 evidence/cc-159/closure-verification.txt
+d4e9c726ecc4a0796d3a469d4f9c2a43963f38ffee86cdbac53cee92fa8f77d9 evidence/cc-159/gate1-findings.txt
+84bbef8b166fe760966d8dfa805589daf19a4a807339396564bd9f65e572653b evidence/cc-159/gate1-r3.txt
+4fd923301e36d70c47f6fa899b561d9a2336e40275655a950294c85f4ee60503 evidence/cc-159/gate1-r4.txt
+exit 0

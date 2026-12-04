@@ -15,7 +15,7 @@ Four tools:
 | `search_tables` | `tools.py` | The app sets `POOL_DEPTH` (30) for `index.search` on the model's `topic` (the question if none). The tool filters by publication and uses `rerank.choose` over the full question, keeping the pick and up to nine other hits. An accepted URL retains the first pool containing its table for display and measure guards. The latest search governs permission to build another URL. |
 | `resolve_geography` | `geo.py` | ordered `GeoSpec` list from that vintage's `geography.json` |
 | `build_url` | `tools.py` | availability matrix; empty `variables` → `001E` paired with `001M`; structured `years` carries a series; over 50 `get` columns fails, with each unsent URL in `refused_urls[]` |
-| `fetch_data` | `fetch.py` | live Census via `census_http.census_get` (60s wall clock, one identical hedge); fans `years` and comparison geos (cap 5 in flight, 12 years). Name listings use the same GET. |
+| `fetch_data` | `fetch.py` | Sends years and comparison geographies through `census_http.census_get` (60s wall clock, one identical hedge). Eligibility probes and data calls share five slots. Up to 12 years are fetched. Name listings use the same GET. |
 
 `assemble()` builds `AskResponse` from the execution record. `guards.evaluate()`
 attaches warning codes from `docs/requirements.md`. None of them block. Answer figures: `docs/ARCHITECTURE.md`.
@@ -61,7 +61,7 @@ nothing was recovered, that raw failure stays visible.
 
 `AskResponse`: `answer` (framing, then the figures code renders), `urls[]` (one key-redacted URL per
 attempted request; never one `build_url` refused: those are `refused_urls[]`, not sent), `legs[]` (`for_spec` identifies the geography), year buckets (`requested` /
-`attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe`, `table_id`,
+`attempted` / `succeeded` / `failed` / `omitted`), `rows`, `moe`, `geoid`, `universe` (the returned releases’ published universes, labeled by year when they differ), `table_id`,
 `plan` (`ResultPlan`: selected table, estimate IDs from the URL and fetched rows, attempted years, requested years,
 ordered `GeoSpec`s, `allow_overlapping_acs5`; an oversized selection stays editable in the plan form), `alternatives[]` (table ID, published title, universe,
 why they differ), `comparisons[]`, `warnings[]`, optional `chart` (`ChartSpec`: `type`, `x`, `y`,
@@ -74,7 +74,7 @@ httpx site. Missing `CENSUS_API_KEY` / `OPENAI_API_KEY` raise `ValueError`.
 
 ## Years
 
-An override pins the years. Otherwise explicit fetch years supersede build years. When build omits years and vintage,
+An override pins the years. Otherwise explicit fetch years supersede build years. An explicit vintage fixes the build template. With requested years, the newest requested release carrying all selected estimates supplies the template. Recovery preserves the selection, including an implicit table total. When a build cannot produce a URL, each requested year carries its omission reason. When build omits years and vintage,
 the parallel model call supplies end years to both paths. Missing reports prompt the loop for years; absent a correction, fetch identifies the template default with `vintage_unverified`. ACS1 when Census publishes every listed member with rows; else non-overlapping ACS5
 end years. Unpublished points stay omitted (`omission_reasons[]`, `vintage_gap_2020`,
 `acs1_geography_ineligible`). A variable absent or redefined mid-range — including unpublished years
