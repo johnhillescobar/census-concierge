@@ -1221,6 +1221,24 @@ def cmd_freeze() -> int:
     return 0
 
 
+def checkout_bytes(path: str) -> bytes:
+    """What a checkout writes for this file, committed or not: its working-copy bytes through
+    git's own clean filter for its path, then its checkout filter (.gitattributes, autocrlf)."""
+    full = ROOT / path
+
+    def git(*args: str) -> bytes:
+        return subprocess.run(
+            ["git", *args], cwd=full.parent, capture_output=True, check=True
+        ).stdout
+
+    try:  # hash-object's --path is relative to the working directory, cat-file's to the top level
+        blob = git("hash-object", "-w", f"--path={full.name}", full.name).decode().strip()
+        top = git("rev-parse", "--show-prefix").decode().strip() + full.name
+        return git("cat-file", "--filters", f"--path={top}", blob)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise PlanError(f"{path}: git cannot say what a checkout writes for it ({exc})") from exc
+
+
 def build_entry(
     run_paths: str | list[str], head: str, label: str, *, legacy: bool
 ) -> dict[str, Any]:
@@ -1229,6 +1247,9 @@ def build_entry(
     stated, not inferred from a label."""
     paths = _pool(run_paths)
     runs = [load_run(path) for path in paths]
+    for path in paths:  # the pin must hold on every checkout, not only on this working copy
+        if checkout_bytes(path) != (ROOT / path).read_bytes():
+            raise PlanError(f"{path}: a checkout writes other bytes than this working copy has")
     if not legacy:  # a legacy run predates the stamp; any other must be what its entry says
         stamps = [run.hashes for run in runs]
         if not all(stamps) or any(s["head"] != head or s["dirty"] is not False for s in stamps):

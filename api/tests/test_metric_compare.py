@@ -12,6 +12,7 @@ import itertools
 import json
 import random
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -395,10 +396,17 @@ def write_run(path: Path, made: mc.Run, hours: float | None = None) -> str:
     return str(path)
 
 
+def git_repo(where: Path) -> Path:
+    """A git repository, so registration can ask git what a checkout writes for its run files."""
+    subprocess.run(["git", "init", "-q", str(where)], check=True)
+    return where
+
+
 @pytest.fixture
 def lab(
     protocol: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Any]:
+    git_repo(tmp_path)
     monkeypatch.setattr(mc, "METRICS", tmp_path)
     monkeypatch.setattr(mc, "load_protocol", lambda head=None: protocol)
     now = {"scorer": "s1", "cohorts": {"c": "h"}, "protocol": "p1"}
@@ -527,6 +535,43 @@ def test_a_reference_file_edited_after_registration_fails(
     Path(mc.load_refs()["L"]["run"]).write_text("{}")
     cand = write_run(lab["dir"] / "cand.json", run(protocol))
     assert status(mc.compare(cand, ["L"], {}), "reference file") == "FAIL"
+
+
+def test_every_registered_run_hashes_to_its_pin_in_a_checkout() -> None:
+    """A pin taken from one working copy's line endings fails every other checkout; the bytes
+    `git cat-file --filters` writes for HEAD's file are what every checkout has."""
+    refs = json.loads((ROOT / "evidence/metrics/references.json").read_text(encoding="utf-8"))
+    bridges = json.loads((ROOT / "evidence/metrics/bridges.json").read_text(encoding="utf-8"))
+    pinned = [item for entry in refs.values() for item in mc.entry_runs(entry)]
+    pinned += [item for bridge in bridges for item in mc.entry_runs(bridge, "rescored")]
+    assert len(pinned) >= 5  # A, A0, L's two runs and the bridge's rescored run
+    for item in pinned:
+        written = subprocess.run(
+            ["git", "cat-file", "--filters", f"HEAD:{item['run']}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout
+        assert hashlib.sha256(written).hexdigest() == item["run_sha256"], item["run"]
+
+
+def test_registration_refuses_a_run_whose_checkout_writes_other_bytes(
+    protocol: dict[str, Any], lab: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    (lab["dir"] / ".gitattributes").write_bytes(b"*.json text eol=lf\nwin.json text eol=crlf\n")
+    crlf = write_run(lab["dir"] / "crlf.json", run(protocol))
+    Path(crlf).write_bytes(Path(crlf).read_bytes() + b"\r\n")  # uncommitted, CRLF on disk only
+    assert mc.cmd_register("L", crlf, "f" * 40, "anchor") == 1
+    assert "crlf.json" in capsys.readouterr().err
+    assert "L" not in mc.load_refs()
+    lf = write_run(lab["dir"] / "lf.json", run(protocol))
+    Path(lf).write_bytes(Path(lf).read_bytes() + b"\n")
+    assert mc.cmd_register("L", lf, "f" * 40, "anchor") == 0
+    pinned = mc.load_refs()["L"]["runs"][0]["run_sha256"]
+    assert pinned == hashlib.sha256(Path(lf).read_bytes()).hexdigest()
+    win = write_run(lab["dir"] / "win.json", run(protocol))  # stored LF, checked out CRLF
+    Path(win).write_bytes(Path(win).read_bytes() + b"\r\n")
+    assert mc.cmd_register("A", win, "f" * 40, "anchor") == 0
 
 
 def test_a_reference_registered_from_two_runs_is_judged_as_their_pool(
@@ -1559,7 +1604,7 @@ def test_a_trial_the_metrics_cannot_read_is_a_bad_file_not_a_traceback(
 def test_register_compare_promote_and_the_records_guard_agree_with_real_hashes_and_git(
     protocol: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(mc, "METRICS", tmp_path)
+    monkeypatch.setattr(mc, "METRICS", git_repo(tmp_path))
     monkeypatch.setattr(mc, "load_protocol", lambda head=None: protocol)
     monkeypatch.setattr(mc, "MAIN", "HEAD")  # this checkout is a branch, not main
     head = mc._head()
@@ -1604,7 +1649,7 @@ def test_register_compare_promote_and_the_records_guard_agree_with_real_hashes_a
 def test_a_worse_candidate_is_rejected_by_the_same_real_chain(
     protocol: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(mc, "METRICS", tmp_path)
+    monkeypatch.setattr(mc, "METRICS", git_repo(tmp_path))
     monkeypatch.setattr(mc, "load_protocol", lambda head=None: protocol)
     monkeypatch.setattr(mc, "MAIN", "HEAD")
     head = mc._head()
