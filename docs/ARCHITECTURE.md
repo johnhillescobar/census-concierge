@@ -25,6 +25,15 @@ scripts/build_index.py       builds index_store/ (needs OPENAI_API_KEY)
 scripts/eval_retrieval.py    retrieval scoreboard; --rerank, --holdout
 scripts/run_demo.py          POST /ask scoreboard; --repeat, --tier
 scripts/e2e_capture.py       eval + demo transcript → evidence/slice-<N>/
+scripts/e2e_setup.py         `check`: first step of make eval / demo / e2e and of eval_retrieval,
+                             run_demo and run_grid; loads .env, stops when a needed file is missing
+                             where the app reads it (lexical, semantic: $INDEX_STORE, else
+                             index_store/; availability: index_store/) or data/raw/ lacks one;
+                             `provision`: refuses INDEX_STORE, overlapping or linked paths; copies
+                             index_store/ and data/raw/ from the main checkout's .e2e-reference/
+                             (or --from) into temporary siblings, checks every file's sha256,
+                             must hash as anchor L's runs in evidence/metrics/references.json
+                             (read at run time), then swaps them into place
 scripts/plot_e2e_latency.py  pre vs post demo latency histogram + ECDF
 scripts/score_synthetic.py   generated-question quality
 scripts/jira_fetch.py        read-only Jira; --md adds the last comments (.env, or the main checkout's);

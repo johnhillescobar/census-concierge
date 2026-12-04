@@ -1,0 +1,214 @@
+Gate 2, pass 1 (generic bugs, cold review) - transcript r3
+===========================================================
+
+repo          C:\Users\johnh\Dropbox\Python\census-concierge
+branch        fix/cc-150-e2e-setup-guard
+HEAD          bf14150f0034ddf04ca5bdd9232982cf7ed84bf0
+review base   49982817b465c40756aa5fa373f1871fdb1b1aee  (4998281)
+review head   bf14150f0034ddf04ca5bdd9232982cf7ed84bf0  (bf14150)
+git status    `git status --short` empty at the start and again before this file was written;
+              this file is the only path the review added, and it is not committed
+reviewer      gate2-cold agent, model claude-fable-5-2, 2026-12-04
+platform      Windows 11, Python 3.12.12, anyio 4.14.2, starlette 1.6.0, fastapi 0.141.1,
+              psycopg 3.3.6, psycopg-pool 3.3.3, uvicorn 0.52.4
+
+VERDICT: NOT CLEAN - 1 High (reproduced), 2 Low (reproduced). The run_demo half of the change
+does what it says; the run_grid half turns a correct grid score into a wrong one on Windows.
+
+Scope
+-----
+Reviewed, code only: scripts/run_demo.py, scripts/run_grid.py, api/tests/test_demo_harness.py
+(`git diff 4998281 bf14150 -- scripts/ api/`), plus the unchanged code they call
+(api/src/loop.py, api/src/main.py, api/src/store.py, the Makefile recipe).
+Not read, before or after the findings were written: the slice plan, the ticket, the caller's
+explanation, evidence/cc-150/* and evidence/closure/CC-150.toml (both are in the diff range and
+are not code). Commit subjects were visible in `git log`; nothing else about intent was used.
+Not run: `make check`, check_budgets, check_invariants, closure.py - they belong to pass 2.
+Not run: `make eval`, `make demo` or any live OpenAI / Census / Jira call.
+
+Findings, most severe first
+---------------------------
+
+F1  HIGH  reproduced
+    run_grid now crashes most of its own trials when the Postgres pool opens, and scores each
+    crash as a MISS.
+
+    where     scripts/run_grid.py:117   `with app_client(app) as client:`   (the changed line)
+              scripts/run_grid.py:148   ThreadPoolExecutor(max_workers=args.workers); the
+                                        default is 6 (run_grid.py:96) and Makefile:42 uses it
+              scripts/run_grid.py:122   `except Exception` -> body = {} -> cell_passes is False
+              api/src/main.py:88-98     lifespan stores the pool on the one module-level app
+                                        (`app.state.pool`) and at shutdown closes whatever is
+                                        there (unchanged code, not in the diff)
+
+    mechanism Each trial enters its own client on the same `app` object, six at a time, each
+              on its own event loop. Every startup overwrites `app.state.pool`; every shutdown
+              closes the pool that is there now, which is usually another trial's, from the
+              wrong loop. psycopg_pool raises at pool_async.py:528:
+                  RuntimeError: Task <... BlockingPortal._call_func ...> got Future <...>
+                  attached to a different loop
+              The exception leaves the `with` after POST /ask already returned 200, lands in
+              the `except`, and the row is written passed=false, status=0, crashed=RuntimeError.
+              The trial's own pool is never closed (its tasks die with the loop: "Task was
+              destroyed but it is pending!").
+
+    scenario  `uv run python scripts/run_grid.py --repeat 3` (the second scoring line of
+              `make demo`, Makefile:42) on Windows with DATABASE_URL set and Postgres up.
+              That is this machine: .env carries a non-empty DATABASE_URL for local port 5432
+              and a Postgres container is listening there (presence checked, value not
+              printed). It is also exactly the condition under which the change has any
+              effect: without DATABASE_URL neither base nor head opens a pool.
+              At the base the pool never opened on Windows (ProactorEventLoop), so
+              `app.state.pool` stayed None and no trial crashed. The defect in the shared
+              lifespan is older than this diff; this diff is what makes it reachable where
+              the grid is run.
+
+    measured  run_grid.main() itself, unmodified, driven end to end. Faked: the model and
+              Census (src.main.answer returns a canned response that passes cell_passes for
+              every cell, after a random sleep). Real: the app, its lifespan, store.open_pool,
+              psycopg_pool, and a scratch Postgres 16 container (max_connections 100, the
+              image default). A sound harness therefore scores 1.0 in every row.
+
+              tree            workers  trials  fake ask   pass_rate  crashed  DB peak  time
+              base 4998281       6       36    0.3-1.5s     1.0         0        0     67.8s
+              head bf14150       6       36    0.3-1.5s     0.333      24       92      7.9s
+              head, no probe     6       36    0.3-1.5s     0.5        18       60      6.6s
+              head bf14150       6       36    4-12s        0.167      30       96     47.6s
+              head bf14150       6      210    0.3-1.5s     0.643      75       99    174.0s
+              head bf14150       1       12    0.3-1.5s     1.0         0        4     11.0s
+              head, control      6       36    0.3-1.5s     1.0         0       24      6.0s
+
+              base: 36 of 36 pool opens ended in PoolTimeout after 10 s each ("Psycopg cannot
+                use the 'ProactorEventLoop'"), which is where its 67.8 s goes.
+              head rows: every crash is the RuntimeError above; in the first head row 0 pools
+                were closed on their own loop, 24 from another trial's loop, 12 never.
+              "no probe": the same run with the app's open_pool left untouched (no recorder
+                wrapped around it), to show the recorder is not the cause.
+              210 trials is the real grid's size (70 cells x --repeat 3). In that run the
+                scratch server also hit its connection ceiling: 80 pool opens failed with
+                PoolTimeout and the server log holds 1179 lines of
+                "FATAL:  sorry, too many clients already". Any other client of that database
+                is refused while this lasts.
+              "control": a scratch-only patch giving each trial its own create_app(). 36 of 36
+                pools closed on their own loop. This confirms the shared app.state.pool as the
+                cause; it is a diagnosis, not a proposed fix.
+
+    minimal   Deterministic, no worker threads, scratch Postgres, /ask faked:
+                  first, second = run_demo.app_client(app), run_demo.app_client(app)
+                  first.__enter__();  p1 = app.state.pool
+                  second.__enter__(); p2 = app.state.pool      # p1 is dropped by the app
+                  first.post("/ask", json={"question": "q"})   # 200
+                  first.__exit__(None, None, None)             # raises
+              output (paths shortened, long lines cut):
+                  two pools opened: True; app.state.pool is the second: True
+                  first client's POST /ask -> 200
+                  first client's exit raised:
+                      api\src\main.py, line 98, in lifespan
+                          await app.state.pool.close()
+                      psycopg_pool\pool_async.py, line 528, in close
+                          await agather(*workers, timeout=timeout)
+                      RuntimeError: Task <Task pending name='anyio.from_thread.BlockingPortal.
+                      _call_func' ...> got Future <Future pending ...
+                  pool_1 (first client's own) closed=False; pool_2 closed=True
+                  second client exited cleanly
+                  at the end: pool_1 closed=False; pool_2 closed=True
+
+    limits    The model, Census and their latency are faked, so the crash share in a real
+              run is not measured; it was 36% to 83% here and rose with slower asks.
+              The connection ceiling was reached with fakes only; how fast leaked pools are
+              collected in a real run is not measured.
+              Linux is not reproduced (no Linux runtime was used). From the code the same
+              sequence should occur there at base and head alike, since the default loop is
+              already a selector; that is inference.
+              run_demo is not affected: it enters one client for the whole run (below).
+
+F2  LOW  reproduced for the statement, not by running the script; outside the diff
+    scripts/url_grid.py:467 still enters a bare `with TestClient(app) as client:` per trial.
+
+    scenario  `make url-grid` on Windows with DATABASE_URL set: every trial starts the app on
+              ProactorEventLoop, waits out store.STARTUP_TIMEOUT and runs with no pool; the
+              wait is inside the trial's recorded `seconds` (url_grid.py:463 starts the clock
+              before the `with`). Measured for the identical statement on the real app:
+                  startup 10.00s  app.state.pool: None
+              scripts/memory_probe.py:475-476 (an entered client) has the same 10 s. The
+              unentered clients (latency_probe.py:431, memory_probe.py:378 and :473) never run
+              the lifespan and are not affected.
+    note      The new call-site test is parametrized over run_demo.py and run_grid.py only
+              (api/tests/test_demo_harness.py:768), so it does not see this one. Moving
+              url_grid to app_client as it stands would bring F1 with it: it has the same
+              client-per-trial, many-workers shape.
+
+F3  LOW  reproduced
+    api/tests/test_demo_harness.py:783-784 finds a direct client only when it is called by the
+    bare name `TestClient`.
+
+    scenario  A later edit adds a second call site under another name. In a scratch copy,
+              run_grid.py gained
+                  from fastapi.testclient import TestClient as Client
+                  with Client(app) as warm: warm.get('/')
+              beside the existing app_client call; the test still passed (2 passed), with the
+              app started on the default loop at that site. An attribute call
+              (`fastapi.testclient.TestClient(app)`) is filtered out the same way, by the
+              `isinstance(n.func, ast.Name)` test on line 783.
+
+Checked, nothing found
+----------------------
+- scripts/run_demo.py:53-58 `app_client`: nothing. On this machine the lifespan runs on
+  _WindowsSelectorEventLoop at head and ProactorEventLoop at base. One entered client against
+  the scratch Postgres: startup 0.12 s, pool open, POST /ask 200, pool closed on exit.
+- scripts/run_demo.py main(): nothing. One client for the whole run, so the pool is opened and
+  closed on one loop; F1 does not apply.
+- scripts/run_grid.py:36 importing run_demo at module scope: nothing. The import's side
+  effects (load_dotenv, a sys.path insert, importing e2e_setup) repeat what run_grid already
+  does; no import cycle; the tests that import run_grid still pass.
+- `loop_factory` as an anyio backend option: present in the installed anyio; starlette's
+  TestClient passes backend_options to the portal for both the lifespan and each request.
+- The selector loop's Windows limits (no subprocess, no pipes): api/src uses neither
+  (grep for create_subprocess, subprocess, add_reader, connect_read_pipe: no match).
+- The three new tests: 4 passed at head. Mutants in a scratch copy:
+    app_client returns TestClient(app), no loop factory   -> 2 failed (both loop tests)
+    run_grid.py restored to its base text                  -> 1 failed (`assert [117] == []`)
+  The only gap found is F3.
+- ruff check and ruff format --check on the three changed files: clean.
+- api/tests/test_demo_harness.py, test_grid_scorer.py, test_e2e_setup.py with DATABASE_URL
+  blanked: 121 passed.
+- CLAUDE.md "Do not" rules as far as this diff shows them: no test named after a ticket, no
+  assertion on prompt wording, no new `re.*` call, no new module, and the new helper has two
+  callers.
+
+Adversarial matrix (docs/process-evidence.md)
+---------------------------------------------
+- Identical inputs ranked by float noise: does not apply; no retrieval, embedding or ranking
+  code is touched.
+- A family returned by one member: does not apply; no table selection is touched.
+- A ranking change measured on the tuning set alone: does not apply; no ranking change.
+- "Expect the largest jump" checked against the number, not the intuition: no ranking claim
+  here, but the same discipline was applied to what the change sets out to do. The expected
+  effect (the pool opens on Windows) holds by measurement, 10.00 s and no pool at base against
+  0.12 s and an open pool at head. The unexamined expectation that an open pool leaves the
+  grid score alone does not hold: 1.0 at base against 0.17 to 0.64 at head (F1).
+
+Blockers
+--------
+None. One check was not possible and is marked above as unreproduced: Linux behaviour for F1.
+
+How the reproductions were run
+------------------------------
+Nothing in the repository was edited. Scratch copies of both trees were made with
+`git archive <sha> api scripts pyproject.toml budgets.toml evals/cc103_phrasing_grid.toml`.
+The database was a throwaway container, removed after each use:
+    docker run -d --rm --name gate2-cold-scratch-pg -e POSTGRES_PASSWORD=scratch \
+        -p 127.0.0.1:55439:5432 postgres:16
+The development container on port 5432 was never connected to: each script sets DATABASE_URL
+to the scratch port and dummy values for OPENAI_API_KEY, CENSUS_API_KEY and GEMINI_API_KEY
+before any import (so load_dotenv cannot replace them) and asserts the URL afterwards.
+api/src was imported from the repository's editable install; it is unchanged in the diff and
+the checkout was clean at the reviewed head.
+Scripts (scratchpad, not durable; the F1 "minimal" block above is the whole of the second):
+    C:\Users\johnh\AppData\Local\Temp\claude\s\058839020943\scratchpad\race_repro.py
+        python race_repro.py <tree> <label> <workers> <cells> <repeat> <outdir>
+        env: NO_RECORDER=1 (no probe), FRESH_APP=1 (control), FAKE_LAT=4,12 (slower asks)
+    C:\Users\johnh\AppData\Local\Temp\claude\s\058839020943\scratchpad\two_clients.py
+        python two_clients.py <tree>
+A fix for F1 can be checked with the first script: at 6 workers the canned-pass grid must
+score 1.0, with every pool closed on the loop that opened it.

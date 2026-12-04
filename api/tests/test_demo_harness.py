@@ -712,3 +712,77 @@ def test_a_checkout_that_turned_dirty_part_way_carries_no_stamp(
     assert run_demo.unmoved(started) == {}
     monkeypatch.setattr(run_demo, "provenance", lambda: {"head": "a" * 40, "dirty": False})
     assert run_demo.unmoved(started) == started
+
+
+def test_the_harness_client_starts_the_app_on_a_loop_psycopg_async_accepts() -> None:
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+
+    seen: list[asyncio.AbstractEventLoop] = []
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # noqa: ANN202 - FastAPI's lifespan shape
+        seen.append(asyncio.get_running_loop())
+        yield
+
+    with run_demo.app_client(FastAPI(lifespan=lifespan)):
+        pass
+    # psycopg's async pool refuses ProactorEventLoop, Windows' default; the app's lifespan opens it.
+    assert len(seen) == 1
+    assert isinstance(seen[0], asyncio.SelectorEventLoop)
+
+
+def test_the_harness_client_runs_the_app_on_the_factory_uvicorn_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Linux's default loop is already a selector, and a session-wide selector policy can mask
+    # the Windows default; so pin the identity of the loop, not only its class.
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    import src.loop
+    from fastapi import FastAPI
+
+    made: list[asyncio.AbstractEventLoop] = []
+
+    def factory() -> asyncio.AbstractEventLoop:
+        made.append(asyncio.SelectorEventLoop())
+        return made[-1]
+
+    monkeypatch.setattr(src.loop, "selector_factory", factory)
+    seen: list[asyncio.AbstractEventLoop] = []
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # noqa: ANN202 - FastAPI's lifespan shape
+        seen.append(asyncio.get_running_loop())
+        yield
+
+    with run_demo.app_client(FastAPI(lifespan=lifespan)):
+        pass
+    assert len(seen) == 1
+    assert seen[0] in made
+
+
+@pytest.mark.parametrize("script", ["run_demo.py", "run_grid.py"])
+def test_each_harness_starts_the_app_only_through_the_entered_harness_client(script: str) -> None:
+    import ast
+
+    tree = ast.parse((ROOT / "scripts" / script).read_text(encoding="utf-8"))
+    entered = {
+        id(item.context_expr)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.With)
+        for item in node.items
+    }
+    helper = next(
+        (n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "app_client"), None
+    )
+    inside_helper = {id(n) for n in ast.walk(helper)} if helper else set()
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    bare = [n.lineno for n in calls if n.func.id == "TestClient" and id(n) not in inside_helper]
+    harness = [n for n in calls if n.func.id == "app_client"]
+    assert bare == []
+    assert harness
+    assert all(id(n) in entered for n in harness)

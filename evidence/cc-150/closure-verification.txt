@@ -1,0 +1,54 @@
+CC-150 closure verification. start 2026-12-04T09:18:19-06:00 HEAD dd62197a300f5eb61ac383e55a648d86c6ac627e (last code commit 40cffc6; later commits are evidence only)
+?? evidence/cc-150/closure-verification.txt
+
+== AC1, AC2, TC1, TC2, TC3 (check half): uv run pytest api/tests/test_e2e_setup.py -q ==
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+48 passed, 1 warning in 8.24s
+
+== AC5: uv run pytest api/tests/test_demo_harness.py api/tests/test_grid_scorer.py -q -k "harness_client or concurrent_trial" ==
+5 passed, 69 deselected, 1 warning in 6.66s
+AC5 E2E half: lines matching "error connecting in 'pool-1'" in evidence/cc-150/e2e-pre.txt: 0
+AC5 E2E half: DONE lines: 
+DONE run_demo --repeat 3  errors=0  warnings=1
+DONE e2e_conversation  errors=0  warnings=1
+
+== AC3: uv run python scripts/e2e_setup.py provision, run in the fresh worktree ../census-concierge-cc150-e2e2 at 40cffc6 (evidence/cc-150/ac3-provision-e2e.txt) ==
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+index_hash 73e58b04f298
+anchor L index_hash in evidence/metrics/references.json:
+TypeError: reference_hash() takes 0 positional arguments but 1 was given
+run-slice.md names the command:
+103:`uv run python scripts/e2e_setup.py provision` (main checkout's `.e2e-reference/`, L's hash), HEAD
+
+== AC4: head -n 12 evidence/slice-6/cc-150-e2e-pre.txt (the make e2e transcript; header only) ==
+# E2E pre -- slice 6 / CC-150
+# ticket: CC-150
+# branch: HEAD
+# HEAD: 40cffc6de368ce0a5c8aa192907da02e682c2ff0
+# index_hash: 73e58b04f298
+# metadata cache: data/raw/acs5/ vintages 2016,2017,2018,2019,2020,2021,2022,2023,2024 (27 files); data/raw/acs1/ vintages 2016,2017,2018,2019,2021,2022,2023,2024,2025 (27 files); data/raw/census_ref/counties.zip 141524 bytes; data/raw/ sha256 64c1537686a6
+# captured: 2026-12-04T14:17:25Z
+# recipe: make eval then make demo --repeat 3
+# command: uv run python scripts/e2e_capture.py --slice 6 --ticket CC-150 --phase pre
+
+# START eval_retrieval --verbose
+
+
+== TC3 scoreboard half: evidence/latest.json demo.index_hash and gated keys ==
+demo.index_hash 73e58b04f298 repeat 3 answered_rate 0.725 overall 0.79 p95 22.194
+retrieval_at_10 0.9 selector_at_1 0.725 synthetic_alignment 0.544
+
+== doc budget and check scripts ==
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+
+All invariants held.
+
+end 2026-12-04T09:18:58-06:00 HEAD dd62197a300f5eb61ac383e55a648d86c6ac627e
+
+== AC3 (corrected call; the line above passed a stray argument): e2e_setup.reference_hash() ==
+anchor L index_hash 73e58b04f298
+end 2026-12-04T09:19:08-06:00 HEAD dd62197a300f5eb61ac383e55a648d86c6ac627e

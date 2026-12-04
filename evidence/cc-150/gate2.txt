@@ -1,0 +1,268 @@
+# Gate 2, pass 2 (project invariants) -- CC-150
+
+reviewer:     general-purpose agent "Gate 2 invariants pass", fresh context
+date:         2026-11-30
+branch:       fix/cc-150-e2e-setup-guard
+HEAD:         b8445e23e3711cf8c11f9f81a29ab0244c573249 (adds only evidence over 6d630e7)
+review base:  160ff5b   review head: 6d630e7 (code under review)
+origin/main:  7da1cc0b7f444f5c05814c370402c6f3725ad013 (= merge-base)
+git status --short at start: empty (clean)
+Generic-bugs pass: evidence/cc-150/gate2-cold.txt (F1-F11). Not repeated here; cited where a
+finding bears on a project invariant or on the AC/TC matrix.
+Not read: any E2E transcript, the sealed set. No live API run. No Jira write. No code or closure edit.
+
+Read: AGENTS.md, CLAUDE.md, docs/playbooks/run-slice.md, docs/playbooks/review-pr.md, every file in
+check_budgets.DOC_PATTERNS (19 files, 1825 lines), docs/ARCHITECTURE.md (touched), the diff
+160ff5b..6d630e7, scripts/e2e_capture.py, .claude/settings.json allow entries,
+evidence/closure/CC-150.toml.
+
+## Status commands (from scripts/brief.py gate2 CC-150)
+
+$ uv run python scripts/jira_fetch.py issue CC-150 --md
+  (Story, To Do, epic CC-142; AC1-AC4, TC1-TC3; owner "Approved:" comments 2026-11-30T10:51
+   follow the last description edit; decisions D1-D9 in the pre-flight comment)
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-150.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 7 problem(s)
+exit 1
+
+## Machines (docs/playbooks/review-pr.md), at HEAD b8445e2 (code = 6d630e7)
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5045 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           410 <= 410
+  ok    web src LOC               3350 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+320 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 2488 passed, 34 skipped, 8 xfailed, 1 warning in 473.47s (0:07:53)
+exit 1
+$ uv run pytest api/tests/test_e2e_setup.py -q
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+16 passed, 1 warning in 14.64s
+exit 0
+
+$ uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q   (x3, alone)
+1 passed, 1 warning in 2.12s
+1 passed, 1 warning in 1.89s
+1 passed, 1 warning in 2.08s
+$ git diff --stat 160ff5b..6d630e7 -- api/tests/test_census_http.py api/src
+(empty: the diff touches neither)
+
+Machine result: the full non-integration suite exits 1 on one test, test_census_http.py::
+test_the_first_response_back_wins, a timing race the diff does not touch; it passes 3/3 alone and
+failed the same way in the cold pass and Gate 1. Per review-pr.md a non-zero exit ends the review
+"until it does not": this alone keeps the verdict at Not yet. The findings below were recorded
+from reading while that run was in progress and are kept as advisory; they do not replace a green
+suite.
+
+## AC/TC matrix satisfiability (evidence/closure/CC-150.toml)
+
+  AC1  pytest api/tests/test_e2e_setup.py      satisfiable; 16 passed here. NOT RUN in closure.
+  AC2  same                                     satisfiable. NOT RUN.
+  AC3  provision --from .worktrees/cc-104,      NOT SATISFIABLE as written (I1, probe below).
+       "in a fresh worktree"
+  AC4  make e2e SLICE=6 TICKET=CC-150 PHASE=pre depends on AC3; make is not installed here, the
+                                                equivalent is e2e_capture.py run directly. Header
+                                                lines 5-6 carry index_hash and the cache, within
+                                                head -n 12.
+  TC1  pytest                                   satisfiable. NOT RUN.
+  TC2  pytest                                   satisfiable. NOT RUN.
+  TC3  pytest                                   the command cannot prove its own expected (I3).
+  All seven rows NOT RUN; pre-PR and post-merge E2E owed (Makefile, eval_retrieval.py and
+  e2e_setup.py are in closure.E2E_PATHS) and not run.
+
+Probe for I1 (an empty scratch dir standing in for a fresh worktree; cwd = that dir):
+  $ (cwd scratchpad/ac3probe/fresh-wt) e2e_setup.provision(Path('.'), Path('.worktrees/cc-104'))
+  source .worktrees\cc-104 lacks: index_store/lexical.json.gz, index_store/semantic.npz,
+    index_store/availability.json.gz, data/raw/acs5/, data/raw/acs1/, data/raw/census_ref/counties.zip
+  provision(root=fresh worktree, --from .worktrees/cc-104) exit 1
+  Control (main checkout): .worktrees/cc-104 index_hash 377cd59fe62a, missing(demo): []
+  --from is argparse type=Path, so it resolves against the cwd, which in a fresh worktree is the
+  worktree itself. The default (ROOT / .worktrees/cc-104) fails the same way (cold F1, R1).
+
+## Findings, most severe first
+
+I1  HIGH  The owner-approved AC3 cannot pass on this code: neither the default source nor the
+          closure row's `--from .worktrees/cc-104` exists from a fresh worktree.
+    scripts/e2e_setup.py:29, :92; evidence/closure/CC-150.toml AC3 row (command);
+    api/tests/test_e2e_setup.py:264-274 pins the main-checkout layout only. Approved AC3: "Command:
+    run it in a fresh worktree; it prints 377cd59fe62a and exits 0". This is cold F1, raised to high
+    under the AC/TC rule (an approved criterion that cannot pass blocks readiness).
+    Fix: resolve the default against the main checkout (parent of `git rev-parse
+    --path-format=absolute --git-common-dir`) instead of ROOT, test it from a linked worktree, and
+    give the AC3 row a command that works there.
+
+I2  MEDIUM  run-slice.md contradicts itself on what a delegated E2E agent may run.
+    docs/playbooks/run-slice.md:103-104 (provision is the E2E setup) and :171 ("run and capture every
+    command of the eval and demo recipes in order") now include `scripts/e2e_setup.py provision` and
+    `check --for eval|demo`; :178-179 says settings.json allows the listed commands and "Anything
+    else ... prompts the owner", and :181-192 does not list e2e_setup (nor does .claude/settings.json);
+    the delegation table at :155 reports no owner prompt seen by a delegated agent. A delegated agent
+    following section 6 now stops at the first line of each recipe while every later line is allowed
+    (cold F3), the path on which the check gets skipped (cold F2).
+    Fix (owner decision; settings.json is the owner's): allow `uv run python scripts/e2e_setup.py *`
+    for Bash and PowerShell and name it in :181-192 within the 1825-line doc cap.
+
+I3  MEDIUM  The TC3 row's command cannot evidence its expected.
+    evidence/closure/CC-150.toml TC3: command `uv run pytest api/tests/test_e2e_setup.py -q`; expected
+    also requires "the owed pre-PR and post-merge make eval / make demo scoreboards at --repeat 3
+    record index_hash 377cd59fe62a". No pytest run produces that. (Only run_demo.py writes index_hash;
+    eval_retrieval.py writes none, so it is the demo leg's latest.json that carries it.)
+    Fix: split TC3 into the pytest part and an E2E part whose command is the capture plus the
+    latest.json key `index_hash`, or name both commands in the row.
+
+I4  MEDIUM  The guard is a recipe line, not a property of the scripts that spend money, on a machine
+    where the recipes are run line by line (cold F2). CLAUDE.md ("Without `make`, run the recipe
+    lines") and run-slice.md:171 make that the documented path here; run_demo.py and run_grid.py still
+    call OpenAI and rewrite evidence/latest.json with no data/raw. AC1 is met to the letter (first
+    recipe step), so this is not an AC failure; it is the ticket's own failure mode left open on the
+    documented path.
+    Fix: call e2e_setup.check(ROOT, "demo") at the top of run_demo.main and run_grid.main (as
+    e2e_capture.py:239 does), with a mutation-checked test each.
+
+I5  LOW  The transcript header's "metadata cache" line is tautological, so AC4's "records whether
+    ... present" is met only vacuously. scripts/e2e_capture.py:239-241 returns before the header
+    when anything is missing, so :254-255 always print "present" (cold F5); `filled` accepts one
+    non-empty file per directory. Fix: record what the cache holds (file count or vintages per
+    dataset), not a re-run of the check that already passed.
+
+I6  LOW  docs/ARCHITECTURE.md:28-29 calls `provision` a "byte copy" that "must hash 377cd59fe62a";
+    copytree(dirs_exist_ok=True) merges into an existing destination and the hash covers only
+    lexical.json.gz and semantic.npz (cold F6). ARCHITECTURE describes the system as it is
+    (CLAUDE.md). Fix: empty index_store/ and data/raw/ in the destination before copying, or say
+    "merge copy" in the doc.
+
+I7  LOW  The approved AC1/D2 make `make e2e` require data/raw/census_ref/counties.zip, which only
+    run_grid.py reads; run-slice.md:172 states e2e_capture.py runs no grid, and the comment at
+    scripts/e2e_capture.py:239 ("make e2e needs what make demo needs") contradicts that (cold F7).
+    The code matches the owner-approved criterion, so no code change without the owner.
+    Fix: correct the comment; ask the owner whether e2e should require counties.zip.
+
+I8  LOW  REFERENCE_HASH (scripts/e2e_setup.py:28) is pinned by no test (cold F10); a re-baseline
+    leaves provision accepting a retired index with the suite green. Fix: a test asserting it equals
+    the index_hash the stored runs under evidence/metrics/runs share.
+
+## Prescriptive-doc contradictions (check_budgets.DOC_PATTERNS, all 19 files read)
+
+  Introduced by this change:
+    1. run-slice.md:103-104 and :171 vs :178-192 and the table at :155 (I2).
+  Doc vs code, introduced by this change (not doc vs doc):
+    2. run-slice.md:103-104 names `provision` with its default for "an isolated worktree"; the
+       default resolves inside that worktree and fails (I1 / cold F1).
+  Pre-existing, not introduced, for the record:
+    3. run-slice.md:72, :88, :167 and CLAUDE.md place gate transcripts under evidence/slice-<N>/;
+       brief.py (not a doc file) and this ticket use evidence/cc-150/.
+    4. .cursor/rules/30-evals-and-tests.mdc:72 "Every run records prompt_hash and index_hash";
+       eval_retrieval.py records neither (only run_demo.py does).
+    5. e2e_capture.py header "# recipe: make eval then make demo --repeat 3" while it runs neither
+       verify_golden_places.py nor run_grid.py (run-slice.md:172 acknowledges only the grid).
+  No other contradiction found between the DOC_PATTERNS files.
+
+## Other review-pr.md checks
+
+  Claim: a worktree with no index or metadata cache stops make eval / demo / e2e before any API
+    call and says how to provision. True through make (recipe line) and e2e_capture.py; not on the
+    line-by-line path (I4). Provisioning from a fresh worktree does not work (I1).
+  Evidence: no E2E scoreboard yet (owed, NOT RUN).
+  Scope: 8 files, all within the ticket's scope (scripts, Makefile, run-slice.md, ARCHITECTURE.md,
+    one test file). No api/src change; nothing added "while we were in there".
+  Silent-wrong-answer: no response path touched. URL/MOE/GEOID/universe, key redaction, numbers
+    through the model, blocking questions: not affected. No new re.* (delta +0).
+  Shape: no tool, route, model or node. ARCHITECTURE.md updated (wording issue I6).
+  Tests: behavioural; no prompt or LLM-prose assertion; no fixed-output fake; not ticket-named.
+  Budgets: doc lines 1825/1825, at the cap, not raised; no budget weakened (invariants --base ok).
+  Stub removal (AC2) agrees with 30-evals-and-tests.mdc ("A score whose inputs you cannot identify
+    is not evidence"); neither CI nor make check used the stub.
+
+## Verdict
+
+Not yet. Most important reason: the owner-approved AC3 cannot pass on this code; provision's
+default and the closure row's relative --from both resolve inside the fresh worktree being
+provisioned (I1). Also: the full unit suite is red on the untouched census_http timing test
+(passes 3/3 alone), all seven closure rows are NOT RUN, and the pre-PR E2E is owed.

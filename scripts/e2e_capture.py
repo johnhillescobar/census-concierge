@@ -18,6 +18,7 @@ a partial transcript.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -26,7 +27,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import e2e_setup
 from dotenv import load_dotenv
+from src.retrieval.index import index_hash
 
 ROOT = Path(__file__).resolve().parent.parent
 STEP_IDS = ("eval", "rerank", "synthetic", "npm", "build", "demo", "conversation")
@@ -211,6 +214,25 @@ def _npm_ci(npm: str, web: str, log: Path, *, quiet: bool) -> None:
     _fail("npm ci", last, log, extra=hint)
 
 
+def _cache(root: Path) -> str:
+    """What the metadata cache holds: vintages and file count per dataset, counties.zip's size."""
+    parts = []
+    for rel in e2e_setup.CACHE[:2]:
+        base = root / rel
+        years = sorted(p.name for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+        files = sum(p.is_file() for p in base.rglob("*")) if base.is_dir() else 0
+        parts.append(f"{rel} vintages {','.join(years) or 'none'} ({files} files)")
+    counties = root / e2e_setup.CACHE[2]
+    size = counties.stat().st_size if counties.is_file() else 0
+    parts.append(f"{e2e_setup.CACHE[2]} {size} bytes")
+    # One digest over every file's relative path and bytes, in path order: two caches that differ
+    # anywhere get different headers.
+    files = e2e_setup.tree(root / "data" / "raw", "data/raw")
+    whole = hashlib.sha256("".join(f"{k}\0{v}\n" for k, v in sorted(files.items())).encode())
+    parts.append(f"data/raw/ sha256 {whole.hexdigest()[:12]}")
+    return "; ".join(parts)
+
+
 def main() -> int:
     load_dotenv(ROOT / ".env")
     if hasattr(sys.stdout, "reconfigure"):
@@ -234,6 +256,10 @@ def main() -> int:
         help="CLI: START/DONE plus warnings/errors/scoreboards; full output stays in the file",
     )
     args = parser.parse_args()
+    # Before any network call (npm ci, OpenAI, Gemini, Census). This runs no grid, so nothing here
+    # reads counties.zip; the approved criteria still require it, as make demo does.
+    if e2e_setup.check(ROOT, "demo"):
+        return 1
 
     ticket = args.ticket.strip().upper()
     if not ticket.startswith("CC-"):
@@ -246,12 +272,21 @@ def main() -> int:
 
     head = _git("rev-parse", "HEAD")
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    store = e2e_setup.index_store(ROOT)
+    shown = store.resolve()  # relative to the repository when inside it: no home path in evidence
+    if shown.is_relative_to(ROOT.resolve()):
+        shown = shown.relative_to(ROOT.resolve())
+    override = f" (INDEX_STORE={shown.as_posix()})" if "INDEX_STORE" in os.environ else ""
+    index = index_hash(store) + override
+    cache = _cache(ROOT)
     when = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     header = (
         f"# E2E {args.phase} -- slice {args.slice} / {ticket}\n"
         f"# ticket: {ticket}\n"
         f"# branch: {branch}\n"
         f"# HEAD: {head}\n"
+        f"# index_hash: {index}\n"
+        f"# metadata cache: {cache}\n"
         f"# captured: {when}\n"
         f"# recipe: make eval then make demo --repeat 3\n"
         f"# command: uv run python scripts/e2e_capture.py "
@@ -260,6 +295,8 @@ def main() -> int:
     if args.start_from and out.exists():
         with out.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(f"\n# resumed {when} --from {args.start_from}\n")
+            handle.write(f"# branch: {branch}\n# HEAD: {head}\n")
+            handle.write(f"# index_hash: {index}\n# metadata cache: {cache}\n")
         print(f"resume {out} --from {args.start_from}", flush=True)
     else:
         if out.exists():

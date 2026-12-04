@@ -1,0 +1,72 @@
+CC-150 Gate 2 cold r3 fixes. start 2026-12-04T07:29:16-06:00 HEAD bf14150 + working tree (fix committed after as 0136153)
+ M api/tests/test_grid_scorer.py
+ M scripts/run_grid.py
+?? evidence/cc-150/fixes-r5.txt
+?? evidence/cc-150/gate2-cold-r3.txt
+ api/tests/test_grid_scorer.py | 40 ++++++++++++++++++++++++++++++++++++++++
+ scripts/run_grid.py           | 11 ++++++-----
+ 2 files changed, 46 insertions(+), 5 deletions(-)
+
+== F1 fix: run_grid shares one app_client across the thread pool ==
+diff --git a/scripts/run_grid.py b/scripts/run_grid.py
+index cdaff95..4192e9e 100644
+--- a/scripts/run_grid.py
++++ b/scripts/run_grid.py
+@@ -110,12 +110,11 @@ def main() -> int:
+ 
+     from src.main import app
+ 
+-    def trial(job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
++    def trial(client: Any, job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+         round_id, cell = job
+         status, crashed, error = 0, "", ""
+         try:
+-            with app_client(app) as client:
+-                response = client.post("/ask", json={"question": cell["question"]})
++            response = client.post("/ask", json={"question": cell["question"]})
+             status = response.status_code
+             body = response.json() if status == 200 else {}
+             body = body if isinstance(body, dict) else {}
+@@ -145,8 +144,10 @@ def main() -> int:
+         for cell in cells
+         if (cell["id"], r) not in seen
+     ][: args.batch or None]
+-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+-        for row in pool.map(trial, jobs):
++    # One client for the run, as uvicorn serves one app: the lifespan keeps one pool in app.state,
++    # so a client per trial would close another trial's pool, from another loop.
++    with app_client(app) as client, ThreadPoolExecutor(max_workers=args.workers) as pool:
++        for row in pool.map(lambda job: trial(client, job), jobs):
+             with log.open("a") as handle:
+                 handle.write(json.dumps(row) + chr(10))
+     ids = {cell["id"] for cell in cells}
+
+== new test at fix ==
+1 passed, 16 deselected, 1 warning in 1.37s
+
+== mutation M8: restore bf14150 run_grid.py (client per trial) ==
+E       assert 8 == 1
+E        +  where 8 = len([1, 1, 1, 1, 1, 1, ...])
+1 failed, 16 deselected, 1 warning in 1.58s
+GOOD M8 (the test failed on the mutation)
+
+== reviewer repro race_repro.py at fix, throwaway postgres:16 on 127.0.0.1:55439, fake ask ==
+==== fix-w6-c70-r5: tree=census-concierge workers=6 cells=70 repeat=3 ====
+exit=0 elapsed=31.2s  lifespan loops seen by open_pool: {'_WindowsSelectorEventLoop': 1}
+src imported from: C:\Users\johnh\Dropbox\Python\census-concierge\api\src
+trials=210 pass_rate=1.0  (every /ask was a canned passing 200, so a sound harness scores 1.0)
+trials recorded MISS: 0
+trials with status 200 yet recorded MISS: 0
+crashed tally: none
+pools: opened_ok=1 open_failed={} closed_on_own_loop=1 closed_from_another_loop=0 never_closed=0
+pool.close errors: none
+scratch DB connections: peak=4 left_after_run_and_gc=0 (max_connections=100)
+log tally: {}
+warning tally: {}
+
+== neighbours ==
+156 passed, 1 warning in 45.97s
+
+F2 (low, outside diff: url_grid.py:467 and memory_probe.py:475 bare TestClient per trial): not fixed here; same per-trial shape as F1, so moving them needs the same one-client change; left to the owner as a follow-up.
+F3 (low: the call-site AST test sees only a bare-name TestClient): accepted; the new behavioural grid test (one start, every concurrent trial 200) covers run_grid's call site.
+end 2026-12-04T07:30:49-06:00 HEAD bf14150f0034ddf04ca5bdd9232982cf7ed84bf0

@@ -1,0 +1,164 @@
+# CC-150 review fixes (run-slice.md section 5) -- mutation check per fix
+branch:  fix/cc-150-e2e-setup-guard
+HEAD:    ddbe8e752956bd6e4640e775b95b2b9bf18bfd29   <- the fix commit these results are for
+base:    5863737 (owner settings commit); review findings evidence/cc-150/gate2-cold.txt F1-F11, gate2.txt 1-8
+decisions: owner G1-G10, CC-150 comment 'Gate 2 at 6d630e7: Not ready'
+git status --porcelain at start: (clean)
+
+$ uv run pytest api/tests/test_e2e_setup.py -q
+29 passed, 1 warning in 6.17s
+exit 0
+
+Findings without a code mutation:
+  G4  evidence/closure/CC-150.toml TC3 row: closure.py allows one row per id ('listed more than
+      once') and one command string per row (_text), so TC3 keeps the pytest command, stays NOT RUN,
+      and its expected names the scoreboard half: demo.index_hash 377cd59fe62a in evidence/latest.json
+      from the pre-PR and post-merge E2E. closure.py check (form): rows well formed, 7 NOT RUN.
+  G7  comment-only correction in scripts/e2e_capture.py (make e2e runs no grid; counties.zip stays
+      required as approved). No behaviour to revert.
+  G10 api/tests/test_census_http.py untouched (CC-166); it passed in the full run in check-fix.txt.
+  G1 docs: run-slice.md section 6 names the main checkout's .e2e-reference/; ARCHITECTURE.md updated;
+      doc lines 1825 <= 1825 (net zero: section 4's two adjacent one-line paragraphs joined).
+
+## Mutations (one behaviour reverted at a time; covering tests only; git checkout after each)
+
+=== G1  M: provision's default source resolved against this checkout, not the main checkout (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k main_checkouts_reference -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_with_no_source_copies_the_main_checkouts_reference_from_any_worktree[linked-worktree]
+1 failed, 1 passed, 27 deselected, 1 warning in 3.00s
+restored; git status --porcelain: (clean)
+
+=== G2  M: run_demo.main without the demo check (scripts/run_demo.py)
+$ git diff --stat
+ scripts/run_demo.py | 2 --
+ 1 file changed, 2 deletions(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k "stop_before_any_request_when_run_without_make and run_demo" -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_run_demo_and_run_grid_stop_before_any_request_when_run_without_make[run_demo]
+1 failed, 1 passed, 27 deselected, 1 warning in 0.38s
+restored; git status --porcelain: (clean)
+
+=== G2  M: run_grid.main without the demo check (scripts/run_grid.py)
+$ git diff --stat
+ scripts/run_grid.py | 2 --
+ 1 file changed, 2 deletions(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k "stop_before_any_request_when_run_without_make and run_grid" -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_run_demo_and_run_grid_stop_before_any_request_when_run_without_make[run_grid]
+1 failed, 1 passed, 27 deselected, 1 warning in 0.31s
+restored; git status --porcelain: (clean)
+
+=== G2  M: eval_retrieval.py scores without the eval check (a BM25-only index scores and exits 0) (scripts/eval_retrieval.py)
+$ git diff --stat
+ scripts/eval_retrieval.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k without_the_whole_index -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_the_whole_index_exits_non_zero_and_leaves_the_scoreboard[absent]
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_the_whole_index_exits_non_zero_and_leaves_the_scoreboard[empty]
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_without_the_whole_index_exits_non_zero_and_leaves_the_scoreboard[bm25-only]
+3 failed, 26 deselected, 1 warning in 1.37s
+restored; git status --porcelain: (clean)
+
+=== G3  M: the playbook's allowed-command list without e2e_setup.py (docs/playbooks/run-slice.md)
+$ git diff --stat
+ docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_process.py -k allows_exactly_the_listed_commands -q
+GOOD
+FAILED api/tests/test_process.py::test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+1 failed, 95 deselected, 1 warning in 0.29s
+restored; git status --porcelain: (clean)
+
+=== G5  M: the header records presence only, not what the cache holds (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k vintages_and_files -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_e2e_header_records_the_vintages_and_files_the_cache_holds
+1 failed, 28 deselected, 1 warning in 0.38s
+restored; git status --porcelain: (clean)
+
+=== G6  M: provision merges into the destination instead of emptying it first (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k stale_vintage -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_empties_the_destination_first_so_a_stale_vintage_does_not_survive
+1 failed, 28 deselected, 1 warning in 0.46s
+restored; git status --porcelain: (clean)
+
+=== G6  M: provision does not compare copied files against the source (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k copied_file_differs -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_fails_when_a_copied_file_differs_from_the_source
+1 failed, 28 deselected, 1 warning in 0.62s
+restored; git status --porcelain: (clean)
+
+=== G6  M: provision copies before refusing an incomplete source (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k incomplete_source_before_touching -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_an_incomplete_source_before_touching_the_destination
+1 failed, 28 deselected, 1 warning in 0.62s
+restored; git status --porcelain: (clean)
+
+=== G8  M: the check and header ignore $INDEX_STORE (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k "index_store_is_set or hashes_the_index_store" -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_check_reads_the_index_where_the_app_does_when_index_store_is_set
+FAILED api/tests/test_e2e_setup.py::test_the_e2e_header_hashes_the_index_store_the_run_reads
+2 failed, 27 deselected, 1 warning in 0.34s
+restored; git status --porcelain: (clean)
+
+=== G9  M: a resumed capture records no index_hash (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 1 -
+ 1 file changed, 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k resumed_capture -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_resumed_capture_records_the_index_the_resumed_steps_run_on
+1 failed, 28 deselected, 1 warning in 0.39s
+restored; git status --porcelain: (clean)
+
+=== G9  M: eval_retrieval reports any missing file as a missing index (the broad except restored) (scripts/eval_retrieval.py)
+$ git diff --stat
+ scripts/eval_retrieval.py | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k missing_questions_file -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_eval_retrieval_names_a_missing_questions_file_not_a_missing_index
+1 failed, 28 deselected, 1 warning in 0.59s
+restored; git status --porcelain: (clean)
+
+=== G9  M: REFERENCE_HASH no longer the stored runs' index_hash (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k reference_hash_is -q
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_reference_hash_is_the_index_every_stored_reference_run_was_scored_on
+1 failed, 28 deselected, 1 warning in 0.32s
+restored; git status --porcelain: (clean)
+
+MUTATIONS: 13 GOOD 0 BAD
+
+=== G9  check (not a mutation): the eval tests no longer scan temp paths for 'stub'
+cold F11 reproduced 2 failed with --basetemp under a directory named stub_tmp; same run at the fix:
+$ uv run pytest api/tests/test_e2e_setup.py -k "eval_retrieval" --basetemp=<scratchpad>/stub_tmp -q
+4 passed, 25 deselected, 1 warning in 2.01s
+exit 0

@@ -1,0 +1,62 @@
+CC-150 Gate 2 r2 follow-ups R1, R2
+branch fix/cc-150-e2e-setup-guard  HEAD f730d46b2ac8fe9d64e42c3fb7229af0bbcf0c7d
+ M api/tests/test_e2e_setup.py
+ M evidence/closure/CC-150.toml
+?? evidence/cc-150/fixes-r4.txt
+
+== R1: test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on asserts no literal hash ==
+diff --git a/api/tests/test_e2e_setup.py b/api/tests/test_e2e_setup.py
+index 53db4b3..c12d1fa 100644
+--- a/api/tests/test_e2e_setup.py
++++ b/api/tests/test_e2e_setup.py
+@@ -452,7 +452,7 @@ def test_provision_refuses_an_incomplete_source_before_touching_the_destination(
+ 
+ def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> None:
+     """Read from the real evidence/metrics/references.json: L, the anchor every comparison is judged
+-    against (metric_compare.anchored), re-anchored on 73e58b04f298 in CC-118."""
++    against (metric_compare.anchored). No literal hash: a re-anchor must not turn this red."""
+ 
+     def hashes(node: Any) -> list[str]:
+         if isinstance(node, dict):
+@@ -464,7 +464,7 @@ def test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on() -> Non
+     anchor = metric_compare.load_refs()["L"]
+     runs = [ROOT / item["run"] for item in metric_compare.entry_runs(anchor)]
+     found = {h for run in runs for h in hashes(json.loads(run.read_text("utf-8")))}
+-    assert runs and found == {e2e_setup.reference_hash()} == {"73e58b04f298"}, found
++    assert runs and found == {e2e_setup.reference_hash()}, found
+ 
+ 
+ def references(metrics: Path, runs: dict[str, list[str]]) -> None:
+45 passed, 1 warning in 33.61s
+
+== R1 mutation: reference_hash() returns 000000000000 ==
+diff --git a/scripts/e2e_setup.py b/scripts/e2e_setup.py
+index 9e9d4e7..8f80ca9 100644
+--- a/scripts/e2e_setup.py
++++ b/scripts/e2e_setup.py
+@@ -119,6 +119,7 @@ def digests(base: Path) -> dict[str, str]:
+ 
+ 
+ def reference_hash() -> str:
++    return "000000000000"
+     """The index_hash of anchor L's runs, read now from evidence/metrics/references.json: the index
+     every comparison is judged against. ValueError when L is absent or its runs disagree."""
+     import metric_compare  # here, as in run_demo: `check` must not depend on it
+GOOD
+1 failed, 44 deselected, 1 warning in 0.36s
+
+== R2: amendment reason names the old index 377cd59fe62a (wording only, criteria_sha256 unchanged) ==
+diff --git a/evidence/closure/CC-150.toml b/evidence/closure/CC-150.toml
+index 6b57bfe..c2a3228 100644
+--- a/evidence/closure/CC-150.toml
++++ b/evidence/closure/CC-150.toml
+@@ -29,7 +29,7 @@ approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+ id = "AC3"
+ date = "2026-11-30"
+ owner = "John Hill Escobar"
+-reason = "main re-anchored reference run L on index 73e58b04f298 (CC-118, b2ff1ef, merged in #165/#166) after this ticket was approved: the old index anchor L's index_hash (73e58b04f298) cannot be rebuilt from current Census metadata. AC3 now requires the index_hash of anchor L's runs in evidence/m
++reason = "main re-anchored reference run L on index 73e58b04f298 (CC-118, b2ff1ef, merged in #165/#166) after this ticket was approved: the old index 377cd59fe62a cannot be rebuilt from current Census metadata. AC3 now requires the index_hash of anchor L's runs in evidence/metrics/references.json, 
+ destination = "CC-150 (this ticket)"
+ criteria_sha256 = "4ad5d3fc3e8deabfe9e73053b54d7206bf63009ea2d25ce54f870273432fc28e"
+ approved_ids = ["AC1", "AC2", "AC3", "AC4", "TC1", "TC2", "TC3"]
+CLOSURE BLOCKED: 7 problem(s)

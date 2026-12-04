@@ -1,0 +1,194 @@
+# CC-150 review fixes, round 2 (run-slice.md section 5) -- mutation check per fix
+branch:  fix/cc-150-e2e-setup-guard
+HEAD:    68a0b45364cbfa9b9731c66daecd456f456546b4   <- the fix commit these results are for
+base:    1d6968f (owner settings commit); findings evidence/cc-150/gate2-cold-r2.txt F1-F16 (reviewed ddbe8e7)
+decisions: owner H1-H11, CC-150 comment 'Gate 2 cold re-run at ddbe8e7'
+git status --porcelain at start: (clean)
+
+$ uv run pytest api/tests/test_e2e_setup.py -q
+40 passed, 1 warning in 6.74s
+exit 0
+
+Findings without a code mutation:
+  H8/F9  scripts/build_index.py docstring only (eval_retrieval refuses a BM25-only index; measure BM25
+         with diagnose.py rankers; provision replaces index_store/). No behaviour to revert.
+  H1 docs: scripts/e2e_setup.py docstring and docs/ARCHITECTURE.md (not a doc_lines file) corrected.
+  H9     .claude/settings.json not edited (owner commit 1d6968f); playbook list line 188 now
+         `uv run python scripts/e2e_setup.py check *`; doc lines 1825 <= 1825 (net zero).
+  H10    L is registered in evidence/metrics/references.json (metric_protocol.toml names L only in a
+         comment); the test reads it via metric_compare.load_refs/entry_runs/anchored.
+  H11    F13, F16: no change.
+
+## Mutations (one behaviour reverted at a time; covering tests only; git checkout after each)
+
+=== H1  M: availability.json.gz looked for under $INDEX_STORE like the other two (the old model) (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k reads_the_index_where_the_app_does -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_check_reads_the_index_where_the_app_does_when_index_store_is_set
+1 failed, 39 deselected, 1 warning in 0.56s
+restored; git status --porcelain: (clean)
+
+=== H2  M: no resolved-path overlap refusal between source and destination (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k linked_to_the_destination -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_linked_to_the_destination_and_deletes_nothing[index_store]
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_linked_to_the_destination_and_deletes_nothing[data/raw]
+2 failed, 38 deselected, 1 warning in 0.68s
+restored; git status --porcelain: (clean)
+
+=== H3  M: check does not load .env (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k from_dotenv -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_check_reads_index_store_from_dotenv_as_the_scripts_it_guards_do
+1 failed, 39 deselected, 1 warning in 0.62s
+restored; git status --porcelain: (clean)
+
+=== H4  M: provision does not refuse a set INDEX_STORE (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k while_index_store_is_set -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_while_index_store_is_set_and_changes_nothing
+1 failed, 39 deselected, 1 warning in 0.45s
+restored; git status --porcelain: (clean)
+
+=== H5  M: a rejected (mismatched) copy is swapped into place anyway (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 +
+ 1 file changed, 1 insertion(+)
+$ uv run pytest api/tests/test_e2e_setup.py -k copied_file_differs -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_fails_when_a_copied_file_differs_from_the_source
+1 failed, 39 deselected, 1 warning in 0.42s
+restored; git status --porcelain: (clean)
+
+=== H5  M: each directory is swapped in as soon as it is copied (no all-or-nothing staging) (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 1 +
+ 1 file changed, 1 insertion(+)
+$ uv run pytest api/tests/test_e2e_setup.py -k fails_part_way_leaves -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_copy_that_fails_part_way_leaves_the_old_destination_and_no_partial_copy
+1 failed, 39 deselected, 1 warning in 0.41s
+restored; git status --porcelain: (clean)
+
+=== H5  M: a swap that fails part way does not put the moved-aside destination back (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 --
+ 1 file changed, 2 deletions(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k swap_that_fails -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_swap_that_fails_part_way_puts_the_old_destination_back
+1 failed, 39 deselected, 1 warning in 0.65s
+restored; git status --porcelain: (clean)
+
+=== H5  M: a destination that is a link (junction/symlink) is not refused (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k destination_that_is_a_link -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_destination_that_is_a_link_and_leaves_its_target
+1 failed, 39 deselected, 1 warning in 0.39s
+restored; git status --porcelain: (clean)
+
+=== H6  M: the header's cache line carries no hash over data/raw/ (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 1 -
+ 1 file changed, 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k differ_only_in_their_bytes -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_cache_line_tells_apart_two_caches_that_differ_only_in_their_bytes
+1 failed, 39 deselected, 1 warning in 0.44s
+restored; git status --porcelain: (clean)
+
+=== H7  M: git output decoded with the locale code page (text=True) instead of UTF-8 (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k non_ascii -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_main_checkout_reads_a_non_ascii_repository_path
+1 failed, 39 deselected, 1 warning in 0.82s
+restored; git status --porcelain: (clean)
+
+=== H7  M: outside a repository the git error propagates (no clean message) (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k outside_a_repository -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_outside_a_repository_says_to_pass_from_without_a_traceback
+1 failed, 39 deselected, 1 warning in 0.57s
+restored; git status --porcelain: (clean)
+
+=== H8/F10  M: a resumed capture does not record HEAD and branch (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 1 -
+ 1 file changed, 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k head_and_branch_the_resumed -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_a_resumed_capture_records_the_head_and_branch_the_resumed_steps_run_on
+1 failed, 39 deselected, 1 warning in 0.37s
+restored; git status --porcelain: (clean)
+
+=== H8/F11  M: the 'lacks:' message names what is missing only, not how to create or restore the reference (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 6 +-----
+ 1 file changed, 1 insertion(+), 5 deletions(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k missing_part_of_the_cache -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_provision_refuses_a_source_missing_part_of_the_cache
+1 failed, 39 deselected, 1 warning in 0.34s
+restored; git status --porcelain: (clean)
+
+=== H8/F15  M: the header prints INDEX_STORE as an absolute path inside the repository (scripts/e2e_capture.py)
+$ git diff --stat
+ scripts/e2e_capture.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k hashes_the_index_store_the_run_reads -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_e2e_header_hashes_the_index_store_the_run_reads
+1 failed, 39 deselected, 1 warning in 0.51s
+restored; git status --porcelain: (clean)
+
+=== H9  M: the playbook keeps the old unnarrowed entry `e2e_setup.py *` (docs/playbooks/run-slice.md)
+$ git diff --stat
+ docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_process.py -k permission_file_allows_exactly -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_process.py::test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+1 failed, 95 deselected, 1 warning in 0.32s
+restored; git status --porcelain: (clean)
+
+=== H10  M: REFERENCE_HASH is not the hash anchor L's runs were scored on (scripts/e2e_setup.py)
+$ git diff --stat
+ scripts/e2e_setup.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest api/tests/test_e2e_setup.py -k anchor_run_l -q -p no:cacheprovider
+GOOD
+FAILED api/tests/test_e2e_setup.py::test_the_reference_hash_is_the_index_the_anchor_run_l_was_scored_on
+1 failed, 39 deselected, 1 warning in 0.39s
+restored; git status --porcelain: (clean)
+
+TOTAL 16 GOOD 0 BAD
+
+## H10 scenario, not a mutation: the F14 case no longer fails the pinned test
+=== H10 scenario (F14): one stored run on another index beside the old ones
+$ write evidence/metrics/runs/zz-scratch-new-index.json  {"index_hash": "0123456789ab"}
+$ uv run pytest api/tests/test_e2e_setup.py -k anchor_run_l -q
+1 passed, 39 deselected, 1 warning in 0.20s
+$ the round-1 assertion (every stored run hashes to REFERENCE_HASH) on the same files:
+found ['0123456789ab', '377cd59fe62a'] -> holds False
+removed; git status --porcelain: 

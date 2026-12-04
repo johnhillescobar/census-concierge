@@ -124,3 +124,43 @@ def test_tract_cell_with_an_empty_state_fails_rather_than_going_unrestricted() -
 def test_the_state_is_matched_whatever_its_case() -> None:
     cell = {**INDIANA, "parent_state": "INDIANA"}
     assert run_grid.cell_passes(cell, _body(_tract_url("18", "097"), _tract_url("18", "057")))
+
+
+def test_a_grid_run_starts_the_app_once_and_every_concurrent_trial_reaches_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from contextlib import asynccontextmanager
+
+    import src.main
+    from fastapi import FastAPI
+
+    starts: list[int] = []
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # noqa: ANN202 - FastAPI's lifespan shape
+        starts.append(1)  # the real lifespan keeps one pool in app.state; a 2nd start clobbers it
+        yield
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.post("/ask")
+    async def ask() -> dict[str, Any]:
+        return {"urls": [], "rows": []}
+
+    grid = tmp_path / "grid.toml"
+    cell = 'id = "c{n}"\nquestion = "q{n}"\nlevel = "county"\nverb = "v"\nconnector = "c"\n'
+    cell += 'parent_count = 1\nexpected_parents = ["Ohio"]\n'
+    grid.write_text("".join("[[cell]]\n" + cell.format(n=n) for n in range(4)), encoding="utf-8")
+    monkeypatch.setattr(src.main, "app", app)
+    monkeypatch.setattr(run_grid.e2e_setup, "check", lambda *_: [])
+    monkeypatch.setattr(run_grid, "LOG", tmp_path / "trials.jsonl")
+    monkeypatch.setattr(run_grid, "OUT", tmp_path / "summary.json")
+    argv = ["run_grid.py", "--grid", str(grid), "--repeat", "2", "--workers", "4"]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    assert run_grid.main() == 0
+    rows = [json.loads(line) for line in (tmp_path / "trials.jsonl").read_text().splitlines()]
+    assert len(starts) == 1
+    assert len(rows) == 8
+    assert {(r["status"], r["crashed"]) for r in rows} == {(200, "")}

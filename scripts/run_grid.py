@@ -31,7 +31,9 @@ LOG = ROOT / "evidence" / "grid-trials.jsonl"
 load_dotenv(ROOT / ".env")
 sys.path.insert(0, str(ROOT / "api"))
 
+import e2e_setup  # noqa: E402
 from label_grid_ambiguity import county_geoids  # noqa: E402
+from run_demo import app_client  # noqa: E402
 from src.geo_list import STATES  # noqa: E402
 
 
@@ -93,6 +95,8 @@ def main() -> int:
     )
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+    if e2e_setup.check(ROOT, "demo"):  # before any API call, also when run without make
+        return 1
     log = LOG.with_stem(LOG.stem + args.tag)
     out = OUT.with_stem(OUT.stem + args.tag)
     if not args.batch:
@@ -104,15 +108,13 @@ def main() -> int:
     if args.limit:
         cells = cells[: args.limit]
 
-    from fastapi.testclient import TestClient
     from src.main import app
 
-    def trial(job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+    def trial(client: Any, job: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         round_id, cell = job
         status, crashed, error = 0, "", ""
         try:
-            with TestClient(app) as client:
-                response = client.post("/ask", json={"question": cell["question"]})
+            response = client.post("/ask", json={"question": cell["question"]})
             status = response.status_code
             body = response.json() if status == 200 else {}
             body = body if isinstance(body, dict) else {}
@@ -142,8 +144,10 @@ def main() -> int:
         for cell in cells
         if (cell["id"], r) not in seen
     ][: args.batch or None]
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for row in pool.map(trial, jobs):
+    # One client for the run, as uvicorn serves one app: the lifespan keeps one pool in app.state,
+    # so a client per trial would close another trial's pool, from another loop.
+    with app_client(app) as client, ThreadPoolExecutor(max_workers=args.workers) as pool:
+        for row in pool.map(lambda job: trial(client, job), jobs):
             with log.open("a") as handle:
                 handle.write(json.dumps(row) + chr(10))
     ids = {cell["id"] for cell in cells}

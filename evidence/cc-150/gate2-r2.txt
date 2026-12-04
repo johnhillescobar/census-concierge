@@ -1,0 +1,266 @@
+# CC-150 Gate 2 invariants pass r2 (docs/playbooks/review-pr.md) -- Gate 2 transcript 4 of 4
+branch:  fix/cc-150-e2e-setup-guard
+HEAD:    63d0d614869c19555ba4943b9eb5b4e39781ce9c
+base:    origin/main 8506c3d39258099f9e0db725c37b351e7eadc7a0
+git status --porcelain at start: 1 lines (clean)
+prior Gate 2 transcripts (not repeated): evidence/cc-150/gate2-cold.txt (6d630e7), gate2.txt (6d630e7), gate2-cold-r2.txt (ddbe8e7)
+not read: any E2E transcript, the sealed set. No live API, no Jira write, no code/settings/closure edit.
+
+## Status commands (brief.py gate2 CC-150)
+$ uv run python scripts/jira_fetch.py issue CC-150 --md   (exit 0; also --comments 30 for G1-G10)
+  Status In Progress; epic CC-142; owner Approved: AC3 reworded 2026-11-30T20:58 (anchor L's index_hash);
+  H1-H11 decisions comment 2026-11-30T19:57; G1-G10 comment 2026-11-30T12:12.
+$ uv run python scripts/closure.py check evidence/closure/CC-150.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+  BLOCKED  TC1: NOT RUN blocks closure
+  BLOCKED  TC2: NOT RUN blocks closure
+  BLOCKED  TC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 7 problem(s)
+[exit 1]  (expected at this phase: every row NOT RUN until the pre-PR E2E and row flips)
+
+## Machines
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5088 <= 5200
+  ok    api src files               30 <= 40
+  ok    largest file LOC           409 <= 410
+  ok    web src LOC               3343 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         20.197 <= 20
+        run 2026-11-27T03:56:49+00:00; slowest trial 23.051s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  excpt selector_at_1            0.425 >= 0.7
+        exception: baseline 0.5875, CC-149 restores it, approved 2026-11-25 John Hill
+  ok    answered_rate              0.7 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (2 excepted by the owner).
+
+[exit 0]
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 55 (base 55, delta +0)
+
+All invariants held.
+
+[exit 0]
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+$ uv run ruff format --check .
+320 files already formatted
+[exit 0]
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+.....................................................sssssssssss..s.ss.. [ 91%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+....................................................................     [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2546 passed, 34 skipped, 1 deselected, 8 xfailed, 1 warning in 459.46s (0:07:39)
+[exit 0]
+$ uv run pytest api/tests/test_e2e_setup.py -q
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+45 passed, 1 warning in 7.53s
+[exit 0]
+
+## Read-only probes at HEAD (no network)
+$ uv run python -c "import e2e_setup; e2e_setup.reference_hash(); metric_compare.anchored([])[0]"
+reference_hash 73e58b04f298
+anchor L
+$ (main checkout) index_hash(.e2e-reference/index_store); missing(.e2e-reference, demo)
+ref index_hash 73e58b04f298
+ref missing(demo) []
+$ uv run python scripts/e2e_setup.py check --for eval   (this checkout: index_store/ and data/raw/ empty)
+E2E setup incomplete for make eval: stopping before any API call. (3 index files named, provision command named) [exit 1]
+$ git log --oneline -- evidence/metrics/references.json
+b2ff1ef CC-118: re-anchor reference L on index 73e58b04f298 (B1+B2 of main 7da1cc0); old L's index 377cd59fe62a cannot be rebuilt from current Census metadata
+f0c1e6b CC-143: seed reference L from the stored runs of main
+8f8ac92 CC-133: metric protocol, comparator, closure gate and execution-isolation harness
+
+## Verdict
+
+Ready with follow-ups for the pre-PR E2E (code). Not yet for merge: closure blocks on 7 NOT RUN
+rows, as it should at this phase; AC3, AC4 and TC3's scoreboard half need the pre-PR E2E.
+Every machine exits 0: budgets (doc lines 1825/1825, not raised), invariants --base (regex delta
++0, no budget weakened), ruff, format, mypy, pytest (2546 passed; test_e2e_setup.py 45 passed).
+Claim restated: a fresh worktree with no index or metadata cache now stops make eval, make demo,
+make e2e, and run_demo, run_grid and eval_retrieval run directly, before any API call, and names
+the one command that copies a verified reference at anchor L's index_hash.
+
+## Findings (this pass), most severe first
+
+R1  MEDIUM  api/tests/test_e2e_setup.py:467 pins a literal: `found == {e2e_setup.reference_hash()}
+    == {"73e58b04f298"}`. L has been re-anchored twice (f0c1e6b, b2ff1ef). The next re-anchor
+    turns make check red on main, though provision reads L at run time. That is the F14 class
+    H10 closed, and it breaks what the AC3 amendment (closure toml:32) promises: "so a later
+    re-anchor does not stale it". Dropping the literal loses no detection: M1 (old constant)
+    still fails `found == {reference_hash()}`.
+    Fix: delete `== {"73e58b04f298"}`, and "re-anchored on 73e58b04f298" in the :455 docstring.
+R2  LOW  evidence/closure/CC-150.toml:32 (AC3 amendment 2 reason) says "the old index anchor L's
+    index_hash (73e58b04f298) cannot be rebuilt"; the old index is 377cd59fe62a (b2ff1ef subject).
+    Owner-only row. Fix: owner corrects the hash to 377cd59fe62a in that reason (the row's
+    criteria_sha256 is unaffected).
+R3  LOW  evidence/cc-150/fixes-r3.txt:1-4 has no branch, full HEAD or git status header (run-slice
+    "record branch, HEAD and scoped uncommitted changes"). It has no per-mutant diff, and the mutator
+    (<scratchpad>/mutate.py) is not persisted, so M1-M7 cannot be re-run. fixes-r2.txt has all of these.
+    Fix: add the header and, for each mutant, the one-line change it made (or commit the mutator under evidence/cc-150/).
+R4  NIT  scripts/e2e_setup.py:209-216 `copied != expected` is unreachable (fixes-r3 M8 SKIP): the
+    pre-copy hash check and the per-file sha256 comparison already cover it. Fix: keep it as defense
+    with a one-line comment saying so, or drop it.
+R5  NIT  Jira CC-150 comment 2026-11-30T19:57 heads H1-H11 "Owner decisions (all defaults)". Run-slice
+    session rule 4: a default is never recorded as an owner decision. Fix: the next ticket comment
+    says plainly whether the owner chose them (as G1-G10, "all owner").
+Note (no fix): 25 files touched (> ~15). 17 are evidence and the closure toml; code is 8 scripts/docs
+    files plus one test file. Say so in the PR body (PLAN "Every PR").
+Note (no fix): AC3's row also expects "exits non-zero when the hash differs". The AC3 command does
+    not show that. test_provision_requires_the_hash_of_anchor_l_runs_read_from_references_json[L-differs]
+    and ..._refusal tests do. Cite them beside the provision output when AC3 flips.
+
+## Earlier transcripts: status of each finding
+
+gate2-cold.txt (6d630e7), owner decisions G1-G10 (Jira 2026-11-30T12:12); fix a888bea, fixes.txt 13 GOOD 0 BAD:
+  F1  default source in the provisioned worktree   FIXED a888bea (G1); fixes.txt G1 GOOD; AC3 amendment 1
+  F2  demo guard only a recipe line                FIXED a888bea (G2); G2 run_demo/run_grid/eval GOOD
+  F3  check/provision not pre-authorized           OWNER G3 d9afe45, narrowed by H9 6c98bbc; fixes.txt G3, fixes-r2 H9 GOOD
+  F4  check vs run roots, INDEX_STORE              FIXED a888bea (G8 GOOD), refined d6c0c3d (H1 GOOD)
+  F5  partial cache passes, tautological header    FIXED a888bea (G5 GOOD); d6c0c3d whole-cache hash (H6 GOOD)
+  F6  hash covers 2 files, merge copy              FIXED a888bea (G6 x3 GOOD); staged swap d6c0c3d (H5 GOOD)
+  F7  make e2e requires counties.zip               OWNER G7: kept as approved; comment corrected (no mutation)
+  F8  resumed capture records no index             FIXED a888bea (G9 GOOD); HEAD/branch d6c0c3d (H8/F10 GOOD)
+  F9  broad except FileNotFoundError               FIXED a888bea (G9 GOOD)
+  F10 REFERENCE_HASH unpinned                      FIXED a888bea (G9 GOOD) -> H10 d6c0c3d -> read from L c4bb01d (r3 M1-M7 GOOD); see R1
+  F11 test scans temp paths for "stub"             FIXED a888bea (G9 check, non-mutation)
+gate2.txt (6d630e7):
+  I1  HIGH AC3 unsatisfiable from fresh worktree   FIXED (= cold F1, G1) + owner amendment 1; AC3 now satisfiable (probe above)
+  I2  run-slice allowed list vs recipe             OWNER G3 then H9: check allowed, provision prompts by design; resolved
+  I3  TC3 command cannot evidence its expected     OWNER G4: one row/one command (closure.py); expected names both halves
+  I4  guard not a property of the scripts          FIXED a888bea (G2 GOOD)
+  I5  tautological cache line                      FIXED (G5, H6 GOOD)
+  I6  ARCHITECTURE "byte copy" wording             FIXED (G6) docs/ARCHITECTURE.md:28-36 now matches the code
+  I7  counties.zip for make e2e                    OWNER G7, no code change
+  I8  REFERENCE_HASH unpinned                      FIXED (= F10); see R1
+gate2-cold-r2.txt (ddbe8e7), decisions H1-H11 (Jira 2026-11-30T19:57); fix d6c0c3d, fixes-r2.txt 16 GOOD 0 BAD:
+  F1  availability under $INDEX_STORE              FIXED d6c0c3d (H1 GOOD)
+  F2  provision can delete a junctioned source     FIXED d6c0c3d (H2 GOOD x2)
+  F3  INDEX_STORE in .env invisible to check       FIXED d6c0c3d (H3 GOOD)
+  F4  remedy cannot work under INDEX_STORE         FIXED d6c0c3d (H4 GOOD)
+  F5  rejected copy stays in place                 FIXED d6c0c3d (H5 GOOD)
+  F6  cache line cannot tell caches apart          FIXED d6c0c3d (H6 GOOD)
+  F7  empties before copying, no recovery          FIXED d6c0c3d (H5 x3 GOOD: staging, swap rollback, link dest)
+  F8  git output locale decode; raises outside repo FIXED d6c0c3d (H7 x2 GOOD)
+  F9  BM25-only refused; build_index docstring     FIXED d6c0c3d (H8, docstring only, no mutation)
+  F10 resumed capture records no HEAD              FIXED d6c0c3d (H8 GOOD)
+  F11 no written way to restore the reference      FIXED d6c0c3d (H8 GOOD)
+  F12 allow entry covers a deleting command        OWNER H9 6c98bbc; playbook :188 follows (test_process GOOD)
+  F13 relative INDEX_STORE                         OWNER H11: noted, no change
+  F14 stored-runs test fails on a new index        FIXED d6c0c3d (H10 GOOD + scenario), c4bb01d; reintroduced in another form by R1
+  F15 absolute INDEX_STORE in header               FIXED d6c0c3d (H8 GOOD)
+  F16 other entry points unguarded (unreproduced)  OWNER H11: noted, no change
+Round 3 (c4bb01d, owner AC3 amendment 2): reference_hash() reads L from references.json; refusals for
+  no L, disagreeing runs, a run without a hash; fixes-r3.txt 7 GOOD 0 BAD, M8 SKIP (R4). Code reviewed:
+  scripts/e2e_setup.py:121-162,190-224. No defect found beyond R1/R3/R4.
+Open from earlier: none, except where R1 reopens the F14 class.
+
+## Prescriptive-doc contradictions (check_budgets.DOC_PATTERNS, 21 files)
+
+Read whole: AGENTS.md, CLAUDE.md, .claude/PLAN.md, docs/slices.md, docs/playbooks/run-slice.md,
+docs/playbooks/review-pr.md, .cursor/rules/00-guardrails.mdc, 30-evals-and-tests.mdc, docs/retrieval.md
+(to "unused-BM25"), the six pointer skills/commands, DESIGN sections 6-8. Searched for this change's
+topics (index_store, stub, provision, e2e, worktree, data/raw, transcript, mutation, index_hash):
+DESIGN rest, 10-api-python.mdc, 20-web-typescript.mdc, 40-census-domain.mdc, ask-path.md, requirements.md.
+  Introduced by this change: none. (gate2.txt contradiction 1, run-slice :103 vs the allowed list,
+    is resolved: the recipes now start with `e2e_setup.py check`, which is allowed (:188). Provision
+    is not a recipe line and prompts by design (H9), as "Anything else ... prompts the owner" says.)
+  Pre-existing, carried from gate2.txt, unchanged:
+    a. run-slice.md :72, :87, :167 and CLAUDE.md:117 put gate transcripts under evidence/slice-<N>/;
+       brief.py and this ticket use evidence/cc-150/.
+    b. 30-evals-and-tests.mdc "Every run records prompt_hash and index_hash"; eval_retrieval.py records neither.
+    c. the e2e_capture.py header "# recipe: make eval then make demo --repeat 3" runs no verify_golden_places.py
+       or run_grid.py (run-slice.md :172 acknowledges only the grid).
+  Not a contradiction: retrieval.md:16-17,52 describes a --bm25-only index as an app path; this change refuses
+    it only for scoring (eval_retrieval) and E2E, as build_index.py's docstring now says.
+run-slice.md diff: section 4 drops one blank line (two one-line paragraphs join; no rule changed);
+  section 6 names provision; :188 adds `e2e_setup.py check *`. Net doc lines zero (1825/1825).
+
+## Other review-pr.md checks
+
+Scope: within CC-150 (scripts, Makefile, run-slice.md, ARCHITECTURE.md, .gitignore, settings, one test file);
+  no api/src change; nothing added "while in there". Silent wrong answer: no response path touched;
+  URL/MOE/GEOID/universe, key redaction, numbers through the model, blocking questions not affected.
+  Shape: no tool, route, model or node; ARCHITECTURE.md:28-36 matches e2e_setup.py. Tests: behaviour,
+  network and subprocess stubbed to record and raise, no fixed-output fake, no prompt or prose assert,
+  not ticket-named. Eval phrasing: none in the diff. Gate 2 cap: this is transcript 4 of 4
+  (gate2-cold, gate2, gate2-cold-r2, gate2-r2); a further Gate 2 needs an owner gate2_cap amendment.
+  R1's fix is a one-line correction: per run-slice section 5 it needs no Gate 2 re-run.
+
+## Closure matrix satisfiability at 63d0d61
+
+AC1, AC2, TC1, TC2, TC3 (check half): `uv run pytest api/tests/test_e2e_setup.py -q` = 45 passed at this
+  HEAD. Satisfiable now. Gate 1 and the fixes*.txt mutations evidence the guards.
+AC3: satisfiable. reference_hash() = 73e58b04f298 (L) and the main checkout's .e2e-reference/ is complete
+  (missing(demo) = []) at index_hash 73e58b04f298. The run must show, in a fresh linked worktree with no --from:
+  stdout `index_hash 73e58b04f298`, exit 0, index_store/ and data/raw/ populated; run-slice.md section 6
+  names the command (test passes); doc lines 1825 <= 1825. For "non-zero when the hash differs", cite
+  the L-differs test.
+AC4: `make e2e SLICE=6 TICKET=CC-150 PHASE=pre`. Without make, run the recipe line `uv run python
+  scripts/e2e_capture.py --slice 6 --ticket CC-150 --phase pre` in that provisioned worktree, with INDEX_STORE
+  unset. `head -n 12` of evidence/slice-6/cc-150-e2e-pre.txt must show `# index_hash: 73e58b04f298` with no
+  "(INDEX_STORE=...)" suffix, and a `# metadata cache:` line with acs5 and acs1 vintages (nonzero file counts),
+  counties.zip > 0 bytes and a data/raw/ sha256. Never read past line 12.
+TC3 (scoreboard half): that run's evidence/latest.json must have demo.index_hash == 73e58b04f298 at
+  --repeat 3. Quote the gated keys and demo.misses, never demo.trials. e2e_capture runs no grid: run
+  `uv run python scripts/run_grid.py --repeat 3` too, as make demo does. The worktree needs a .env with keys
+  (gitignored, not provisioned). Run on the final head (after R1's fix if taken). The post-merge E2E on merged
+  main repeats it.

@@ -7,7 +7,10 @@
     python scripts/build_index.py --generate         # regenerate the questions too
 
 The measured steps in PLAN.md exist so you know which parts you can delete.
-Take a number before adding the next thing.
+eval_retrieval.py scores only a whole index and refuses a BM25-only one; measure BM25 with
+`scripts/diagnose.py rankers` on a full build. A build is not how an E2E worktree is provisioned:
+its build time changes its index_hash. That is `scripts/e2e_setup.py provision`, and it replaces
+index_store/, a build in it included.
 """
 
 from __future__ import annotations

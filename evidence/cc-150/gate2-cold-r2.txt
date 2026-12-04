@@ -1,0 +1,343 @@
+GATE 2 - PASS 1 (generic bugs, cold context) - RE-RUN ON THE FIX COMMITS
+=========================================================================
+
+repo            C:\Users\johnh\Dropbox\Python\census-concierge
+branch          fix/cc-150-e2e-setup-guard
+HEAD            97292621370edaa4984cbf55d042c40124ea006b
+review base     6d630e7b6db49917f8e22b68075c1794c1756192
+review head     ddbe8e752956bd6e4640e775b95b2b9bf18bfd29
+git status      `git status --short` printed nothing at the start, and nothing after every run below
+HEAD vs head    `git diff --stat ddbe8e7 HEAD` lists two evidence files only
+                (evidence/cc-150/check-fix.txt, evidence/cc-150/fixes.txt); every reviewed
+                product and test file in the working tree is byte-equal to ddbe8e7
+date            2026-11-30
+runtime         uv 0.9.28, Python 3.12.12, git, Windows 11; all commands `uv run --no-sync`
+
+Cold context. Read before the findings were written: CLAUDE.md, section 4 of
+docs/playbooks/run-slice.md, docs/process-evidence.md, the code diff 6d630e7..ddbe8e7 outside
+evidence/, and the code that diff calls. Not read: the slice plan, the ticket, anything under
+evidence/ for this ticket (the three transcripts and evidence/closure/CC-150.toml in the diff
+were seen by name in `--stat` only), the caller's explanation, and the other files already in
+the scratchpad.
+
+Diff reviewed (6d630e7..ddbe8e7, evidence/ left out):
+  .claude/settings.json  .gitignore  api/tests/test_e2e_setup.py  docs/ARCHITECTURE.md
+  docs/playbooks/run-slice.md  scripts/e2e_capture.py  scripts/e2e_setup.py
+  scripts/eval_retrieval.py  scripts/run_demo.py  scripts/run_grid.py
+
+VERDICT
+-------
+Not yet: 0 high, 2 medium, 10 low, 4 nit. F1 is new at this head: with INDEX_STORE set the
+check now passes a setup in which every /ask raises, and run_demo scores 186 trials at 0 and
+writes evidence/latest.json. F2 is a way for `provision` to delete the only copy of the index.
+
+How the reproductions were run
+------------------------------
+Scratch only, never the checkout and never a live system. `git archive ddbe8e7` of scripts/
+(and, for F1, api/src, evals/, budgets.toml, data/) was extracted under the session scratchpad,
+so e2e_setup.ROOT is the scratch copy. Indexes and caches are fixtures. For F1 the network was
+blocked in-process (socket.getaddrinfo, socket.create_connection, the httpx transports) and
+the keys were fakes; the blocked-attempt list is printed. Helper scripts, kept out of the repo:
+  <scratchpad>\gate2-cold-r2\repro.py, repro2.py, repro3.py, r17_runner.py, r19_base_vs_head.py
+`<work>` below is <scratchpad>\gate2-cold-r2\work.
+
+Baseline at the reviewed code
+  uv run --no-sync pytest api/tests/test_e2e_setup.py -q          29 passed
+  ... test_demo_harness.py test_grid_scorer.py test_expected_level_scoring.py test_process.py
+                                                                  166 passed
+  ruff check / ruff format --check on the six touched .py files   clean
+Not run, and not this pass's to run: `make check`, check_budgets.py, check_invariants.py,
+closure.py (pass 2 runs the machines), `make eval`, `make demo` (live). No blocker: no runtime,
+credential or permission was missing for anything this pass needed.
+
+Environment fact, not a finding: in this main checkout index_store/ and data/raw/ are empty
+directories (mtime 2026-11-25) and .e2e-reference/ holds 3 index files and 95 cache files as
+real directories, no links. `check` therefore fails in this checkout until it is provisioned.
+
+
+ADVERSARIAL MATRIX (docs/process-evidence.md)
+---------------------------------------------
+The four rows are retrieval-ranking probes. The diff changes no ranking, embedding or index
+building code (no file under api/src), so none applies as written. What was tried in each row's
+spirit:
+1. Identical inputs ranked by float noise - not applicable. Analogue tried: two inputs that
+   differ and look identical to the instrument. Two caches with different bytes give the same
+   `# metadata cache:` header line (F6).
+2. A family returned by one member - not applicable. Nothing.
+3. A ranking change measured on the tuning set alone - not applicable: no ranking change. The
+   diff does change which index eval_retrieval.py will measure at all (F9).
+4. "Expect the largest jump" checked against the number, not the intuition - applied to the
+   diff's factual claims, each checked by running it:
+     "checks every copied file's sha256 against the source"         true (r4 names the cut file)
+     "refuses ... before touching the destination"                  true (the suite's own test)
+     "The index is read where the app reads it: $INDEX_STORE"       false for availability (F1),
+                                                                    false when it is in .env (F3)
+     "stopping before any API call"                                 false in the F3 case
+
+
+FINDINGS, most severe first
+---------------------------
+
+F1  MEDIUM  With INDEX_STORE set, the check looks for availability.json.gz where the app never
+            reads it: a false pass that scores a whole demo at zero, and a false stop.
+    scripts/e2e_setup.py:62-65 (missing: `files = {rel: store / Path(rel).name for rel in INDEX}`)
+    against api/src/retrieval/availability.py:21, api/src/ask.py:330-332,
+    api/src/retrieval/build.py:76-79. Claims: scripts/e2e_setup.py:12, docs/ARCHITECTURE.md:28-30,
+    api/tests/test_e2e_setup.py:460-472.
+    The app reads lexical.json.gz and semantic.npz from $INDEX_STORE (index.py:17) but
+    availability.json.gz always from <repo>/index_store/ (`ARTIFACT = metadata.ROOT /
+    "index_store" / ...`), and build.py writes it there too. The head moves all three under
+    $INDEX_STORE.
+    Scenario A, false pass. A worktree points INDEX_STORE at a shared complete store (a byte copy
+    of an index_store/, for example the reference's) and has data/raw/ but no index_store/ of its
+    own. `check --for demo` passes. default_tools() loads the index, then availability.load()
+    raises FileNotFoundError before any model call, on every question. run_demo turns each into
+    a miss, finishes, and overwrites the demo keys of evidence/latest.json with answered_rate 0;
+    run_grid would do the same to grid-latest.json. That is the failure the module's docstring
+    says it exists to stop ("still goes to the end and looks like a measurement").
+    Reproduced (repro3.py r17, scratch copy of the head, network blocked, fake keys):
+        <root>/index_store exists: False
+        e2e_setup.check(root, 'eval') -> 0
+        e2e_setup.check(root, 'demo') -> 0
+        app reads lexical + semantic from: <work>\shared-index
+        app reads availability from:       <work>\wt\index_store\availability.json.gz
+           that file exists: False
+        run_ask RAISED FileNotFoundError: <work>\wt\index_store\availability.json.gz
+        scoreboard before: {"retrieval_at_10": 0.95}
+        run_demo.main() -> 1
+           trial lines printed: 186
+           stdout| DEMO  repeat=3  n_trials=186
+           stdout|   answered_rate  0.000  (long_tail, floor 0.7)   overall 0.000
+           stdout| Wrote evidence\latest.json
+           stdout| Floors not met. Metrics are recorded; this is not done.
+        scoreboard after: retrieval_at_10 = 0.95 | answered_rate = 0.0 | demo.n = 186
+        network attempts blocked: []
+    New at this head (r19_base_vs_head.py, same layout, both versions of e2e_setup.py):
+        base 6d630e7: check(root, 'demo') -> 1   (names index_store/availability.json.gz)
+        head ddbe8e7: check(root, 'demo') -> 0
+    Scenario B, false stop. $INDEX_STORE holds what build_index.py writes there (lexical and
+    semantic) and <repo>/index_store/availability.json.gz exists, so the app runs. The check stops
+    it and names a path nothing reads. Reproduced (repro3.py r18):
+        e2e_setup.check(root, 'eval') -> 1      e2e_setup.check(root, 'demo') -> 1
+        run_ask returned   (it got past default_tools; its model call was blocked here)
+        stderr|   missing or empty: <work>/r18-140816/built-index/availability.json.gz
+    That build_index.py leaves no availability file under $INDEX_STORE is by inspection of
+    build.py:76-79, not run.
+    The test at api/tests/test_e2e_setup.py:460 asserts the wrong model for the third file (an
+    empty root passes once `elsewhere` holds all three), so it cannot catch this.
+    Direction: check availability at <root>/index_store/, or take both paths from the app
+    (index.STORE, availability.ARTIFACT) instead of deriving them a second time.
+
+F2  MEDIUM (low likelihood, not recoverable)  `provision` deletes the only copy of the index
+            when the source's index_store/ or data/raw/ is a link to the destination's.
+    scripts/e2e_setup.py:117-124
+    The self-copy guard compares the source ROOT with the destination (`source.resolve() ==
+    here[0]`, or the source root inside the destination's two directories). It never resolves
+    `source / rel`, which is what gets copied after `root / rel` is removed. A reference whose
+    index_store/ is a junction or symlink to this checkout's own (made to avoid a second copy)
+    passes every pre-check through the link; then line 123 removes the real directory and line 124
+    copies from a link that now points at nothing. The docstring says a rebuild can never match
+    the reference hash, so the loss is permanent and every stored reference run stops being
+    like for like.
+    Reproduced (repro.py r3; Windows junctions; provision(main, main/.e2e-reference); the two
+    file lists are trimmed here):
+        files before: [... 'index_store/availability.json.gz', 'index_store/lexical.json.gz',
+                       'index_store/semantic.npz' ...]
+        provision: RAISED FileNotFoundError: [WinError 3] ... \main\.e2e-reference\index_store
+            at shutil.py:598 in copytree
+        files after:  ['.e2e-reference/data/raw/...', 'data/raw/...']      (no index file left)
+        main/index_store exists: False
+    Not the state of this machine today: the real .e2e-reference/ holds real directories.
+    Direction: refuse when (source / rel).resolve() equals or contains (root / rel).resolve(),
+    for each rel, before the first rmtree.
+
+F3  LOW  An INDEX_STORE that lives in .env is invisible to the first line of both recipes.
+    scripts/e2e_setup.py:55-57,136-144 (no load_dotenv), against scripts/eval_retrieval.py:36-38,
+    scripts/run_demo.py:44-47, scripts/run_grid.py:31-34, scripts/e2e_capture.py:231; Makefile:17,37
+    `uv run python scripts/e2e_setup.py check` reads os.environ only; every script it guards
+    loads <root>/.env first. Reproduced (repro.py r1):
+        A: .env names an EMPTY store, <root>/index_store is filled
+           make eval line 1 (e2e_setup.py check --for eval): exit 0
+           make eval line 2 (eval_retrieval.py --verbose):   exit 1, names <work>/.../elsewhere/...
+        B: .env names a FILLED store, <root>/index_store is absent
+           make eval line 1: exit 1 "missing or empty: index_store/lexical.json.gz" ...
+           the guard as the scripts run it (load_dotenv, then check): exit 0
+    In case A the scripts' own guards still stop the run, so nothing is scored. For `make demo`
+    that stop comes at line 5: verify_golden_places.py (live Census listings, its docstring),
+    `npm ci` and the build run first, so "stopping before any API call" does not hold. That part
+    is by inspection of Makefile:36-42, not run (it is live). Case B blocks a run that would work.
+    This checkout's .env has no INDEX_STORE line (counted, not read).
+
+F4  LOW  Under INDEX_STORE the check's remedy cannot work: `provision` succeeds and the check
+         still fails.
+    scripts/e2e_setup.py:71-79 (remedy text), 121-127 (always writes <root>/index_store)
+    Reproduced (repro.py r2, INDEX_STORE=<work>/.../elsewhere):
+        check(root, 'demo') before: returned 1   "Provide them with: ... provision [--from PATH]"
+        provision(root, source): returned 0      "index_hash 1cf587e30025"
+        check(root, 'demo') after: returned 1    (the same three $INDEX_STORE paths)
+    `provision` also prints the reference hash as success while the run will read another store.
+
+F5  LOW  A copy that `provision` rejects stays in place and satisfies `check`.
+    scripts/e2e_setup.py:125-132
+    On a digest mismatch it prints, returns 1 and leaves the destination. `check` tests only
+    "non-empty", so the next `make demo` starts on the copy just rejected. Reproduced (repro.py r4,
+    one byte cut from counties.zip during the copy):
+        provision: returned 1  "copy does not match the source (...): ['data/raw/census_ref/counties.zip']"
+        check(root, 'demo') afterwards: returned 0
+    Direction: remove the two destination directories when verification fails.
+
+F6  LOW  The header's cache line cannot tell two different caches apart, and nothing pins
+         data/raw/.
+    scripts/e2e_capture.py:216-227; scripts/e2e_setup.py:111-116,125
+    The line records vintage names, a file count and counties.zip's size. `provision` pins the
+    index to REFERENCE_HASH and checks the copy against its source, but the source's data/raw/ is
+    compared with nothing, and `--from PATH` takes any built checkout. Two runs on different
+    metadata then carry the same header. Reproduced (repro.py r8):
+        header a == header b: True
+        files whose sha256 differs: ['data/raw/acs1/2023/groups.json.gz',
+            'data/raw/acs5/2023/groups.json.gz', 'data/raw/census_ref/counties.zip']
+    Direction: put one digest over e2e_setup.digests(root) in the header.
+
+F7  LOW  `provision` empties before it copies and has no recovery: a locked file or a linked
+         destination ends in a traceback.
+    scripts/e2e_setup.py:121-124
+    (a) A file held open in the destination (Windows; this repo sits in Dropbox, and
+    e2e_capture.py already retries npm ci for that reason). Reproduced (repro.py r10):
+        provision: RAISED PermissionError: [WinError 32] ... \wt\data\raw\census_ref\counties.zip
+        gone from the destination: ['data/raw/acs1/2023/groups.json.gz', 'data/raw/acs5/2023/groups.json.gz']
+        index now: new | check(root, 'demo'): returned 1
+    The old cache is half deleted and the new one not copied. It fails closed: `check` stops.
+    (b) The destination's index_store/ is itself a junction. Reproduced (repro.py r3b):
+        provision: RAISED OSError: Cannot call rmtree on a symbolic link   (reference intact)
+    Safe, but a traceback with no instruction.
+
+F8  LOW  main_checkout() decodes git's UTF-8 output with the locale code page, raises outside a
+         repository, and follows GIT_DIR.
+    scripts/e2e_setup.py:82-91,144
+    (a) Non-ASCII checkout path on Windows. Reproduced (repro.py r5):
+        main_checkout(main): returned <work>\r5-140200\<name, mis-decoded>
+            exists: False | equals the real path: False
+            name returned: 'r\xc3\xa9po-\xc3\xb1and\xc3\xba' | real name: 'r\xe9po-\xf1and\xfa'
+    `provision` then reports that the reference "lacks" every file. Not this machine's path.
+    Direction: encoding="utf-8" on the subprocess call.
+    (b) No repository (or no git) and no --from: CalledProcessError traceback, exit 1 (repro.py r6).
+    (c) NIT. With GIT_DIR in the environment it returns that repository's parent, so the
+    reference of another repository is used (repro2.py r16: "is main: False | is other: True").
+    The reference hash still has to match.
+
+F9  LOW  eval_retrieval.py now refuses the index `build_index.py --bm25-only` writes, and its
+         remedy would overwrite that build; the build script still describes the flow.
+    scripts/eval_retrieval.py:6-7,207-209; scripts/build_index.py:4,9-10; docs/retrieval.md:16-17,52
+    Deliberate per the new docstring ("a BM25-only one included") and covered by the suite.
+    What is left behind: build_index.py's "step 1, no key needed ... Take a number before adding
+    the next thing" can no longer take its number with this script, and the message says to run
+    `provision`, which deletes the BM25 build. Reproduced (repro.py r12):
+        eval_retrieval.py --verbose on a BM25-only index: exit 1
+        stderr|   missing or empty: index_store/semantic.npz
+        stderr| Provide them with: uv run python scripts/e2e_setup.py provision [--from PATH]
+    (diagnose.py rankers still measures BM25 on a full index.)
+
+F10 LOW  A resumed capture records the index and the cache it resumes on, not the HEAD.
+    scripts/e2e_capture.py:285-289
+    The resume branch (changed here) appends index_hash and the cache line; `head` and `branch`
+    are computed at 267-268 and written only in the fresh header. A resume after a commit or a
+    checkout attributes the resumed steps to the first run's HEAD. Reproduced (repro.py r7, _git
+    faked to change between the two runs):
+        # HEAD: aaaa111 (first run HEAD)
+        # resumed 2026-11-30T20:02:24Z --from demo
+        # index_hash: 1cf587e30025
+        # metadata cache: ...
+    The gap predates the diff; the diff fixed its two neighbours on the same lines.
+
+F11 LOW  The reference is one gitignored copy inside the main checkout, with no written way to
+         make or restore it.
+    .gitignore:30-31; scripts/e2e_setup.py:35,107-110; docs/playbooks/run-slice.md:102-103
+    Nothing in the repository says how .e2e-reference/ is created (four mentions, all of them
+    consumers). `git clean -X` or `-x` in the main checkout removes it, and `git status` never
+    shows it. Reproduced (repro2.py r14, scratch repository):
+        git clean -ndX (dry run): Would remove .e2e-reference/
+    and the message a checkout without one gets (repro.py r11):
+        source <work>\...\main\.e2e-reference lacks: index_store/lexical.json.gz, ... : nothing copied
+    It names what is missing, not where the bytes come from.
+
+F12 LOW  The new allow entry covers a command that now deletes two directories git cannot
+         restore.
+    .claude/settings.json:23,53; docs/playbooks/run-slice.md:188,194-197; scripts/e2e_setup.py:121-124
+    At the base `provision` only added files (copytree, dirs_exist_ok). At the head it removes
+    index_store/ and data/raw/ first, and `Bash(uv run python scripts/e2e_setup.py *)` lets a
+    delegated agent run it, with any `--from`, without a prompt, in whichever checkout holds the
+    script. What is installed must hash to the reference; what is lost is whatever was there (a
+    rebuilt index, a refetched cache). The playbook's "Not covered" sentence names file rewrites,
+    not deletion. The settings commit is labelled as the owner's; that label was not verified
+    from cold context. By inspection; the removal itself is what the suite's own test
+    test_provision_empties_the_destination_first_so_a_stale_vintage_does_not_survive shows.
+
+F13 NIT  A relative INDEX_STORE means a different directory to each working directory.
+    scripts/e2e_setup.py:55-57; scripts/e2e_conversation.py (server started with cwd=<root>/api)
+    Reproduced (repro.py r9, INDEX_STORE=idx):
+        cwd = <root>:      check -> 0 | app STORE -> <work>\r9-140225\idx
+        cwd = <root>/api:  check -> 1 | app STORE -> <work>\r9-140225\api\idx
+    The check and the header agree with eval and run_demo (same cwd); the conversation step's
+    server would read another directory.
+
+F14 NIT  The stored-runs test cannot pass once one run on a new index is stored beside the old.
+    api/tests/test_e2e_setup.py:423-432
+    It requires every index_hash under evidence/metrics/runs/ to equal REFERENCE_HASH.
+    Reproduced on its own logic (repro2.py r15, one old-hash run and one new-hash run):
+        REFERENCE_HASH=377cd59fe62a: assertion holds -> False
+        REFERENCE_HASH=0123456789ab: assertion holds -> False
+    Consistent with metric_compare.py:677-679 (a different index is "not like for like"), so this
+    may be intended; it does tie `make check` to the stored evidence.
+
+F15 NIT  The header prints the absolute INDEX_STORE path into a committed evidence file.
+    scripts/e2e_capture.py:270  (`(INDEX_STORE=C:\Users\<name>\...)`). By inspection; the format is
+    the one r7 and the suite's header test print.
+
+F16 NIT  UNREPRODUCED. Other entry points that drive the app have no setup check.
+    scripts/url_grid.py (Makefile:46-47, about 320 live /ask calls), scripts/latency_probe.py,
+    scripts/memory_probe.py, scripts/e2e_conversation.py run directly, scripts/score_synthetic.py.
+    Found by `git grep` for TestClient / src.main / retrieval.index against `git grep e2e_setup`.
+    Not run: whether each fails fast or scores an empty run was not established.
+
+
+NOTHING FOUND
+-------------
+- scripts/run_demo.py:575 and scripts/run_grid.py:97: the guard runs before the key check,
+  before run_grid removes its log (:102) and before any request. Nothing.
+- scripts/eval_retrieval.py:36-38: .env is loaded before the index module freezes STORE, so the
+  in-script check and load() agree. Nothing.
+- A junction INSIDE the destination (data/raw/acs5 linked to a shared cache): provision unlinks
+  it and leaves the target alone (repro2.py r13: "shared cache intact", copy equals source). Nothing.
+- .gitignore: no tree walker in check_budgets.py or check_invariants.py reaches
+  .e2e-reference/ (they walk api/src, web/src, evals/, evidence/). Nothing.
+- The test module now imports run_demo and run_grid, which load .env at import: both were
+  already imported by test_demo_harness.py, test_expected_level_scoring.py and
+  test_grid_scorer.py at the base. Nothing new.
+- No script or test parses the transcript's `# index_hash:` line, so the suffix and the
+  repeated lines on resume break no reader. Nothing.
+- No existing test calls run_demo.main(), run_grid.main() or eval_retrieval.main() outside this
+  test file, and the neighbouring harness tests pass in this unprovisioned checkout (166). Nothing.
+- .claude/settings.json parses; 60 allow entries, 2 for e2e_setup. Nothing.
+- CLAUDE.md "Do not" list against the diff: no new module name from the banned list, no test
+  named after a ticket, no assertion on prompt wording or model prose, no new `re.*` in api/src
+  (no api/src change), no fake that answers the same for any input (fixtures are path-dependent
+  bytes; the two-table index is a real Bm25 payload). Nothing.
+- docs/ARCHITECTURE.md and docs/playbooks/run-slice.md match the code except for the
+  INDEX_STORE claim (F1, F3). Nothing else.
+
+CROSS-CHECK, MADE AFTER THE FINDINGS ABOVE WERE RECORDED
+--------------------------------------------------------
+Only then were the finding headers of evidence/cc-150/gate2-cold.txt (F1-F11 at 6d630e7) and
+the headers and first 22 lines of evidence/cc-150/fixes.txt (G1-G10) read. Nothing above was
+changed because of them.
+- F1 is a defect in the fix for the earlier F4 (fixes.txt G8, "the check and header ignore
+  $INDEX_STORE"): two of the three files moved to where the app reads them, the third moved away
+  from it. It is not a repeat of the earlier F4 or F7.
+- None of F2-F8, F10, F11, F13-F16 appears among the earlier headers. F5, F6 and F7 are in the
+  code the G6 fixes added (empty first, compare with the source).
+- F9 and F12 follow from decisions fixes.txt attributes to the owner (G2: a BM25-only index is
+  refused; G3: the command is allowed; G6: the destination is emptied). They are reported for
+  what those decisions left behind (the build script's text, the scope of the allow entry), not
+  as objections to the decisions.
+
+Changed by this review: this file only. No product or test file, no commit, no push, no Jira.
