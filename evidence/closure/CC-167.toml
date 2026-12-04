@@ -14,12 +14,26 @@ criteria_sha256 = "e7a7cd788c6b62d4a88b762b3c964d0c40cdd2345d1a492090bf5e74262c1
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_metric_compare.py -q -k "checkout or outside_a_git"'
 expected = "a test (in make check) passes every run behind references.json (A, A0, L) and every rescored_run in bridges.json through git's checkout filters (git cat-file --filters HEAD:<path>) and asserts the bytes hash to the registered sha256; mutation: change one registered hash, the test fails"
+observed = "6 passed at the head, including test_every_registered_run_hashes_to_its_pin_in_a_checkout: every run behind references.json (A, A0, L b1, L b2) and the bridges.json rescored run hash, as git cat-file --filters HEAD:<run> writes them, to their pins (5 of 5 match). The pre-PR E2E's metric_compare against L at fdbdf2c shows no reference-file FAIL and VERDICT PASS."
+evidence = [{ path = "evidence/cc-167/closure-verification.txt", sha256 = "6608a066e26df25e5893e3d4eaca6941ce630879fbef76f3b9a2aedb10ed2523" }, { path = "evidence/cc-167/e2e-pre.txt", sha256 = "a71a94527776945fe45a77eef03cc66c6abb19cd63f0f65d7a6bf372d9eb8806" }, { path = "evidence/cc-167/gate1.txt", sha256 = "b465043a30cbd020133be16c6cae3f4d86b0569423ca5db0bbfc982bd04d84fa" }]
+tested_head = "41721154f130d7505c6e5dac0a2f5087f6463cf4"
+affects = ["scripts/metric_compare.py", "api/tests/test_metric_compare.py", "evidence/metrics/references.json", "evidence/metrics/bridges.json"]
+new_tests = true
+mutation = { path = "evidence/cc-167/gate1.txt", sha256 = "b465043a30cbd020133be16c6cae3f4d86b0569423ca5db0bbfc982bd04d84fa" }
+reviewer = "Independent Gate 1 (gate1.txt, 8 GOOD 0 BAD) and Gate 2 cold and invariants passes (gate2-cold.txt, gate2.txt); cold fixes mutation-checked in fixes.txt (3 GOOD 0 BAD). Re-run at the head in closure-verification.txt."
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_metric_compare.py -q -k "checkout or outside_a_git"'
 expected = "registration passes each run's working-copy bytes through git's clean then checkout filters for that path (hash-object --path, then cat-file --filters), works for an uncommitted run, and refuses with a message naming the file when they differ (a CRLF working copy of an LF-stored file); mutation: remove the guard, the test fails"
+observed = "6 passed at the head: registration passes each run's working-copy bytes through git's clean then checkout filters for its path and refuses, naming the file, a CRLF working copy of an eol=lf file (root and subdirectory), a run outside any repository, and a mismatch in a legacy or pooled registration; eol=crlf and -text runs and an uncommitted LF run register. promote refuses a mismatch before it records a ledger row (Gate 2 F1)."
+evidence = [{ path = "evidence/cc-167/closure-verification.txt", sha256 = "6608a066e26df25e5893e3d4eaca6941ce630879fbef76f3b9a2aedb10ed2523" }, { path = "evidence/cc-167/gate1.txt", sha256 = "b465043a30cbd020133be16c6cae3f4d86b0569423ca5db0bbfc982bd04d84fa" }, { path = "evidence/cc-167/fixes.txt", sha256 = "99b84baeefa5874180c1ae365f6aaf096b624f5c2268bdb6e4e3d08be842a122" }]
+tested_head = "41721154f130d7505c6e5dac0a2f5087f6463cf4"
+affects = ["scripts/metric_compare.py", "api/tests/test_metric_compare.py"]
+new_tests = true
+mutation = { path = "evidence/cc-167/fixes.txt", sha256 = "99b84baeefa5874180c1ae365f6aaf096b624f5c2268bdb6e4e3d08be842a122" }
+reviewer = "Independent Gate 1 (gate1.txt, 8 GOOD 0 BAD) and Gate 2 cold and invariants passes (gate2-cold.txt, gate2.txt); cold fixes mutation-checked in fixes.txt (3 GOOD 0 BAD). Re-run at the head in closure-verification.txt."
