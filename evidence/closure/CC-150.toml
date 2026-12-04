@@ -106,5 +106,5 @@ expected = "check half (this command): with both present (a fixture store and ca
 [[row]]
 id = "AC5"
 status = "NOT RUN"
-command = 'uv run pytest api/tests/test_demo_harness.py -q -k harness_client'
-expected = "run_demo.app_client starts the app on a SelectorEventLoop (the new test; mutation: drop the loop factory and it fails on Windows); run_demo.py and run_grid.py both open the app through it; and the pre-PR E2E's redirected output evidence/cc-150/e2e-pre.txt holds no \"error connecting in 'pool-1'\" line; both halves must hold for PASS"
+command = 'uv run pytest api/tests/test_demo_harness.py api/tests/test_grid_scorer.py -q -k "harness_client or concurrent_trial"'
+expected = "run_demo.app_client starts the app on a SelectorEventLoop (mutation: drop the loop factory and it fails on Windows); run_demo.py and run_grid.py both open the app through it, run_grid once per run with every concurrent trial reaching it (mutation: a client per trial starts the app per trial); and the pre-PR E2E's redirected output evidence/cc-150/e2e-pre.txt holds no \"error connecting in 'pool-1'\" line; both halves must hold for PASS"
