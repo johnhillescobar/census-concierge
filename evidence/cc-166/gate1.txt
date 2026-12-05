@@ -1,0 +1,361 @@
+CC-166 Gate 1. Tested head b926748 (fix/cc-166-first-response-race), review base origin/main (26a9b2d). Windows 11, 12 CPUs, Python 3.12.
+New/changed test: api/tests/test_census_http.py::test_the_first_response_back_wins (primary held on a threading.Event until census_get returns).
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval probes; none applies to a test-only census_http change. Probes run here: the CC-166 cause injected (a 1.0s stall before the backup starts), CPU saturation, and reverts of the behaviour.
+Mutation helper: scratchpad mutate.py (exact text replacements in api/src/census_http.py, quoted below); each run one at a time, restored with git checkout, tree checked clean.
+  keep-primary: in _first_response, after 'if item not in waiting: continue', insert 'if item is not pending[0] and pending[0] in waiting: continue'
+  no-hedge:     in _hedged, replace the final backup _Attempt + _first_response(done, [primary, backup], ...) with _first_response(done, [primary], deadline)
+  stall-backup: in _hedged, insert time.sleep(1.0) before the final backup _Attempt (not a revert: reproduces the flake's cause)
+
+################ PART 1: mutation checks (AC2 and probes) ################
+CC-166 Gate 1 mutations. HEAD b926748ed7bc19e81f6a4ed6eeec60583344f689 (fix/cc-166-first-response-race), 2026-12-05T11:11:48-06:00
+git status --porcelain: []
+
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (unmutated baseline)
+1 passed, 1 warning in 3.03s
+Exit code 0
+
+== mutation: keep-primary ==
+applied mutation keep-primary to census_http.py
+ api/src/census_http.py | 2 ++
+ 1 file changed, 2 insertions(+)
+BAD keep the slower primary when the hedge returns first (AC2; expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # Still in flight until census_get has returned, so "fast" is back first.
+                answered.wait(10)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        try:
+>           response = census_get(URL, hedge_after=0.05, total=3, get=get)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+api\tests\test_census_http.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+api\src\census_http.py:41: in census_get
+    return _hedged(url, deadline, hedge_after, done, attempts, getter)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api\src\census_http.py:79: in _hedged
+    return _first_response(done, [primary, backup], deadline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+done = <queue.Queue object at 0x000001C2C2A374A0>
+pending = [<src.census_http._Attempt object at 0x000001C2C25CBF80>, <src.census_http._Attempt object at 0x000001C2C2AE6AB0>]
+deadline = 361856.703
+
+    def _first_response(
+        done: queue.Queue[_Attempt], pending: list[_Attempt], deadline: float
+    ) -> httpx.Response:
+        waiting = set(pending)
+        errors: list[BaseException] = []
+        while waiting:
+            item = _wait(done, _remaining(deadline))
+            if item is None:
+                break
+            if item not in waiting:
+                continue
+            if item is not pending[0] and pending[0] in waiting:
+                continue
+            waiting.remove(item)
+            if isinstance(item.outcome, httpx.Response):
+                return item.outcome
+            if isinstance(item.outcome, BaseException):
+                errors.append(item.outcome)
+        if errors:
+            _reraise(errors[-1])
+>       raise httpx.TimeoutException("census total deadline exceeded")
+E       httpx.TimeoutException: census total deadline exceeded
+
+api\src\census_http.py:102: TimeoutException
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - htt...
+1 failed, 1 warning in 8.18s
+Exit code 1
+restored; git status --porcelain api/: []
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (after restore)
+1 passed, 1 warning in 3.15s
+Exit code 0
+
+== mutation: no-hedge ==
+applied mutation no-hedge to census_http.py
+ api/src/census_http.py | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+BAD never hedge a slow primary (expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # Still in flight until census_get has returned, so "fast" is back first.
+                answered.wait(10)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        try:
+>           response = census_get(URL, hedge_after=0.05, total=3, get=get)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+api\tests\test_census_http.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+api\src\census_http.py:41: in census_get
+    return _hedged(url, deadline, hedge_after, done, attempts, getter)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api\src\census_http.py:77: in _hedged
+    return _first_response(done, [primary], deadline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+done = <queue.Queue object at 0x000002113B1B7530>
+pending = [<src.census_http._Attempt object at 0x000002113B1B7500>]
+deadline = 361874.937
+
+    def _first_response(
+        done: queue.Queue[_Attempt], pending: list[_Attempt], deadline: float
+    ) -> httpx.Response:
+        waiting = set(pending)
+        errors: list[BaseException] = []
+        while waiting:
+            item = _wait(done, _remaining(deadline))
+            if item is None:
+                break
+            if item not in waiting:
+                continue
+            waiting.remove(item)
+            if isinstance(item.outcome, httpx.Response):
+                return item.outcome
+            if isinstance(item.outcome, BaseException):
+                errors.append(item.outcome)
+        if errors:
+            _reraise(errors[-1])
+>       raise httpx.TimeoutException("census total deadline exceeded")
+E       httpx.TimeoutException: census total deadline exceeded
+
+api\src\census_http.py:98: TimeoutException
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - htt...
+1 failed, 1 warning in 8.00s
+Exit code 1
+restored; git status --porcelain api/: []
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (after restore)
+1 passed, 1 warning in 2.38s
+Exit code 0
+
+== mutation: stall-backup ==
+applied mutation stall-backup to census_http.py
+ api/src/census_http.py | 1 +
+ 1 file changed, 1 insertion(+)
+GOOD 1.0s stall before the backup starts, the CC-166 cause (expect PASS: the fixed test no longer depends on the wall clock)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 4.27s
+Exit code 0
+restored; git status --porcelain api/: []
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (after restore)
+1 passed, 1 warning in 2.59s
+Exit code 0
+
+== control: the pre-fix test (26a9b2d) under the same 1.0s stall ==
+applied mutation stall-backup to census_http.py
+BAD pre-fix test with the stall (expect FAIL: shows the stall reproduces the original flake)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                time.sleep(0.8)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        response = census_get(URL, hedge_after=0.05, total=3, get=get)
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:81: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 1 warning in 5.63s
+Exit code 1
+restored; git status --porcelain: []
+
+################ PART 2: AC1 ################
+GOOD AC1a expect 50/50 idle; GOOD AC1b expect 50/50 with 12 busy loops (pre-flight on unfixed main: 9/20 failed under the same load); GOOD AC1c expect exit 0
+CC-166 AC1. HEAD b926748ed7bc19e81f6a4ed6eeec60583344f689 (fix/cc-166-first-response-race), git status --porcelain: []
+Machine: 12 CPUs
+
+== AC1a: 50 runs alone, idle. 2026-12-05T11:13:30-06:00 ==
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 4.64s
+run 2: 1 passed, 1 warning in 2.52s
+run 3: 1 passed, 1 warning in 3.00s
+run 4: 1 passed, 1 warning in 3.23s
+run 5: 1 passed, 1 warning in 2.47s
+run 6: 1 passed, 1 warning in 2.34s
+run 7: 1 passed, 1 warning in 2.32s
+run 8: 1 passed, 1 warning in 2.57s
+run 9: 1 passed, 1 warning in 2.36s
+run 10: 1 passed, 1 warning in 2.70s
+run 11: 1 passed, 1 warning in 2.35s
+run 12: 1 passed, 1 warning in 2.39s
+run 13: 1 passed, 1 warning in 2.37s
+run 14: 1 passed, 1 warning in 2.29s
+run 15: 1 passed, 1 warning in 2.47s
+run 16: 1 passed, 1 warning in 2.51s
+run 17: 1 passed, 1 warning in 2.36s
+run 18: 1 passed, 1 warning in 2.33s
+run 19: 1 passed, 1 warning in 2.42s
+run 20: 1 passed, 1 warning in 2.47s
+run 21: 1 passed, 1 warning in 2.37s
+run 22: 1 passed, 1 warning in 2.51s
+run 23: 1 passed, 1 warning in 2.41s
+run 24: 1 passed, 1 warning in 2.33s
+run 25: 1 passed, 1 warning in 2.43s
+run 26: 1 passed, 1 warning in 2.39s
+run 27: 1 passed, 1 warning in 2.57s
+run 28: 1 passed, 1 warning in 2.39s
+run 29: 1 passed, 1 warning in 2.85s
+run 30: 1 passed, 1 warning in 2.41s
+run 31: 1 passed, 1 warning in 2.49s
+run 32: 1 passed, 1 warning in 2.46s
+run 33: 1 passed, 1 warning in 2.74s
+run 34: 1 passed, 1 warning in 2.78s
+run 35: 1 passed, 1 warning in 2.95s
+run 36: 1 passed, 1 warning in 2.63s
+run 37: 1 passed, 1 warning in 4.51s
+run 38: 1 passed, 1 warning in 2.61s
+run 39: 1 passed, 1 warning in 6.90s
+run 40: 1 passed, 1 warning in 4.32s
+run 41: 1 passed, 1 warning in 2.61s
+run 42: 1 passed, 1 warning in 2.56s
+run 43: 1 passed, 1 warning in 2.55s
+run 44: 1 passed, 1 warning in 2.95s
+run 45: 1 passed, 1 warning in 2.39s
+run 46: 1 passed, 1 warning in 2.36s
+run 47: 1 passed, 1 warning in 2.39s
+run 48: 1 passed, 1 warning in 2.34s
+run 49: 1 passed, 1 warning in 2.84s
+run 50: 1 passed, 1 warning in 2.43s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T11:18:20-06:00
+
+== AC1b: 50 runs alone with all 12 CPUs saturated by busy loops. 2026-12-05T11:18:20-06:00 ==
+started 12 busy loops
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 5.61s
+run 2: 1 passed, 1 warning in 5.72s
+run 3: 1 passed, 1 warning in 5.39s
+run 4: 1 passed, 1 warning in 5.29s
+run 5: 1 passed, 1 warning in 5.45s
+run 6: 1 passed, 1 warning in 9.43s
+run 7: 1 passed, 1 warning in 12.13s
+run 8: 1 passed, 1 warning in 9.60s
+run 9: 1 passed, 1 warning in 9.50s
+run 10: 1 passed, 1 warning in 9.06s
+run 11: 1 passed, 1 warning in 9.44s
+run 12: 1 passed, 1 warning in 9.65s
+run 13: 1 passed, 1 warning in 8.59s
+run 14: 1 passed, 1 warning in 9.33s
+run 15: 1 passed, 1 warning in 9.20s
+run 16: 1 passed, 1 warning in 9.21s
+run 17: 1 passed, 1 warning in 9.64s
+run 18: 1 passed, 1 warning in 9.15s
+run 19: 1 passed, 1 warning in 8.87s
+run 20: 1 passed, 1 warning in 9.37s
+run 21: 1 passed, 1 warning in 9.57s
+run 22: 1 passed, 1 warning in 9.41s
+run 23: 1 passed, 1 warning in 8.70s
+run 24: 1 passed, 1 warning in 11.60s
+run 25: 1 passed, 1 warning in 9.32s
+run 26: 1 passed, 1 warning in 8.98s
+run 27: 1 passed, 1 warning in 9.08s
+run 28: 1 passed, 1 warning in 9.56s
+run 29: 1 passed, 1 warning in 9.19s
+run 30: 1 passed, 1 warning in 9.96s
+run 31: 1 passed, 1 warning in 9.09s
+run 32: 1 passed, 1 warning in 9.51s
+run 33: 1 passed, 1 warning in 9.97s
+run 34: 1 passed, 1 warning in 9.40s
+run 35: 1 passed, 1 warning in 9.44s
+run 36: 1 passed, 1 warning in 9.31s
+run 37: 1 passed, 1 warning in 9.55s
+run 38: 1 passed, 1 warning in 9.43s
+run 39: 1 passed, 1 warning in 9.33s
+run 40: 1 passed, 1 warning in 9.07s
+run 41: 1 passed, 1 warning in 9.83s
+run 42: 1 passed, 1 warning in 8.73s
+run 43: 1 passed, 1 warning in 11.36s
+run 44: 1 passed, 1 warning in 9.45s
+run 45: 1 passed, 1 warning in 9.07s
+run 46: 1 passed, 1 warning in 9.48s
+run 47: 1 passed, 1 warning in 9.17s
+run 48: 1 passed, 1 warning in 9.22s
+run 49: 1 passed, 1 warning in 9.62s
+run 50: 1 passed, 1 warning in 9.52s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T11:31:36-06:00; busy loops stopped
+
+== AC1c: full non-integration suite, idle. 2026-12-05T11:31:36-06:00 ==
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+2649 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 494.57s (0:08:14)
+Exit code 0
+end 2026-12-05T11:39:53-06:00
+git status --porcelain: []
+
+################ PART 3: cost of the fix ################
+$ uv run pytest -q -p no:cacheprovider --durations=1 --durations-min=0  api/tests/test_census_http.py::test_the_first_response_back_wins
+1.52s call     api/tests/test_census_http.py::test_the_first_response_back_wins
+1 passed, 1 warning in 2.77s
+Note: census_get's finally joins each attempt with thread.join(timeout=1); the held primary is released only after census_get returns, so the call carries ~1s of join timeout (pre-fix the sleep was 0.8s).
