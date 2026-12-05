@@ -15,12 +15,26 @@ criteria_sha256 = "a0035963bfbfda0cd037abbea2ff2e724cbe3333f6531a7fa311fd9f43ad5
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done; uv run pytest -q -m "not integration"'
 expected = "50 of 50 runs of the test alone pass, then the full non-integration suite passes, on this machine, with no longer sleep or wider tolerance standing in for a fix"
+observed = "At b926748: 50 of 50 alone idle; 50 of 50 alone with all 12 CPUs saturated by busy loops (pre-flight on unfixed main: 9 of 20 failed under the same load); full non-integration suite exit 0, 2649 passed, 34 skipped, 1 deselected, 5 xfailed in 494.57s. The fix replaces the 0.8s sleep with a threading.Event that holds the primary until census_get returns: no longer sleep, no wider tolerance. A 1.0s stall injected before the backup starts (the CC-166 cause) leaves the fixed test passing and fails the pre-fix test with slow == fast."
+evidence = [{ path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }]
+tested_head = "b926748ed7bc19e81f6a4ed6eeec60583344f689"
+affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
+new_tests = true
+mutation = { path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }
+reviewer = "Independent Gate 1 subagent (evidence/cc-166/gate1.txt: 2 BAD mutations fail the test, 1 GOOD stall probe passes, pre-fix control fails under the same stall); Gate 2 pending"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = "mutation check: make the slower response win in api/src/census_http.py (e.g. keep the primary when the hedge returns first), run only uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q, restore"
 expected = "the test fails against the mutated census_http.py and passes after the restore"
+observed = "keep the slower primary when the hedge returns first (_first_response skips a backup result while the primary is pending): the test fails (httpx.TimeoutException: census total deadline exceeded, 1 failed), passes after restore. Second revert, never hedge a slow primary: fails the same way, passes after restore. Tree clean after each."
+evidence = [{ path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }]
+tested_head = "b926748ed7bc19e81f6a4ed6eeec60583344f689"
+affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
+new_tests = true
+mutation = { path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }
+reviewer = "Independent Gate 1 subagent (evidence/cc-166/gate1.txt: 2 BAD mutations fail the test, 1 GOOD stall probe passes, pre-fix control fails under the same stall); Gate 2 pending"
