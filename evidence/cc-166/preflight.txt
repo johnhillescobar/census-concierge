@@ -1,0 +1,89 @@
+CC-166 pre-flight facts. 2026-12-05 HEAD 26a9b2d08370aec132034a0ffb00fabe3bdf8175 (main, clean). Windows 11, 12 CPUs, Python 3.12, httpx 0.28.1.
+No api/ or test file was modified. Probe scripts ran from the session scratchpad, outside the repo.
+
+== F1 test name and file exist ==
+$ grep -n "def test_" api/tests/test_census_http.py
+69:def test_the_first_response_back_wins() -> None:
+130:def test_a_hung_pair_stops_on_the_wall_clock() -> None:
+CONFIRMED.
+
+== F2 a51e2eb (CC-126) and what it changed ==
+$ git log --oneline -- api/tests/test_census_http.py api/src/census_http.py
+a51e2eb fix(CC-126): bound Census GETs with one hedged retry
+$ git show --stat a51e2eb
+ api/src/census_http.py +167 (new), api/tests/test_census_http.py +237 (new), fetch.py, geo_list.py, test_ask_tools.py, docs, latency_probe.py
+CONFIRMED, more precisely: a51e2eb created both the test and the code under test; it is the only commit on either file.
+
+== F3 cited evidence on fix/cc-150-e2e-setup-guard ==
+$ git ls-tree --name-only fix/cc-150-e2e-setup-guard evidence/cc-150/   -> gate1.txt, gate2-cold.txt, gate2.txt all present
+$ git merge-base --is-ancestor fix/cc-150-e2e-setup-guard main          -> yes, merged; same files on main
+CONFIRMED (the files exist on that branch and on main).
+
+== F4 "failed 2 of 6 runs alone" ==
+$ grep -rn -i "census_http\|first_response\|hung_pair" evidence/cc-150/
+gate1.txt:528-566   test file alone, twice: run 1 10 passed (11.38s); run 2 1 failed 9 passed (16.06s; the file normally takes ~2s, so the machine was loaded)
+gate2.txt:130-133   the test alone x3: 3 passed
+gate2-cold.txt:51   "passed 3 of 3 times run alone"
+REFUTED as written: the persisted CC-150 evidence shows 1 failure in 8 alone runs, not 2 of 6.
+The "6 runs, 3 failed" figure is CC-158's (during CC-118), F10.
+
+== F5 "failed in every full pytest -m 'not integration' run during CC-150 Gate 1 and Gate 2" ==
+Failed: gate1.txt:297-363 (full run), gate2-cold.txt:48 ("failed in both full-suite runs"), gate2.txt:104-120.
+Passed: gate1-r2.txt:205 ("no census_http timing flake this run"), check-fix.txt:2, check-fix-r2.txt:3.
+PARTLY REFUTED: every full run of the first Gate 1 / Gate 2 failed; the Gate 1 re-run (gate1-r2) and the fix runs passed.
+
+== F6 "test_a_hung_pair_stops_on_the_wall_clock failed once during CC-150 implement under load" ==
+$ git grep -n -i "hung_pair" fix/cc-150-e2e-setup-guard -- evidence/   -> only evidence/slice-6/cc-126/gate1.txt (CC-126's intended mutation runs) and CC-126.toml
+UNVERIFIED: no persisted CC-150 record. Its own structure (a real ThreadingHTTPServer, 1.2 <= elapsed < 5) has
+the same kind of wall-clock exposure, so the claim is plausible, but it is outside AC1/AC2 as written.
+
+== F7 "a wall-clock race between two simulated responses" -- the root cause ==
+Test (test_census_http.py:69-82): the fake getter's first caller sleeps 0.8s and returns "slow"; the second returns "fast";
+census_get(hedge_after=0.05, total=3). It passes only if the backup's getter returns within ~0.75s of the primary's.
+Code (census_http.py): _hedged waits hedge_after, then constructs _Attempt(...) for the backup. _Attempt.__init__ builds
+httpx.Client(timeout=None) ON THE CALLER THREAD before it starts the backup thread. httpx builds an SSL context there
+(ssl.create_default_context -> load_verify_locations of the certifi bundle).
+Probe P1 (30 constructions, idle): httpx.Client(timeout=None) min 0.172 median 0.302 max 0.605 s
+cProfile of one construction: 0.261s total, 0.167s in _ssl._SSLContext.load_verify_locations
+Probe P2 (the test's fake, census_get as on main, timed): backup getter starts 0.363-0.519s after the primary's with no
+added stall (5/5 "fast"); with a 0.5s stall injected before the backup's client is built, 5/5 "slow".
+Probe P3: one gc.collect() over 3M live dicts takes 0.527s on the caller thread (a full suite's heap can pause it like this).
+CONFIRMED and located: on this machine the hedge's own setup spends 0.17-0.60s of the 0.75s margin, so ~0.15-0.4s of extra
+scheduling delay (CPU contention, a GC pause, an AV scan of the CA bundle) lets "slow" arrive first. census_get then
+correctly returns the first response back; the code is right and the test's verdict depends on the wall clock.
+"slow" cannot come from append order: whichever getter appends second returns "fast", so only a late backup fails.
+
+== F8 is it flaky now on main? ==
+alone, idle: for i in 1..50: uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider
+  2026-12-05T10:34:35 -> 10:38:32: 50 passed, 0 failed (1.95-2.60s each)
+full suite, idle: uv run pytest -q -m "not integration" -p no:cacheprovider
+  2026-12-05T10:39:52 -> 10:48:26: exit 0, 2649 passed, 34 skipped, 1 deselected, 5 xfailed in 509.66s
+alone, under load: 12 busy-loop python processes (one per CPU, 150s), then 20 alone runs as above
+  9 failed, 11 passed (failures in runs 1-5, 12, 16, 18, 19; the failing runs took 5-17s, the machine was saturated)
+So: not reproduced on an idle machine (0/50 alone, 0/1 full suite); 9/20 under CPU saturation. The flake is load-dependent.
+Consequence for AC1: 50/50 alone plus one full suite on an idle machine passes on unfixed main, so that run alone cannot
+tell a fix from a quiet machine. AC2's mutation check and the "no longer sleep or wider tolerance" clause carry the weight.
+
+== F9 E2E owed? ==
+$ grep -n -A20 "^E2E_PATHS" scripts/closure.py   -> "api/src/" is listed; "api/tests/" is not
+A test-only fix owes no E2E; a fix in api/src/census_http.py owes pre-PR and post-merge make eval / make demo.
+
+== F10 is the work already a ticket? ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list   -> CC-166 is the only flake ticket in CC-142
+JQL (Atlassian read): project = CC AND text ~ "flaky" / "census_http" / "first_response_back_wins" / "hedge" ...
+$ uv run python scripts/jira_fetch.py issue CC-158 --md
+CC-158 (Story, To Do, epic CC-124 "Phase 2: Backlog Placeholder") has the SAME title: "test_the_first_response_back_wins
+fails intermittently and turns make check red". Its ACs: AC1 50/50 alone and under a parallel full-suite load without
+weakening the assertion; AC2 deterministic ordering (events or a fake clock), not wall-clock sleeps; AC3 no budget raised;
+TC2 mutation: make the slower response win. DUPLICATE of CC-166, filed earlier, in a different epic.
+
+== F11 existing mutation for AC2 ==
+evidence/slice-6/cc-126/gate1.txt:302-337: mutation "keep the slower primary when the hedge returns first" made this test
+fail ('slow' == 'fast') at a51e2eb. The same mutation is the natural AC2 check.
+
+== F12 closure file ==
+$ uv run python scripts/closure.py check evidence/closure/CC-166.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+CLOSURE BLOCKED: 2 problem(s)
+$ uv run python scripts/brief.py implement CC-166   -> exit 0 (approval row and owner "Approved:" comment accepted)
