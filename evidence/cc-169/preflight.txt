@@ -1,0 +1,106 @@
+CC-169 pre-flight facts. 2026-12-05 HEAD a1f66d742a9000040e23f782f4f6ddfd6380a3a1 (main, clean). Windows 11, Python 3.12.12, httpx 0.28.1.
+No api/ or test file was left modified: the one mutation was applied by a scratchpad script, restored with
+`git checkout -- api/src/census_http.py`, and checked (sha256 bfb40fbf...79e88 before and after; `git status --porcelain` empty).
+Probe and mutation scripts ran from the session scratchpad, outside the repo.
+
+== Status commands (brief) ==
+$ uv run python scripts/jira_fetch.py issue CC-169 --md
+  Bug, To Do, epic CC-124; AC1 and AC2 as drafted; one comment, 2026-12-05T15:39:11-06:00 by John Hill Escobar, text "Approved:" only.
+$ uv run python scripts/closure.py check evidence/closure/CC-169.toml --pre-merge   (before this phase)
+  BLOCKED CC-169.toml: malformed manifest (FileNotFoundError) -> no manifest yet; created in this phase.
+NOTE: an owner "Approved:" comment already exists, written BEFORE this pre-flight's question batch. Whether it covers the
+answers below, and whether any description edit (which would postdate it) is made, is the owner's call; no [[approval]] row added.
+
+== F1 census_get exists and hedges ==
+$ grep -n "def census_get\|def _hedged\|def _first_response" api/src/census_http.py
+28:def census_get(   54:def _hedged(   82:def _first_response(
+_hedged: waits hedge_after for the primary (line 64); if nothing is back, builds a backup _Attempt (77-78) and returns
+_first_response(done, [primary, backup], deadline) (79): the first Response from EITHER attempt wins; errors are kept and the
+last re-raised only if neither answers.
+VERIFIED.
+
+== F2 api/src/census_http.py:79 and what [primary, backup] means ==
+$ sed -n 77,79p api/src/census_http.py
+    backup = _Attempt(url, deadline, done, getter)
+    attempts.append(backup)
+    return _first_response(done, [primary, backup], deadline)
+`pending` is the set _first_response waits on; any item not in it is skipped (`if item not in waiting: continue`, 91-92).
+With [backup], a primary that answers after the hedge is sent is dropped from the queue and ignored.
+VERIFIED (line number and meaning).
+
+== F3 test_the_first_response_back_wins only covers "backup first" ==
+$ grep -n "def test_the_first_response_back_wins" api/tests/test_census_http.py   -> 69
+Lines 69-87: the first getter call blocks on `answered.wait(10)`; `answered.set()` runs in the finally AFTER census_get returns.
+So the primary cannot be back before census_get has returned: "the original can never return first in that test" is true by
+construction. No other test in the file has a primary answering after the hedge is sent:
+$ grep -n "def test_" api/tests/test_census_http.py   -> 10 tests; the others cover phase timeouts, no-repeat inside the hedge,
+  connect-failure retry, no second retry, read timeout not retried, hung pair wall clock, and fetch/assemble fields.
+VERIFIED.
+
+== F4 the mutation [backup] passes the head test, the pre-CC-166 test and the whole file ==
+Mutation only_the_hedge_answer_counts (scratchpad mutate.py: exact replace of line 79, asserted unique):
+  -    return _first_response(done, [primary, backup], deadline)
+  +    return _first_response(done, [backup], deadline)
+$ uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider   -> 1 passed in 2.77s
+$ uv run pytest api/tests/test_census_http.py -q -p no:cacheprovider                                       -> 10 passed in 6.17s
+$ git show 26a9b2d:api/tests/test_census_http.py > <scratchpad>/test_pre_cc166_census_http.py
+$ uv run pytest <scratchpad>/test_pre_cc166_census_http.py::test_the_first_response_back_wins -q --rootdir .   -> 1 passed in 2.31s
+Restored: git checkout -- api/src/census_http.py; sha256 bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88 matches
+the pre-mutation hash; git status --porcelain empty.
+(Unmutated baseline: whole file 10 passed in 6.60s. Run from the scratchpad, the pre-CC-166 file's two async tests fail with
+"async def functions are not natively supported" because asyncio_mode=auto in pyproject.toml does not apply outside the
+rootdir's testpaths; a harness artifact, unrelated to the mutation.)
+VERIFIED: the mutation survives all three.
+
+== F5 consequence: a slow-but-answering original waits for its backup, or fails when the backup fails ==
+Probe (scratchpad probe.py, not a repo test; the original's getter waits on an event set by the backup's getter, then answers
+"original"; the backup sleeps 2.0s then answers "backup" or raises ConnectError; hedge_after=0.05, total=30):
+  unmutated:        late-answer -> 'original' in 1.52s ; fails -> 'original' in 1.39s
+  mutated [backup]: late-answer -> 'backup'   in 2.56s ; fails -> raised ConnectError in 2.48s
+VERIFIED. (The unmutated 1.4-1.5s is census_get's cleanup join(timeout=1) on the still-running backup: CC-166 Gate 2 cold F2.
+A new test whose backup is held until census_get returns pays up to ~1s of that join per run; it is not a wall-clock assertion.)
+
+== F6 cited evidence ==
+$ sed -n 123,134p evidence/cc-166/gate2-cold.txt
+F3 LOW, present at base: "Mutation only_the_hedge_answer_counts changes census_http.py:79 from
+`_first_response(done, [primary, backup], deadline)` to `[backup]`. It survives the head test, the base test, and all of
+test_census_http.py at head (10 passed)." Mutation table lines 246-256 agree; line 330 (A4): "Gate 1 did not run the mutation in F3".
+VERIFIED.
+$ grep -n -i "\[backup\]\|only_the_hedge\|F3" evidence/cc-166/gate1.txt   -> no match
+gate1.txt records the mutations Gate 1 DID run (keep-primary, no-hedge, stall-backup; lines 5-8) and shows line 79 in tracebacks
+(49-50). It does not contain the [backup] mutation or finding F3.
+PARTLY VERIFIED: gate1.txt is evidence only that Gate 1 never ran this mutation (as gate2-cold A4 says), not of the finding itself.
+
+== F7 PR #177 / a1f66d7 ==
+$ gh pr view 177 --json number,state,mergeCommit,title,headRefName
+  MERGED, mergeCommit a1f66d742a9000040e23f782f4f6ddfd6380a3a1, head fix/cc-166-first-response-race,
+  "fix(tests): order the hedge race test with an event, not a sleep (CC-166)"
+$ git log -1 --format='%H %P' a1f66d7   -> parents 26a9b2d (main) and 2e7c0a9 (branch); committed 2026-12-05 15:27:28 -0600
+$ git show --stat a1f66d7   -> api/tests/test_census_http.py (+9 -2) and evidence/cc-166/{fix,gate1,gate2,gate2-cold,preflight}.txt, CC-166.toml
+$ git log --oneline -- api/src/census_http.py api/tests/test_census_http.py   -> 0dbb9d8, b926748 (CC-166), a51e2eb (CC-126)
+census_http.py is unchanged since a51e2eb (CC-126); line 79 predates CC-166.
+VERIFIED: both evidence files are on main via PR #177 / a1f66d7.
+
+== F8 is the work already a ticket? ==
+$ uv run python scripts/jira_fetch.py epic CC-124 --list | grep -i "hedge\|census_http\|first_response\|deadline\|original"
+  CC-126 Done  Bound and hedge Census requests with a total deadline
+  CC-158 Done  test_the_first_response_back_wins fails intermittently ... (duplicate of CC-166)
+  CC-169 To Do (this ticket)
+JQL (Atlassian read): project = CC AND (text ~ "hedge" OR text ~ "census_http" OR text ~ "first_response_back_wins" OR text ~ "census_get")
+  relevant hits: CC-126, CC-158, CC-166 (all Done), CC-169. No open ticket covers the original-wins-after-hedge case.
+VERIFIED: not already a ticket.
+
+== F9 E2E owed? ==
+$ grep -n -A20 "^E2E_PATHS" scripts/closure.py   -> "api/src/" is listed (line 55); "api/tests/" is not.
+AC1/AC2 need only a new test in api/tests/test_census_http.py; AC2's mutation is applied and reverted, never committed.
+A test-only change owes NO pre-PR or post-merge E2E; done is green `make check` + `scripts/closure.py check`.
+If the implementation touches api/src/census_http.py (not required by any AC), E2E becomes owed.
+
+== F10 design facts for implement (no code written) ==
+- "Hedge sent" is observable only through the getter: the backup's getter call is the second `calls` entry. An event set
+  there and awaited by the original's getter orders "original answers after the hedge is sent" with no sleep.
+- "Before the backup answers": the backup's getter must block on an event released only after census_get returns (as the
+  CC-166 test does for the primary), so the backup cannot be back first. Under the [backup] mutation census_get then waits
+  for the backup: the test fails by the backup's wait timeout ('backup' != 'original') or by TimeoutException at `total`,
+  so the wait timeout and `total` set how long AC2's failing run takes; AC2 still fails either way.
+- Gate 1 of CC-166 found a full suite takes 381-510s on this machine; AC1's 50 alone runs took ~2-3s each.

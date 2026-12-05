@@ -1,0 +1,26 @@
+ticket = "CC-169"
+required = ["AC1", "AC2"]
+# Criteria printed by `scripts/brief.py preflight CC-169` on 2026-12-05 at main a1f66d7
+# (evidence/cc-169/preflight.txt). census_http.py:79 waits on [primary, backup]; changing it to
+# [backup] survives every test in api/tests/test_census_http.py because no test has the original
+# answer after the hedge is sent. The fix is a new test only: api/tests/ is not in
+# closure.E2E_PATHS, so no E2E is owed unless api/src/ is touched.
+approved_ids = ["AC1", "AC2"]
+approved_sha256 = "51147006d3b556be68889296949a467dfdec537e5eea4521602523d2486a4027"
+
+[[approval]]
+date = "2026-12-05"
+owner = "John Hill Escobar"
+criteria_sha256 = "51147006d3b556be68889296949a467dfdec537e5eea4521602523d2486a4027"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = 'for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::<new test> -q -p no:cacheprovider; done; uv run pytest -q -m "not integration"'
+expected = "a test where the original answers after the hedge is sent and before the backup answers asserts census_get returns the original's response; ordered by events, not sleeps; 50 of 50 runs alone pass, then the full non-integration suite passes"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = "mutation check: in api/src/census_http.py:79 change _first_response(done, [primary, backup], deadline) to [backup]; run only uv run pytest api/tests/test_census_http.py::<new test> -q -p no:cacheprovider; restore with git checkout -- api/src/census_http.py; git status clean"
+expected = "the new test fails against the [backup] mutation and passes after the restore"
