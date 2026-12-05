@@ -87,6 +87,32 @@ def test_the_first_response_back_wins() -> None:
     assert calls == [URL, URL]
 
 
+def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
+    calls: list[str] = []
+    hedge_sent = threading.Event()
+    answered = threading.Event()
+
+    def get(url: str, client: httpx.Client) -> httpx.Response:
+        _ = client
+        calls.append(url)
+        if len(calls) == 1:
+            # The original answers only once the hedge is in flight.
+            hedge_sent.wait(10)
+            return httpx.Response(200, text="original")
+        hedge_sent.set()
+        # The hedge is still in flight until census_get has returned.
+        answered.wait(10)
+        return httpx.Response(200, text="backup")
+
+    try:
+        response = census_get(URL, hedge_after=0.05, total=30, get=get)
+    finally:
+        hedge_sent.set()
+        answered.set()
+    assert response.text == "original"
+    assert calls == [URL, URL]
+
+
 def test_a_dropped_connection_is_retried_once_with_the_same_url() -> None:
     calls: list[str] = []
     live = f"{URL}&key=secret"
