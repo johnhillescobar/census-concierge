@@ -137,7 +137,8 @@ closure. Canonical detail: `docs/playbooks/run-slice.md`.
 - Tuning to the instrument. Never read the sealed eval set (owner-held, outside
   the repo, hook-blocked) or tune against its misses. No eval phrasing or
   place goes into prompts, tool descriptions or `api/src` literals. Report the
-  regression-minus-sealed gap at story close (CC-3 AC6–12).
+  regression-minus-sealed gap at story close (CC-3 AC6–12). A story whose changes
+  touch none of `closure.E2E_PATHS` owes no sealed-set run at story close.
 - `evidence/latest.json` keeps an over-ceiling p95 out of its top-level key.
   Quote `demo.p95_latency_seconds`, which is also what `check_budgets` reads.
 

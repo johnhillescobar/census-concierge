@@ -98,10 +98,10 @@ state: cross-region calculations, regression and correlation. Its foundations ar
 
 - One sentence on what a user can now do.
 - `make check` green, **no budget raised**.
-- Long-tail retrieval, answered rate, and p95 did not regress.
+- When owed, the E2E shows long-tail retrieval, answered rate and p95 did not regress.
 - URL, MOE, GEOID, universe still on every response path.
 - No new blocking clarification prompt.
-- Every in-scope AC/TC is cleared in the PR/Jira evidence matrix before shipping;
-  post-merge E2E is recorded before the ticket closes. No unverified requirement is a pass.
+- Every in-scope AC/TC is cleared in the PR/Jira evidence matrix before shipping; the post-merge
+  E2E, when owed, is recorded before the ticket closes. No unverified requirement is a pass.
 - `docs/ARCHITECTURE.md` updated if the shape changed.
 - Under ~15 files, or an explanation why not.

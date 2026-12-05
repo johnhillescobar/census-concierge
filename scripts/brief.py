@@ -16,7 +16,9 @@ implement brief also needs the owner's approval: an [[approval]] row (date, owne
 criteria_sha256) and a comment beginning "Approved:" by the owner's account, written after the
 last description edit and edited by nobody else. When it may not start it posts one Blocked
 comment on the ticket per criteria text and reason, so a different block posts its own. A record
-key of the wrong type stops the phase with a reason. It prints a prompt; it launches nothing.
+key of the wrong type stops the phase with a reason. The final brief prescribes make eval and make
+demo only for a change touching closure.E2E_PATHS, or one git cannot list (CLAUDE.md, Definition
+of done). It prints a prompt; it launches nothing.
 The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
@@ -353,6 +355,20 @@ def changed_files(base: str) -> list[str] | None:
     return [p for p in done.stdout.split("\0") if p] if done.returncode == 0 else None
 
 
+def merged_files(key: str, manifest: dict[str, Any] | None, base: str) -> list[str] | None:
+    """The E2E paths the ticket's merges changed on `base`, read as the closure check reads them;
+    None when git cannot say. Once merged, the branch's diff against `base` is empty, so it cannot
+    answer; a record or a PASS row's tested head that is not on `base` has not landed: unknown."""
+    rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
+    tested = sorted({str(r.get("tested_head")) for r in rows if r.get("status") == "PASS"})
+    if record_on(key, base) is not True or any(
+        closure._git(ROOT, "merge-base", "--is-ancestor", t, base).returncode for t in tested
+    ):
+        return None
+    record = f"evidence/closure/{key}.toml"
+    return closure.merged_e2e_paths(ROOT, record, tested, base, closure._git)
+
+
 def git_head() -> str:
     """The full sha of HEAD, or "" when git cannot say."""
     done = subprocess.run(
@@ -462,8 +478,25 @@ def brief(
                 f"This change touches a prescriptive rule file ({touched}). Read every file in",
                 "check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.",
             ]
-    else:
+    elif changed is not None and not any(closure.is_e2e_path(p) for p in changed):
+        # CLAUDE.md, Definition of done: a change touching no E2E path owes neither run
         lines += [
+            "No E2E is owed: the change touches none of closure.E2E_PATHS, so run neither make",
+            "eval nor make demo"
+            + (" against merged main." if after_merge else ", before the PR or after the merge."),
+            "Done for it is a green make check and the closure check above"
+            + (" without --pre-merge." if after_merge else "."),
+            "Report the two exit codes and a verdict; a non-zero exit blocks Done.",
+        ]
+    else:
+        owed = (
+            "git could not list the change, so the E2E is owed."
+            if changed is None
+            else "The change touches closure.E2E_PATHS"
+            f" ({', '.join(p for p in changed if closure.is_e2e_path(p))}), so the E2E is owed."
+        )
+        lines += [
+            owed,
             "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",
             "record HEAD at start and end. Never Read the transcript.",
         ]
@@ -549,7 +582,11 @@ def main() -> int:
             report_blocked(key, sha, problems)
         return 1
     approve = (ids, sha) if args.phase == "preflight" else None
-    changed = changed_files(args.base) if args.phase == "gate2" else []
+    changed: list[str] | None = []
+    if args.phase == "gate2" or (args.phase == "final" and not args.after_merge):
+        changed = changed_files(args.base)
+    elif args.phase == "final":
+        changed = merged_files(key, manifest, args.base)
     folder = evidence_dir(key)
     existing = counted(ROOT / folder, git_head())
     text = brief(

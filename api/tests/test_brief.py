@@ -177,6 +177,51 @@ def test_only_the_gate_2_brief_sends_the_bug_pass_to_the_cold_agent() -> None:
         assert brief.COLD not in brief.brief(phase, "CC-9", [], "e"), phase
 
 
+def runs_e2e(text: str) -> bool:
+    return "Run make eval and make demo" in " ".join(text.split())
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path(
+    after_merge: bool,
+) -> None:
+    changed = ["docs/playbooks/run-slice.md", "scripts/brief.py", "api/tests/test_brief.py"]
+    text = brief.brief("final", "CC-9", changed, "e", after_merge=after_merge)
+    assert not runs_e2e(text) and "No E2E is owed" in text and "closure.E2E_PATHS" in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+@pytest.mark.parametrize("path", ["api/src/ask.py", "Makefile", "uv.lock", "web/src/App.tsx"])
+def test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path(
+    path: str, after_merge: bool
+) -> None:
+    text = brief.brief("final", "CC-9", ["CLAUDE.md", path], "e", after_merge=after_merge)
+    assert runs_e2e(text) and "No E2E is owed" not in text and path in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change(
+    after_merge: bool,
+) -> None:
+    text = brief.brief("final", "CC-9", None, "e", after_merge=after_merge)
+    assert runs_e2e(text) and "git could not list the change" in text
+
+
+def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    manifest = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    asked: list[str] = []
+    monkeypatch.setattr(brief, "merged_files", lambda key, m, base: asked.append(key) or [])
+    assert run_main(tmp_path, monkeypatch, fields, manifest, "final", "CC-9") == 0
+    assert asked == [] and "No E2E is owed" in capsys.readouterr().out  # changed_files: []
+    monkeypatch.setattr(brief, "merged_files", lambda key, m, base: asked.append(key) or None)
+    assert run_main(tmp_path, monkeypatch, fields, manifest, "final", "CC-9", "--after-merge") == 0
+    assert asked == ["CC-9"] and runs_e2e(capsys.readouterr().out)
+
+
 def test_the_main_command_stops_with_no_brief_when_the_criteria_moved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -292,6 +337,40 @@ def test_whether_main_holds_the_record_and_when_git_cannot_say(repo: Path) -> No
     git(repo, "commit", "-q", "-m", "record")
     assert brief.record_on("CC-9", "main") is True
     assert brief.record_on("CC-9", "no-such-ref") is None
+
+
+def merge_ticket(repo: Path, *paths: str) -> None:
+    """Branch, commit CC-9's record and `paths`, and merge it into main with a merge commit."""
+    git(repo, "checkout", "-q", "-b", "work")
+    for rel in ("evidence/closure/CC-9.toml", *paths):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "work")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "work")
+
+
+def test_after_the_merge_a_ticket_that_merged_no_e2e_path_owes_none(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md", "scripts/brief.py")
+    assert brief.merged_files("CC-9", {}, "main") == []
+
+
+def test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md", "api/src/ask.py")
+    assert brief.merged_files("CC-9", {}, "main") == ["api/src/ask.py"]
+
+
+def test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown(repo: Path) -> None:
+    assert brief.merged_files("CC-9", {}, "main") is None  # the record is not on main
+    merge_ticket(repo, "docs/playbooks/new.md")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "docs" / "playbooks" / "later.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "later")
+    row = {"id": "AC1", "status": "PASS", "tested_head": git(repo, "rev-parse", "HEAD")}
+    assert brief.merged_files("CC-9", {"row": [row]}, "main") is None
+    assert brief.merged_files("CC-9", {}, "no-such-ref") is None
 
 
 def test_a_non_ascii_path_in_the_change_is_read_whole(repo: Path) -> None:

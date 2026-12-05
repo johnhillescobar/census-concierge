@@ -107,7 +107,8 @@ nothing.
 ## 8. Anti-drift harness
 
 1. `budgets.toml`, enforced in CI. An agent **never** raises a budget.
-2. `make demo` is done. Quote the scoreboard; green tests are not done.
+2. `make demo` is done, when owed (`CLAUDE.md`, Definition of done); for any other change
+   a green `make check` and `scripts/closure.py check`. A passing pytest run is not done.
 3. Behavior tests only. No prompt-wording asserts, no ticket-named tests, no
    fake that returns one table for every input.
 4. `CLAUDE.md` and `.cursor/rules/` stay short, mostly prohibitions.
@@ -115,14 +116,15 @@ nothing.
 6. **The instrument is not the target** (decided 2026-10-01, CC-3). Dev,
    regression and sealed question sets; the sealed set is owner-held outside
    the repo and blocked to agents in Claude Code and Cursor. A story closes
-   only if regression minus sealed is <= 10 points. No eval phrasing or place
-   in prompts or code. Golden or scorer changes re-baseline and are reported
+   only if regression minus sealed is <= 10 points. A story whose changes touch none
+   of `closure.E2E_PATHS` owes no sealed-set run at story close. No eval phrasing or
+   place in prompts or code. Golden or scorer changes re-baseline and are reported
    apart from code gains.
 
 ### Understanding and completion gates (2026-11-08)
 Final regression AND sealed gates: repeat 3, joint interpretation >=98% overall and >=95% per category (case and trial rates), overall 95% confidence lower bound >=95%; >=200 independent families/suite and >=30/category. Categories: geography/coverage, time/product, measure/universe/cells, operations, follow-ups and ambiguous/incomplete/unavailable cases. All applicable fields must match independently reviewed expectations; cluster paraphrases/repeats by family.
 Supported answerable-request determinate coverage >=95%, accuracy among determinate interpretations >=98%; report negative controls separately. Freeze oracle/scorer and sampling before results; self-confidence is not proof. Fixed intent must execute identically under changed/absent question wording, including repair. Wrong cells/coverage fail despite HTTP success. Zero silent substitutions/fabrications in acceptance suites is not a universal guarantee.
-Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E precedes Done. The canonical run-slice matrix applies now and CC-133's instrument enforces it (`scripts/closure.py`, `scripts/metric_compare.py`, `api/tests/test_execution_isolation.py`); CC-132 certifies the final release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not current performance claims. Missing evidence/precision blocks readiness; no budget or quality-gate weakening.
+Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E, when owed, precedes Done. The canonical run-slice matrix applies now and CC-133's instrument enforces it (`scripts/closure.py`, `scripts/metric_compare.py`, `api/tests/test_execution_isolation.py`); CC-132 certifies the final release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not current performance claims. Missing evidence/precision blocks readiness; no budget or quality-gate weakening.
 
 ## 9. Open decisions
 

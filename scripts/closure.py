@@ -446,11 +446,12 @@ def merged_e2e_paths(
         if diff.returncode:
             return None
         changed.update(diff.stdout.splitlines())
-    return sorted(
-        path
-        for path in changed
-        if any(path.startswith(e) if e.endswith("/") else path == e for e in E2E_PATHS)
-    )
+    return sorted(path for path in changed if is_e2e_path(path))
+
+
+def is_e2e_path(path: str) -> bool:
+    """Whether a change to `path` owes the E2E: it is, or is under, an entry of E2E_PATHS."""
+    return any(path.startswith(e) if e.endswith("/") else path == e for e in E2E_PATHS)
 
 
 def problems(
