@@ -1,0 +1,40 @@
+ticket = "CC-166"
+required = ["AC1", "AC2"]
+# Criteria printed by `scripts/brief.py preflight CC-166` on 2026-12-05 at main 26a9b2d
+# (evidence/cc-166/preflight.txt). The flake is a wall-clock race in the test: the hedge builds a
+# fresh httpx.Client (SSL context, 0.17-0.60s here) on the caller thread before the backup starts,
+# which eats most of the 0.75s margin the fake allows. E2E is owed only if the fix touches a path in
+# closure.E2E_PATHS (api/src/ is one; api/tests/ is not).
+approved_ids = ["AC1", "AC2"]
+approved_sha256 = "a0035963bfbfda0cd037abbea2ff2e724cbe3333f6531a7fa311fd9f43ad51e2"
+
+[[approval]]
+date = "2026-12-05"
+owner = "John Hill Escobar"
+criteria_sha256 = "a0035963bfbfda0cd037abbea2ff2e724cbe3333f6531a7fa311fd9f43ad51e2"
+
+[[row]]
+id = "AC1"
+status = "PASS"
+command = 'for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done; uv run pytest -q -m "not integration"'
+expected = "50 of 50 runs of the test alone pass, then the full non-integration suite passes, on this machine, with no longer sleep or wider tolerance standing in for a fix"
+observed = "At 0dbb9d8 (Gate 2 F1 fixed: total 3 -> 30, test-only): 50 of 50 alone idle; 50 of 50 alone with all 12 CPUs saturated by 12 busy loops; 50 of 50 alone under 36 busy loops, the load where Gate 2 cold found 14 of 50 at a6a8a44 (pre-flight on unfixed main: 9 of 20 failed under 12); full non-integration suite exit 0, 2649 passed, 34 skipped, 1 deselected, 5 xfailed in 381.47s. The fix replaces the 0.8s sleep with a threading.Event that holds the primary until census_get returns: no longer sleep; total=30 is never waited on by a passing run (owner: not a wider tolerance standing in for a fix). At b926748 (Gate 1): 50/50 idle, 50/50 under 12 busy loops, suite exit 0; a 1.0s stall before the backup leaves the fixed test passing and fails the pre-fix test with slow == fast."
+evidence = [{ path = "evidence/cc-166/fix.txt", sha256 = "ccb1b51ad59d18f01e7ef9f3ed5c68f47b788e152c20530879bde207d4a1ddd8" }, { path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }]
+tested_head = "0dbb9d80a134924a74d819f313d6b5aa457a4234"
+affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
+new_tests = true
+mutation = { path = "evidence/cc-166/fix.txt", sha256 = "ccb1b51ad59d18f01e7ef9f3ed5c68f47b788e152c20530879bde207d4a1ddd8" }
+reviewer = "Independent Gate 1 subagent (evidence/cc-166/gate1.txt: 2 BAD mutations fail the test, 1 GOOD stall probe passes, pre-fix control fails under the same stall); Gate 2 cold pass (evidence/cc-166/gate2-cold.txt): 1 medium, F1 total=3 wall-clock budget, fixed at 0dbb9d8 (total=30, owner decision; evidence/cc-166/fix.txt), 2 low and 2 info not in scope; Gate 2 invariants pass (evidence/cc-166/gate2.txt): all machines exit 0, ship with follow-ups"
+
+[[row]]
+id = "AC2"
+status = "PASS"
+command = "mutation check: make the slower response win in api/src/census_http.py (e.g. keep the primary when the hedge returns first), run only uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q, restore"
+expected = "the test fails against the mutated census_http.py and passes after the restore"
+observed = "At 0dbb9d8 (total=30): keep the slower primary when the hedge returns first (_first_response skips a backup result while the primary is pending): the test fails (AssertionError 'slow' == 'fast', 1 failed in 11.61s), passes after restore. Second revert, never hedge a slow primary: fails the same way (11.36s), passes after restore. Tree clean after each. At b926748 (total=3, Gate 1) both failed with httpx.TimeoutException."
+evidence = [{ path = "evidence/cc-166/fix.txt", sha256 = "ccb1b51ad59d18f01e7ef9f3ed5c68f47b788e152c20530879bde207d4a1ddd8" }, { path = "evidence/cc-166/gate1.txt", sha256 = "4ca8bd95221cfbf8b3f27b2eb00dbaf2cef3eb34d18f1904b9bfef64297797d4" }]
+tested_head = "0dbb9d80a134924a74d819f313d6b5aa457a4234"
+affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
+new_tests = true
+mutation = { path = "evidence/cc-166/fix.txt", sha256 = "ccb1b51ad59d18f01e7ef9f3ed5c68f47b788e152c20530879bde207d4a1ddd8" }
+reviewer = "Independent Gate 1 subagent (evidence/cc-166/gate1.txt: 2 BAD mutations fail the test, 1 GOOD stall probe passes, pre-fix control fails under the same stall); Gate 2 cold pass (evidence/cc-166/gate2-cold.txt): 1 medium, F1 total=3 wall-clock budget, fixed at 0dbb9d8 (total=30, owner decision; evidence/cc-166/fix.txt), 2 low and 2 info not in scope; Gate 2 invariants pass (evidence/cc-166/gate2.txt): all machines exit 0, ship with follow-ups"

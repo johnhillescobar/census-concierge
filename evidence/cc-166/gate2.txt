@@ -1,0 +1,156 @@
+Gate 2, pass 2 (invariants, docs/playbooks/review-pr.md) - CC-166
+=================================================================
+Branch fix/cc-166-first-response-race; review base origin/main 26a9b2d; reviewed head (first line below).
+Date 2026-12-05. Raw machine output follows, in playbook order.
+
+a6a8a44745d413e6afb359660d4f8ce6edf987e4
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+EXIT=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+EXIT=0
+
+$ uv run ruff check .
+All checks passed!
+EXIT=0
+
+$ uv run ruff format --check .
+320 files already formatted
+EXIT=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+EXIT=0
+
+$ uv run pytest -q -m "not integration"
+(-p no:cacheprovider added)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2649 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 401.05s (0:06:41)
+EXIT=0
+
+
+REVIEW (docs/playbooks/review-pr.md; what the machines cannot check)
+--------------------------------------------------------------------
+Pass 1 (generic bugs) is evidence/cc-166/gate2-cold.txt, read here and not repeated.
+Status commands at the start of this pass:
+  uv run python scripts/jira_fetch.py issue CC-166 --md   exit 0 (Status: To Do; AC1, AC2 approved by owner 2026-12-05)
+  uv run python scripts/closure.py check evidence/closure/CC-166.toml --pre-merge   exit 0, CLOSURE OK
+
+The claim. No user can do anything new: this is a test-only fix. One sentence: `make check`
+no longer goes red at random on test_the_first_response_back_wins because the fake's
+original call is held on a threading.Event until census_get returns, not on a 0.8 s sleep.
+No PR exists yet; the PR description should say test-only plainly, not dress it as a feature.
+
+Evidence. E2E not owed: the only non-evidence path in the diff is api/tests/test_census_http.py,
+which matches nothing in closure.E2E_PATHS ('api/src/', 'evals/', 'web/', 'Makefile',
+'pyproject.toml', 'api/pyproject.toml', 'uv.lock', 'scripts/run_*'..., 'data/'). No eval or
+demo scoreboard is therefore required. Done = green make-check machines (above) + closure check
+(exit 0). make check's web tests and client drift steps were not run in this pass (outside the
+review-pr.md machine list; the diff touches no web/ or client file).
+
+Scope. 5 files: 1 test file (+7 -2) and 4 evidence files. Belongs to CC-166 (epic CC-142). Nothing
+added "while in there": api/src unchanged (check_invariants regex delta +0; budgets unchanged,
+budgets.toml not in the diff). test_a_hung_pair_stops_on_the_wall_clock correctly left out of
+scope per the owner's pre-flight decision.
+
+Silent-wrong-answer review. Not applicable: no response path, URL formatting, CensusURL use,
+model-handled numbers, guard, or input repair is touched. No product code changed.
+
+Shape. No new tool, route, Pydantic model, node or module. docs/ARCHITECTURE.md needs no change.
+
+Tests. Behaviour, not wording: asserts response.text == "fast" and calls == [URL, URL]; no
+prompt or LLM prose assertion. Not a same-answer fake: the getter answers differently per
+attempt and three behaviour mutations are killed (gate2-cold MUTATIONS). Test not named after a
+ticket.
+
+Evidence matrix reconciliation (AC/TC vs closure file, tested_head b926748; head a6a8a44 adds
+evidence commits only, code identical to b926748):
+  AC1  PASS recorded; corroborated here: full suite exit 0 at a6a8a44 (2649 passed, 34 skipped,
+       1 deselected, 5 xfailed), and cold pass 40/40 idle + 70/70 at 12 burners.
+  AC2  PASS recorded; corroborated by cold pass: hedge_answer_ignored, no_hedge_sent and
+       last_response_wins each fail the head test.
+  Both rows still carry reviewer "...Gate 2 pending"; update them when Gate 2 is recorded.
+
+FINDINGS (this pass)
+  G1  MEDIUM (carried from gate2-cold F1; not a silent-wrong-answer finding)
+      The test still depends on the wall clock through total=3 on the same line: client
+      builds on the calling thread can exhaust the 3 s budget under load (56/70 failed at 36
+      burners; 1/50 in the probe at 12). AC1 as written is met on this machine, so it does
+      not block; but the ticket's stated purpose (no random Gate 2 blocks) is only partly
+      delivered. Follow-up: either raise total in the test (a passing run never waits on it,
+      gate2-cold F1 "Cause isolated") with an owner ruling that this is not the "wider
+      tolerance" AC1 forbids, or file a ticket. Owner decision needed.
+  G2  LOW  Evidence wording. gate1.txt:179 says the fixed test "no longer depends on the wall
+      clock"; gate2-cold A3 refutes that as written (a 3.0 s stall before the hedge decision
+      fails it 5/5). The closure AC1 observed text makes only the narrower 1.0 s claim, which
+      holds. Do not repeat the broad claim in the PR or Jira.
+  G3  LOW (gate2-cold F2)  Every passing run now waits out census_get's 1 s cleanup join
+      (~0.4 s per run); test duration is coupled to that bound. Follow-up at owner's option.
+  G4  LOW, pre-existing (gate2-cold F3)  Mutation only_the_hedge_answer_counts survives; the
+      test never covers the original answering first. New requirement, so a new ticket if wanted.
+  G5  INFO (gate2-cold F4, F5)  Regressions now fail as TimeoutException, indistinguishable from
+      load; a non-atomic append/len check can (forced only) skip the ordering. No action.
+
+VERDICT: Ship it with follow-ups.
+  Claim in my words: a test-only change makes the hedge race test order its two fake responses
+  with an event instead of a sleep, so the old 'slow' == 'fast' flake is gone (0/180 in the
+  cold pass), with no product change and no E2E owed.
+  Follow-ups (none silent-wrong-answer): G1 owner decision on total=3 (raise in test or
+  ticket); G2 keep the refuted gate1 sentence out of the PR/Jira; G3, G4 optional tickets;
+  update closure rows' reviewer field from "Gate 2 pending".
+  Every machine exit 0; closure check --pre-merge exit 0.

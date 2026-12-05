@@ -68,16 +68,21 @@ def test_a_response_inside_the_hedge_is_not_repeated() -> None:
 
 def test_the_first_response_back_wins() -> None:
     calls: list[str] = []
+    answered = threading.Event()
 
     def get(url: str, client: httpx.Client) -> httpx.Response:
         _ = client
         calls.append(url)
         if len(calls) == 1:
-            time.sleep(0.8)
+            # Still in flight until census_get has returned, so "fast" is back first.
+            answered.wait(10)
             return httpx.Response(200, text="slow")
         return httpx.Response(200, text="fast")
 
-    response = census_get(URL, hedge_after=0.05, total=3, get=get)
+    try:
+        response = census_get(URL, hedge_after=0.05, total=30, get=get)
+    finally:
+        answered.set()
     assert response.text == "fast"
     assert calls == [URL, URL]
 

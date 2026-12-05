@@ -1,0 +1,343 @@
+Gate 2, pass 1 (generic bugs, cold review) - CC-166
+===================================================
+
+Reviewer: the gate2-cold agent. It was given the repo path, the review base and head, and
+this evidence path, and nothing else. Before the findings below were written it read the
+code diff, CLAUDE.md, section 4 of docs/playbooks/run-slice.md and the adversarial matrix in
+docs/process-evidence.md. It did not read the slice plan, the ticket, the caller's
+explanation, or anything under evidence/ for this ticket. What it read afterwards is in the
+addendum at the end. That reading changed no finding and no severity.
+
+Repo:          C:\Users\johnh\Dropbox\Python\census-concierge
+Branch:        fix/cc-166-first-response-race
+Reviewed head: 2cf735a2487df33822a31d2a3577dcbecb0e157c
+Review base:   origin/main = 26a9b2d08370aec132034a0ffb00fabe3bdf8175 (also the merge-base)
+git status --short at the start: empty (clean tree)
+Date:          2026-12-05
+Machine:       Windows 11, Intel Core 7 150U (10 cores, 12 logical processors),
+               Python 3.12.12, pytest 9.1.1, httpx 0.28.1
+
+Commits in origin/main..HEAD:
+  2cf735a evidence(CC-166): AC1 and AC2 rows PASS at b926748 from Gate 1
+  d1386b3 evidence(CC-166): Gate 1 at b926748 - AC1 50/50 idle, 50/50 under 12-CPU ...
+  b926748 fix(CC-166): order the hedge race test with an event, not a sleep
+  0b276e1 evidence(CC-166): pre-flight at main 26a9b2d; criteria approved, cause located
+
+Code in the diff: one file, api/tests/test_census_http.py (+7 -2), all inside
+test_the_first_response_back_wins (lines 69-87 at head). The original call's fake getter
+used to sleep 0.8 s before answering "slow"; it now waits on a threading.Event that the test
+sets only after census_get has returned. No file under api/src changed. The other three
+files in the diff are under evidence/; they were read only after the findings were written.
+
+
+VERDICT
+-------
+One medium, two low, two informational findings; nothing high. The event does remove the
+old failure: the unmodified head test never failed with 'slow' == 'fast' in 180 runs, where
+the base test failed 3 of 20 runs on an unloaded machine and 50 of 50 under load. But the
+test is still decided by the wall clock, through total=3 on the same line: it failed 56 of
+70 runs under heavier load, and a same-call probe failed once in 50 at the 12-process load.
+
+
+FINDINGS, most severe first
+---------------------------
+Terms used below. "Burners" are CPU-bound Python processes spinning in a loop, started just
+before the test and killed after it. "One process" means a single pytest process running the
+test N times back to back; "fresh" means a new pytest process for every run, which is how
+`make check` runs it. "Base" and "head" are scratch copies of the two commits (see METHOD).
+
+F1  MEDIUM  api/tests/test_census_http.py:83  The test still depends on the wall clock.
+
+    The event stops the original call from answering first. It does not stop the 3-second
+    budget on the same line (total=3) from running out first. census_get starts that clock
+    on entry (api/src/census_http.py:37) and then builds one httpx.Client per attempt on the
+    calling thread (census_http.py:145) before the hedge's getter can run. Building a client
+    is CPU work, almost all of it an SSL context. Measured on this machine:
+        0.15-0.22 s  built back to back, nothing else running
+        about 0.65 s  same, once the process has spent a second or two waiting
+        0.88-1.42 s  with 12 burners
+        2.69-3.02 s  with 36 burners
+    Two builds plus the 0.05 s hedge wait have to fit inside 3 s. When they do not, either
+    the hedge is never sent (census_http.py:75-76) or its answer comes after the deadline,
+    and census_get raises httpx.TimeoutException. The product did nothing wrong in that
+    case; the test fails on timing, which is what commit b926748 set out to stop.
+
+    Failure scenario: `make check` on a busy or slow machine goes red on this test with
+    "httpx.TimeoutException: census total deadline exceeded".
+
+    Reproduced, unmodified head test:
+        36 burners, one process:  14 of 50 passed
+        36 burners, fresh:         0 of 20 passed
+        all 56 failures were httpx.TimeoutException; none was 'slow' == 'fast'
+        12 burners, one process:  50 of 50 passed
+        12 burners, fresh:        20 of 20 passed
+    Seventy passes with no failure only bound the failure rate at 12 burners below about 4%.
+    The margin there is thin: fresh runs took 3.09-3.81 s (median 3.62 s), which includes
+    the roughly 1 s cleanup join described in F2, so roughly 2.1-2.8 s of the 3.0 s was used.
+
+    Reproduced, scratch probe (the same getter and the same census_get arguments as the
+    head test, plus timestamps; helpers/test_probe_budget.py), 12 burners, one process:
+        49 of 50 passed. The one failure was TimeoutException with a single call made: the
+        hedge was never sent, because the original's getter first ran 5.59 s after the call.
+        The hedge's getter ran at a median 2.25 s, p95 2.50 s, max 3.14 s after the call.
+        In 6 of the 49 it ran after 2.4 s (80% of the budget), in 2 of those after 3.0 s.
+        Those two passed only because the answer was already queued when the expired wait
+        fell through to get_nowait (census_http.py:129-130).
+
+    Cause isolated: the same probe with total=30 passed 30 of 30 under 36 burners, with the
+    hedge's getter running 5.61-6.97 s after the call. A passing run never waits on `total`,
+    because the hedge answers as soon as it runs, so a larger value costs a passing run
+    nothing. Against mutation hedge_answer_ignored the total=30 version still fails, after
+    10.35 s, with "AssertionError: assert 'slow' == 'fast'".
+
+    A reproduction that needs no load is in the addendum (A3): a 3.0 s stall injected before
+    the hedge decision fails the head test 5 of 5.
+
+    Not measured: a Linux CI runner. Client build cost there is unknown to this review, so
+    the rate of this failure on CI is unreproduced.
+
+    Severity: medium. Test only, no product risk, and the 12-burner runs of the unmodified
+    test all passed. It is medium rather than low because the change exists to remove a
+    timing failure, one remains on a line the change touched, and it is reproducible.
+
+F2  LOW  api/tests/test_census_http.py:78 and 82-85  Every passing run now waits out the
+    product's 1-second cleanup join, and the test's duration follows that constant.
+
+    The original's getter is released only after census_get has returned (line 85). But
+    census_get does not return until its `finally` has joined each attempt thread for up to
+    one second (census_http.py:43-45 and 167). So every run waits the full second for a
+    thread that cannot finish. Measured, nothing else running:
+        test call time:        0.96 s at base, 1.37 s at head
+        census_get alone:      0.95-1.01 s with the base getter, 1.38-1.41 s with the head one
+        attempt threads still alive when census_get returns to the test: 0 at base, 1 at head
+        (the head one exits about 1 ms after answered.set())
+    The test's time is now tied to that join bound. In a scratch copy of census_http.py:
+        join with no bound (`self.thread.join()`):  head test passes after 10.21 s (base 0.98 s)
+        bound raised from 1 s to 5 s:               head test passes after 5.40 s (base 0.98 s)
+
+    Failure scenario: a change that makes cleanup wait longer is not caught by this test. It
+    only makes `make check` slower, by up to about 9 s.
+
+    Severity: low. About 0.4 s per run today and no wrong result.
+
+F3  LOW, present at base, not introduced by this diff  api/tests/test_census_http.py:69-87
+    The test passes when the original call's answer is thrown away once the hedge is sent.
+
+    Mutation only_the_hedge_answer_counts changes census_http.py:79 from
+    `_first_response(done, [primary, backup], deadline)` to `[backup]`. It survives the head
+    test, the base test, and all of test_census_http.py at head (10 passed). With that
+    mutation a slow original that answers before the hedge would be ignored, and the caller
+    would wait for the hedge or the deadline. The test named "the first response back wins"
+    has only ever checked the case where the hedge is first. With the event, the original
+    can never be first, by construction.
+
+    Severity: low. It predates this change. If it is wanted, it is a new requirement and so
+    a new ticket (run-slice.md section 5).
+
+F4  INFO  api/tests/test_census_http.py:82-86  Against a real regression the test now fails
+    with a timeout, not with its assertion.
+
+    Under mutations hedge_answer_ignored, no_hedge_sent and last_response_wins the base test
+    fails in about 1.0 s with "AssertionError: assert 'slow' == 'fast'". The head test fails
+    in about 4.0 s with "httpx.TimeoutException: census total deadline exceeded", raised
+    inside census_get, so neither assert on lines 86-87 runs. The regression is still
+    caught. But that message is the same one F1 produces under load, so a red run cannot be
+    told apart from load without running it again.
+
+F5  INFO, present at base, not introduced by this diff  api/tests/test_census_http.py:75-76
+    `calls.append(url)` and `len(calls) == 1` are two steps.
+
+    If the original's thread loses the CPU between them until the hedge's getter has also
+    appended, both getters see a length of 2 and both answer "fast". Nobody waits on the
+    event, and the test passes without the ordering it sets up. Forced in scratch with a
+    list whose first append returns only after the second (helpers/forced_interleave.py):
+    response.text 'fast', calls == [URL, URL] true, 0 attempts waited on the event,
+    census_get took 0.45 s. It can never cause a false failure. Not seen unforced: in all
+    120 probe runs the original's getter took the waiting branch.
+
+
+NOTHING FOUND
+-------------
+- Product code: nothing changed. Every file under api/src has the same sha1 in the base
+  and head scratch copies; the only differing file is api/tests/test_census_http.py.
+- The old failure: gone. 0 of 180 unmodified head runs failed with 'slow' == 'fast'.
+- Line 77's comment ("Still in flight until census_get has returned") is accurate: the
+  attempt thread was alive at return in every measured head run.
+- Line 78, answered.wait(10): long enough here. census_get's worst case with these
+  arguments is the 3 s budget plus two 1 s joins.
+- Lines 82-85, try/finally: it does release the getter when census_get raises. The timeout
+  failures ended after about 4 s, not 10 s.
+- No hang: no run of the unmodified test took longer than 7.6 s.
+- The leaked attempt thread does not disturb later tests. All 10 tests of
+  test_census_http.py pass at head, and the full non-integration suite run in the repo at
+  2cf735a passed: 2649 passed, 34 skipped, 1 deselected, 5 xfailed in 453.32 s, exit 0.
+- The three regressions a hedge test should catch are caught by the head test (MUTATIONS).
+- ruff check and ruff format --check on the changed file: clean.
+- CLAUDE.md "Do not" list, as far as a test edit can touch it: no test named after a
+  ticket, no assertion on prompt or model prose, no new module, no regex, no budget change
+  (budgets.toml is not in the diff).
+- The diff touches no path in closure.E2E_PATHS (scripts/closure.py:54).
+
+
+ADVERSARIAL MATRIX (docs/process-evidence.md)
+---------------------------------------------
+All four rows are about retrieval ranking. The diff touches no retrieval code, so none
+applies as written. Each was tried in the form that does carry over to a test whose result
+used to be decided by timing.
+
+Row 1, identical inputs ranked by float noise. Carried over as: is the result decided by
+  noise and not by the code under test? Base: yes, by scheduler noise (3 of 20 failed with
+  nothing else running, 50 of 50 under 12 burners). Head: no longer by the old race; still
+  by the clock under load (F1).
+Row 2, a family returned by one member. Carried over as: does one case stand in for the
+  whole behaviour? Yes. "First response back wins" is tested only where the hedge is first;
+  the mutation that ignores the original survives (F3). The CLAUDE.md trap about a fake that
+  returns the same thing for any input does not apply: the getter answers differently per
+  attempt and three behaviour mutations are killed.
+Row 3, a change measured on a small sample. Carried over as: 50 passes of a flaky test
+  prove little alone. Both arms were run at the same n and the same load: 12 burners,
+  base 0 of 50, head 50 of 50. That difference is not noise. It also means zero failures
+  in 70 head runs cannot rule out a failure rate of a few percent (F1).
+Row 4, "expect the largest jump" checked against the number. Carried over as: "an event
+  makes it deterministic" was checked against the count. True for the old race (0 of 180).
+  Not true for the clock (56 of 70 failed at 36 burners; 1 of 50 in the probe at 12).
+
+
+MEASUREMENTS
+------------
+test_the_first_response_back_wins, unmodified, passed / runs, and call time in seconds.
+
+  load         arm    mode         passed   failures                         min  median  max
+  none         head   one process  10/10    -                                1.36  1.43   1.48
+  none         base   one process   9/10    1x 'slow' == 'fast'              0.95  1.10   1.56
+  none (later) head   one process  10/10    -                                1.44  2.44   2.66
+  none (later) base   one process   8/10    2x 'slow' == 'fast'              1.02  1.47   1.61
+  none         head   fresh        20/20    -                                1.39  1.42   1.48
+  12 burners   base   one process   0/50    50x 'slow' == 'fast'             1.86  2.40   2.61
+  12 burners   head   one process  50/50    -                                2.87  3.35   4.04
+  12 burners   head   fresh        20/20    -                                3.09  3.62   3.81
+  36 burners   base   one process   0/50    46x TimeoutException, 4x 'slow'  3.71  3.87   6.25
+  36 burners   head   one process  14/50    36x TimeoutException             4.01  4.15   7.55
+  36 burners   head   fresh         0/20    20x TimeoutException             4.49  4.68   5.68
+
+  Head totals: no load 40/40, 12 burners 70/70, 36 burners 14/70. Plus one whole-file run
+  at each of base and head with no load: 10 passed each.
+
+Scratch probe (same getter and arguments, plus timestamps), seconds after the census_get call:
+
+  load         total  passed   client build (median)  hedge getter ran: median  p95   max
+  none          3     20/20    0.63                   1.36                       1.46  1.48
+  none          3     20/20    0.65                   1.40                       1.46  1.70
+  12 burners    3     49/50    1.08                   2.25                       2.50  3.14
+  36 burners   30     30/30    2.82                   5.84                       6.14  6.97
+
+"None (later)" and the two no-load probe rows were taken after the load runs. In them the
+first run of each process was fast and later ones slow. A standalone check showed the same
+thing with no pytest involved: httpx.Client built back to back took 0.15-0.22 s; after the
+process had waited one second a few times it took 0.58-0.89 s and stayed there. Processor
+load was 8% at the time. The cause was not established (a scheduler or power-state effect
+on this laptop is a guess, not a finding). It affects base and head alike, and it is one
+more way the 3 s budget in F1 gets used up with no competing load.
+
+
+MUTATIONS (scratch copy of api/src/census_http.py; one at a time; restored after each)
+--------------------------------------------------------------------------------------
+  mutation                       what it reverts                      head test        base test
+  hedge_answer_ignored           line 79: [primary, backup]           fails, 4.02 s    fails, 0.99 s
+                                 -> [primary]                         TimeoutException 'slow' == 'fast'
+  no_hedge_sent                  lines 77-79: no second attempt       fails, 4.01 s    fails, 1.00 s
+                                                                      TimeoutException 'slow' == 'fast'
+  last_response_wins             lines 94-95: wait for all, use       fails, 4.02 s    fails, 0.98 s
+                                 the last response                    TimeoutException 'slow' == 'fast'
+  only_the_hedge_answer_counts   line 79: [primary, backup]           PASSES, 1.42 s   PASSES, 1.00 s
+                                 -> [backup]                          (F3)             (F3)
+  unbounded_cleanup_join         line 167: join(timeout=1) -> join()  passes, 10.21 s  passes, 0.98 s
+  cleanup_join_5s                line 167: timeout=1 -> timeout=5     passes, 5.40 s   passes, 0.98 s
+
+  The last two are not behaviour the test claims to cover; they are there to measure F2.
+  only_the_hedge_answer_counts against the whole file at head: 10 passed.
+
+
+METHOD
+------
+Nothing was run against a live system, and no product or test file in the repo was changed.
+The injected getter never uses the httpx client, so no request left the machine.
+
+- Scratch copies: `git archive 26a9b2d api pyproject.toml` and the same for 2cf735a,
+  unpacked outside the repo. Tests ran from those copies with the repo's .venv interpreter
+  and PYTHONPATH pointing at the copy's api/ (checked: src.__file__ resolved to the copy).
+- Repeats: a scratch pytest plugin that parametrizes each test N times; results from
+  --junitxml. Fresh runs: one pytest process per run of the single test id.
+- Load: a scratch script starting N Python processes that spin until killed.
+- Mutations and stalls: exact-text replacements applied to the scratch census_http.py by
+  scratch scripts that refuse to run unless the text matches exactly once.
+- One command executed code inside the repo: `uv run pytest -q -m "not integration"
+  -p no:cacheprovider --durations=6` at 2cf735a (result under NOTHING FOUND). Afterwards
+  `git status --short` showed this file and nothing else.
+- Helper scripts and raw outputs are in the session scratchpad, which is temporary:
+  C:\Users\johnh\AppData\Local\Temp\claude\s\168707341429\scratchpad\helpers
+  C:\Users\johnh\AppData\Local\Temp\claude\s\168707341429\scratchpad\out
+
+Not done in this pass:
+- `make check` as a whole (lint, types, invariants, web tests, client drift, budgets) and
+  `scripts/closure.py check`. They belong to the invariants pass
+  (docs/playbooks/review-pr.md), which runs the machines first.
+- Any measurement on Linux or on a CI runner (see F1).
+
+Blockers: none. The runtime and the environment were present; no credential, database or
+network access was needed for anything above.
+
+
+ADDENDUM - read and run after the findings above were written
+-------------------------------------------------------------
+Read afterwards: evidence/cc-166/preflight.txt, evidence/cc-166/gate1.txt and
+evidence/closure/CC-166.toml. Still not read: the Jira ticket, any slice plan, any caller
+explanation (none was given). Two wordings above were corrected after this reading, neither
+changing a finding: the back-to-back client build range in F1 (0.15-0.20 became 0.15-0.22,
+to match the second measurement), and "no run in any arm took longer than 7.6 s" became
+"no run of the unmodified test" (two probe arms ran longer). The full-suite result was also
+added once that run finished.
+
+A1  Agreement with the recorded acceptance evidence.
+    AC1 as written in the closure file (50 of 50 alone, then the full non-integration
+    suite, on this machine, with no longer sleep or wider tolerance): not contradicted.
+    Here the unmodified head test passed 40 of 40 with no load and 70 of 70 under 12
+    burners, and the full suite passed at 2cf735a with the same counts gate1.txt:352
+    records (2649 passed, 34 skipped, 1 deselected, 5 xfailed).
+    AC2 as written (make the slower response win; the test fails): not contradicted. Gate
+    1's two reverts (keep-primary, no-hedge) match two of the three mutations killed here.
+    None of F1-F5 fails either criterion as written.
+
+A2  gate1.txt:361 already records the cost in F2 (about 1 s of join timeout, 1.52 s call).
+    The coupling to the join bound (10.21 s and 5.40 s) is not in Gate 1.
+
+A3  Disagreement: gate1.txt:179 says the fixed test "no longer depends on the wall clock",
+    on the strength of a 1.0 s stall injected before the hedge attempt is created.
+    Re-run here in scratch, head test, 5 fresh runs each, no load:
+        stall placed where Gate 1 put it (after the deadline check, census_http.py:75-76):
+            1.0 s  5 of 5 passed      2.5 s  5 of 5 passed
+            3.0 s  5 of 5 passed      4.0 s  5 of 5 passed
+        stall placed before the hedge decision (after line 63):
+            1.0 s  5 of 5 passed      2.5 s  5 of 5 passed
+            3.0 s  0 of 5 passed, httpx.TimeoutException: census total deadline exceeded
+    So that probe cannot show the dependence at any length: once the stall is past the
+    deadline check, the hedge is sent regardless, and its answer is already queued when the
+    expired wait falls through to get_nowait. A stall of the same length anywhere before
+    that check fails the test every time. This is F1 without any load. The sentence at
+    gate1.txt:179 is refuted as written; the narrower statement in the closure row (a 1.0 s
+    stall leaves the fixed test passing) is confirmed.
+
+A4  Gate 1 did not run the mutation in F3 (only the hedge's answer counts). F3 stands.
+
+A5  preflight.txt F8 records unfixed main failing 9 of 20 under 12 busy loops with a fresh
+    process per run. The base arm here failed 50 of 50 under 12 burners in one process.
+    Same direction, different mode: in one process the client build is slower from the
+    second or third run on (see MEASUREMENTS), which uses up the old 0.75 s margin.
+
+A6  preflight.txt F6 notes that test_a_hung_pair_stops_on_the_wall_clock has the same kind
+    of wall-clock exposure and is outside the criteria. Not measured under load here.
+
+A7  Outside the diff, not a finding against this change. In the A3 runs with a 3.0 s or
+    4.0 s stall after the deadline check and total=3, census_get returned the hedge's
+    answer after its budget had already run out (the test passed 5 of 5 each). The code
+    involved (census_http.py:77-79 and 127-131) is unchanged from base. Not pursued.
