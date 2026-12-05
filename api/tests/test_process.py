@@ -1015,13 +1015,24 @@ SEALED_EXEMPTION = (
 )
 
 
+def conditional_on_owed(sentence: str) -> bool:
+    """Whether the sentence says "owe", "owes" or "owed" as a word: "however" does not count."""
+    return any(w.strip("*`,.;:()").lower() in {"owe", "owes", "owed"} for w in sentence.split())
+
+
+def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
+    assert conditional_on_owed("A PR that owes E2E (section 6) is not finished.")
+    assert conditional_on_owed("Run the steps (gates, E2E when owed) without asking.")
+    assert not conditional_on_owed("A PR not demonstrated is not finished, however good it looks.")
+
+
 def test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed() -> None:
     for rel, demands in E2E_DEMANDS.items():
         said = sentences((ROOT / rel).read_text("utf-8"))
         for demand in demands:
             holding = [s for s in said if demand in s]
             assert holding, (rel, demand)  # reworded: point this test at the new wording
-            assert all("owe" in s.lower() for s in holding), (rel, holding)
+            assert all(conditional_on_owed(s) for s in holding), (rel, holding)
     # The PR template restates the rule where the evidence goes, word for word.
     template = flat((ROOT / ".github" / "pull_request_template.md").read_text("utf-8"))
     evidence = template.split("## Evidence", 1)[1].split("## Checklist", 1)[0]
