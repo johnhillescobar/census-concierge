@@ -2,9 +2,15 @@ ticket = "CC-155"
 required = ["AC1", "AC2", "AC3", "AC4"]
 # Criteria printed by `scripts/brief.py preflight CC-155` on 2026-12-05 at main a1f66d7
 # (evidence/cc-155/preflight.txt). Docs, brief.py and tests only; none of closure.E2E_PATHS is
-# touched, so no E2E is owed.
+# touched, so no E2E is owed. The owner edited AC2 (adds run-slice.md:55, names the rule) and
+# AC3 (stray quote) on 2026-12-05 before approving; the fingerprint is that live text.
 approved_ids = ["AC1", "AC2", "AC3", "AC4"]
-approved_sha256 = "464db06eb230d95c4747d8f4c2bbb5168862bdc5e564af652b3643263e1777dc"
+approved_sha256 = "1b532e61a13f2148ebf3ad13e37389dbb9f6fd8ddf73c03d822e7b19722181af"
+
+[[approval]]
+date = "2026-12-05"
+owner = "John Hill Escobar"
+criteria_sha256 = "1b532e61a13f2148ebf3ad13e37389dbb9f6fd8ddf73c03d822e7b19722181af"
 
 [[row]]
 id = "AC1"
@@ -16,7 +22,7 @@ expected = "the final brief, for a change touching none of closure.E2E_PATHS, pr
 id = "AC2"
 status = "NOT RUN"
 command = "uv run pytest api/tests/test_process.py -q"
-expected = "review-pr.md, DESIGN.md, PLAN.md, 30-evals-and-tests.mdc, run-slice.md:8-11 and the PR template state the E2E-owed rule, word for word where they restate it"
+expected = "review-pr.md, DESIGN.md, PLAN.md, 30-evals-and-tests.mdc, run-slice.md:8-11 and :55 and the PR template state the E2E-owed rule (CLAUDE.md, Definition of done), word for word where they restate it"
 
 [[row]]
 id = "AC3"
