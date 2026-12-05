@@ -1,0 +1,74 @@
+CC-155 pre-flight facts. 2026-12-05, worktree .worktrees/cc-155, branch docs/cc-155-e2e-owed-alignment
+at origin/main a1f66d742a9000040e23f782f4f6ddfd6380a3a1 (clean). Python 3.12. No file outside
+evidence/ was modified. Criteria fingerprint printed by `brief.py preflight CC-155`:
+464db06eb230d95c4747d8f4c2bbb5168862bdc5e564af652b3643263e1777dc (ids AC1-AC4).
+
+== F1 CC-153 put the E2E-owed rule in CLAUDE.md, 00-guardrails.mdc and run-slice.md ==
+$ grep -n "E2E is owed\|owes neither" CLAUDE.md .cursor/rules/00-guardrails.mdc docs/playbooks/run-slice.md
+CLAUDE.md:17, .cursor/rules/00-guardrails.mdc:46, docs/playbooks/run-slice.md:110-111
+$ git log --oneline --all -i --grep cc-153 | head -1   -> 7da1cc0 Merge pull request #162 (docs/cc-153-rule-file-alignment)
+CONFIRMED. Pinned by api/tests/test_process.py:939
+test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names (constants E2E_OWED,
+E2E_EXEMPTION, E2E_PATHS_AND_DONE at :890-899).
+
+== F2 owner decision D1 2026-11-29 and sites B1-B7 ==
+evidence/cc-153/fixes.txt:14-33 records D1 (owner, 2026-11-29) with sites B1-B7;
+evidence/cc-153/gate2.txt:316-340 lists them; gate2-r2.txt:218-245 maps them to OWNER D1.
+CONFIRMED.
+
+== F3 every scoped file exists ==
+$ ls scripts/brief.py docs/playbooks/review-pr.md .claude/DESIGN.md .claude/PLAN.md \
+     .cursor/rules/30-evals-and-tests.mdc .github/pull_request_template.md api/tests/test_brief.py api/tests/test_process.py
+all present. CONFIRMED.
+
+== F4 cited line ranges (sed -n at a1f66d7) ==
+review-pr.md:38  "`make eval` and `make demo` scoreboard quoted"          CONFIRMED
+review-pr.md:90  "A new test file is not evidence ... `make demo` output is." CONFIRMED
+review-pr.md:94  "Require applicable head evidence and post-merge E2E before Done." CONFIRMED
+DESIGN.md:110    "2. `make demo` is done."                                CONFIRMED
+DESIGN.md:125    "... post-merge E2E precedes Done."                      CONFIRMED
+PLAN.md:101      "Long-tail retrieval, answered rate, and p95 did not regress." CONFIRMED
+PLAN.md:104-105  "... post-merge E2E is recorded before the ticket closes."  CONFIRMED
+30-evals-and-tests.mdc:57-58 "`make demo` output is the evidence."        CONFIRMED
+run-slice.md:8-11 "A PR that has not been demonstrated is not finished ... (gates, E2E) without asking" CONFIRMED
+pull_request_template.md:10-18 unconditional `make eval` / `make demo` blocks  CONFIRMED
+pull_request_template.md:28-29 long_tail and p95 "did not regress" checkboxes  CONFIRMED
+NOTE: D1's B4 also names run-slice.md:55 ("Refresh the matrix with required post-merge E2E");
+AC2 does not list it. See decision Q3.
+
+== F5 brief.py final phase prescribes make eval / make demo for every change ==
+scripts/brief.py:465-476 (`else:` branch) prints "Run make eval and make demo ..." unconditionally.
+scripts/brief.py:552: `changed = changed_files(args.base) if args.phase == "gate2" else []`
+-> the final phase never sees the diff. CONFIRMED; AC1 needs changed paths for `final` too.
+changed_files(base) exists at :341. Tests touching final: api/tests/test_brief.py:135,169,176,242,477,769,778.
+
+== F6 scripts/brief.py is not in closure.E2E_PATHS ==
+scripts/closure.py:54-73 lists api/src/, evals/, web/, Makefile, pins, run-harness scripts, data/.
+brief.py, docs/, .claude/, .cursor/, .github/, api/tests/ absent. CONFIRMED: this change owes no E2E.
+
+== F7 AC3 sealed-set sites ==
+$ grep -n -i sealed <rule files>
+run-slice.md:104-105   "From slice 6, also one sealed-set run at story close ..."      (AC3 site)
+DESIGN.md:116-118      "A story closes only if regression minus sealed is <= 10 points" (AC3 site)
+30-evals-and-tests.mdc:84-88 "A story closes only if regression minus sealed is <= 10 points ..." (AC3 site)
+CLAUDE.md:139-140      "Report the regression-minus-sealed gap at story close (CC-3 AC6-12)." (AC3 site)
+Also mention sealed, not named by AC3: PLAN.md:57-58 ("one permitted sealed close look"; the CC-132
+final release gate), DESIGN.md:123 (CC-132 final gates), AGENTS.md:22, 00-guardrails.mdc:77,
+review-pr.md:30, run-slice.md:55 (all "never read" / release-gate wording, not a story-close duty).
+CONFIRMED the four AC3 sites. NOTE: CLAUDE.md is an AC3 site but is not in the ticket's Scope list.
+
+== F8 doc budget headroom (AC4) ==
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1825 <= 1825
+Zero headroom. DOC_PATTERNS (check_budgets.py:149) counts CLAUDE.md, DESIGN.md, PLAN.md,
+.cursor/rules/*.mdc, docs/playbooks/*.md; not .github/pull_request_template.md or scripts/.
+Every line added to a counted file must be offset in counted files. See decision Q1.
+
+== F9 not already a ticket ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list
+CC-156 (To Do) also edits scripts/brief.py (the gate2 phase). No other child covers these sites.
+CONFIRMED no duplicate; CC-156 is a merge-order neighbour (decision Q4).
+
+== F10 AC3's command ==
+The live AC3 text ends `test_process.py -q"` - a stray double quote. The closure row records the
+command without it (decision Q5).

@@ -1,0 +1,31 @@
+ticket = "CC-155"
+required = ["AC1", "AC2", "AC3", "AC4"]
+# Criteria printed by `scripts/brief.py preflight CC-155` on 2026-12-05 at main a1f66d7
+# (evidence/cc-155/preflight.txt). Docs, brief.py and tests only; none of closure.E2E_PATHS is
+# touched, so no E2E is owed.
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+approved_sha256 = "464db06eb230d95c4747d8f4c2bbb5168862bdc5e564af652b3643263e1777dc"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py -q"
+expected = "the final brief, for a change touching none of closure.E2E_PATHS, prescribes no make eval / make demo run and says why; for a change touching one it still prescribes both"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_process.py -q"
+expected = "review-pr.md, DESIGN.md, PLAN.md, 30-evals-and-tests.mdc, run-slice.md:8-11 and the PR template state the E2E-owed rule, word for word where they restate it"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_process.py -q"
+expected = "run-slice.md section 6, DESIGN.md, 30-evals-and-tests.mdc and CLAUDE.md's CC-3 reference say a story touching none of closure.E2E_PATHS owes no sealed-set run at story close"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = "uv run python scripts/check_budgets.py --structural-only"
+expected = "doc lines at or under 1825; budgets.toml unchanged"
