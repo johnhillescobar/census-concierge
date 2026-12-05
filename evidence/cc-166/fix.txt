@@ -1,0 +1,416 @@
+CC-166 fix phase (docs/playbooks/run-slice.md section 5). Tested head 0dbb9d8 (fix/cc-166-first-response-race), review base origin/main (26a9b2d). Windows 11, 12 CPUs, Python 3.12. 2026-12-05.
+Finding fixed: Gate 2 cold F1 (evidence/cc-166/gate2-cold.txt, MEDIUM): the test still depended on the wall clock through census_get's total=3 budget.
+Owner decision (Jira CC-166 comment, 2026-12-05): raise the test's total from 3 to 30, test-only; the event ordering remains the fix; no api/src change, so no E2E is owed.
+Gate 2 re-run: not owed. The fix is a one-line literal change (run-slice.md section 5: 'A rename or a one-line correction does not').
+
+$ git show 0dbb9d8 -- api/tests/test_census_http.py
+commit 0dbb9d80a134924a74d819f313d6b5aa457a4234
+fix(CC-166): give the first-response test a 30s budget so load cannot time it out
+
+diff --git a/api/tests/test_census_http.py b/api/tests/test_census_http.py
+index 89d733e..b8df4e9 100644
+--- a/api/tests/test_census_http.py
++++ b/api/tests/test_census_http.py
+@@ -80,7 +80,7 @@ def test_the_first_response_back_wins() -> None:
+         return httpx.Response(200, text="fast")
+ 
+     try:
+-        response = census_get(URL, hedge_after=0.05, total=3, get=get)
++        response = census_get(URL, hedge_after=0.05, total=30, get=get)
+     finally:
+         answered.set()
+     assert response.text == "fast"
+
+################ PART 1: mutation checks (fix is new code; AC2) ################
+Mutation helper: scratchpad mutate.py, the same exact text replacements as Gate 1 (evidence/cc-166/gate1.txt header):
+  keep-primary: in _first_response, after 'if item not in waiting: continue', insert 'if item is not pending[0] and pending[0] in waiting: continue'
+  no-hedge:     in _hedged, replace the final backup _Attempt + _first_response(done, [primary, backup], ...) with _first_response(done, [primary], deadline)
+Each run one at a time, restored with git checkout, tree checked clean.
+Failing-run time: with total=30 the mutated test no longer ends on the 3 s deadline; the held primary is released by answered.wait(10) and returns 'slow', so a mutant fails with 'slow' == 'fast' in about 11.5 s of pytest time (about 13.5 s wall clock with uv startup), against 8.18 s at Gate 1 with total=3. Lower bound 10 s; upper bound min(10 s wait, 30 s total) plus joins.
+
+CC-166 fix-phase mutations. HEAD 0dbb9d80a134924a74d819f313d6b5aa457a4234 (fix/cc-166-first-response-race), 2026-12-05T13:50:55-06:00
+git status --porcelain: []
+
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (unmutated baseline)
+1 passed, 1 warning in 2.34s
+Exit code 0
+
+== mutation: keep-primary ==
+applied mutation keep-primary to census_http.py
+diff --git a/api/src/census_http.py b/api/src/census_http.py
+index 46b053a..bc0330c 100644
+--- a/api/src/census_http.py
++++ b/api/src/census_http.py
+@@ -90,6 +90,8 @@ def _first_response(
+             break
+         if item not in waiting:
+             continue
++        if item is not pending[0] and pending[0] in waiting:
++            continue
+         waiting.remove(item)
+         if isinstance(item.outcome, httpx.Response):
+             return item.outcome
+BAD keep the slower primary when the hedge returns first (AC2; expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # Still in flight until census_get has returned, so "fast" is back first.
+                answered.wait(10)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        try:
+            response = census_get(URL, hedge_after=0.05, total=30, get=get)
+        finally:
+            answered.set()
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:86: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 1 warning in 11.61s
+Exit code 1
+wall clock of the mutated run: 13.52s
+restored; git status --porcelain: []
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (after restore)
+1 passed, 1 warning in 2.38s
+Exit code 0
+
+== mutation: no-hedge ==
+applied mutation no-hedge to census_http.py
+diff --git a/api/src/census_http.py b/api/src/census_http.py
+index 46b053a..39584fe 100644
+--- a/api/src/census_http.py
++++ b/api/src/census_http.py
+@@ -74,9 +74,7 @@ def _hedged(
+         raise httpx.TimeoutException("census total deadline exceeded")
+     if _remaining(deadline) <= 0:
+         return _first_response(done, [primary], deadline)
+-    backup = _Attempt(url, deadline, done, getter)
+-    attempts.append(backup)
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [primary], deadline)
+ 
+ 
+ def _first_response(
+BAD never hedge a slow primary (expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________________ test_the_first_response_back_wins ______________________
+
+    def test_the_first_response_back_wins() -> None:
+        calls: list[str] = []
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # Still in flight until census_get has returned, so "fast" is back first.
+                answered.wait(10)
+                return httpx.Response(200, text="slow")
+            return httpx.Response(200, text="fast")
+    
+        try:
+            response = census_get(URL, hedge_after=0.05, total=30, get=get)
+        finally:
+            answered.set()
+>       assert response.text == "fast"
+E       AssertionError: assert 'slow' == 'fast'
+E         
+E         - fast
+E         + slow
+
+api\tests\test_census_http.py:86: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_first_response_back_wins
+
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_first_response_back_wins - Ass...
+1 failed, 1 warning in 11.36s
+Exit code 1
+wall clock of the mutated run: 13.08s
+restored; git status --porcelain: []
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_first_response_back_wins   (after restore)
+1 passed, 1 warning in 2.45s
+Exit code 0
+
+################ PART 2: AC1 at 0dbb9d8 ################
+GOOD expected for every block below: 50 of 50 pass; full suite exit 0. Busy loops are 'uv run python' busy-wait processes (two python.exe each); every block records python.exe count before and after.
+GOOD AC1a idle: 50 passed, 0 failed of 50
+GOOD AC1b 12 busy loops: 50 passed, 0 failed of 50 (Gate 1 head b926748: 50 of 50; unfixed main: 9 of 20 at pre-flight)
+GOOD F1 load, 36 busy loops: 50 passed, 0 failed of 50 (Gate 2 cold, head before this fix: 14 of 50, 36 TimeoutException)
+GOOD AC1c full non-integration suite: 2649 passed, 34 skipped, 1 deselected, 5 xfailed in 381.47s, exit 0
+Per-run pytest time of the test (s): idle min 2.13 median 2.24 max 2.68; 12 busy min 4.31 median 4.54 max 5.66; 36 busy min 6.73 median 7.19 max 12.28. Every 36-busy run exceeded the old 3 s total in elapsed pytest time and passed.
+Busy processes: python.exe count 0 before, 0 after each loaded block, 0 at the end (tasklist).
+
+CC-166 fix-phase AC1. HEAD 0dbb9d80a134924a74d819f313d6b5aa457a4234 (fix/cc-166-first-response-race), git status --porcelain: []
+Machine: 12 CPUs; python processes before: 0
+
+== AC1a: 50 runs alone, idle. 2026-12-05T13:52:03-06:00 ==
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 2.68s
+run 2: 1 passed, 1 warning in 2.67s
+run 3: 1 passed, 1 warning in 2.27s
+run 4: 1 passed, 1 warning in 2.43s
+run 5: 1 passed, 1 warning in 2.55s
+run 6: 1 passed, 1 warning in 2.26s
+run 7: 1 passed, 1 warning in 2.25s
+run 8: 1 passed, 1 warning in 2.27s
+run 9: 1 passed, 1 warning in 2.20s
+run 10: 1 passed, 1 warning in 2.21s
+run 11: 1 passed, 1 warning in 2.20s
+run 12: 1 passed, 1 warning in 2.52s
+run 13: 1 passed, 1 warning in 2.28s
+run 14: 1 passed, 1 warning in 2.17s
+run 15: 1 passed, 1 warning in 2.19s
+run 16: 1 passed, 1 warning in 2.19s
+run 17: 1 passed, 1 warning in 2.21s
+run 18: 1 passed, 1 warning in 2.18s
+run 19: 1 passed, 1 warning in 2.29s
+run 20: 1 passed, 1 warning in 2.16s
+run 21: 1 passed, 1 warning in 2.23s
+run 22: 1 passed, 1 warning in 2.19s
+run 23: 1 passed, 1 warning in 2.20s
+run 24: 1 passed, 1 warning in 2.29s
+run 25: 1 passed, 1 warning in 2.17s
+run 26: 1 passed, 1 warning in 2.16s
+run 27: 1 passed, 1 warning in 2.29s
+run 28: 1 passed, 1 warning in 2.23s
+run 29: 1 passed, 1 warning in 2.13s
+run 30: 1 passed, 1 warning in 2.28s
+run 31: 1 passed, 1 warning in 2.29s
+run 32: 1 passed, 1 warning in 2.22s
+run 33: 1 passed, 1 warning in 2.31s
+run 34: 1 passed, 1 warning in 2.21s
+run 35: 1 passed, 1 warning in 2.24s
+run 36: 1 passed, 1 warning in 2.29s
+run 37: 1 passed, 1 warning in 2.33s
+run 38: 1 passed, 1 warning in 2.45s
+run 39: 1 passed, 1 warning in 2.20s
+run 40: 1 passed, 1 warning in 2.25s
+run 41: 1 passed, 1 warning in 2.23s
+run 42: 1 passed, 1 warning in 2.29s
+run 43: 1 passed, 1 warning in 2.28s
+run 44: 1 passed, 1 warning in 2.21s
+run 45: 1 passed, 1 warning in 2.24s
+run 46: 1 passed, 1 warning in 2.24s
+run 47: 1 passed, 1 warning in 2.27s
+run 48: 1 passed, 1 warning in 2.27s
+run 49: 1 passed, 1 warning in 2.24s
+run 50: 1 passed, 1 warning in 2.27s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T13:55:54-06:00
+
+== AC1b: 50 runs alone under 12 busy loops (all 12 CPUs). 2026-12-05T13:55:55-06:00 ==
+started 12 busy loops; python processes running: 24
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 4.79s
+run 2: 1 passed, 1 warning in 4.72s
+run 3: 1 passed, 1 warning in 4.51s
+run 4: 1 passed, 1 warning in 4.42s
+run 5: 1 passed, 1 warning in 4.31s
+run 6: 1 passed, 1 warning in 4.41s
+run 7: 1 passed, 1 warning in 4.54s
+run 8: 1 passed, 1 warning in 4.39s
+run 9: 1 passed, 1 warning in 4.40s
+run 10: 1 passed, 1 warning in 4.64s
+run 11: 1 passed, 1 warning in 4.60s
+run 12: 1 passed, 1 warning in 4.48s
+run 13: 1 passed, 1 warning in 5.49s
+run 14: 1 passed, 1 warning in 4.78s
+run 15: 1 passed, 1 warning in 4.38s
+run 16: 1 passed, 1 warning in 4.44s
+run 17: 1 passed, 1 warning in 4.40s
+run 18: 1 passed, 1 warning in 4.55s
+run 19: 1 passed, 1 warning in 4.38s
+run 20: 1 passed, 1 warning in 4.40s
+run 21: 1 passed, 1 warning in 5.11s
+run 22: 1 passed, 1 warning in 4.55s
+run 23: 1 passed, 1 warning in 4.61s
+run 24: 1 passed, 1 warning in 5.66s
+run 25: 1 passed, 1 warning in 4.67s
+run 26: 1 passed, 1 warning in 4.68s
+run 27: 1 passed, 1 warning in 4.75s
+run 28: 1 passed, 1 warning in 4.59s
+run 29: 1 passed, 1 warning in 4.45s
+run 30: 1 passed, 1 warning in 4.45s
+run 31: 1 passed, 1 warning in 4.70s
+run 32: 1 passed, 1 warning in 4.48s
+run 33: 1 passed, 1 warning in 4.79s
+run 34: 1 passed, 1 warning in 4.82s
+run 35: 1 passed, 1 warning in 4.49s
+run 36: 1 passed, 1 warning in 4.41s
+run 37: 1 passed, 1 warning in 4.37s
+run 38: 1 passed, 1 warning in 4.36s
+run 39: 1 passed, 1 warning in 5.05s
+run 40: 1 passed, 1 warning in 4.49s
+run 41: 1 passed, 1 warning in 4.42s
+run 42: 1 passed, 1 warning in 4.54s
+run 43: 1 passed, 1 warning in 4.66s
+run 44: 1 passed, 1 warning in 4.57s
+run 45: 1 passed, 1 warning in 4.99s
+run 46: 1 passed, 1 warning in 4.42s
+run 47: 1 passed, 1 warning in 4.50s
+run 48: 1 passed, 1 warning in 4.50s
+run 49: 1 passed, 1 warning in 4.90s
+run 50: 1 passed, 1 warning in 4.63s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T14:03:55-06:00; busy loops stopped; python processes running: 0
+
+== F1 load: 50 runs alone under 36 busy loops. 2026-12-05T14:03:56-06:00 ==
+started 36 busy loops; python processes running: 72
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_first_response_back_wins -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 7.20s
+run 2: 1 passed, 1 warning in 7.28s
+run 3: 1 passed, 1 warning in 7.10s
+run 4: 1 passed, 1 warning in 7.76s
+run 5: 1 passed, 1 warning in 7.76s
+run 6: 1 passed, 1 warning in 7.23s
+run 7: 1 passed, 1 warning in 6.99s
+run 8: 1 passed, 1 warning in 7.41s
+run 9: 1 passed, 1 warning in 8.08s
+run 10: 1 passed, 1 warning in 7.28s
+run 11: 1 passed, 1 warning in 9.12s
+run 12: 1 passed, 1 warning in 7.53s
+run 13: 1 passed, 1 warning in 7.40s
+run 14: 1 passed, 1 warning in 7.29s
+run 15: 1 passed, 1 warning in 7.59s
+run 16: 1 passed, 1 warning in 12.28s
+run 17: 1 passed, 1 warning in 8.00s
+run 18: 1 passed, 1 warning in 8.22s
+run 19: 1 passed, 1 warning in 8.84s
+run 20: 1 passed, 1 warning in 11.16s
+run 21: 1 passed, 1 warning in 8.45s
+run 22: 1 passed, 1 warning in 7.89s
+run 23: 1 passed, 1 warning in 6.78s
+run 24: 1 passed, 1 warning in 7.13s
+run 25: 1 passed, 1 warning in 6.95s
+run 26: 1 passed, 1 warning in 6.86s
+run 27: 1 passed, 1 warning in 7.01s
+run 28: 1 passed, 1 warning in 6.93s
+run 29: 1 passed, 1 warning in 7.06s
+run 30: 1 passed, 1 warning in 6.95s
+run 31: 1 passed, 1 warning in 7.02s
+run 32: 1 passed, 1 warning in 7.19s
+run 33: 1 passed, 1 warning in 7.00s
+run 34: 1 passed, 1 warning in 7.19s
+run 35: 1 passed, 1 warning in 7.85s
+run 36: 1 passed, 1 warning in 6.97s
+run 37: 1 passed, 1 warning in 7.07s
+run 38: 1 passed, 1 warning in 6.90s
+run 39: 1 passed, 1 warning in 7.89s
+run 40: 1 passed, 1 warning in 7.01s
+run 41: 1 passed, 1 warning in 7.11s
+run 42: 1 passed, 1 warning in 7.23s
+run 43: 1 passed, 1 warning in 7.30s
+run 44: 1 passed, 1 warning in 8.21s
+run 45: 1 passed, 1 warning in 7.00s
+run 46: 1 passed, 1 warning in 6.90s
+run 47: 1 passed, 1 warning in 7.02s
+run 48: 1 passed, 1 warning in 6.92s
+run 49: 1 passed, 1 warning in 7.03s
+run 50: 1 passed, 1 warning in 6.73s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T14:18:03-06:00; busy loops stopped; python processes running: 0
+
+== AC1c: full non-integration suite, idle. 2026-12-05T14:18:05-06:00 ==
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+2649 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 381.47s (0:06:21)
+Exit code 0
+end 2026-12-05T14:24:29-06:00
+git status --porcelain: []
+
+################ PART 3: make check recipe lines at 0dbb9d8 ################
+GOOD expected: every command EXIT=0
+HEAD 0dbb9d80a134924a74d819f313d6b5aa457a4234
+$ uv run ruff check .
+All checks passed!
+EXIT=0
+
+$ uv run ruff format --check .
+320 files already formatted
+EXIT=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+EXIT=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+EXIT=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+EXIT=0
+
