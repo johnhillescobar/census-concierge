@@ -1,0 +1,562 @@
+Gate 2, project invariants pass (docs/playbooks/review-pr.md) - CC-155
+review base: a1f66d742a9000040e23f782f4f6ddfd6380a3a1 (origin/main)   head: 393c951b754e584d970928839d851a4371312dcc
+branch: docs/cc-155-e2e-owed-alignment   HEAD at run: 393c951b754e584d970928839d851a4371312dcc   status at start: clean (git status --porcelain empty)
+generic-bugs pass: evidence/cc-155/gate2-cold.txt (F1-F13 at 19e201b), not repeated; classified in section 4.
+Environment: Windows 11, Git Bash, uv run (VIRTUAL_ENV cleared for the machines; the warning lines below are uv's).
+
+==========================================================================================
+1. Raw output of every command run
+==========================================================================================
+
+$ uv run python scripts/jira_fetch.py issue CC-155 --md
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+## CC-155 — Align the brief, review playbook, design docs and PR template with the E2E-owed rule
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-153 (PR on docs/cc-153-rule-file-alignment) made CLAUDE.md, .cursor/rules/00-guardrails.mdc and docs/playbooks/run-slice.md say: E2E is owed by a change touching a path in closure.E2E_PATHS; a change touching none of them owes neither the pre-PR E2E (make eval and make demo) nor the post-merge E2E. Owner decision 2026-11-29 (D1): the files that still demand both scoreboards for every change are this ticket's scope, not CC-153's. Sites from evidence/cc-153/gate2.txt and gate2-r2.txt (B1-B7).
+
+Scope. scripts/brief.py (the final phase), docs/playbooks/review-pr.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/30-evals-and-tests.mdc, docs/playbooks/run-slice.md:8-11, .github/pull_request_template.md. No api/src change.
+
+Acceptance criteria
+
+AC1. scripts/brief.py's final phase reads the changed paths and, for a change touching none of closure.E2E_PATHS, prescribes no make eval / make demo run and says why. Command: uv run pytest api/tests/test_brief.py -q
+
+AC2. docs/playbooks/review-pr.md (:38, :90, :94), .claude/DESIGN.md (:110, :125), .claude/PLAN.md (:101, :104-105), .cursor/rules/30-evals-and-tests.mdc (:57-58),  docs/playbooks/run-slice.md (:8-11, :55) and .github/pull_request_template.md (:10-18, :28-29) state the E2E-owed rule (CLAUDE.md, Definition of done), word for word where they restate it. Command: uv run pytest api/tests/test_process.py -q
+
+AC3. A story whose changes touch none of closure.E2E_PATHS owes no sealed-set run at story close, and every site (run-slice.md §6, DESIGN.md, 30-evals-and-tests.mdc, CLAUDE.md CC-3 reference) says so. Command: uv run pytest api/tests/test_process.py -q
+
+AC4. Prescriptive docs end at or under their budget; no budget is raised. Command: uv run python scripts/check_budgets.py --structural-only
+
+Final run. Not required: scripts/brief.py is not in closure.E2E_PATHS; no api/src or evals/ change.
+
+### Last 5 comment(s), oldest first
+
+#### 2026-12-05T15:59:59.807-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-05T16:01:28.185-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-05T16:04:43.663-0600 — Johndataanalytics
+
+Pre-flight done at main a1f66d7, branch docs/cc-155-e2e-owed-alignment (commit 5602ba7). Facts: evidence/cc-155/preflight.txt. Closure rows (NOT RUN): evidence/closure/CC-155.toml.
+
+Every cited path and line range checks out (F1-F6, F9). brief.py's final phase never receives the diff (brief.py:552 computes changed paths for gate2 only), so AC1 is code plus tests. AC3's four sites exist (run-slice.md:104-105, DESIGN.md:116-118, 30-evals-and-tests.mdc:84-88, CLAUDE.md:139-140).
+
+Decisions (owner = decided by the owner; default = applies unless the owner says otherwise):
+D1 (owner, 2026-12-05) AC3: a story touching none of closure.E2E_PATHS owes no sealed-set run at story close.
+Q1 (default) doc_lines is 1825 of 1825, so there is no room. Any line added to a counted doc is offset in counted docs. If that cannot be done, stop and ask; never raise the budget.
+Q2 (default) CLAUDE.md is an AC3 site but not on the Scope list. Treat it as in scope for the CC-3 sentence only.
+Q3 (default) run-slice.md:55 ("required post-merge E2E") is in D1's B4 but not in AC2. Leave it as is: "required" already means "when owed".
+Q4 (default) CC-156 also edits brief.py. CC-155 merges first, and CC-156 rebases.
+Q5 (default) AC3's command ends in a stray double quote. The closure row records the command without it; the description is not edited, so the approved criteria do not change.
+
+#### 2026-12-05T16:16:33.294-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-05T16:17:17.798-0600 — Johndataanalytics
+
+Owner decisions at pre-flight, 2026-12-05 (supersede the defaults in the earlier comment). Approval recorded in evidence/closure/CC-155.toml at the live fingerprint 1b532e61 (branch docs/cc-155-e2e-owed-alignment).
+Q1 (owner) Quality over line count. Write each site as clearly as it needs; trim only real redundancy. If prescriptive docs end over 1825, the agent measures the overage and the owner raises doc_lines in their own commit with a reason. The agent never edits budgets.toml.
+Q2 (owner) CLAUDE.md is in scope for the CC-3 sealed-set sentence (AC3).
+Q3 (owner) run-slice.md:55 is in scope; AC2 now names it.
+Q4 (owner) CC-155 merges before CC-156; CC-156 rebases.
+Q5 (owner) The stray quote in AC3 is fixed in the description.
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+exit=1
+
+--- review-pr.md machines, then the AC commands, closure check, budgets.toml diff ---
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  FAIL  doc lines                 1830 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+1 budget(s) exceeded:
+
+  - doc lines: 1830 (limit 1825)
+
+A floor that main already misses is excepted only by the owner, in its own commit:
+an [[exception]] table in budgets.toml with metric, baseline, approved and ticket. It
+holds while the value is no worse than the baseline by the rule in metric_protocol.toml.
+
+STOP. Do not edit budgets.toml to make this pass.
+
+A budget exceeded means one of two things:
+  1. The change is carrying complexity it does not need -> simplify it.
+  2. The product genuinely outgrew the budget -> stop and ask the human,
+     who will raise it in a separate commit with a written reason.
+
+Raising a limit yourself defeats the only mechanism protecting this
+project from the failure mode it was built to avoid.
+
+exit=1
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+320 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 29%]
+.......................sssssssssssssssss..sss........................... [ 31%]
+........................................................................ [ 34%]
+.................xxxx......x............................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+................................................sssssssssss..s.ss....... [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+...............................................................          [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2688 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 410.13s (0:06:50)
+exit=0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  FAIL  doc lines                 1830 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+1 budget(s) exceeded:
+
+  - doc lines: 1830 (limit 1825)
+
+A floor that main already misses is excepted only by the owner, in its own commit:
+an [[exception]] table in budgets.toml with metric, baseline, approved and ticket. It
+holds while the value is no worse than the baseline by the rule in metric_protocol.toml.
+
+STOP. Do not edit budgets.toml to make this pass.
+
+A budget exceeded means one of two things:
+  1. The change is carrying complexity it does not need -> simplify it.
+  2. The product genuinely outgrew the budget -> stop and ask the human,
+     who will raise it in a separate commit with a written reason.
+
+Raising a limit yourself defeats the only mechanism protecting this
+project from the failure mode it was built to avoid.
+
+exit=1
+
+$ uv run pytest api/tests/test_brief.py api/tests/test_process.py -q
+........................................................................ [ 26%]
+........................................................................ [ 53%]
+........................................................................ [ 80%]
+.....................................................                    [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+269 passed, 1 warning in 55.81s
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+exit=1
+
+$ git diff --name-only a1f66d742a9000040e23f782f4f6ddfd6380a3a1..393c951 -- budgets.toml
+exit=0
+
+$ (python) closure.is_e2e_path over git diff --name-only -z a1f66d7...393c951
+15 files
+E2E paths touched: []
+
+$ uv run python scripts/brief.py final CC-155 --base origin/main
+CC-155 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-155 --md
+  uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+No E2E is owed: the change touches none of closure.E2E_PATHS, so run neither make
+eval nor make demo, before the PR or after the merge.
+Done for it is a green make check and the closure check above.
+Report the two exit codes and a verdict; a non-zero exit blocks Done.
+exit=0
+
+Machine exits: check_budgets 1 (doc lines 1830 > 1825); check_invariants --base origin/main 0;
+ruff check 0; ruff format --check 0; mypy 0; pytest not-integration 0 (2688 passed);
+check_budgets --structural-only 1; test_brief+test_process 0 (269 passed); closure check 1
+(AC1-AC4 NOT RUN); budgets.toml diff empty. The non-zero check_budgets exit is recorded as finding G1.
+
+==========================================================================================
+2. Verdict
+==========================================================================================
+
+NOT YET.
+
+The single most important reason: `make check` is red (check_budgets: doc lines 1830 > 1825), and
+AC4 as approved ("Prescriptive docs end at or under their budget; no budget is raised") cannot be
+PASS by either road Q1 allows. If the owner raises doc_lines in their own commit (Q1, owner,
+2026-12-05), the doc count fits but AC4's own words "no budget is raised" are false; if nobody
+raises it, the count does not fit. AC4 needs a dated owner amendment (or five counted lines
+trimmed) before it can clear. Recorded, not fixed: this agent does not touch budgets.toml or docs.
+
+Behind it, in order: F9/C1 (run-slice.md section 6 still demands the E2E close card from every
+close comment, contradicting the rule this ticket aligns, on the very section AC3 edits); F2 (the
+final brief fails open on merged main); all four AC rows NOT RUN, so `closure.py check
+--pre-merge` exits 1.
+
+What a user can do now (restated): nothing new in the product; this is process alignment. A
+coordinator running a docs- or harness-only ticket is no longer told by the brief, the review
+playbook, DESIGN, PLAN, the evals rule or the PR template to run `make eval` / `make demo` or a
+sealed-set close run that CLAUDE.md's Definition of done says it does not owe. The PR should say
+"process/harness change, no user-facing claim".
+
+Silent-wrong-answer review: not applicable. No response path, api/src, web/ or evals/ file is
+touched (scratch e2epaths.txt: 15 files, E2E paths touched: []). No E2E is owed by this branch,
+which agrees with the Jira "Final run. Not required" and the brief printed at 393c951 (below).
+
+Shape: no tool, route, model or graph node. `scripts/closure.py` gains `is_e2e_path`, extracted
+from merged_e2e_paths; it now has a second caller (brief.py), so "no abstraction before a second
+caller" is met. closure.py is not on the Jira Scope list (brief.py, review-pr.md, DESIGN, PLAN,
+30-evals, run-slice.md, PR template); a 6-line extraction for the new caller is in scope by
+necessity, but the PR body should name it.
+
+Scope: 15 files, of which 4 are evidence and 1 the closure record; 10 product/doc/test files.
+Under ~15. Nothing added "while we were in there" beyond closure.py above.
+
+Tests: behaviour of brief() and of the rule files; no prompt-wording or LLM-prose asserts; no
+ticket-named test (check_invariants "ticket-named tests" ok). Gate 1 mutation transcript exists
+(evidence/cc-155/gate1.txt), one survivor in round 1 (D9) fixed in b194d6c and re-run (round 2:
+SURVIVED: none).
+
+==========================================================================================
+3. Findings of this invariants pass (G = this pass)
+==========================================================================================
+
+G1  BLOCKING  `make check` red: check_budgets exits 1, doc lines 1830 > 1825 (same with
+    --structural-only). Known state; owner decision Q1 (2026-12-05) routes it to an owner budget
+    commit. Not fixed here; budgets.toml unchanged (git diff a1f66d7..393c951 -- budgets.toml is
+    empty; check_invariants "budget increases" ok). This is cold F1.
+
+G2  BLOCKING  AC4's approved text cannot pass under Q1's route. AC4 = "Prescriptive docs end at
+    or under their budget; no budget is raised", row expected "doc lines at or under 1825;
+    budgets.toml unchanged". Q1 (owner) says the owner raises doc_lines if quality needs the
+    lines. Either the owner amends AC4 (dated [[amendment]] in evidence/closure/CC-155.toml and
+    the Jira description, re-approved) to "at or under the budget on main; the agent raises no
+    budget", or five counted lines go. A silent PASS on AC4 after an owner raise would be the
+    "silent N/A/PASS" run-slice.md:54 forbids.
+
+G3  BLOCKING  Contradiction left in the rule files this ticket aligns (C1 below; cold F9):
+    run-slice.md:121-125 "Every close comment carries the close card ... long_tail
+    demo.answered_rate ... demo.p95_latency_seconds ..." is unconditional, while :111-113 and
+    CLAUDE.md Definition of done say a change touching no E2E path owes no E2E. CC-155 itself
+    will close with a comment that cannot carry the card. AC2 names run-slice.md and asks each
+    site to state the E2E-owed rule; this sentence is the remaining site in that section.
+    Fix in this ticket: condition it ("Every close comment of a story that owed E2E carries ...";
+    a story that owed none carries the make check and closure exit codes), reflowed so it adds no
+    line. Classed blocking because the ticket's purpose is removing exactly this contradiction.
+
+G4  BLOCKING (expected at this stage)  AC1-AC4 rows are NOT RUN; `closure.py check
+    evidence/closure/CC-155.toml --pre-merge` exits 1 with 4 problems. See section 5 for what
+    each row should cite.
+
+G5  LOW  CLAUDE.md:20-21 and .cursor/rules/00-guardrails.mdc:49 ("Quote the scoreboard in the PR" /
+    "Quote the printed scoreboard") read unconditionally right after the exemption (C4 below).
+    The PR template now resolves it ("replace both blocks with 'E2E not owed'"). Follow-up: this
+    is CC-153's canonical text, word-for-word restated by test_process (E2E_OWED/E2E_EXEMPTION),
+    and editing CLAUDE.md's DoD is outside AC2's site list; a one-word "When owed, quote ..." is a
+    follow-up for the owner to place.
+
+G6  INFO  scripts/closure.py is edited (is_e2e_path extraction) but not on the Jira Scope list.
+    Justified (second caller); name it in the PR body.
+
+G7  INFO  The PR is not open yet; the PR body must carry the Gate 2 findings (both passes),
+    "E2E not owed" in place of the scoreboard blocks (per the edited template), and the green
+    make check once G1/G2 are settled.
+
+==========================================================================================
+4. The generic-bugs pass (evidence/cc-155/gate2-cold.txt, 13 findings at 19e201b) - not
+   repeated; classified against the project invariants
+==========================================================================================
+
+F1  HIGH  doc_lines 1830 > 1825, make check red.
+    BLOCKING (owner action). CLAUDE.md "Never raise a budget"; run-slice.md:54 every item PASS
+    before merge readiness. Owner Q1 routes it to an owner budget commit; plus AC4 needs the
+    amendment in G2. Not an agent fix.
+
+F2  MEDIUM  Empty branch diff reads as "No E2E is owed"; the final brief fails open on merged main.
+    FIX IN THIS TICKET. It is AC1's own behaviour ("reads the changed paths") and new code in this
+    diff; the brief is the instruction an agent runs "without asking" (run-slice.md:10-11), and
+    CLAUDE.md puts the post-merge E2E, when owed, before closure. closure.py without --pre-merge
+    still blocks Done, so it is not silent at closure, but a pre-merge final brief must not
+    answer for the merged state: treat an empty pre-merge diff as unknown (owed) or point at
+    --after-merge. Needs a test and mutation check (run-slice.md section 5), then AC1 re-run.
+
+F3  LOW  Pre-merge brief says "before the PR or after the merge" from one branch's diff.
+    FIX IN THIS TICKET. New prose making a factual claim that is false for multi-PR tickets
+    (main shows tickets landing in several PRs); one-line wording change: claim only this PR and
+    send the post-merge question to `final --after-merge`.
+
+F4  LOW  closure.merged_e2e_paths misreads quoted file names (no -z) and S8 history; now also
+    decides the post-merge brief.
+    FOLLOW-UP. The defect is in pre-existing closure.py code outside this ticket's scope, latent
+    today (no non-ASCII tracked path under an E2E dir; 18 real records agree). But it can close a
+    product change with no post-merge run, so it is a harness hole: file a ticket (CC-142 epic is
+    the natural home; ask the owner before filing into it).
+
+F5  LOW  After the merge, rows come from the working tree and history from `base`.
+    FOLLOW-UP. Stale-checkout case; fails open only when the checkout lags base. Same ticket as F4
+    is reasonable.
+
+F6  LOW  "git could not list the change" printed when the record is merely not on base.
+    FIX IN THIS TICKET. Fails closed, but the new sentence is false and sends a docs-only ticket to
+    a live E2E it does not owe; one-line message naming the stale ref / `git fetch`, as
+    closed_status already does.
+
+F7  LOW  `row` of the wrong type -> traceback in the post-merge brief.
+    FOLLOW-UP. Fails closed (no brief). Adding `row` to SHAPES is cheap; acceptable in this ticket
+    if touched anyway, otherwise with F4/F5.
+
+F8  LOW  conditional_on_owed accepts a sentence that contains "owed" but demands unconditionally.
+    FOLLOW-UP (accepted limitation). AC2's check is a word-level tripwire over doc sentences, not
+    prose meaning; CLAUDE.md forbids regex/heuristics over question wording, not over our docs.
+    It kills every D1-D16 mutation (gate1 round 2). Reviewers cover the rest, as review-pr.md:27-30
+    says of the eval-phrasing tripwire.
+
+F9  LOW  Close card at run-slice.md:121-125 still unconditional.
+    BLOCKING / FIX IN THIS TICKET. See G3 and C1: it is a contradiction in a prescriptive file in
+    the section AC3 edits, and the Definition of done rule this ticket aligns.
+
+F10 LOW  PASS-only filter in merged_files not covered (cold mutant M3 survived).
+    FIX IN THIS TICKET. CLAUDE.md / run-slice.md section 3: every new behaviour is test-covered and
+    mutation-checked; this filter is new code in this diff. Add a NOT RUN row whose tested_head is
+    not on base to an existing post-merge test.
+
+F11 LOW  Owed line lists every E2E path with no bound (100 KB on a data regen).
+    FIX IN THIS TICKET (trivial): reuse closure's "first path and N more" convention
+    (closure.py:527-528). Acceptable as follow-up if the owner prefers.
+
+F12 INFO  Not-owed final brief names no evidence file; keeps the "e2e-pre" title.
+    FIX IN THIS TICKET. The handoff rule (run-slice.md:129-131) says a phase that has not
+    persisted has not finished; the brief should say where the make check and closure output go
+    (evidence/<ticket>/final.txt or similar).
+
+F13 INFO  Two docstrings (brief.py:358-359, :408) no longer match the code.
+    FIX IN THIS TICKET (trivial, same commit as F2).
+
+Summary: blocking F1 (owner), F9; fix-in-ticket F2, F3, F6, F10, F11, F12, F13; follow-up F4, F5,
+F7, F8. Fixes F2/F10 are non-trivial (changed error path, new test) -> one Gate 2 re-run on the
+fix commit (run-slice.md section 5).
+
+==========================================================================================
+5. AC/TC evidence matrix (evidence/closure/CC-155.toml: all four rows NOT RUN)
+==========================================================================================
+
+AC1  command `uv run pytest api/tests/test_brief.py -q`
+     Cite: evidence/cc-155/gate1.txt round 1 (tested head 6f016f3: GOOD runs :10-38, mutants
+     M1-M12 all killed :40-160) and the AC command at b194d6c (gate1.txt :408-420, 168 passed,
+     exit 0); re-run at 393c951 in this file (section 1). tested_head must be the head after the
+     F2/F10/F13 fixes.
+     Sufficient for the AC's literal text on the branch (no E2E, says why; owed case still
+     prescribes both). NOT sufficient for substance until F2 is fixed: on merged main without
+     --after-merge the brief says nothing is owed (gate2-cold S1), and F10's filter is uncovered.
+     Re-run after the fixes and cite that run.
+
+AC2  command `uv run pytest api/tests/test_process.py -q`
+     Cite: gate1.txt round 2 at b194d6c (D1-D16 and T1 all killed, "SURVIVED: none", :291-406)
+     and the AC command at b194d6c (gate1.txt :422-432, 101 passed, exit 0); re-run at 393c951
+     here. Round 1's D9 survivor is recorded and fixed (b194d6c).
+     Sufficient for the named sites. Note F8's limit (word, not condition) in the row. If G3/F9 is
+     fixed by editing run-slice.md, AC2 must be re-run at that head (rerun affected checks,
+     run-slice.md:54).
+
+AC3  command `uv run pytest api/tests/test_process.py -q`
+     Cite: gate1.txt round 1 S1-S5 killed (sealed exemption dropped or moved at each of the four
+     sites) at 6f016f3, the AC command at b194d6c (gate1.txt :422-432), and this file's re-run at
+     393c951. Read independently here: CLAUDE.md:140-141, DESIGN.md:119-120,
+     30-evals-and-tests.mdc:87-88, run-slice.md:105-106 each carry the sentence right after the
+     sentence that sets the sealed run.
+     Sufficient. (The S mutants ran at 6f016f3; test_process changed in b194d6c only in the
+     conditional_on_owed helper, not in the sealed test, so the kill result carries; state that
+     rationale in the row, per run-slice.md:54 "reused with rationale".)
+
+AC4  command `uv run python scripts/check_budgets.py --structural-only`
+     Cite: gate1.txt :482-519 (exit 1, doc lines 1830 > 1825 at b194d6c) and this file (exit 1 at
+     393c951). Observed result: FAIL.
+     Not sufficient and cannot become PASS as written (G2). Needs the owner's AC4 amendment plus
+     the owner's doc_lines commit on main (and this branch rebased on it), or five counted lines
+     removed; then re-run and cite.
+
+Every row also needs: observed result, tested_head (the final head, not 6f016f3/b194d6c, once
+fixes land), and reviewer verification. Gate 2 evidence: gate2-cold.txt and this gate2.txt.
+
+==========================================================================================
+6. Contradictions between the files matched by check_budgets.DOC_PATTERNS
+==========================================================================================
+
+Files read (21; `git ls-files` filtered by check_budgets.is_prescriptive, lines in parentheses):
+.agents/skills/review-pr/SKILL.md (9), .agents/skills/run-slice/SKILL.md (6), .claude/DESIGN.md
+(174), .claude/PLAN.md (107), .claude/skills/review-pr/SKILL.md (12),
+.claude/skills/run-slice/SKILL.md (6), .cursor/commands/review-pr.md (8),
+.cursor/commands/run-slice.md (3), .cursor/rules/00-guardrails.mdc (85),
+.cursor/rules/10-api-python.mdc (332), .cursor/rules/20-web-typescript.mdc (30),
+.cursor/rules/30-evals-and-tests.mdc (93), .cursor/rules/40-census-domain.mdc (85), AGENTS.md
+(25), CLAUDE.md (184), docs/ask-path.md (178), docs/playbooks/review-pr.md (102),
+docs/playbooks/run-slice.md (198), docs/requirements.md (71), docs/retrieval.md (75),
+docs/slices.md (47). Total 1830. Process-rule files read whole; 10-api-python, 20-web,
+40-census, ask-path, retrieval read for every E2E / eval / sealed / done / close / evidence /
+budget statement (none about when E2E is owed; 10-api-python.mdc:248-251 "a prompt change has
+exactly one form of evidence - a pass rate at fixed --repeat" is consistent, since prompts live in
+api/src, an E2E path).
+
+C1  (real) The close card. docs/playbooks/run-slice.md:121-125 "Every close comment carries the
+    close card, all at the same --repeat: long_tail demo.answered_rate, grid visible / held-out,
+    retriever@10 / selector@1, demo.p95_latency_seconds ..." vs run-slice.md:111-113, CLAUDE.md
+    Definition of done (:16-21), 00-guardrails.mdc:45-50: a change touching none of
+    closure.E2E_PATHS owes neither E2E, and done for it is a green make check and closure check.
+    An exempt story has no same---repeat run to quote. = cold F9; G3.
+
+C2  (ambiguity, low) Sealed gate as a close condition vs the exemption. DESIGN.md:118-120 and
+    30-evals-and-tests.mdc:86-88: "A story closes only if regression minus sealed is <= 10
+    points", then "A story whose changes touch none of closure.E2E_PATHS owes no sealed-set run
+    at story close." Read literally, an exempt story has no gap and so cannot meet "closes only
+    if". The next sentence is plainly the exception (AC3's test pins the adjacency), so it reads
+    correctly in practice; "closes only if ... (when the run is owed)" would remove it. Not
+    blocking.
+
+C3  (ambiguity, low) PLAN.md:58 "Retain ... one permitted sealed close look and gap <=10 points"
+    has no exemption, unlike the four AC3 sites. It reads as a cap on sealed looks rather than an
+    obligation, so it does not demand a run; but it is the one slice-6 site that states the gap
+    gate without the exemption. PLAN was in scope (AC2) but not on AC3's site list. Follow-up or
+    owner call.
+
+C4  (ambiguity, low) Definition of done's last sentence. CLAUDE.md:20-21 "Quote the scoreboard in
+    the PR; never Read the transcript." and 00-guardrails.mdc:49 "Quote the printed scoreboard"
+    follow the exemption unconditionally; for an exempt change there is no scoreboard. The PR
+    template (:7-11) now says to replace the blocks with "E2E not owed". = G5.
+
+Checked and consistent (no contradiction): when E2E is owed (CLAUDE.md DoD = 00-guardrails DoD
+= run-slice.md:111-113 = PR template, word for word; review-pr.md:38, :90, :94, DESIGN.md:110,
+:127, PLAN.md:101, :104-105, 30-evals:57-58, run-slice.md:8-11, :24, :28, :55 all conditional);
+the sealed-set run at story close (CLAUDE.md:140-141, DESIGN.md:119-120, 30-evals:87-88,
+run-slice.md:105-106 identical; caveats C2, C3); done for an exempt change (CLAUDE.md DoD,
+00-guardrails DoD, DESIGN.md:110-111 agree: green make check + closure.py check; brief.py's
+not-owed text agrees); Gate 2 ordering (CLAUDE.md slice workflow, run-slice.md section 4,
+00-guardrails:15-17, all review-pr adapters); the non-zero-exit rule (review-pr.md:21,
+run-slice.md:83-84, adapters).
