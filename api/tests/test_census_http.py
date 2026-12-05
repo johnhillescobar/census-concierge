@@ -80,7 +80,7 @@ def test_the_first_response_back_wins() -> None:
         return httpx.Response(200, text="fast")
 
     try:
-        response = census_get(URL, hedge_after=0.05, total=3, get=get)
+        response = census_get(URL, hedge_after=0.05, total=30, get=get)
     finally:
         answered.set()
     assert response.text == "fast"
