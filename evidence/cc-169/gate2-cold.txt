@@ -1,0 +1,315 @@
+Gate 2, pass 1 (generic bugs, cold review) - CC-169
+===================================================
+
+Reviewer: the gate2-cold agent. It was given the repo path, the review base and head, and
+this evidence path, and nothing else. Before the findings below were written it read the
+code diff, CLAUDE.md, section 4 of docs/playbooks/run-slice.md, the adversarial matrix in
+docs/process-evidence.md, api/src/census_http.py at the head (the code the new test drives),
+and the first 45 lines of evidence/cc-166/gate2-cold.txt (another ticket, for the layout of
+this file). It did not open the slice plan, the ticket, the caller's explanation, or any
+file under evidence/ for this ticket. What it read afterwards is in the addendum.
+
+Two things it did see, which a reader should weigh:
+
+  1. Recording HEAD (step 1, `git log --oneline`) shows commit subjects. Two of them state
+     earlier results: ee423e6 "... [backup] mutation survives the whole test file ..." and
+     e44c341 "... two test defects reported (wait-for-both survives, call-order roles)".
+     So F2 and F3 below are not independent discoveries. Each was still derived from the
+     code and reproduced here. F1 is named in no subject.
+  2. `git show bd44b6e --stat` printed the commit body: "The original's getter answers only
+     after the backup's getter has set a "hedge sent" event; the backup is held until
+     census_get returns. Ordering uses events, not sleeps, and asserts both getters were
+     called." It was seen after every mutant run and both forced-pause runs were done. Its
+     claims were tested, not taken: see F2 and F3.
+
+Repo:          C:\Users\johnh\Dropbox\Python\census-concierge
+Branch:        test/cc-169-original-wins-after-hedge
+HEAD:          e44c341bbc591a8564b487d5f93db789d858080a
+Reviewed head: bd44b6e461d837df613303c6ebb910f9a12584cf
+Review base:   origin/main = a1f66d742a9000040e23f782f4f6ddfd6380a3a1 (also the merge-base)
+git status --short at the start: "?? pyrightconfig.json" (untracked, not mine, untouched)
+git status --short at the end:   the same, plus this file
+Date:          2026-12-05
+Machine:       Windows 11 (10.0.26300), Intel Core 7 150U (10 cores, 12 logical processors),
+               Python 3.12.12, pytest 9.1.1, httpx 0.28.1, uv 0.9.28
+
+HEAD is one commit past the reviewed head. `git diff --stat bd44b6e HEAD` lists only
+evidence/cc-169/gate1.txt and evidence/closure/CC-169.toml, so api/ is identical at both.
+
+Commits in origin/main..bd44b6e:
+  bd44b6e test(CC-169): check that the original answer wins when it lands after the hedge
+  ee423e6 evidence(CC-169): pre-flight at a1f66d7 - every claim checked; [backup] ...
+
+Code in the diff: one file, api/tests/test_census_http.py (+26 -0), one new test,
+test_the_original_answer_wins_when_it_lands_after_the_hedge (lines 90-113 at the head). No
+file under api/src changed. The other three files in the diff are under evidence/.
+
+What the test does. Its fake getter gives the first caller the role "original": wait up to
+10 s for the event hedge_sent, then answer "original". Every later caller is the "backup":
+set hedge_sent, wait up to 10 s for the event `answered`, then answer "backup". The test
+sets both events only after census_get has returned. It asserts the answer is "original"
+and that the getter was called twice with the same URL.
+
+
+VERDICT
+-------
+Two medium, one low, one informational finding; nothing high. The test does what its name
+says for the one change it can see: a census_get that stops listening to the original once
+the hedge is sent fails it, and no other test in the file does. Two other changes that break
+the same promise pass it: cancelling the original when the hedge is sent (F1), and waiting
+for both calls before answering (F2). Neither is a defect in api/src today; both are gaps
+in what this test would catch tomorrow.
+
+
+FINDINGS, most severe first
+---------------------------
+All runs used a scratch copy of the reviewed head (`git archive bd44b6e api pyproject.toml`)
+with PYTHONPATH pointing at the copy; every run printed src.census_http.__file__ first, and
+it was the scratch path each time. "Mutant" means that copy of api/src/census_http.py with
+the one change shown. No repo file was edited. "Loopback" means a ThreadingHTTPServer on
+127.0.0.1 with the real getter (_download), not a fake: the first request answers
+"original" 0.2 s after the second request arrives, and the second hangs until released.
+census_get was called with hedge_after=0.2, total=6.0.
+
+F1  MEDIUM  api/tests/test_census_http.py:95-101 (the fake discards `client`, line 96)
+    A census_get that cancels the original call at the moment it sends the hedge passes
+    this test and the whole file. On a real connection that change loses the original's
+    answer, which is the behaviour the test is named for.
+
+    Mutant m3, at api/src/census_http.py:77:
+        +    primary.cancel()
+             backup = _Attempt(url, deadline, done, getter)
+
+    Reviewed test on m3:  1 passed (1.65 s call).
+    Whole file on m3:     11 passed in 14.48 s.
+    Loopback, base:       response 'original' after 0.81 s; second run 0.78 s. 2 hits.
+    Loopback, m3:         raised ReadError "[WinError 10053] An established connection was
+                          aborted by the software in your host machine" after 6.01 s, the
+                          whole `total`. 2 hits.
+
+    Failure scenario: someone closes the original's client when hedging, for example to
+    hold one connection per question. Every Census call slower than HEDGE_AFTER (10 s)
+    whose original would still have answered first now waits for the hedge, and gets an
+    error at the deadline if the hedge hangs. `make check` stays green.
+
+    Why the test cannot see it: cancel() acts only through the client (timer.cancel and
+    client.close, census_http.py:162-164), and the fake ignores the client it is handed, so
+    a cancelled original still returns "original". Compare the [backup]-only mutant m1
+    (under Nothing found), which also loses the answer on loopback (TimeoutException
+    after 6.00 s) and which the test does kill.
+
+    Direction checked in scratch, not a required shape: a copy of the test whose original
+    raises httpx.ReadError when `client.is_closed` fails on m3 ('backup' == 'original',
+    10.54 s) and passes on the base (1.51 s). httpx.Client.is_closed was checked by
+    running it: False before close(), True after.
+
+F2  MEDIUM  api/tests/test_census_http.py:103-105 (the result of answered.wait(10) is dropped)
+    The comment on line 103, "The hedge is still in flight until census_get has returned",
+    is not checked. If census_get does not return until the hedge is finished, the hedge's
+    wait times out after 10 s and the test passes, 9 s slower.
+
+    Mutant m5, _first_response collects every response and returns the first one back:
+        -            return item.outcome
+        +            responses.append(item.outcome)
+        ...
+        +    if responses:
+        +        return responses[0]
+    Mutant m6, api/src/census_http.py:167:
+        -        self.thread.join(timeout=1)
+        +        self.thread.join()
+
+    Reviewed test on m5:  1 passed (10.44 s call; the base takes 1.43 s).
+    Reviewed test on m6:  1 passed (10.42 s call).
+    Whole file on m5:     11 passed in 36.18 s (this test 11.64 s, the sibling
+                          test_the_first_response_back_wins 10.85 s).
+    Whole file on m6:     11 passed in 32.25 s (11.46 s and 10.31 s).
+    Loopback, base:       'original' after 0.78 s.
+    Loopback, m5:         'original' after 6.00 s, the whole `total`.
+    Loopback, m6:         'original' after 0.87 s. On a real socket m6 costs nothing,
+                          because closing the client ends the hedge's read and its thread.
+                          It is listed because the fake cannot tell it from m5; the
+                          finding rests on m5.
+
+    Failure scenario: _first_response is changed to drain both attempts (to log both, or to
+    prefer one). With the shipped constants (HEDGE_AFTER 10 s, TOTAL_DEADLINE 60 s) the
+    loopback result says a question whose original answers just after the hedge is sent,
+    while the hedge hangs, is answered at the 60 s deadline. That last sentence is read off
+    the code path and the 6.00 s loopback run, not measured at 60 s. The p95 budget is 20 s.
+    Nothing in the file fails; the suite gets about 20 s slower.
+
+    The sibling test has the same blind spot and is outside this diff; it is named above
+    only to show that no other test in the file covers it.
+
+    Direction checked in scratch: recording what answered.wait(10) returned and asserting
+    it is True fails on m5 and on m6 ("assert [False] == [True]", 11.20 s and 11.31 s) and
+    passes on the base.
+
+F3  LOW  api/tests/test_census_http.py:97-98 (roles by arrival order, append and len apart)
+    The fake decides "original" or "backup" by `len(calls) == 1` after `calls.append(url)`,
+    on two threads, with nothing holding the pair together. If the original's thread loses
+    the CPU between those two lines until the hedge has appended, both threads take the
+    backup role and the test fails with 'backup' after 10 s on unchanged product code. If
+    it loses the CPU before line 97, the hedge takes the "original" role and the test
+    passes on the hedge's answer.
+
+    Reproduced only with a forced pause. The reviewed test function ran unmodified; a
+    threading.settrace hook paused the first thread to reach the given line.
+
+    Pause at line 98 (after the append, before the len):
+        0, 0.1, 0.2 s    PASSED in 1.42-1.44 s
+                         getter returns: original attempt 'original', hedge attempt 'backup'
+        0.25 s           FAILED at line 112 after 10.49 s
+        0.3 s            FAILED at line 112 after 10.50 s
+        0.5 s            FAILED at line 112 after 10.72 s
+        2.0 s            FAILED at line 112 after 11.45 s
+                         getter returns, all four: hedge attempt 'backup', original
+                         attempt 'backup'
+    Pause at line 96 (on entry, before the append), 1.0 s:
+        base             PASSED in 2.24 s; hedge attempt returned 'original', original
+                         attempt returned 'backup'
+        mutant m1        PASSED in 2.21 s, same swapped roles. m1 is the [backup]-only
+                         mutant this test otherwise kills (FAILED in 10.46 s at pause 0).
+
+    NOT reproduced under real load. The unmodified test, looped in one process while N
+    other processes each spun a core:
+        N = 0     30 of 30 passed; seconds per run min 2.35, median 2.50, max 2.65
+        N = 12    30 of 30 passed; min 2.89, median 3.25, max 4.27
+        N = 36    30 of 30 passed; min 7.01, median 7.41, max 8.10
+    So the failure needs the original's getter thread to be off the CPU for longer than
+    a threshold that lay between 0.20 and 0.25 s in these runs. By the code that window is
+    hedge_after (0.05 s) plus the time the main thread takes to build the hedge's
+    httpx.Client before it starts the hedge's thread; building one took 0.24 and 0.27 s
+    when timed alone in a fresh process, so it varies from run to run. It did not happen
+    in 90 runs. Not measured on the Linux CI runner, where that construction time may
+    differ. A heavier load level was not run: see Limits.
+
+    The commit body says "Ordering uses events, not sleeps". That holds for the order of
+    the two answers. Which thread plays which part is still decided by the 0.05 s wait.
+
+F4  INFORMATIONAL  api/tests/test_census_http.py:104 with api/src/census_http.py:167
+    Each passing run pays a fixed second. The hedge's fake is released only after
+    census_get returns, and census_get's cleanup joins that thread with a 1 s timeout
+    first. Measured: 1.43, 1.42, 1.43 s per call in three single runs; 2.35-2.65 s per call
+    in the 30-run loop. I did not isolate that difference; besides the join, the call's
+    only other work is building two httpx.Client objects. With the join shortened to
+    0.1 s in a scratch mutant the same test took 0.67, 0.60 and 1.42 s. Every failing
+    path seen takes at least 10 s (10.21-11.45 s), because each is reached only when one
+    of the 10 s event waits times out. The sibling test pays the same second. No budget
+    in budgets.toml counts test time; CLAUDE.md describes `make check` as under 60 s.
+
+
+NOTHING FOUND
+-------------
+- The test kills the change it is aimed at. Mutant m1 (census_http.py:79,
+  `_first_response(done, [backup], deadline)`): the reviewed test FAILED at line 112,
+  'backup' == 'original', 10.41 s. The other ten tests in the file all pass on m1
+  (10 passed, 1 deselected), so this test is the only one in the file that kills it.
+- It also fails on m2 (never send the hedge; line 113, calls has one URL, 10.21 s) and on
+  m7 (wait for both, return the last response; line 112, 10.43 s).
+- No false failure on unchanged code: 90 of 90 in the load loops, 3 of 3 single pytest
+  runs, the file run (11 passed in 15.67 s), and one full run of the suite at HEAD in the
+  repo, `pytest -q -m "not integration"`: 2650 passed, 34 skipped, 1 deselected, 5 xfailed
+  in 505.38 s, exit 0. The machine was shared during that run (Limits), so 505 s is not a
+  measure of `make check`. The new test is not among the six slowest; all six are in
+  test_closure_gate.py and test_ask_responses.py.
+- No thread left behind. When the test returns one thread is still alive ('Thread-3
+  (_run)', the hedge just released); 0.5 s later none is.
+- No hang. Every wait in the test is bounded (10 s, 10 s, total=30) and both events are
+  set in `finally`, including when census_get raises.
+- ruff check and ruff format --check pass on the file at the head; `git diff --check` is
+  clean.
+- No CLAUDE.md "Do not" applies: the test is not named after a ticket, asserts on no prose,
+  adds no regex, module or abstraction. The URL constant carries no key.
+- No budget moves: the size keys in budgets.toml count api/src, web and prescriptive docs,
+  not api/tests.
+- By path the change owes no E2E: scripts/closure.py E2E_PATHS lists api/src/, evals/,
+  web/, the Makefile and so on, and the diff touches api/tests/ and evidence/ only. That
+  call belongs to the invariants pass; it is noted here, not decided.
+
+
+ADVERSARIAL MATRIX (docs/process-evidence.md)
+---------------------------------------------
+All four rows are retrieval and ranking probes from slice 0. The diff touches no index,
+embedding, ranking or eval code, so none applies as written. Two were tried by analogy.
+
+- Identical inputs ranked by float noise. By analogy only: the two getter calls are the
+  same URL and the fake tells them apart by arrival order alone. Tried: F3.
+- A family returned by one member. Does not apply.
+- A ranking change measured on the tuning set alone. Does not apply.
+- "Expect the largest jump" checked against the number, not the intuition. By analogy:
+  each claim about what the test proves was run, not read. "Kills the [backup] mutant":
+  true (m1). "The hedge is still in flight until census_get has returned": true on the
+  base, not enforced (F2).
+
+One CLAUDE.md trap was also tried: "A retrieval fake that returns the same table for any
+input tests nothing." The getter fake here returns the same thing whatever was done to its
+client. Result: F1.
+
+
+LIMITS AND BLOCKERS
+-------------------
+No missing runtime, credential or permission. No live system was contacted: the fakes never
+touch the network and the loopback server binds 127.0.0.1.
+
+- The machine was shared. A pytest run from .worktrees/cc-155 was in the process list at
+  about 16:47 local, during my full-suite run (16:41 to 16:50). Absolute timings here
+  are from a machine that may have been busy. Pass and fail counts do not depend on it.
+- My 12- and 36-process load loops ran from about 16:33 to 16:39 local. I saw the other
+  session only afterwards. If another session ran a timing-sensitive test in that window,
+  my loops may have slowed it.
+- For that reason I did not run a heavier load level (for example 72 processes). F3 is
+  therefore "not reproduced at up to 36 busy processes", not "cannot happen under load".
+- Nothing here was run on Linux or in CI.
+
+
+SCRATCH FILES (not in the repo)
+-------------------------------
+C:\Users\johnh\AppData\Local\Temp\claude\s\226103434679\scratchpad\
+  base\                      git archive of bd44b6e (api, pyproject.toml)
+  tools\mutate.py            builds a mutant copy of api/src and prints its diff
+  tools\run_mutant.sh        runs the head's test file against a named src tree
+  tools\real_socket_original_wins.py   the loopback scenario
+  tools\preempt.py           unmodified test with a settrace pause at one line
+  tools\load_loop.py         unmodified test in a loop beside N busy processes
+  tools\threads_after.py     threads alive after the test returns
+  variant\test_variant.py    the two directions checked under F1 and F2
+The scratchpad is session storage and may be cleared.
+
+
+ADDENDUM - read after everything above was written
+--------------------------------------------------
+Read: evidence/closure/CC-169.toml, evidence/cc-169/preflight-comment.md,
+evidence/cc-169/preflight.txt, evidence/cc-169/gate1.txt. Not read: the Jira ticket (no
+Jira call was made) and the slice plan. That reading changed no finding and no severity.
+What it adds:
+
+A1. F2 is Gate 1's D1, shown with different mutants. Gate 1 waited on [backup] and then
+    returned primary.outcome (1 passed in 11.60 s). Here: m5 and m6. Both contradict the
+    pre-flight owner answer Q2, "code that waits for the backup cannot pass". New here: the
+    loopback result for m5 (0.78 s becomes 6.00 s), that m6 is harmless on a real socket,
+    and the checked direction.
+
+A2. The second half of F3 (the hedge reaches the fake first, and the [backup] mutant then
+    passes) is Gate 1's D2. Gate 1 stalled the thread for 1.0 s inside a src mutant (1
+    passed in 3.29 s); I paused it at line 96 with settrace (PASSED in 2.21 s). The first
+    half of F3, where both threads take the backup role and the test FAILS on unchanged
+    code after 10 s, is not in gate1.txt. Neither half has been seen without a forced
+    stall: 50 idle runs there, 90 runs at up to 36 busy processes here.
+
+A3. F1 is in none of the four files. The approved criteria AC1 and AC2 are about the
+    [backup] mutation, so F1 is outside them as written. Whether it is fixed in this
+    ticket or filed as a new one is for the coordinator and the owner (run-slice section
+    5: a new requirement during a ticket becomes a new ticket).
+
+A4. F4 is already recorded. The pre-flight comment lists the join(timeout=1) second as
+    "out of scope here", a [default] decision that cites CC-166 Gate 2 F2.
+
+A5. Numbers agree where they overlap. The [backup] mutant fails with 'backup' ==
+    'original' there (16.06 s) and here (10.41 s). The full suite gave 2650 passed, 34
+    skipped, 1 deselected, 5 xfailed there (405.03 s) and here (505.38 s). preflight.txt
+    line 106 records 381-510 s for a full suite on this machine, so my 505 s is in the
+    usual range and need not be put down to the machine being shared.
+
+A6. Nothing I ran contradicts the "observed" text of the AC1 or AC2 closure rows. I did
+    not check the manifest's hashes or run scripts/closure.py or `make check`; those
+    belong to the invariants pass.
