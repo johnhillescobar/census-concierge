@@ -427,6 +427,33 @@ def test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket(
     assert runs_e2e(out) is owed and ("No E2E is owed" in out) is not owed
 
 
+@pytest.mark.parametrize(("path", "owed"), [("docs/playbooks/new.md", False), ("web/x.ts", True)])
+def test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    owed: bool,
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "work")
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    (repo / "evidence" / "closure" / "CC-9.toml").write_text(
+        f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n', encoding="utf-8"
+    )
+    monkeypatch.setattr(brief.jira_fetch, "load_env", lambda root=None: None)
+    issue = {"creator": person(OWNER), "created": CREATED, "status": OPEN}
+    issue["description"] = doc(DESCRIPTION)
+    monkeypatch.setattr(brief.jira_fetch, "_issue", lambda key: {"fields": issue})
+    monkeypatch.setattr(sys, "argv", ["brief.py", "final", "CC-9", "--base", "main"])
+    assert brief.main() == 0  # the branch's own diff, read by git: no fake
+    out = capsys.readouterr().out
+    assert runs_e2e(out) is owed and ("No E2E is owed" in out) is not owed
+
+
 def test_a_non_ascii_path_in_the_change_is_read_whole(repo: Path) -> None:
     git(repo, "checkout", "-q", "-b", "work")
     (repo / "docs" / "playbooks" / "Área.md").write_text("x\n", encoding="utf-8")
