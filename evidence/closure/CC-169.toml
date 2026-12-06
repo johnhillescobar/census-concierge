@@ -27,29 +27,36 @@ id = "AC1"
 status = "PASS"
 command = 'for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; done; uv run pytest -q -m "not integration"'
 expected = "a test where the original answers after the hedge is sent and before the backup answers asserts census_get returns the original's response; ordered by events, not sleeps; 50 of 50 runs alone pass, then the full non-integration suite passes"
-observed = "At bd44b6e: test_the_original_answer_wins_when_it_lands_after_the_hedge asserts response.text == 'original' and calls == [URL, URL]; ordering by threading.Event (hedge_sent, answered), no time.sleep. 50 of 50 alone, idle (2.3-4.4s each); full non-integration suite exit 0, 2650 passed, 34 skipped, 1 deselected, 5 xfailed in 405.03s. Gate 1 defects D1/D2 (gate1.txt) concern what the test rejects, not this criterion."
-evidence = [{ path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }]
-tested_head = "bd44b6e461d837df613303c6ebb910f9a12584cf"
+observed = "At 2fb6baa: the test asserts response.text == 'original', calls == [URL, URL] and hedge_released == [True]; answer order by threading.Event (hedge_sent, answered, hedge_done), no time.sleep; roles under a threading.Lock. 50 of 50 alone (2.2-2.4s each); full non-integration suite exit 0, 2650 passed, 34 skipped, 1 deselected, 5 xfailed in 487.04s (the make check pytest line)."
+evidence = [{ path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }]
+tested_head = "2fb6baa2e922946c28b99e1caa50e01595da43ca"
 affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
 new_tests = true
-mutation = { path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }
-reviewer = "Gate 2 (evidence/cc-169/gate2-cold.txt, gate2.txt): ship with follow-ups; G1-G3 fixed in the fix phase per owner decisions. Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
+mutation = { path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }
+reviewer = "Fix phase (evidence/cc-169/fix.txt) at 2fb6baa fixes Gate 2 G1-G3 per owner decisions (Jira 2026-12-05 21:00): hedge wait result asserted, closed-client ReadError fake, roles under a lock. Remaining window (documented in the test, shown by forced pause): the original's thread held off the CPU until the hedge's thread arrives swaps roles, and the [backup] mutant then passes. Earlier: Gate 1 (gate1.txt) and Gate 2 (gate2-cold.txt, gate2.txt) at bd44b6e. Gate 2 re-run on the fix commit still owed."
 
 [[row]]
 id = "AC2"
 status = "PASS"
 command = "mutation check: in api/src/census_http.py:79 change _first_response(done, [primary, backup], deadline) to [backup]; run only uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; restore with git checkout -- api/src/census_http.py; git status clean"
 expected = "the new test fails against the [backup] mutation and passes after the restore"
-observed = "At bd44b6e: [backup] mutation fails the test (AssertionError 'backup' == 'original', 1 failed in 16.06s), passes after restore (1 passed in 2.41s); census_http.py sha256 unchanged and git status clean after each mutation. Neighbour no-hedge also fails (calls == [URL]). Survivors reported as defects: wait-for-both (D1, 1 passed in 11.60s) and [backup] with the original's thread stalled 1.0s (D2, 1 passed in 3.29s)."
-evidence = [{ path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }]
-tested_head = "bd44b6e461d837df613303c6ebb910f9a12584cf"
+observed = "At 2fb6baa: [backup] mutation fails the test (AssertionError 'backup' == 'original', 1 failed in 11.73s); unmutated 1 passed (2.18s, 2.36s); census_http.py sha256 bfb40fbf...79e88 unchanged and git status clean after each restore. Also killed: wait-for-both (G1, [False] == [True], 11.40s). The pause-before-the-lock window (gate1 D2) still lets [backup] pass under a forced 1.0s stall (fix.txt PART 1, 2)."
+evidence = [{ path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }]
+tested_head = "2fb6baa2e922946c28b99e1caa50e01595da43ca"
 affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
 new_tests = true
-mutation = { path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }
-reviewer = "Gate 2 (evidence/cc-169/gate2-cold.txt, gate2.txt): ship with follow-ups; G1-G3 fixed in the fix phase per owner decisions. Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
+mutation = { path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }
+reviewer = "Fix phase (evidence/cc-169/fix.txt) at 2fb6baa fixes Gate 2 G1-G3 per owner decisions (Jira 2026-12-05 21:00): hedge wait result asserted, closed-client ReadError fake, roles under a lock. Remaining window (documented in the test, shown by forced pause): the original's thread held off the CPU until the hedge's thread arrives swaps roles, and the [backup] mutant then passes. Earlier: Gate 1 (gate1.txt) and Gate 2 (gate2-cold.txt, gate2.txt) at bd44b6e. Gate 2 re-run on the fix commit still owed."
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = "mutation check: insert primary.cancel() before api/src/census_http.py:77 (backup = _Attempt(...)); run only uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; restore with git checkout -- api/src/census_http.py; git status clean"
 expected = "the test's fake getter raises httpx.ReadError when the client it is handed is closed; the test fails against the cancel mutation and passes after the restore"
+observed = "At 2fb6baa: the fake answers through reply(client, text), which raises httpx.ReadError when client.is_closed. The cancel mutation fails the test (AssertionError 'backup' == 'original', 1 failed in 11.38s); unmutated 1 passed; census_http.py sha256 unchanged and git status clean after the restore."
+evidence = [{ path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }]
+tested_head = "2fb6baa2e922946c28b99e1caa50e01595da43ca"
+affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
+new_tests = true
+mutation = { path = "evidence/cc-169/fix.txt", sha256 = "b955758b2f5387b141185ef1f5110a00a01c82caa4fb848167da6e16ecf72ff5" }
+reviewer = "Fix phase (evidence/cc-169/fix.txt) at 2fb6baa fixes Gate 2 G1-G3 per owner decisions (Jira 2026-12-05 21:00): hedge wait result asserted, closed-client ReadError fake, roles under a lock. Remaining window (documented in the test, shown by forced pause): the original's thread held off the CPU until the hedge's thread arrives swaps roles, and the [backup] mutant then passes. Earlier: Gate 1 (gate1.txt) and Gate 2 (gate2-cold.txt, gate2.txt) at bd44b6e. Gate 2 re-run on the fix commit still owed."
