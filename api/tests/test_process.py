@@ -991,6 +991,75 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
         assert "owes neither the pre-PR `make demo`" not in flat(text), rel
 
 
+# The other sites that ask for an E2E, and what each asks it with. Every sentence holding one of
+# these must make the demand conditional on the E2E being owed: "when owed", "owes E2E", ...
+E2E_DEMANDS = {
+    "docs/playbooks/review-pr.md": (
+        "`make eval` and `make demo` scoreboard",
+        "`make demo` output is",
+        "post-merge E2E",
+    ),
+    ".claude/DESIGN.md": ("`make demo` is done", "post-merge E2E"),
+    ".claude/PLAN.md": ("did not regress", "post-merge E2E"),
+    ".cursor/rules/30-evals-and-tests.mdc": ("`make demo` output is",),
+    "docs/playbooks/run-slice.md": (
+        "has not been demonstrated",
+        "(gates, E2E",
+        "Refresh the matrix with",
+        "carries the **close card**",
+    ),
+    ".github/pull_request_template.md": ("did not regress", "DEMO/MISSES scoreboard"),
+}
+# AC3's rule, the same sentence at each site that sets the sealed-set run at story close.
+SEALED_EXEMPTION = (
+    "A story whose changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close."
+)
+
+
+def conditional_on_owed(sentence: str) -> bool:
+    """Whether the sentence says "owe", "owes" or "owed" as a word: "however" does not count."""
+    return any(w.strip("*`,.;:()").lower() in {"owe", "owes", "owed"} for w in sentence.split())
+
+
+def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
+    assert conditional_on_owed("A PR that owes E2E (section 6) is not finished.")
+    assert conditional_on_owed("Run the steps (gates, E2E when owed) without asking.")
+    assert not conditional_on_owed("A PR not demonstrated is not finished, however good it looks.")
+
+
+def test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed() -> None:
+    for rel, demands in E2E_DEMANDS.items():
+        said = sentences((ROOT / rel).read_text("utf-8"))
+        for demand in demands:
+            holding = [s for s in said if demand in s]
+            assert holding, (rel, demand)  # reworded: point this test at the new wording
+            assert all(conditional_on_owed(s) for s in holding), (rel, holding)
+    # The PR template restates the rule where the evidence goes, word for word.
+    template = flat((ROOT / ".github" / "pull_request_template.md").read_text("utf-8"))
+    evidence = template.split("## Evidence", 1)[1].split("## Checklist", 1)[0]
+    assert E2E_OWED in evidence and E2E_EXEMPTION in evidence, evidence
+
+
+def test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e() -> None:
+    sites = {
+        "CLAUDE.md": section(claude_md(), "## Traps"),
+        ".claude/DESIGN.md": section(
+            (ROOT / ".claude" / "DESIGN.md").read_text("utf-8"), "## 8. Anti-drift harness"
+        ),
+        ".cursor/rules/30-evals-and-tests.mdc": (
+            ROOT / ".cursor" / "rules" / "30-evals-and-tests.mdc"
+        ).read_text("utf-8"),
+        "run-slice.md": section(
+            RUN_SLICE_MD.read_text("utf-8"), "## 6. E2E, before the PR and after the merge"
+        ),
+    }
+    for site, text in sites.items():
+        said = sentences(text)
+        assert said.count(SEALED_EXEMPTION) == 1, (site, said)
+        # it follows the sentence that sets the run, so the two are read together
+        assert "sealed" in said[said.index(SEALED_EXEMPTION) - 1], (site, said)
+
+
 def test_an_empty_urls_list_after_a_limit_refusal_is_not_before_build_url() -> None:
     ask = (ROOT / "docs" / "ask-path.md").read_text("utf-8")
     requirements = (ROOT / "docs" / "requirements.md").read_text("utf-8")

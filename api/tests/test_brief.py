@@ -171,10 +171,130 @@ def test_no_other_phase_asks_for_the_contradiction_read(phase: str) -> None:
     assert not contradiction(brief.brief(phase, "CC-9", ["CLAUDE.md"], "e"))
 
 
+def test_the_gate_2_brief_reads_an_empty_diff_as_no_rule_file_touched() -> None:
+    # only the final brief reads an empty branch diff as unknown (merged already?)
+    text = brief.brief("gate2", "CC-9", [], "e")
+    assert not contradiction(text) and "merged already" not in text
+
+
 def test_only_the_gate_2_brief_sends_the_bug_pass_to_the_cold_agent() -> None:
     assert brief.COLD in brief.brief("gate2", "CC-9", [], "e")
     for phase in ("preflight", "implement", "gate1", "final"):
         assert brief.COLD not in brief.brief(phase, "CC-9", [], "e"), phase
+
+
+def runs_e2e(text: str) -> bool:
+    return "Run make eval and make demo" in " ".join(text.split())
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path(
+    after_merge: bool,
+) -> None:
+    changed = ["docs/playbooks/run-slice.md", "scripts/brief.py", "api/tests/test_brief.py"]
+    text = brief.brief("final", "CC-9", changed, "e", after_merge=after_merge)
+    assert not runs_e2e(text) and "No E2E is owed" in text and "closure.E2E_PATHS" in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+@pytest.mark.parametrize("path", ["api/src/ask.py", "Makefile", "uv.lock", "web/src/App.tsx"])
+def test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path(
+    path: str, after_merge: bool
+) -> None:
+    text = brief.brief("final", "CC-9", ["CLAUDE.md", path], "e", after_merge=after_merge)
+    assert runs_e2e(text) and "No E2E is owed" not in text and path in text
+    assert f"({path})." in " ".join(text.split())  # one path: no "and 0 more"
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change(
+    after_merge: bool,
+) -> None:
+    text = brief.brief("final", "CC-9", None, "e", after_merge=after_merge)
+    assert runs_e2e(text) and "git could not list the change" in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+@pytest.mark.parametrize(
+    "path",
+    ["web", "Makefile.bak", "api/src_old/ask.py", "evals", "docs/web/map.md", "uv.lock.orig"],
+)
+def test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path(
+    path: str, after_merge: bool
+) -> None:
+    text = brief.brief("final", "CC-9", ["CLAUDE.md", path], "e", after_merge=after_merge)
+    assert not runs_e2e(text) and "No E2E is owed" in text
+
+
+def test_after_the_merge_the_final_brief_prescribes_no_e2e_for_an_empty_change() -> None:
+    text = brief.brief("final", "CC-9", [], "e", after_merge=True)  # nothing merged under E2E
+    assert not runs_e2e(text) and "No E2E is owed" in text
+
+
+def test_before_the_merge_an_empty_branch_diff_asks_for_the_fix_before_any_run() -> None:
+    # a merged branch shows the same empty diff as one that changed nothing: neither is a run
+    text = brief.brief("final", "CC-9", [], "e")
+    assert not runs_e2e(text) and "No E2E is owed" not in text
+    assert "no change against its base" in text
+    assert "  uv run python scripts/brief.py final CC-9 --after-merge\n" in text
+    assert max(map(len, text.splitlines())) < 100
+
+
+@pytest.mark.parametrize("base", ["origin/main", "main"])
+def test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run(base: str) -> None:
+    wait = f"{base} does not hold evidence/closure/CC-9.toml; if its PR merged, bring it up to date"
+    text = brief.brief("final", "CC-9", None, "e", after_merge=True, wait=wait, base=base)
+    again = "uv run python scripts/brief.py final CC-9 --after-merge"
+    again += "" if base == "origin/main" else " --base main"
+    assert not runs_e2e(text) and "No E2E is owed" not in text
+    assert f"  {again}\n" in text and "does not hold evidence/closure/CC-9.toml" in text
+    assert max(map(len, text.splitlines())) < 100
+
+
+def test_a_fix_to_make_first_never_hides_an_e2e_path_the_change_touches() -> None:
+    text = brief.brief("final", "CC-9", ["api/src/ask.py"], "e", after_merge=True, wait="x")
+    assert runs_e2e(text) and "api/src/ask.py" in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief(
+    after_merge: bool,
+) -> None:
+    text = brief.brief("final", "CC-9", ["CLAUDE.md"], "e/cc-9", after_merge=after_merge)
+    stage = "post" if after_merge else "pre"
+    assert f"e/cc-9/check-{stage}.txt" in text and "e2e-" not in text
+    # before the merge one branch cannot answer for the ticket's merges: it points to that brief
+    assert ("final CC-9 --after-merge" in text) is not after_merge
+    assert "after the merge." not in text
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest(after_merge: bool) -> None:
+    changed = ["CLAUDE.md", *(f"data/raw/acs/t{n}.json" for n in range(4000))]
+    text = brief.brief("final", "CC-9", changed, "e", after_merge=after_merge)
+    assert runs_e2e(text) and "data/raw/acs/t0.json and 3999 more" in text
+    assert "t1.json" not in text and max(map(len, text.splitlines())) < 120
+
+
+def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    manifest = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    asked: list[str] = []
+    monkeypatch.setattr(brief, "merged_files", lambda key, m, base: asked.append(key) or [])
+    assert run_main(tmp_path, monkeypatch, fields, manifest, "final", "CC-9") == 0
+    out = capsys.readouterr().out  # changed_files: [], which before the merge is unknown
+    assert asked == [] and not runs_e2e(out) and "no change against its base" in out
+    monkeypatch.setattr(brief, "merged_files", lambda key, m, base: asked.append(key) or None)
+    # git failed: the run stays owed (fail safe); a fix the reader makes first: no run yet
+    for why, fix, runs in [("", False, True), ("git broke", False, True), ("fetch", True, False)]:
+        monkeypatch.setattr(brief, "not_landed", lambda key, m, base, w=(why, fix): w)
+        argv = ("final", "CC-9", "--after-merge")
+        assert run_main(tmp_path, monkeypatch, fields, manifest, *argv) == 0
+        out = capsys.readouterr().out
+        assert runs_e2e(out) is runs and (why or "git could not list the change") in out
 
 
 def test_the_main_command_stops_with_no_brief_when_the_criteria_moved(
@@ -292,6 +412,158 @@ def test_whether_main_holds_the_record_and_when_git_cannot_say(repo: Path) -> No
     git(repo, "commit", "-q", "-m", "record")
     assert brief.record_on("CC-9", "main") is True
     assert brief.record_on("CC-9", "no-such-ref") is None
+
+
+def merge_ticket(repo: Path, *paths: str) -> None:
+    """Branch, commit CC-9's record and `paths`, and merge it into main with a merge commit."""
+    git(repo, "checkout", "-q", "-b", "work")
+    for rel in ("evidence/closure/CC-9.toml", *paths):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "work")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "work")
+
+
+def test_after_the_merge_a_ticket_that_merged_no_e2e_path_owes_none(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md", "scripts/brief.py")
+    assert brief.merged_files("CC-9", {}, "main") == []
+
+
+def test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md", "api/src/ask.py")
+    assert brief.merged_files("CC-9", {}, "main") == ["api/src/ask.py"]
+
+
+def test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown(repo: Path) -> None:
+    assert brief.merged_files("CC-9", {}, "main") is None  # the record is not on main
+    merge_ticket(repo, "docs/playbooks/new.md")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "docs" / "playbooks" / "later.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "later")
+    row = {"id": "AC1", "status": "PASS", "tested_head": git(repo, "rev-parse", "HEAD")}
+    assert brief.merged_files("CC-9", {"row": [row]}, "main") is None
+    assert brief.merged_files("CC-9", {}, "no-such-ref") is None
+
+
+def test_after_the_merge_only_a_pass_rows_tested_head_must_be_on_main(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "docs" / "playbooks" / "later.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "later")
+    unmerged = git(repo, "rev-parse", "HEAD")
+    rows = [
+        {"id": "AC1", "status": status, "tested_head": unmerged} for status in ("NOT RUN", "FAIL")
+    ]
+    assert brief.merged_files("CC-9", {"row": rows}, "main") == []  # no PASS: nothing to wait for
+
+
+def test_why_main_cannot_yet_show_what_the_ticket_merged(repo: Path) -> None:
+    unreadable, fix = brief.not_landed("CC-9", {}, "no-such-ref")
+    assert "git cannot read no-such-ref" in unreadable and fix is False  # the run stays owed
+    missing, fix = brief.not_landed("CC-9", {}, "main")
+    assert "main does not hold evidence/closure/CC-9.toml" in missing and "git fetch" in missing
+    assert fix is True
+    merge_ticket(repo, "docs/playbooks/new.md")
+    assert brief.not_landed("CC-9", {}, "main") == ("", False)
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "docs" / "playbooks" / "later.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "later")
+    head = git(repo, "rev-parse", "HEAD")
+    row = {"id": "AC1", "status": "PASS", "tested_head": head}
+    unmerged, fix = brief.not_landed("CC-9", {"row": [row]}, "main")
+    assert f"main does not hold {head[:7]}" in unmerged and "git fetch" in unmerged and fix
+
+
+@pytest.mark.parametrize("tested", [None, "", "HEAD", "not-a-hash"])
+def test_a_pass_row_with_no_tested_head_is_a_fault_in_the_record_not_on_main(
+    repo: Path, tested: str | None
+) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md")
+    row = {"id": "AC1", "status": "PASS"} | ({} if tested is None else {"tested_head": tested})
+    why, fix = brief.not_landed("CC-9", {"row": [row]}, "main")
+    assert "AC1" in why and "closure check" in why and fix
+    assert "does not hold" not in why and "git fetch" not in why
+
+
+def test_a_pass_row_naming_a_commit_git_never_saw_says_so(repo: Path) -> None:
+    merge_ticket(repo, "docs/playbooks/new.md")
+    row = {"id": "AC1", "status": "PASS", "tested_head": "deadbeef" * 5}
+    why, fix = brief.not_landed("CC-9", {"row": [row]}, "main")
+    assert "no commit deadbee" in why and "closure check" in why and fix
+    assert "does not hold" not in why
+
+
+def test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run(repo: Path) -> None:
+    # the ticket landed in two PRs: code at a tested head first, its record later
+    git(repo, "checkout", "-q", "-b", "code")
+    (repo / "api" / "src").mkdir(parents=True)
+    (repo / "api" / "src" / "ask.py").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "code")
+    tested = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge code", "code")
+    merge_ticket(repo, "docs/playbooks/new.md")
+    row = {"id": "AC1", "status": "PASS", "tested_head": tested}
+    assert brief.merged_files("CC-9", {"row": [row]}, "main") == ["api/src/ask.py"]
+
+
+@pytest.mark.parametrize(
+    ("merged", "owed"), [(None, True), ("docs/playbooks/new.md", False), ("api/src/ask.py", True)]
+)
+def test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    merged: str | None,
+    owed: bool,
+) -> None:
+    if merged is not None:  # None: the record never reached main
+        merge_ticket(repo, merged)
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    manifest = f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    argv = ("final", "CC-9", "--after-merge", "--base", "main")
+    assert run_main(repo, monkeypatch, fields, manifest, *argv) == 0
+    out = capsys.readouterr().out
+    assert runs_e2e(out) is (owed and merged is not None)
+    assert ("No E2E is owed" in out) is not owed
+    # git listed nothing because main lacks the record: the brief says so, and how to fix it
+    assert ("final CC-9 --after-merge --base main" in out) is (merged is None)
+    assert ("git could not list" in out) is False
+    assert ("does not hold evidence/closure/CC-9.toml" in out) is (merged is None)
+
+
+@pytest.mark.parametrize(("path", "owed"), [("docs/playbooks/new.md", False), ("web/x.ts", True)])
+def test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    owed: bool,
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "work")
+    sha = closure.criteria_fingerprint(DESCRIPTION)
+    (repo / "evidence" / "closure" / "CC-9.toml").write_text(
+        f'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "{sha}"\n', encoding="utf-8"
+    )
+    monkeypatch.setattr(brief.jira_fetch, "load_env", lambda root=None: None)
+    issue = {"creator": person(OWNER), "created": CREATED, "status": OPEN}
+    issue["description"] = doc(DESCRIPTION)
+    monkeypatch.setattr(brief.jira_fetch, "_issue", lambda key: {"fields": issue})
+    monkeypatch.setattr(sys, "argv", ["brief.py", "final", "CC-9", "--base", "main"])
+    assert brief.main() == 0  # the branch's own diff, read by git: no fake
+    out = capsys.readouterr().out
+    assert runs_e2e(out) is owed and ("No E2E is owed" in out) is not owed
 
 
 def test_a_non_ascii_path_in_the_change_is_read_whole(repo: Path) -> None:

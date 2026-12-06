@@ -6,9 +6,9 @@ are thin pointers - edit shared procedure here. Worked examples and the adversar
 matrix are in `docs/process-evidence.md`, read at audit time, not every turn.
 
 A slice (`.claude/PLAN.md`) ships as one or more PRs, each through this pipeline. A
-PR that has not been demonstrated is not finished, however good the diff looks.
-Each phase starts from its brief, `uv run python scripts/brief.py <phase> CC-N`. Run the
-steps it prescribes (gates, E2E) without asking; ask only the owner's decisions.
+PR that owes E2E (section 6) and has not been demonstrated is not finished, however good the
+diff looks. Each phase starts from its brief, `uv run python scripts/brief.py <phase> CC-N`. Run
+the steps it prescribes (gates, E2E when owed) without asking; ask only the owner's decisions.
 
 ## The pipeline
 
@@ -52,7 +52,7 @@ another account last edited the description. A blocked agent posts one Jira comm
 ## AC/TC clearance — required for every story
 Before implementation assign stable IDs/expected outcomes to every in-scope AC and TC. The PR/Jira matrix records ID, command/test, expected/observed result, PASS/FAIL/NOT RUN/UNKNOWN, evidence, tested head, relevant hashes/repeats, mutation result for new tests and reviewer verification.
 Every item must be verified PASS before merge readiness; missing/failed/unrun items block. Gate 2 verifies substance. Only a dated explicit owner amendment removes scope (reason/destination recorded), never silent N/A/PASS. Existing applicable evidence may be reused with rationale; rerun affected checks after changes. Owner-only merge remains.
-Refresh the matrix with required post-merge E2E on merged main before Done. No sealed/E2E transcript reads; use authorized aggregates. `scripts/closure.py check evidence/closure/<KEY>.toml` enforces the matrix (`jira_transition.py` runs it on every move to Done; `make check` checks form). `scripts/metric_compare.py` judges pooled P runs against pooled same-window B and the anchor L under `evals/metric_protocol.toml`; never rerun until green. Reviewers still verify substance.
+Refresh the matrix with the post-merge E2E on merged main, when owed (section 6), before Done. No sealed/E2E transcript reads; use authorized aggregates. `scripts/closure.py check evidence/closure/<KEY>.toml` enforces the matrix (`jira_transition.py` runs it on every move to Done; `make check` checks form). `scripts/metric_compare.py` judges pooled P runs against pooled same-window B and the anchor L under `evals/metric_protocol.toml`; never rerun until green. Reviewers still verify substance.
 
 ## 2. The coordinator, and implement
 
@@ -102,7 +102,8 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 `make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree provisioned by
 `uv run python scripts/e2e_setup.py provision` (main checkout's `.e2e-reference/`, L's hash), HEAD
 recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
-close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. Redirect stdout to
+close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. A story whose
+changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
 `evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
 Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
 `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
@@ -117,11 +118,12 @@ and comment the numbers on the ticket and epic. E2E is owed by a change touching
 2. Any other red row gets one confirmation run, judged the same way.
 3. Red twice goes to the owner as a "blocked" comment; L does not move while a row is red.
 
-Every close comment carries the **close card**, all at the same `--repeat`: long_tail
-`demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
-`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the
-`re.*` call-site delta. `check_budgets.py` prints the p95, slowest trial and LOC;
-`check_invariants.py --base origin/main` prints the regex delta.
+The close comment of a story that owed E2E carries the **close card**, all at the same `--repeat`:
+long_tail `demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
+`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the `re.*` call-site
+delta. `check_budgets.py` prints the p95, slowest trial and LOC, and
+`check_invariants.py --base origin/main` the regex delta. A story that owed none carries, instead,
+the result of `make check` and `scripts/closure.py check`.
 
 ## The handoff rule
 

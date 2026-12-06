@@ -35,10 +35,10 @@ in the script; the regex ratchet, the sealed-set gap and this review are what co
 description. If it cannot be written, the PR is refactoring or scaffolding — say
 so plainly rather than dressing it as a feature.
 
-**Is the evidence real?** `make eval` and `make demo` scoreboard quoted, not
-paraphrased. Link the transcript; do not paste or Read it. A pass rate at
-a stated `--repeat`, not a single run. This pipeline is nondeterministic; one
-green run is not evidence, and "it works now" is not a number.
+**Is the evidence real?** The E2E, when owed (`CLAUDE.md`, Definition of done): the
+`make eval` and `make demo` scoreboard quoted, not paraphrased. Link the transcript; do not
+paste or Read it. A pass rate at a stated `--repeat`, not a single run. This pipeline is
+nondeterministic; one green run is not evidence, and "it works now" is not a number.
 
 **At n=40, a move of under ~10 points in `retrieval@1` is noise.** A PR claiming
 improvement on a delta smaller than that is claiming something the data does not
@@ -87,11 +87,11 @@ also `docs/retrieval.md`. Then:
 - Behaviour, not wording. No assertions on prompt text or LLM prose.
 - No fake that returns the same table for every input. The predecessor had one
   returning `B01003` unconditionally and it hid a broken retriever for months.
-- A new test file is not evidence that anything works. `make demo` output is.
+- A new test file is not evidence that anything works. `make demo` output is, when owed.
 
 ## The verdict
 
-Reconcile every AC/TC against run-slice.md's evidence matrix and PLAN's metric gates. Missing/failed/unrun/unverified items mean **Not yet**; follow-up tickets cannot excuse them without an explicit owner scope amendment. Require applicable head evidence and post-merge E2E before Done. `scripts/closure.py check` must exit 0 for the ticket's manifest.
+Reconcile every AC/TC against run-slice.md's evidence matrix and PLAN's metric gates. Missing/failed/unrun/unverified items mean **Not yet**; follow-up tickets cannot excuse them without an explicit owner scope amendment. Require applicable head evidence and the post-merge E2E, when owed, before Done. `scripts/closure.py check` must exit 0 for the ticket's manifest.
 
 Say one of three things, and mean it:
 

@@ -55,7 +55,7 @@ not the file length.
   predecessor had one returning `B01003` unconditionally; it hid a broken
   retriever for months and every test built on it was worthless.
 - Do not add a test file to demonstrate that work happened. `make demo` output is
-  the evidence.
+  the evidence, when owed (`CLAUDE.md`, Definition of done).
 
 ## Commands
 
@@ -84,8 +84,9 @@ set rather than the problem. They sit in the repo, so they are not sealed.
 **From slice 6, the sealed set is the generalization check** (DESIGN §8.6).
 It is owner-held and blocked to agents; its runner prints aggregates only.
 A story closes only if regression minus sealed is <= 10 points at case level,
-where the unit is the question, not the trial. Never read it, never tune to
-its misses, and never copy eval phrasing or places into prompts or code.
+where the unit is the question, not the trial. A story whose changes touch none
+of `closure.E2E_PATHS` owes no sealed-set run at story close. Never read it, never
+tune to its misses, and never copy eval phrasing or places into prompts or code.
 
 **answered_rate is comparable only under the same scorer.** CC-38 added the
 geography-level check (every leg's `for=` level must match). Numbers from

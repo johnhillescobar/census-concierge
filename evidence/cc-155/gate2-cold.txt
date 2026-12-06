@@ -1,0 +1,365 @@
+Gate 2, pass 1 - cold review, generic bugs - CC-155
+===================================================
+
+Reviewer   gate2-cold agent (model claude-fable-5-2). Inputs from the caller: the repository path,
+           the review base, the review head and this evidence path. Nothing else.
+Date       2026-12-05
+Procedure  CLAUDE.md; docs/playbooks/run-slice.md section 4; docs/process-evidence.md (matrix)
+
+VERDICT    FINDINGS: 1 high, 1 medium, 9 low, 2 informational. Not ready as it stands. The high:
+           at the reviewed head `scripts/check_budgets.py` exits 1 (doc lines 1830, limit 1825),
+           so `make check` and CI's structural budget step are red, while pytest is green. The
+           medium: the final brief now reads an empty branch diff as "No E2E is owed", which is
+           what it gets when it is asked after the merge without --after-merge.
+
+
+1. What was reviewed
+--------------------
+repo          C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155   (a git worktree)
+branch        docs/cc-155-e2e-owed-alignment
+HEAD          19e201ba40667944c8987e70a0bf416bff34822d
+review base   a1f66d742a9000040e23f782f4f6ddfd6380a3a1   (= origin/main; the merge base of base
+              and head is itself)
+review head   19e201ba40667944c8987e70a0bf416bff34822d   (= HEAD)
+git status --short    empty at the start, and empty again just before this file was written
+commits in the range  5602ba7 65ae160 8b3c0a0 2ed76b7 6f016f3 b194d6c 19e201b
+
+$ git diff --stat a1f66d7 19e201b
+ .claude/DESIGN.md                    |  10 +-
+ .claude/PLAN.md                      |   6 +-
+ .cursor/rules/30-evals-and-tests.mdc |   7 +-
+ .github/pull_request_template.md     |  11 +-
+ CLAUDE.md                            |   3 +-
+ api/tests/test_brief.py              | 160 +++++++++++
+ api/tests/test_process.py            |  68 +++++
+ docs/playbooks/review-pr.md          |  12 +-
+ docs/playbooks/run-slice.md          |  11 +-
+ evidence/cc-155/gate1.txt            | 519 +++++++++++++++++++++++++++++++++++
+ evidence/cc-155/preflight.txt        |  74 +++++
+ evidence/closure/CC-155.toml         |  37 +++
+ scripts/brief.py                     |  41 ++-
+ scripts/closure.py                   |  11 +-
+ 14 files changed, 937 insertions(+), 33 deletions(-)
+
+Reviewed: the code diff only, that is scripts/brief.py, scripts/closure.py,
+api/tests/test_brief.py, api/tests/test_process.py and the seven rule files. Not read, before
+or after the findings below were written: the slice plan, the Jira ticket,
+evidence/cc-155/gate1.txt, evidence/cc-155/preflight.txt, evidence/closure/CC-155.toml, any
+explanation from the caller (none was given), and the files earlier phases left in the session
+scratchpad. The commit subjects above were seen in `git log --oneline`; nothing else of intent.
+
+Where things ran. No product or test file was changed, nothing was committed or pushed, and
+nothing ran against a live system or wrote to Jira.
+- In the reviewed worktree: read-only git commands; pytest with -p no:cacheprovider; ruff;
+  check_budgets.py and check_invariants.py; helper scripts that import scripts/brief.py,
+  scripts/closure.py, scripts/check_budgets.py and api/tests/test_process.py and only read.
+- Every brief.main() scenario (S1-S12): throwaway git repositories under the system temp
+  directory, brief.ROOT pointed at them. Jira faked at jira_fetch._api, _issue and load_env; any
+  unfaked Jira call, and jira_transition._add_comment, raised an AssertionError. None fired.
+- Mutants (M0-M9): a scratch clone of 19e201b in the session scratchpad, run with the worktree
+  venv's python, restored by `git checkout --` after each; its status was empty at the end.
+- Windows 11, git 2.52.0.windows.1, Python 3.12.12, uv 0.9.28.
+
+
+2. Findings, most severe first
+------------------------------
+
+F1  HIGH  The change puts the prescriptive docs over the doc_lines budget; `make check` is red
+    where    budgets.toml:16 (doc_lines = 1825; not in the diff). The five added lines:
+             CLAUDE.md:140-141 (+1), .claude/DESIGN.md:110-111 (+1) and :119-120 (+1),
+             .cursor/rules/30-evals-and-tests.mdc:87-88 (+1), docs/playbooks/run-slice.md:105-106
+             (+1).
+    what     At the base the counted files hold exactly 1825 lines, the limit. The diff adds 5.
+    repro    $ uv run python scripts/check_budgets.py                      -> exit 1
+               FAIL  doc lines                 1830 <= 1825
+               1 budget(s) exceeded:
+                 - doc lines: 1830 (limit 1825)
+             $ uv run python scripts/check_budgets.py --structural-only    -> exit 1, same line
+             scratch doc_lines.py, counting git objects with check_budgets.is_prescriptive:
+               doc_lines limit in budgets.toml at a1f66d7: [1825]   at 19e201b: [1825]
+               base a1f66d7: 1825 lines in 21 files
+               head 19e201b: 1830 lines in 21 files
+                 .claude/DESIGN.md                      172 -> 174  (+2)
+                 .cursor/rules/30-evals-and-tests.mdc    92 ->  93  (+1)
+                 CLAUDE.md                              183 -> 184  (+1)
+                 docs/playbooks/run-slice.md            197 -> 198  (+1)
+    failure  Makefile:10-11 runs check_budgets.py as the last step of `make check`;
+             .github/workflows/check.yml:77 runs it with --structural-only ("must be green at all
+             times") and :119 runs it plain. All three fail on this head. The whole pytest suite
+             is green on the same head (2688 passed), so a "full suite" run does not show it.
+             The final brief this diff writes says of this very branch "Done for it is a green
+             make check and the closure check above" (printed from the branch's own diff, 14
+             paths, none under closure.E2E_PATHS): that condition is not met. CLAUDE.md: an
+             agent never raises a budget. The change must lose five counted lines, or the owner
+             raises the limit in a commit of their own.
+
+F2  MEDIUM  An empty branch diff reads as "No E2E is owed": the final brief fails open
+    where    scripts/brief.py:585-587 (main: the pre-merge final brief takes changed_files),
+             scripts/brief.py:481-490 (brief: `changed is not None and not any(...)` is true for
+             []), Makefile:77 (the `brief` recipe has no way to say --after-merge).
+    what     `git diff base...HEAD` is empty whenever HEAD holds no commit that base lacks. That
+             is the case after the merge, on merged main and on the merged branch alike. The
+             brief cannot tell it from "the ticket changed nothing" and answers for the ticket.
+             merged_files' own docstring (brief.py:359-361) says "Once merged, the branch's diff
+             against `base` is empty, so it cannot answer"; without the flag that empty diff is
+             the answer. Before this diff the final brief printed the E2E steps from any checkout.
+    repro    S1 (scratch repro_brief.py): branch `work` changes api/src/ask.py and the record.
+             $ brief.py final CC-9 --base main     [on the unmerged branch]            exit=0
+               | The change touches closure.E2E_PATHS (api/src/ask.py), so the E2E is owed.
+             -- merged into main with a merge commit
+             $ brief.py final CC-9 --base main     [no flag, HEAD on merged main]      exit=0
+               | No E2E is owed: the change touches none of closure.E2E_PATHS, so run neither make
+               | eval nor make demo, before the PR or after the merge.
+               | Done for it is a green make check and the closure check above.
+               | Report the two exit codes and a verdict; a non-zero exit blocks Done.
+             $ brief.py final CC-9 --base main     [no flag, HEAD on the merged branch]  the same
+             $ brief.py final CC-9 --after-merge --base main                           exit=0
+               | The change touches closure.E2E_PATHS (api/src/ask.py), so the E2E is owed.
+             S4: the branch commits docs only; api/src/ask.py is modified and
+             api/src/new_untracked.py is new, both uncommitted (git status: " M", "??").
+             $ brief.py final CC-9 --base main     -> the same "No E2E is owed" text, exit 0
+    failure  The owner merges a product PR. A fresh agent prints the final brief the way the
+             Makefile offers it (`make brief PHASE=final TICKET=CC-N`) or leaves the flag out. It
+             is told that nothing is owed before or after the merge and that Done is the closure
+             check "above", the one with --pre-merge, which skips the post-merge E2E. It reports
+             Done-ready with no run against merged main. `closure.py check` without --pre-merge
+             still blocks the move to Done (F3's repro shows its line), so the ticket does not
+             close on it; the wrong instruction and the report built on it are the damage.
+    tests    api/tests/test_brief.py:223 pins `[] -> "No E2E is owed"` at brief(). Mutant M6
+             ("an empty change owes the run") fails that test and the post-merge docs-only case:
+             the empty list means two things (after the merge: git answered, nothing merged
+             under E2E paths; before it: no commit ahead of base), told apart only in main().
+
+F3  LOW  The pre-merge brief speaks for "after the merge" from one branch's diff
+    where    scripts/brief.py:484-486 ("..., before the PR or after the merge.")
+    what     Before the merge the brief reads one branch; after it, the ticket's merges on base
+             (the record's merges and every PASS row's tested head). On a ticket that lands in
+             more than one PR the two disagree, and the first states the second's answer.
+    repro    S2 (scratch repro_brief2.py): PR 1 merges api/src/ask.py (the tested head). PR 2
+             holds docs and the record with that PASS row.
+             $ brief.py final CC-9 --base main     [PR 2's branch, before its merge]
+               | No E2E is owed: the change touches none of closure.E2E_PATHS, so run neither make
+               | eval nor make demo, before the PR or after the merge.
+             $ brief.py final CC-9 --after-merge --base main     [after PR 2 merges]
+               | The change touches closure.E2E_PATHS (api/src/ask.py), so the E2E is owed.
+             closure.problems: post_merge: the post-merge E2E (e2e, main_head) is not recorded,
+               and the merged change touches api/src/ask.py
+    failure  main's history shows tickets landing in several PRs (six merges name cc-159, some
+             of them evidence-only). On each docs-only or evidence-only follow-up the brief says
+             no run is owed after the merge; the post-merge brief and the closure check then
+             say one is. The agent that believed the first skips the second until closure
+             blocks Done.
+
+F4  LOW  What closure.merged_e2e_paths misses now also decides the post-merge brief
+    where    scripts/brief.py:369 (new caller). scripts/closure.py:445-449: the diff is read
+             without -z, split on lines and filtered by is_e2e_path (:449 is the line this diff
+             rewrote). scripts/closure.py:431-438 with :407: a tested head that is not the tip
+             the merge brought in.
+    what     Both are in code this diff did not write. Before it the post-merge brief asked for
+             the run whatever closure read; now a miss there prints "No E2E is owed", and the
+             closure check passes with it.
+    repro    S3 (repro_brief2.py): one file, data/<U+00C1>rea.json, and the record.
+               changed_files (pre-merge): ['data/<U+00C1>rea.json', 'evidence/closure/CC-9.toml']
+               pre-merge brief  | The change touches closure.E2E_PATHS (data/<U+00C1>rea.json), so
+                                | the E2E is owed.
+               raw `git diff --name-only` (no -z): '"data/\\303\\201rea.json"\n...'
+               merged_files (post-merge): []
+               post-merge brief | No E2E is owed: the change touches none of closure.E2E_PATHS
+               closure.problems naming post_merge: []
+             S8 (repro_brief2.py): PR 1 changes api/src/ask.py, merges main into itself, adds a
+             docs commit (the tested head) and one more commit, and does not touch the record;
+             PR 2 holds the record with the PASS row.
+               merged_files: []
+               post-merge brief | No E2E is owed: ... run neither make eval nor make demo against
+                                | merged main.
+               closure.problems naming post_merge: []
+             (`git rev-list --first-parent --ancestry-path <tested>..main` printed nothing for a
+             tested head that is not the merged tip; the fallback then diffs from the branch's
+             own merge of main, which is after the product commit.)
+    failure  Latent today: no tracked path under api/src, evals, web or data is non-ASCII, and
+             the check against real history (section 3, row 3) found no under-read in 18
+             records. A file name git quotes (non-ASCII, a quote, a backslash, a control
+             character) under an E2E directory, or S8's history, closes a product change with no
+             post-merge run and nothing left that asks for one.
+    scope    S8 was observed on git 2.52.0.windows.1 only; not run on Linux (unreproduced there).
+
+F5  LOW  After the merge the rows come from the working tree and the history from `base`
+    where    scripts/brief.py:362-363 (rows of the manifest main() loaded from the checkout at
+             :527-529) against :364-369 (record_on, the ancestor test and the merges, on `base`).
+    repro    S11 (repro_brief3.py): the record merges first with no PASS row; then the product
+             PR (record untouched); then the PASS row. Same ticket, same --base main:
+             $ brief.py final CC-9 --after-merge --base main     [HEAD = main]
+               | The change touches closure.E2E_PATHS (api/src/ask.py), so the E2E is owed.
+             $ brief.py final CC-9 --after-merge --base main     [HEAD = a checkout left at merge 1]
+               | No E2E is owed: the change touches none of closure.E2E_PATHS, so run neither make
+               | eval nor make demo against merged main.
+    failure  `git fetch` moves origin/main and not the checkout. Asked from a checkout whose
+             record lacks a PASS row that the base's record holds, the brief drops that row's
+             tested head and can miss the product merge. Nothing compares HEAD, or the record
+             read, with `base`. closed_status (brief.py:90-91) tells the reader to run from a
+             checkout of base; this path does not.
+
+F6  LOW  "git could not list the change" is printed when git could
+    where    scripts/brief.py:493, reached through :364-367 (merged_files returns None when the
+             base does not hold the record or a PASS row's tested head).
+    repro    S6 (repro_brief.py): a docs-only ticket whose record has not reached the base ref.
+             $ brief.py final CC-9 --after-merge --base main
+               | git could not list the change, so the E2E is owed.
+               | Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    failure  The owner merges on GitHub; the agent asks for the post-merge brief before
+             `git fetch`. origin/main does not hold the record yet, and a docs-only ticket is
+             told to run the live E2E, with a reason that names neither the stale ref nor the
+             fix. It fails closed, at the price of a live run that is not owed. closed_status
+             says "git cannot read {base}; fetch it" for its like case (brief.py:86).
+
+F7  LOW  A `row` key of the wrong type ends the post-merge brief in a traceback
+    where    scripts/brief.py:362; SHAPES at :134 does not list `row`; the module docstring at
+             :18-19 says "A record key of the wrong type stops the phase with a reason."
+    repro    S5 (repro_brief.py), the record holding `row = 5`:
+             $ brief.py final CC-9 --after-merge --base main
+               exit=TRACEBACK TypeError: 'int' object is not iterable    stdout=''
+             brief.wrong_shapes({"row": 5}) -> []
+             With `[row]` (one table, not `[[row]]`) there is no traceback: the rows read as
+             none, exit 0, and the brief is printed from the record's merges alone.
+    failure  A slip in the TOML gives a traceback where every other key gives a STOP line. It
+             fails closed (no brief). closure.check_file catches the same TypeError and says
+             "malformed manifest".
+
+F8  LOW  conditional_on_owed passes a sentence that demands the E2E without condition
+    where    api/tests/test_process.py:1018-1020, used at :1035.
+    repro    S10 (repro_brief2.py), the diff's own predicate:
+               True   The post-merge E2E is owed by every change.
+               True   `make demo` output is the evidence, owed or not.
+               True   Every PR owes the E2E: the `make eval` and `make demo` scoreboard quoted.
+               True   Whether or not owed, the post-merge E2E precedes Done.
+               False  The post-merge E2E precedes Done.
+    failure  The test reads the word, not the condition: an edit that turns a site back into an
+             unconditional demand passes as long as it keeps "owe", "owes" or "owed". What it
+             does catch: each of the 14 sentences it reads today holds exactly one such word, so
+             deleting the phrase fails it.
+
+F9  LOW  One demand for E2E numbers is left unconditional, in the section the diff edits
+    where    docs/playbooks/run-slice.md:121-125 ("Every close comment carries the **close
+             card**, all at the same `--repeat`: long_tail `demo.answered_rate`, grid visible /
+             held-out, retriever@10 / selector@1, `demo.p95_latency_seconds` with the slowest
+             trial, ..."). E2E_DEMANDS (api/tests/test_process.py:996-1011) does not list it.
+    repro    scratch doc_demands.py: every sentence of the rule files that names an E2E
+             deliverable, split and judged as the diff's test does. 80 sentences, 49 without an
+             owe-word. Read one by one, the others are definitions, prohibitions, the rule
+             itself or a sentence the exemption follows; this one is a demand.
+    failure  A ticket that owes no E2E has no run at "the same --repeat" to quote. Section 6
+             now says both "owes neither ... E2E" (:111-113) and "Every close comment carries"
+             the demo numbers (:121).
+
+F10 LOW  The PASS-only filter in merged_files is not covered by a test
+    where    scripts/brief.py:363
+    repro    Mutant M3 (take every row's tested head, PASS or not): the diff's tests pass.
+             The other eight sampled mutants are killed (section 4).
+    failure  A change to which rows' heads count goes unseen; with M3 a NOT RUN row's head that
+             is not on base turns every post-merge brief into "git could not list the change".
+
+F11 LOW  The owed line names every E2E path the change touches, with no bound
+    where    scripts/brief.py:495-496. The closure check bounds the same list
+             (scripts/closure.py:527-528: the first path "and N more").
+    repro    S9 (repro_brief2.py): brief("final", ..., 4000 paths under data/raw/acs/)
+               brief chars: 100807   longest line chars: 100058
+    failure  A change that regenerates data/ or evals/ prints a prompt of 100 KB, one line, into
+             the context of the fresh agent it is written for.
+
+F12 INFORMATIONAL  The not-owed final brief names no evidence file and keeps the E2E title
+    where    scripts/brief.py:412 and :421 ("CC-9 e2e-pre brief."), :483-490 (out_file unused).
+    what     Every other brief says where its output goes ("Capture raw output to ...",
+             "Redirect every command's output to ..."). This one says "Report the two exit codes
+             and a verdict". The handoff rule (run-slice.md, "The handoff rule") wants each phase
+             persisted before the next; where the green make check goes is left to the reader.
+
+F13 INFORMATIONAL  Two docstrings no longer say what the code does
+    where    scripts/brief.py:408 ("`changed` is the branch's diff"): after the merge it is the
+             E2E paths the ticket merged. scripts/brief.py:358-359: merged_files returns only
+             paths under closure.E2E_PATHS, never the merged files its name promises.
+
+
+3. Adversarial matrix (docs/process-evidence.md)
+------------------------------------------------
+Row 1  identical inputs ranked by float noise. Does not apply: nothing in the diff ranks,
+       embeds or orders by a score. Nearest probe tried: two inputs the new code cannot tell
+       apart, an empty diff from "changed nothing" and an empty diff from "already merged" or
+       "not committed". Finding F2.
+Row 2  a family returned by one member. Does not apply to retrieval here. Nearest probe tried:
+       one member answering for the family, one PR's diff for the ticket (F3) and one
+       checkout's record for the base (F5).
+Row 3  a change measured on the tuning set alone. The new post-merge reading is tested on
+       synthetic repositories of two or three commits. Measured here against the real
+       first-parent history of origin/main (scratch real_history.py, read-only): for each of the
+       18 closure records on a1f66d7, brief.merged_files against an independent reading (the
+       merge commits whose subject names the ticket's branch, each diffed against its first
+       parent with -z). 17 agree, 0 under-read, 1 over-read (CC-138: Makefile, which fails
+       closed), 0 unknown. Nothing.
+Row 4  "expect X" checked against the number, not the intuition. Applied to the claims the
+       diff makes: the docs fit the budget (F1: 1830, not <= 1825); "git could not list the
+       change" (F6: it could); "run neither ... after the merge" (F3: the post-merge brief
+       asks for it); "A record key of the wrong type stops the phase with a reason" (F7).
+
+
+4. What held: nothing found
+---------------------------
+- closure.is_e2e_path is the old expression moved into a function (closure.py:449, :452-454).
+  S7 spellings: 'api/src/ask.py' True, './api/src/ask.py' False, 'API/src/ask.py' False,
+  'makefile' False, 'Makefile' True, 'web' False, 'web/' True, 'api/tests/test_ask.py' False,
+  'scripts/e2e_capture.py' False, 'budgets.toml' False, 'evals/metric_protocol.toml' True.
+- S12 (repro_brief4.py), read the same before and after the merge: a file moved out of api/src
+  -> ['api/src/ask.py'] both; a file under web/ deleted -> ['web/x.ts'] both; a file moved into
+  evals/ -> ['evals/keep.md'] both; docs only -> [] both; lookalike names only (Makefile.bak,
+  api/src_old/, docs/web/, scripts/run_demo.py.orig) -> [] both.
+- Unknown is owed: changed None, a base git cannot read, a record or a PASS row's tested head
+  not on base all print the E2E steps (F6 is about the reason printed, not the outcome).
+- Mutants in the scratch clone, the diff's tests only (-k final_brief, after_the_merge,
+  post_merge_brief, pre_merge_brief, word_holding_owe, asks_for_the_e2e, sealed_set_run,
+  owes_e2e_only):
+    M0 none (baseline)                                                        pass
+    M1 after the merge, main() reads the branch diff                          KILLED
+    M2 before the merge, main() does not read the branch diff                 KILLED
+    M3 merged_files takes every row's tested head, not only a PASS row's      SURVIVED (F10)
+    M4 merged_files hands closure no tested head                              KILLED
+    M5 a change git cannot list reads as owing nothing                        KILLED
+    M6 an empty change owes the run                                           KILLED (see F2)
+    M7 merged_files does not ask whether the base holds the record            KILLED
+    M8 is_e2e_path matches a directory entry without its slash                KILLED
+    M9 merged_files does not ask whether a PASS row's head is on the base     KILLED
+- The rule files: the sealed-set sentence is the same at its four sites and follows the
+  sentence that sets the run (the diff's test, green); no contradiction found between the
+  edited sentences and CLAUDE.md's Definition of done, other than F9.
+- No secret, key or URL in the diff; no file under api/src, web, evals or data is touched.
+- Not judged here, left to the invariants pass: the new tests assert on the brief's wording and
+  on rule-file wording, as the tests around them already do (CLAUDE.md, "Do not": prompt
+  wording).
+
+
+5. Machines run at 19e201b
+--------------------------
+uv run pytest api/tests/test_brief.py api/tests/test_process.py -q    269 passed            exit 0
+uv run pytest -q -m "not integration"       2688 passed, 34 skipped, 1 deselected,
+                                             5 xfailed                                     exit 0
+uv run ruff check <the 4 changed .py>        All checks passed!                            exit 0
+uv run ruff format --check <the same>        4 files already formatted                     exit 0
+uv run python scripts/check_budgets.py                    doc lines 1830 <= 1825 FAIL      exit 1
+uv run python scripts/check_budgets.py --structural-only  the same                         exit 1
+uv run python scripts/check_invariants.py --base a1f66d7  All invariants held;
+                                             api/src regex call sites 50 (base 50, +0)     exit 0
+Not run: `uv run mypy api/src`, the web tests and `generate_client.py --check`; the diff touches
+neither api/src nor web, and they are the invariants pass's machines. `make check` was not run
+as one command; its failing member was.
+
+
+6. Blockers
+-----------
+None. No check needed a credential, a network call or a runtime that was missing.
+
+
+7. Scratch files (session scratchpad, outside the repository)
+-------------------------------------------------------------
+C:\Users\johnh\AppData\Local\Temp\claude\s\939423106526\scratchpad\
+  repro_brief.py  repro_brief2.py  repro_brief3.py  repro_brief4.py  debug_s2.py   S1-S12
+  real_history.py   section 3, row 3          doc_lines.py    F1
+  doc_demands.py    F9                        mutants.py      section 4
+  *.out             their captured output     clone\          the scratch clone of 19e201b

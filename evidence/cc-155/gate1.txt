@@ -1,0 +1,519 @@
+Gate 1 transcript - CC-155. Round 1 at 6f016f3 (all mutations); round 2 at b194d6c (AC2 doc-site mutations re-run after the D9 survivor was fixed in the test); then the AC commands, the full non-integration suite and budgets at b194d6c. Label lines: GOOD = unmutated run; BAD (killed) = test failed against the mutation; BAD SURVIVED = test passed against the mutation.
+
+Gate 1 - CC-155 (mutation check)
+date: 2026-12-05T16:50:15-06:00
+branch: docs/cc-155-e2e-owed-alignment
+base (merge-base with main): a1f66d742a9000040e23f782f4f6ddfd6380a3a1
+implementation under test: 8b3c0a0 (parent 65ae160)
+tested head: 6f016f3395f88a6ee1a431484383594f21ec557b
+
+== GOOD: every new test, unmutated ==
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path -q
+2 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path -q
+8 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change -q
+2 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged -q
+1 passed in 4.17s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_no_e2e_path_owes_none -q
+1 passed in 4.22s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run -q
+1 passed in 4.39s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown -q
+1 passed in 5.43s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path -q
+12 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change -q
+2 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run -q
+1 passed in 7.46s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+3 passed in 9.85s
+GOOD ok exit=0 $ uv run pytest api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes -q
+2 passed in 5.05s
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+1 passed in 0.06s
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+1 passed in 0.05s
+
+== M1 final phase ignores `changed` (always prescribes E2E) (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path[False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path[True]
+2 failed in 0.25s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path -q
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[web-False]
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[web-True]
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[Makefile.bak-False]
+12 failed in 0.58s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change[False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change[True]
+2 failed in 0.21s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[docs/playbooks/new.md-False]
+1 failed, 2 passed in 10.29s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes -q
+FAILED api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes[docs/playbooks/new.md-False]
+1 failed, 1 passed in 5.35s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M2 unknown diff (None) treated as exempt (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change[False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_when_git_cannot_list_the_change[True]
+2 failed in 0.24s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+1 failed, 2 passed in 10.29s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M3 empty diff treated as unknown (truthiness instead of `is not None`) (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change[False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_an_empty_change[True]
+2 failed in 0.24s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M4 is_e2e_path drops the trailing-slash prefix rule (bare startswith) (scripts/closure.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path -q
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[web-False]
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[web-True]
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_a_lookalike_of_an_e2e_path_as_no_e2e_path[Makefile.bak-False]
+10 failed, 2 passed in 0.54s
+restored: git checkout -- scripts/closure.py; git status --porcelain: (clean)
+
+== M5 is_e2e_path drops the directory prefix rule (exact match only) (scripts/closure.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[api/src/ask.py-False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[api/src/ask.py-True]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[web/src/App.tsx-False]
+4 failed, 4 passed in 0.27s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run
+1 failed in 4.50s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run -q
+FAILED api/tests/test_brief.py::test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run
+1 failed in 6.94s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[api/src/ask.py-True]
+1 failed, 2 passed in 9.96s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes -q
+FAILED api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes[web/x.ts-True]
+1 failed, 1 passed in 5.22s
+restored: git checkout -- scripts/closure.py; git status --porcelain: (clean)
+
+== M6 merged_files returns [] instead of None when the record is not on base (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+1 failed in 1.92s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+1 failed, 2 passed in 10.31s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M7 merged_files ignores the PASS rows' tested heads (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+1 failed in 5.32s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run -q
+FAILED api/tests/test_brief.py::test_after_the_merge_an_earlier_merge_of_the_ticket_still_owes_the_run
+1 failed in 5.78s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M8 merged_files skips the tested-head-on-base ancestry check (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+1 failed in 6.61s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M9 merged_files treats a merged record as unknown (returns None) (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_no_e2e_path_owes_none -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_no_e2e_path_owes_none
+1 failed in 3.40s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run -q
+FAILED api/tests/test_brief.py::test_after_the_merge_a_ticket_that_merged_an_e2e_path_owes_the_run
+1 failed in 3.64s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M10 --after-merge final reads the branch diff, not what merged (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged -q
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+1 failed in 0.77s
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket -q
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[api/src/ask.py-True]
+2 failed, 1 passed in 7.81s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M11 pre-merge final reads no diff (changed stays []) (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes -q
+FAILED api/tests/test_brief.py::test_the_pre_merge_brief_owes_the_run_by_what_the_branch_changes[web/x.ts-True]
+1 failed, 1 passed in 4.89s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== M12 owed brief no longer names the E2E paths it found (scripts/brief.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path -q
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[api/src/ask.py-False]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[api/src/ask.py-True]
+FAILED api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path[Makefile-False]
+8 failed in 0.39s
+restored: git checkout -- scripts/brief.py; git status --porcelain: (clean)
+
+== D1 review-pr.md:38 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.24s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D2 review-pr.md:90 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.18s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D3 review-pr.md:94 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D4 DESIGN.md:110 drops 'when owed' (.claude/DESIGN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.29s
+restored: git checkout -- .claude/DESIGN.md; git status --porcelain: (clean)
+
+== D5 DESIGN.md:125 drops 'when owed' (.claude/DESIGN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.21s
+restored: git checkout -- .claude/DESIGN.md; git status --porcelain: (clean)
+
+== D6 PLAN.md:101 drops 'When owed' (.claude/PLAN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.26s
+restored: git checkout -- .claude/PLAN.md; git status --porcelain: (clean)
+
+== D7 PLAN.md:104-105 drops 'when owed' (.claude/PLAN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.24s
+restored: git checkout -- .claude/PLAN.md; git status --porcelain: (clean)
+
+== D8 30-evals-and-tests.mdc:57-58 drops 'when owed' (.cursor/rules/30-evals-and-tests.mdc) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- .cursor/rules/30-evals-and-tests.mdc; git status --porcelain: (clean)
+
+== D9 run-slice.md:8-9 drops 'owes E2E (section 6)' (docs/playbooks/run-slice.md) ==
+BAD SURVIVED exit=0 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+1 passed in 0.12s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D10 run-slice.md:11 drops 'when owed' (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D11 run-slice.md:55 drops 'when owed' (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.24s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D12 PR template evidence comment drops 'When owed' before the scoreboard (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.28s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D13 PR template :31 retrieval checkbox drops 'When E2E is owed' (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.18s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D14 PR template :32 p95 checkbox drops 'When E2E is owed' (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.20s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D15 PR template's restatement no longer word for word (pre-PR -> pre-merge) (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.27s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D16 PR template's restatement drops the owed sentence's wording (owed by -> due on) (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.21s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== S1 CLAUDE.md Traps drops the sealed-set exemption (CLAUDE.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 failed in 0.19s
+restored: git checkout -- CLAUDE.md; git status --porcelain: (clean)
+
+== S2 DESIGN.md 8.6 drops the sealed-set exemption (.claude/DESIGN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 failed in 0.35s
+restored: git checkout -- .claude/DESIGN.md; git status --porcelain: (clean)
+
+== S3 30-evals-and-tests.mdc drops the sealed-set exemption (.cursor/rules/30-evals-and-tests.mdc) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 failed in 0.21s
+restored: git checkout -- .cursor/rules/30-evals-and-tests.mdc; git status --porcelain: (clean)
+
+== S4 run-slice.md section 6 drops the sealed-set exemption (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 failed in 0.25s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== S5 run-slice.md section 6 moves the exemption away from the sealed-run sentence (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e -q
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 failed in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+SURVIVED: [("D9 run-slice.md:8-9 drops 'owes E2E (section 6)'", 'api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed')]
+
+Gate 1 - CC-155 (mutation check) - round 2: AC2 doc-site mutations re-run on the strengthened test
+date: 2026-12-05T16:55:49-06:00
+branch: docs/cc-155-e2e-owed-alignment
+base (merge-base with main): a1f66d742a9000040e23f782f4f6ddfd6380a3a1
+implementation under test: 8b3c0a0 (parent 65ae160)
+tested head: b194d6c3bcd895f7b28c9363444b285088809cbe
+
+== GOOD: every new test, unmutated ==
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_a_word_holding_owe_does_not_make_a_demand_conditional -q
+1 passed in 0.08s
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+1 passed in 0.06s
+
+== D1 review-pr.md:38 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D2 review-pr.md:90 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D3 review-pr.md:94 drops 'when owed' (docs/playbooks/review-pr.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.35s
+restored: git checkout -- docs/playbooks/review-pr.md; git status --porcelain: (clean)
+
+== D4 DESIGN.md:110 drops 'when owed' (.claude/DESIGN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.22s
+restored: git checkout -- .claude/DESIGN.md; git status --porcelain: (clean)
+
+== D5 DESIGN.md:125 drops 'when owed' (.claude/DESIGN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.27s
+restored: git checkout -- .claude/DESIGN.md; git status --porcelain: (clean)
+
+== D6 PLAN.md:101 drops 'When owed' (.claude/PLAN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.21s
+restored: git checkout -- .claude/PLAN.md; git status --porcelain: (clean)
+
+== D7 PLAN.md:104-105 drops 'when owed' (.claude/PLAN.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.19s
+restored: git checkout -- .claude/PLAN.md; git status --porcelain: (clean)
+
+== D8 30-evals-and-tests.mdc:57-58 drops 'when owed' (.cursor/rules/30-evals-and-tests.mdc) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.40s
+restored: git checkout -- .cursor/rules/30-evals-and-tests.mdc; git status --porcelain: (clean)
+
+== D9 run-slice.md:8-9 drops 'owes E2E (section 6)' (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.26s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D10 run-slice.md:11 drops 'when owed' (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.26s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D11 run-slice.md:55 drops 'when owed' (docs/playbooks/run-slice.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.31s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== D12 PR template evidence comment drops 'When owed' before the scoreboard (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D13 PR template :31 retrieval checkbox drops 'When E2E is owed' (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.27s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D14 PR template :32 p95 checkbox drops 'When E2E is owed' (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.27s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D15 PR template's restatement no longer word for word (pre-PR -> pre-merge) (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.25s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== D16 PR template's restatement drops the owed sentence's wording (owed by -> due on) (.github/pull_request_template.md) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed -q
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 failed in 0.23s
+restored: git checkout -- .github/pull_request_template.md; git status --porcelain: (clean)
+
+== T1 conditional_on_owed reverts to the substring check (api/tests/test_process.py) ==
+BAD BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_a_word_holding_owe_does_not_make_a_demand_conditional -q
+FAILED api/tests/test_process.py::test_a_word_holding_owe_does_not_make_a_demand_conditional
+1 failed in 0.46s
+restored: git checkout -- api/tests/test_process.py; git status --porcelain: (clean)
+
+SURVIVED: none
+
+== AC commands, full suite and budgets at b194d6c3bcd895f7b28c9363444b285088809cbe ==
+$ uv run pytest api/tests/test_brief.py -q -p no:cacheprovider
+........................................................................ [ 42%]
+........................................................................ [ 85%]
+........................                                                 [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+168 passed, 1 warning in 46.07s
+exit=0
+
+$ uv run pytest api/tests/test_process.py -q -p no:cacheprovider
+........................................................................ [ 71%]
+.............................                                            [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+101 passed, 1 warning in 5.27s
+exit=0
+
+$ uv run pytest -q -m not integration -p no:cacheprovider
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 29%]
+.......................sssssssssssssssss..sss........................... [ 31%]
+........................................................................ [ 34%]
+.................xxxx......x............................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+................................................sssssssssss..s.ss....... [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+...............................................................          [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2688 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 398.78s (0:06:38)
+exit=0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  FAIL  doc lines                 1830 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+1 budget(s) exceeded:
+
+  - doc lines: 1830 (limit 1825)
+
+A floor that main already misses is excepted only by the owner, in its own commit:
+an [[exception]] table in budgets.toml with metric, baseline, approved and ticket. It
+holds while the value is no worse than the baseline by the rule in metric_protocol.toml.
+
+STOP. Do not edit budgets.toml to make this pass.
+
+A budget exceeded means one of two things:
+  1. The change is carrying complexity it does not need -> simplify it.
+  2. The product genuinely outgrew the budget -> stop and ask the human,
+     who will raise it in a separate commit with a written reason.
+
+Raising a limit yourself defeats the only mechanism protecting this
+project from the failure mode it was built to avoid.
+
+exit=1
+
+NOTE: doc lines 1830 > 1825 is the known overage pending the owner's budget commit (Q1, owner, 2026-12-05); budgets.toml not edited, docs not trimmed.
