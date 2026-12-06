@@ -1,0 +1,230 @@
+CC-155  Fix phase, round 2: the findings of the Gate 2 re-run (evidence/cc-155/gate2-cold-r2.txt)
+=================================================================================================
+
+Branch       docs/cc-155-e2e-owed-alignment
+Start HEAD   7880573 (merges origin/main 726dc8d, doc_lines = 1831; F1 cleared by that merge)
+Fix commit   b2fbb45e9f28aaeba0cdc0727f50b414593fe543  (b2fbb45)
+Date         2026-12-05
+In scope     F2, F3, F4.  Out of scope: F5, F6 (tracked in CC-170), not touched.
+budgets.toml not edited. Closure rows not edited.
+
+Status at start
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+
+
+1. WHAT CHANGED, PER FINDING
+----------------------------
+
+F2  scripts/brief.py brief() and main()
+    - New brief() kwargs `wait` (a fix the reader makes before the E2E can be judged) and
+      `base`. When the E2E is unknown (no path list) and `wait` is set, the final brief prints
+      "The E2E cannot be judged yet: <why>.", the full re-print command
+        uv run python scripts/brief.py final CC-N --after-merge [--base X when not origin/main]
+      and "Run neither make eval nor make demo until a brief prescribes them." No run lines.
+    - Pre-merge empty branch diff (merged already?): the wait case; points at the after-merge
+      brief with the full command, and says "If not, commit the change and print this brief again."
+    - After the merge, main() takes not_landed's (why, fix) pair: fix=True (record or tested
+      head not on the base, bad tested_head) -> wait; fix=False (git cannot read the base, or
+      git failed inside closure.merged_e2e_paths) -> the run stays prescribed (fail safe).
+    - A wait never hides a touched E2E path: the wait branch needs e2e is None.
+    - The reason lines ("cannot be judged yet", "The E2E is owed") wrap at 99 columns.
+F3  scripts/brief.py not_landed() now returns (reason, fix) and reads each PASS row:
+    - tested_head missing, empty or not a commit hash (closure._is_commit_hash): "PASS row AC1
+      has no commit hash as its tested_head (None); fix the record, the closure check above
+      names the row". No "main does not hold None", no git fetch.
+    - merge-base --is-ancestor exit 1: "<base> does not hold <sha7>, a PASS row's tested head;
+      if its PR merged, bring <base> up to date (git fetch)".
+    - any other non-zero exit (128, unknown commit): "git knows no commit <sha7>, a PASS row's
+      tested head; correct the row (the closure check above names it) or git fetch".
+F4  api/tests/test_brief.py
+    (a) test_the_gate_2_brief_reads_an_empty_diff_as_no_rule_file_touched
+    (b) test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path now asserts
+        "(<path>)." for one path (no "and 0 more").
+
+Tests added or changed (api/tests/test_brief.py)
+  new      test_the_gate_2_brief_reads_an_empty_diff_as_no_rule_file_touched                F4a
+  changed  test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path         F4b
+  renamed  test_before_the_merge_an_empty_branch_diff_asks_for_the_fix_before_any_run       F2
+  new      test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run [2 bases]      F2
+  new      test_a_fix_to_make_first_never_hides_an_e2e_path_the_change_touches              F2
+  changed  test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged   F2
+  changed  test_why_main_cannot_yet_show_what_the_ticket_merged                              F2/F3
+  new      test_a_pass_row_with_no_tested_head_is_a_fault_in_the_record_not_on_main [4]     F3
+  new      test_a_pass_row_naming_a_commit_git_never_saw_says_so                             F3
+  changed  test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket          F2
+
+Sample output at b2fbb45 (brief.brief called directly):
+  pre-merge, empty diff:
+    The E2E cannot be judged yet: the branch shows no change against its base (merged already?).
+    If its PR merged, print the brief after the merge:
+      uv run python scripts/brief.py final CC-9 --after-merge
+    If not, commit the change and print this brief again.
+    Run neither make eval nor make demo until a brief prescribes them.
+  after the merge, record not on --base main:
+    The E2E cannot be judged yet: main does not hold evidence/closure/CC-9.toml; if its PR merged,
+    bring main up to date (git fetch).
+    Do that first, then print this brief again:
+      uv run python scripts/brief.py final CC-9 --after-merge --base main
+    Run neither make eval nor make demo until a brief prescribes them.
+
+
+2. MUTATION CHECK (fix committed first; each mutation applied to scripts/brief.py, only the
+   named test run, then restored with git checkout -- scripts/brief.py; git status clean after)
+------------------------------------------------------------------------------------------------
+Script: mutate.py in the session scratchpad. GOOD = the test failed under the mutation (killed).
+
+GOOD (killed)  M1 F2 remedy branch removed (wait ignored)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_before_the_merge_an_empty_branch_diff_asks_for_the_fix_before_any_run
+  exit 1: 1 failed, 1 warning in 0.24s
+GOOD (killed)  M1 F2 remedy branch removed (wait ignored)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run
+  exit 1: 2 failed, 1 warning in 0.42s
+GOOD (killed)  M1 F2 remedy branch removed (wait ignored)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+  exit 1: 1 failed, 1 warning in 0.59s
+GOOD (killed)  M1 F2 remedy branch removed (wait ignored)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+  exit 1: 1 failed, 2 passed, 1 warning in 10.14s
+GOOD (killed)  M2 F2 --base dropped from the re-print command
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run
+  exit 4: 1 error in 0.24s
+GOOD (killed)  M2 F2 --base dropped from the re-print command
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+  exit 4: 1 error in 0.29s
+GOOD (killed)  M3 F2 pointer back to a bare 'final CC-N --after-merge'
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_before_the_merge_an_empty_branch_diff_asks_for_the_fix_before_any_run
+  exit 1: 1 failed, 1 warning in 0.26s
+GOOD (killed)  M3 F2 pointer back to a bare 'final CC-N --after-merge'
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run
+  exit 1: 2 failed, 1 warning in 0.35s
+GOOD (killed)  M4 F2 remedy line unwrapped
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run
+  exit 1: 2 failed, 1 warning in 0.31s
+GOOD (killed)  M5 F2 main never passes a fix (every reason runs)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+  exit 1: 1 failed, 1 warning in 2.00s
+GOOD (killed)  M5 F2 main never passes a fix (every reason runs)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+  exit 1: 1 failed, 2 passed, 1 warning in 12.54s
+GOOD (killed)  M6 F2 main treats git failure as a fix (no run)
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+  exit 1: 1 failed, 1 warning in 0.71s
+GOOD (killed)  M7 F2 a fix hides a touched E2E path
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_a_fix_to_make_first_never_hides_an_e2e_path_the_change_touches
+  exit 1: 1 failed, 1 warning in 0.28s
+GOOD (killed)  M8 F2 git cannot read base marked as a fix
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_why_main_cannot_yet_show_what_the_ticket_merged
+  exit 1: 1 failed, 1 warning in 1.76s
+GOOD (killed)  M9 F3 tested_head hash check dropped
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_a_pass_row_with_no_tested_head_is_a_fault_in_the_record_not_on_main
+  exit 1: 4 failed, 1 warning in 29.96s
+GOOD (killed)  M10 F3 every non-zero merge-base exit read as not held
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_a_pass_row_naming_a_commit_git_never_saw_says_so
+  exit 1: 1 failed, 1 warning in 4.85s
+GOOD (killed)  M11 F4a phase == final guard dropped
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_gate_2_brief_reads_an_empty_diff_as_no_rule_file_touched
+  exit 1: 1 failed, 1 warning in 0.20s
+GOOD (killed)  M12 F4b always 'and N more'
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_final_brief_prescribes_the_e2e_for_a_change_touching_an_e2e_path
+  exit 1: 8 failed, 1 warning in 0.41s
+git status --short: clean
+M2 re-run (first run's exit 4 was a collection error, not a kill): --base never appended
+GOOD (killed)  M2
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_after_the_merge_a_fix_to_make_first_prescribes_it_and_no_run
+  exit 1: ['1 failed, 1 passed, 1 warning in 0.19s']
+GOOD (killed)  M2
+  $ uv run pytest -q -p no:cacheprovider api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+  exit 1: ['1 failed, 2 passed, 1 warning in 11.70s']
+git status --short: clean
+
+Note on M2's first two lines: exit 4 there was a pytest collection error (the mutation removed a
+whole line with its newline), not a kill; M2 was re-run with `again += ""` and killed (exit 1),
+as the re-run lines above show. Survivors: none (12 of 12 mutations killed).
+
+
+3. CHECKS AT b2fbb45 (each recipe line of `make check`, no make here)
+---------------------------------------------------------------------
+$ uv run pytest api/tests/test_brief.py -q
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+183 passed, 1 warning in 81.01s (0:01:21)
+exit 0
+
+$ uv run pytest api/tests/test_process.py -q
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+101 passed, 1 warning in 6.38s
+exit 0
+
+$ uv run pytest -q -m "not integration"
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2703 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 583.97s (0:09:43)
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+320 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run python scripts/check_budgets.py
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py | grep "doc lines"
+  ok    doc lines                 1831 <= 1831
+
+$ npm --prefix web ci && npm --prefix web test && npm --prefix web run typecheck
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  22:21:36
+   Duration  28.88s (transform 5.82s, setup 20.75s, collect 14.04s, tests 24.87s, environment 72.12s, prepare 4.99s)
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp6nrmss7o\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp6nrmss7o\schema.d.ts [300.1ms]
+packages/client is up to date.
+exit 0
+
+mypy on scripts/brief.py (not a make-check step): the three errors the first draft added at
+not_landed were fixed (tested = str(tested) after the hash check); the four left (:150, :214,
+:243, :268) are in lines this round did not touch.
+
+Every make-check step: green. doc lines 1831 of 1831 (this round edits no counted doc).
