@@ -15,18 +15,31 @@ criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run python scripts/jira_fetch.py issue CC-157 --md"
 expected = "the owner's per-host decision on browser automation tools (denied, allowed with a recorded limit, or out of scope) is recorded on the ticket"
+observed = "At b8d2648: jira_fetch.py issue CC-157 --md exit 0 (gate1.txt, AC1 section). The pre-flight comment records D1 (Claude Code claude-in-chrome: allowed with a recorded limit), D2 (Playwright MCP, Claude Code and Cursor: allowed, own profile never signed in to Atlassian), D3 (Codex chrome/browser plugins: allowed with a recorded limit) as owner decisions, D5 the limit 'never opens atlassian.net'; the owner's 'Approved:' comment follows it."
+evidence = [{ path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "b8d2648804c5813cb36172a36b462ccd868bf062"
+affects = ["evidence/cc-157/preflight.txt"]
+new_tests = false
+reviewer = "Independent Gate 1 subagent (evidence/cc-157/gate1.txt)"
 
 [[row]]
 id = "AC2"
 status = "NOT RUN"
 command = "uv run pytest api/tests/test_process.py -q"
 expected = "the run-slice.md host table records the browser-tools decision for Claude Code, Cursor and Codex, pinned by a test"
+observed = "Not yet PASS. At b8d2648 the command passes (102 passed) and the row records each host's decision, but the new test fails Gate 1's mutation check: 13 of 16 killed, M2 (duplicated row), M12 (claude-in-chrome reversed to denied) and M16 (limits moved between Claude Code's tools) SURVIVED (gate1.txt). Fix the test, re-mutation-check, then set PASS."
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run python scripts/check_budgets.py --structural-only"
 expected = "prescriptive docs end at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
+observed = "At b8d2648: check_budgets.py --structural-only exit 0, doc lines 1832 <= 1832, all budgets met. doc_lines 1832 is the owner's own commit f777355 (John Hill Escobar, merged via PR #182, 061cf9a); git diff --name-only origin/main...HEAD -- budgets.toml is empty; check_invariants.py --base origin/main 'budget increases' ok (gate1.txt)."
+evidence = [{ path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "b8d2648804c5813cb36172a36b462ccd868bf062"
+affects = ["docs/playbooks/run-slice.md", "budgets.toml"]
+new_tests = false
+reviewer = "Independent Gate 1 subagent (evidence/cc-157/gate1.txt)"
