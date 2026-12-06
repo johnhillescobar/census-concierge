@@ -1,0 +1,486 @@
+CC-155  Gate 2, pass 1 (cold bug review), round 2: the re-run on the fix commits
+================================================================================
+
+Reviewed head: fe473b8742ab41f5ed930b9ff50cc3a85cc86934  (fe473b8)
+
+Reviewer   the gate2-cold agent (model claude-fable-5-2), with no context from the caller
+Date       2026-12-05
+Procedure  CLAUDE.md, docs/playbooks/run-slice.md section 4, docs/process-evidence.md (matrix)
+
+
+1. RECORD
+---------
+
+Repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155
+Branch        docs/cc-155-e2e-owed-alignment
+HEAD          fe473b8742ab41f5ed930b9ff50cc3a85cc86934
+Review base   3d6736e56096bfc3fd29a529e44ad27571760922
+Review head   fe473b8742ab41f5ed930b9ff50cc3a85cc86934
+git status --short at the start: (no output: clean). Again before this file was written: clean.
+
+$ git log --format='%h %ad %s' --date=iso 3d6736e..fe473b8
+fe473b8 2026-12-05 21:31:47 -0600 evidence(CC-155): fix phase for Gate 2 F2, F3, F6, F9, F10-F13 at 667c877
+667c877 2026-12-05 21:17:23 -0600 docs(CC-155): only a story that owed E2E carries the close card
+fc5cd18 2026-12-05 21:17:22 -0600 fix(CC-155): the final brief reads an empty pre-merge diff as unknown and names its reasons
+
+$ git diff --numstat 3d6736e fe473b8
+63      4       api/tests/test_brief.py
+1       0       api/tests/test_process.py
+6       5       docs/playbooks/run-slice.md
+265     0       evidence/cc-155/fixes.txt
+67      30      scripts/brief.py
+
+Read before the findings below were written: the diff of scripts/brief.py, api/tests/test_brief.py,
+api/tests/test_process.py and docs/playbooks/run-slice.md, those four files whole at fe473b8, and
+the unchanged code and settings they rest on (scripts/closure.py, .github/workflows/check.yml,
+Makefile, budgets.toml, .gitattributes, and greps of scripts/jira_transition.py,
+scripts/metric_compare.py and scripts/check_budgets.py). Commit subjects only, no commit body.
+Of bbe778a, which is outside the range: its diffstat and its two budgets.toml lines (F1).
+Not read before the findings were written: the slice plan (.claude/PLAN.md), the ticket, the
+closure record, any file under evidence/cc-155/ (evidence/cc-155/fixes.txt is in the range and was
+left unread; only file names under that folder were seen, from `git diff --name-only`), and any
+explanation from the caller. Section 10 says what was read afterwards.
+
+Two things moved while the review ran; neither is this review's doing:
+- origin/main was a1f66d7 at the start. A `fetch --prune` at 2026-12-05 21:37:26 -0600 moved it
+  to 726dc8d "Merge pull request #178 from johnhillescobar:chore/cc-155-doc-lines-budget".
+  The review head does not contain it: merge-base of fe473b8 and origin/main is a1f66d7.
+- The session's own working directory was another worktree (.worktrees\cc-155-budget, branch
+  chore/cc-155-doc-lines-budget at bbe778a). It left `git worktree list` during the review. Every
+  command here was run by absolute path against the repo path above or a scratch clone.
+
+Nothing was changed in the repository but this file. No product or test file was edited, nothing
+was committed or pushed, Jira was not contacted, no approval file was created. Reproductions ran
+in scratch clones of the repository (detached at fe473b8) and in throwaway git repositories under
+C:\Users\johnh\AppData\Local\Temp\claude\s\939423106526\scratchpad, with brief.brief,
+brief.changed_files, brief.not_landed and brief.merged_files called directly: no Jira, no live
+Census or model call. Helper scripts there: show_briefs.py, scenarios.py and
+gate2-cold-r2-mutate.py (section 10 tells of a file this review replaced in that folder).
+
+
+2. VERDICT
+----------
+
+No defect found in the logic of the three commits. One MEDIUM: the reviewed head fails its own
+budget gate (doc lines 1831 against 1825), so `make check` is red at fe473b8 until the branch
+takes in origin/main, where the raise landed during this review. Four LOW and one INFO follow.
+Counts: 0 high, 1 medium, 4 low, 1 info.
+
+
+3. FINDINGS, most severe first
+------------------------------
+
+Severity as used here. HIGH: a wrong answer or a defeated gate. MEDIUM: a gate that cannot be
+passed as the tree stands, or a likely wrong step. LOW: an edge case or wording with a bounded
+cost. INFO: a limit worth knowing that causes no failure today.
+
+F1  MEDIUM  reproduced
+    Where   budgets.toml:16 (doc_lines = 1825 at fe473b8);
+            docs/playbooks/run-slice.md:121-126 (667c877: the close-card paragraph is 6 lines
+            where it was 5)
+    What    At the reviewed head scripts/check_budgets.py exits 1: doc lines 1831, limit 1825.
+            It is the last recipe line of `make check`, so `make check` is red at fe473b8. The
+            range did not start it (the review base was already over) and it adds one line more.
+              a1f66d7  origin/main when the review started   ok    doc lines 1825 <= 1825
+              3d6736e  review base                           FAIL  doc lines 1830 <= 1825
+              fc5cd18                                        FAIL  doc lines 1830 <= 1825
+              667c877                                        FAIL  doc lines 1831 <= 1825
+              fe473b8  review head                           FAIL  doc lines 1831 <= 1825
+            The raise exists but is not on this branch: bbe778a "chore(budgets): doc_lines 1825
+            -> 1831 for CC-155 (owner decision)" (budgets.toml only, 2 insertions, 1 deletion)
+            was merged to origin/main as 726dc8d at 21:37:18 -0600, five and a half minutes
+            after fe473b8 was committed.
+              $ git merge-base --is-ancestor bbe778a fe473b8   -> exit 1 (not an ancestor)
+            A scratch merge of origin/main 726dc8d into fe473b8 (no conflict) gives
+              check_budgets.py                        exit 0   ok  doc lines 1831 <= 1831
+              check_invariants.py --base origin/main  exit 0   All invariants held.
+    Fails   The final brief for this branch, printed by brief.brief from the branch's 17 changed
+            paths (none under closure.E2E_PATHS), ends:
+              "Done for this PR is a green make check and the closure check above."
+            Run in this worktree as it stands, make check exits non-zero. The final phase cannot
+            report green at fe473b8, and a green `make check` quoted for fc5cd18, 667c877 or
+            fe473b8 cannot have come from those trees. After main is taken in the count sits
+            exactly on the ceiling (1831 of 1831): the next prescriptive line fails the build.
+    Clears  The branch takes in origin/main (no edit to budgets.toml on this branch); the
+            checks are then run, and their evidence pinned, at the new head.
+    Unknown Whether GitHub has recomputed the pull request's merge ref. check.yml checks out
+            that ref for pull_request, so CI can be green while the branch's own tree is red.
+
+F2  LOW  reproduced (the text); what an agent does with it is not reproduced
+    Where   scripts/brief.py:524-545, with the reasons made at :365-376 and :430-432;
+            docs/playbooks/run-slice.md:9-10 ("Run the steps it prescribes (gates, E2E when
+            owed) without asking")
+    What    When the change is unknown the brief names a remedy and, in the lines after it,
+            still prescribes the live run without condition or order. After the merge with the
+            record absent from the base (scenario S6):
+              The E2E is owed: main does not hold evidence/closure/CC-9.toml; if it merged, run git fetch and print this brief again.
+              Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+              record HEAD at start and end. Never Read the transcript.
+              Against merged main. Then metric_compare.py compare evidence/latest.json --record
+              and the closure check above without --pre-merge; a non-zero exit blocks Done.
+            Before the merge on a branch with no commit of its own (S2c), new in fc5cd18:
+              The E2E is owed: the branch shows no change against its base (merged already?).
+              If the branch is merged, print the brief after it: final CC-9 --after-merge
+              Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    Fails   (a) `final CC-N --after-merge` is printed before the ticket's pull request merged.
+            "if it merged" is false, nothing else in the brief says stop, and the playbook says
+            to run what the brief prescribes without asking: the agent spends a live make eval
+            and make demo "against merged main" on a main that does not hold the ticket, then
+            runs `metric_compare.py compare ... --record` on it. The closure check then fails
+            (the work is not on the base), so nothing closes wrongly; the cost is the run.
+            (b) `final CC-N` on a branch cut a minute ago: a live run for a change of nothing.
+            The run lines for an unknown change were already in the base (3d6736e: "git could
+            not list the change, so the E2E is owed."); the range added the reasons and case (b).
+    Also    The pointer is not a command (elsewhere the brief prints
+            `uv run python scripts/...` in full) and the Makefile's `brief` target takes PHASE
+            and TICKET only. The reason line is 119 to 126 columns; the rest is under 100.
+
+F3  LOW  reproduced
+    Where   scripts/brief.py:362 (str(r.get("tested_head"))), :367, :373-375
+    What    not_landed reads every non-zero exit of `git merge-base --is-ancestor` as "the base
+            does not hold it" and answers with one fixed remedy. Scenario S1, record merged:
+              row {'id': 'AC1', 'status': 'PASS'}
+                "main does not hold None, a PASS row's tested head; if it merged, run git fetch and print this brief again"
+              row {'id': 'AC1', 'status': 'PASS', 'tested_head': ''}
+                "main does not hold , a PASS row's tested head; if it merged, run git fetch and print this brief again"
+              row {..., 'tested_head': 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'}   (no such commit)
+                "main does not hold deadbee, a PASS row's tested head; if it merged, run git fetch and print this brief again"
+    Fails   A PASS row saved without its tested_head, or with a mistyped one: the after-merge
+            brief says the E2E is owed because "main does not hold None" and to run git fetch,
+            which can never clear it; the fault is in the record. The same fixed text is
+            printed for `--base main`, a local branch that git fetch does not move (S6, S7).
+            Bounded: the brief's second status command names the real fault
+            (closure.problems on that row: "AC1: missing tested_head").
+
+F4  LOW  reproduced (two surviving mutations; section 7)
+    Where   scripts/brief.py:430 and :526; api/tests/test_brief.py:174-177 and :193-199
+    What    Nothing pins two behaviours the range wrote.
+            M7   `empty = not after_merge and changed == []` (the `phase == "final"` guard
+                 dropped): 275 of 275 pass. The gate2 brief for an empty diff then gains
+                   This change touches a prescriptive rule file (git could not list the change). Read every file in
+                   check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+                 The only gate2 call with an empty diff (:175) checks that the cold agent is
+                 named, nothing else.
+            M17  `more = f" and {len(e2e) - 1} more"` (always): 275 of 275 pass. A change with
+                 one E2E path then reads "(api/src/ask.py and 0 more)". The one-path tests
+                 (:193-199) assert only that the path is in the text.
+    Fails   A later edit that drops either guard ships with a green suite.
+
+F5  LOW  reproduced; OUTSIDE the range (scripts/closure.py is unchanged in 3d6736e..fe473b8)
+    Where   scripts/closure.py:445-448, reached through scripts/brief.py:386 and :507
+    What    merged_e2e_paths reads `git diff --name-only` without -z. Git quotes a non-ASCII
+            path there, the quoted form fails is_e2e_path, and the after-merge brief prints
+            "No E2E is owed". Before the merge changed_files (-z) reads the same path whole.
+            Scenario S3, a ticket whose only E2E path is web/src/Area.tsx with an accented A:
+              merged_files -> []
+              git diff --name-only prints -> ['evidence/closure/CC-9.toml', '"web/src/\\303\\201rea.tsx"']
+              before the merge, changed_files -> ['evidence/closure/CC-9.toml', 'web/src/<A-acute>rea.tsx']
+              No E2E is owed: the ticket's merges touch none of closure.E2E_PATHS, so run
+    Fails   Such a ticket is told before the merge that the E2E is owed and after it that none
+            is, and closure.problems reads the same list, so the closure check agrees.
+            Latent: no tracked path at fe473b8 is non-ASCII (git ls-tree -r, none found).
+
+F6  INFO  reproduced
+    Where   scripts/brief.py:430-432 (the comment "a merged branch shows the same empty diff
+            as one that changed nothing"); api/tests/test_brief.py:227-231, :254-267, :318
+    What    True for a merge commit or a fast-forward (S2a: changed_files -> []). Not for a
+            squash merge (S2b): the branch still lists its files and the pre-merge brief reads
+            it as unmerged ("No E2E is owed before the PR ..."). The tests reach the empty case
+            only through a fake changed_files (:318 `lambda base: []`) or a literal []; none
+            builds a merged branch with git.
+    Fails   Nothing today: main's history is merge commits (#177, #178). It would start to
+            matter the day a pull request is squash-merged.
+
+
+4. CHECKED, NOTHING FOUND
+-------------------------
+
+- merged_files after the split into passed_heads and not_landed (scripts/brief.py:359-386)
+  returns None in exactly the cases the base did: base unreadable, record not on the base, a PASS
+  row's tested head not an ancestor of the base. Read line by line against 3d6736e; mutations
+  M10, M11 and M12 each fail a test. Nothing.
+- main() (scripts/brief.py:619-637): the reason is asked for only after the merge and only when
+  merged_files returned None; it falls back to "git could not list the change" when not_landed
+  has nothing to say (git failed inside closure.merged_e2e_paths). Nothing.
+- The empty rule fires only for final before the merge (:430). After the merge an empty list
+  still reads "No E2E is owed" (M6 fails two tests). Nothing, apart from F4's unpinned guard.
+- Evidence names and rounds (:433-440): check-pre / check-post when no E2E is owed, e2e-pre /
+  e2e-post when it is or when the change is unknown; -r2, -r3 follow the name in use (S5).
+  .gitattributes line 5 (`* text=auto eol=lf`) covers the new names. No script, hook or workflow
+  reads the old names (git grep e2e-pre / e2e-post outside evidence/: the playbook, the PR
+  template, tests, a budgets.toml log line and .gitattributes). Nothing.
+- The bounded owed line (:524-528): e2e is never empty in that branch, so e2e[0] cannot raise.
+  Nothing, apart from F4's "and 0 more".
+- docs/playbooks/run-slice.md:121-126. Each claim was run: check_budgets.py prints the p95, the
+  slowest trial and the api src LOC; check_invariants.py --base origin/main prints
+  "api/src regex call sites: 50 (base 50, delta +0)". No other file sets what a close comment
+  carries (git grep -i "close card", "close comment": this paragraph only), so no contradiction.
+  The six lines cannot be five at the 100 columns api/tests/test_process.py:771 holds this file
+  to (505 characters of prose). Nothing.
+- api/tests/test_process.py:1009: the sentence holding "carries the **close card**" says "owed",
+  and M15 (the condition removed from the doc) fails the test. Nothing.
+- The range adds no `re.` call, no module, no dependency and no change under api/src, web/,
+  evals/ or data/ (regex call sites 50, base 50, delta +0). Nothing.
+- New test names: none names a ticket. Nothing.
+
+
+5. ADVERSARIAL MATRIX (docs/process-evidence.md)
+------------------------------------------------
+
+The four rows are probes of the retrieval index and of how a ranking change is measured. The
+range changes a prompt printer, its tests and one playbook paragraph.
+- Identical inputs ranked by float noise: does not apply; nothing here embeds or ranks.
+- A family returned by one member: does not apply; no table selection in the range.
+- A ranking change measured on the tuning set alone: does not apply; no metric moves.
+- "Expect the largest jump" checked against the number, not the intuition: no metric here; the
+  row's habit was applied to the range's own claims. Each was run, not read: "a merged branch
+  shows the same empty diff" (S2a true, S2b false: F6), what the two machines print (section 4),
+  and each new test's ability to fail (section 7).
+CLAUDE.md, Traps, "a fake that returns the same thing for any input tests nothing": the empty
+case is tested only through such a fake (F6).
+
+
+6. MACHINES AT fe473b8
+----------------------
+
+Run in a scratch clone detached at fe473b8, with `uv sync --frozen` (Python 3.12.12) and
+origin/main set to a1f66d7 as it was at the start. No `make`: each recipe line of `check`.
+
+uv run ruff check .                                   exit 0   All checks passed!
+uv run ruff format --check .                          exit 0   320 files already formatted
+uv run mypy api/src                                   exit 0   no issues found in 30 source files
+uv run pytest -q -m "not integration"                 exit 0   2694 passed, 34 skipped,
+                                                               1 deselected, 5 xfailed
+uv run pytest api/tests/test_brief.py api/tests/test_process.py
+                                                      exit 0   275 passed
+uv run python scripts/check_invariants.py --base origin/main
+                                                      exit 0   All invariants held.
+                                                               regex call sites 50 (base 50, +0)
+  the same with origin/main at 726dc8d                exit 0   All invariants held.
+npm --prefix web ci && npm --prefix web test          exit 0   9 files, 115 tests passed
+npm --prefix web run typecheck                        exit 0
+uv run python scripts/generate_client.py --check      exit 0   packages/client is up to date.
+uv run python scripts/check_budgets.py                exit 1   FAIL doc lines 1831 <= 1825  (F1)
+
+Node here is v22.23.2; CI pins 24. `make eval` and `make demo` were not run: live systems, and
+the range touches no path in closure.E2E_PATHS.
+
+
+7. MUTATION CHECK OF THE RANGE'S TESTS
+--------------------------------------
+
+One mutation at a time in a scratch clone at fe473b8, the file restored after each; the clone was
+clean at the end. GOOD: a test fails. BAD: every test passes. A mutation of scripts/brief.py was
+run against the final-brief tests of api/tests/test_brief.py (73 selected), a doc mutation against
+api/tests/test_process.py; every survivor was run again against both whole files (275 tests).
+
+GOOD  M1   `empty = False` (an empty pre-merge diff is no longer unknown)
+           2 failed: test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed,
+           test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+GOOD  M2   `stem = "e2e"` always (the not-owed final keeps the e2e- name)
+           2 failed: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief[False], [True]
+GOOD  M3   the owed line lists every E2E path again
+           2 failed: test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest[False], [True]
+GOOD  M4   main() no longer asks not_landed for the reason
+           1 failed: test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+GOOD  M5   passed_heads counts every row, not only PASS
+           1 failed: test_after_the_merge_only_a_pass_rows_tested_head_must_be_on_main
+GOOD  M6   the empty rule also fires after the merge
+           2 failed: test_after_the_merge_the_final_brief_prescribes_no_e2e_for_an_empty_change,
+           test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[docs/playbooks/new.md-False]
+BAD   M7   the empty rule also fires for other phases (`phase == "final"` dropped)
+           275 passed (both whole files)                                                   -> F4
+GOOD  M8   the empty case drops its pointer to the after-merge brief
+           1 failed: test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed
+GOOD  M9   the not-owed texts swapped between before and after the merge
+           2 failed: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief[False], [True]
+GOOD  M10  not_landed ignores a PASS head that is not on the base
+           2 failed: test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown,
+           test_why_main_cannot_yet_show_what_the_ticket_merged
+GOOD  M11  not_landed ignores a record that is not on the base
+           3 failed: the two above and
+           test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+GOOD  M12  not_landed ignores a base git cannot read
+           1 failed: test_why_main_cannot_yet_show_what_the_ticket_merged
+GOOD  M13  the not-owed final no longer names its evidence file
+           2 failed: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief[False], [True]
+GOOD  M14  the reason is dropped from the owed line (always the default text)
+           3 failed: test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed,
+           test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged,
+           test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[None-True]
+GOOD  M15  doc: "The close comment of every story carries the **close card**"
+           1 failed: test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+BAD   M16  doc: the sentence "A story that owed none carries, instead, ..." removed
+           275 passed (both whole files). Prose with no test; CLAUDE.md asks for no test on
+           wording, so this is recorded and is not a finding.
+BAD   M17  `more` always printed ("and 0 more" for one E2E path)
+           275 passed (both whole files)                                                   -> F4
+
+14 GOOD, 3 BAD of 17. Every test function the range added or changed fails under at least one
+of them.
+M13 to M17 were run twice, in two scratch clones, with the same result each time.
+
+
+8. REPRODUCTION OUTPUT
+----------------------
+
+scenarios.py, against throwaway repositories (the helpers mirror api/tests/test_brief.py):
+
+--- S1  a PASS row with no tested_head, record merged: what not_landed says
+    row {'id': 'AC1', 'status': 'PASS'}
+      not_landed -> "main does not hold None, a PASS row's tested head; if it merged, run git fetch and print this brief again"
+      merged_files -> None
+    row {'id': 'AC1', 'status': 'PASS', 'tested_head': ''}
+      not_landed -> "main does not hold , a PASS row's tested head; if it merged, run git fetch and print this brief again"
+      merged_files -> None
+    row {'id': 'AC1', 'status': 'PASS', 'tested_head': 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'}
+      not_landed -> "main does not hold deadbee, a PASS row's tested head; if it merged, run git fetch and print this brief again"
+      merged_files -> None
+
+--- S2a pre-merge final on a branch merged with a merge commit: changed_files
+    changed_files('main') on the merged branch -> []
+    | The E2E is owed: the branch shows no change against its base (merged already?).
+    | If the branch is merged, print the brief after it: final CC-9 --after-merge
+    | Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    | record HEAD at start and end. Never Read the transcript.
+    | Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+    | verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+--- S2b pre-merge final on a branch that was SQUASH-merged: changed_files
+    changed_files('main') on the squash-merged branch -> ['docs/new.md', 'evidence/closure/CC-9.toml']
+    | No E2E is owed before the PR: this branch touches none of closure.E2E_PATHS, so
+    | run neither make eval nor make demo for it. Whether the ticket owes the
+    | post-merge E2E is for the brief after the merge: final CC-9 --after-merge.
+    | Done for this PR is a green make check and the closure check above.
+    | Redirect both commands' output to evidence/cc-9/check-pre.txt (no tee). Report only the path,
+    | the two exit codes and a verdict; a non-zero exit blocks Done.
+
+--- S2c pre-merge final on a new branch with no commit yet (nothing merged, nothing changed)
+    changed_files('main') -> []
+    | The E2E is owed: the branch shows no change against its base (merged already?).
+    | If the branch is merged, print the brief after it: final CC-9 --after-merge
+    | Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    | record HEAD at start and end. Never Read the transcript.
+    | Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+    | verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+--- S3  after the merge, the only E2E path merged has a non-ASCII name (closure.py, unchanged)
+    merged_files -> []   (web/ is in closure.E2E_PATHS)
+    git diff --name-only prints -> ['evidence/closure/CC-9.toml', '"web/src/\\303\\201rea.tsx"']
+    before the merge, changed_files -> ['evidence/closure/CC-9.toml', 'web/src/<A-acute>rea.tsx']
+    | No E2E is owed: the ticket's merges touch none of closure.E2E_PATHS, so run
+    | neither make eval nor make demo against merged main. Done for it is a green
+    | make check and the closure check above without --pre-merge.
+    | Redirect both commands' output to evidence/cc-9/check-post.txt (no tee). Report only the path,
+    | the two exit codes and a verdict; a non-zero exit blocks Done.
+
+--- S5  the round suffix with the new evidence names (the Redirect line of each brief)
+    existing=[]                                     -> evidence/cc-9/check-pre.txt
+    existing=['check-pre.txt']                      -> evidence/cc-9/check-pre-r2.txt
+    existing=['e2e-pre.txt']                        -> evidence/cc-9/check-pre.txt
+    existing=['check-pre-r2.txt', 'check-pre.txt']  -> evidence/cc-9/check-pre-r3.txt
+
+--- S6  after the merge, the record absent from the base: the whole brief
+    | The E2E is owed: main does not hold evidence/closure/CC-9.toml; if it merged, run git fetch and print this brief again.
+    | Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+    | record HEAD at start and end. Never Read the transcript.
+    | Against merged main. Then metric_compare.py compare evidence/latest.json --record
+    | and the closure check above without --pre-merge; a non-zero exit blocks Done.
+    | Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+    | verdict and the gated keys plus demo.misses from evidence/latest.json.
+    longest line: 119   (126 with the base origin/main)
+
+--- S7  unmerged work, record not on main
+    not_landed -> 'main does not hold evidence/closure/CC-9.toml; if it merged, run git fetch and print this brief again'
+
+M7, the gate2 brief for an empty diff:
+    at fe473b8:  ends "Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings."
+    with M7:     the same, then
+    | This change touches a prescriptive rule file (git could not list the change). Read every file in
+    | check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+
+F1, in a scratch clone:
+    $ git checkout --detach <commit> && uv run python scripts/check_budgets.py | grep "doc lines"
+    a1f66d7    ok    doc lines                 1825 <= 1825
+    3d6736e    FAIL  doc lines                 1830 <= 1825
+    fc5cd18    FAIL  doc lines                 1830 <= 1825
+    667c877    FAIL  doc lines                 1831 <= 1825
+    fe473b8    FAIL  doc lines                 1831 <= 1825
+    $ git merge --no-ff origin/main        (726dc8d into fe473b8, scratch only, no conflict)
+    $ python scripts/check_budgets.py      -> exit 0    ok    doc lines                 1831 <= 1831
+    $ python scripts/check_invariants.py --base origin/main  -> exit 0   All invariants held.
+
+The final brief this branch gets, from brief.brief with `git diff --name-only origin/main...fe473b8`
+(17 paths, none under closure.E2E_PATHS), no Jira call:
+    | No E2E is owed before the PR: this branch touches none of closure.E2E_PATHS, so
+    | run neither make eval nor make demo for it. Whether the ticket owes the
+    | post-merge E2E is for the brief after the merge: final CC-155 --after-merge.
+    | Done for this PR is a green make check and the closure check above.
+    | Redirect both commands' output to evidence/cc-155/check-pre.txt (no tee). Report only the path,
+    | the two exit codes and a verdict; a non-zero exit blocks Done.
+
+
+9. LIMITS
+---------
+
+- scripts/brief.py main() was not run against Jira. The tests' own fakes cover that path; the
+  brief texts above come from brief.brief and the git helpers called directly.
+- F2's cost depends on what a fresh agent does with two instructions in one brief. The text is
+  reproduced; the agent's choice is not.
+- The scratch runs were on Windows with Python 3.12.12 and Node v22.23.2. CI's ubuntu run was not
+  observed, nor the state of the pull request.
+- The helper scripts (show_briefs.py, scenarios.py, gate2-cold-r2-mutate.py) and scratch clones
+  are in the session scratchpad, which is not durable. The mutations are described above closely
+  enough to be made again by hand.
+
+
+10. AFTER THE FINDINGS WERE WRITTEN
+-----------------------------------
+
+Sections 1 to 9 were saved to this path at 2026-12-05 22:05 -0600, before anything below was
+read. Afterwards only this section was added, the helper names in sections 1 and 9 were
+corrected, and one line was added under the mutation table. No finding was reworded.
+
+Read afterwards: evidence/cc-155/fixes.txt, whole (it is in the range), and the output of the
+brief's second status command. Still not read: the ticket, the slice plan, the closure record's
+text, and the other files under evidence/cc-155/.
+
+What fixes.txt changes:
+- F1. fixes.txt:187-229 records the same failure at 667c877 (check_budgets.py exit=1, doc lines
+  1831 <= 1825), and :264-265 says the owner raises doc_lines in a commit of their own. The fix
+  phase reported the red gate and quotes no green `make check`. What F1 leaves to do is the
+  order: the raise is on origin/main (726dc8d) and not on this branch, so the branch takes in
+  main before the final phase runs `make check`.
+- F2. fixes.txt:101-108 prints the same after-merge brief as S6; its reason line (:102) is 126
+  columns. No change.
+- F4. Its 13 mutants (F2a to F12b, F9) are of the same kinds as M1-M6 and M8-M15 here, all
+  killed in both runs. It has none for the `phase == "final"` guard (M7) or for the one-path
+  form of the owed line (M17). No change.
+- F3, F5, F6: not covered there. No change.
+- Its machines at 667c877 agree with section 6 at fe473b8: 2694 passed, 34 skipped, 1 deselected,
+  5 xfailed; ruff clean; invariants held.
+
+The brief's second status command, run read-only in the review worktree with this file present:
+  $ python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+    BLOCKED  AC1: NOT RUN blocks closure      (the same for AC2, AC3, AC4)
+  CLOSURE BLOCKED: 4 problem(s)               exit=1
+No Gate 2 cap problem: this file is the third Gate 2 transcript in evidence/cc-155/ (gate2.txt,
+gate2-cold.txt, gate2-cold-r2.txt); the cap is 4.
+
+Outside the range, seen in both runs: the Makefile calls `check` a gate that "must stay under 60
+seconds". Its test step alone took 557 s in fixes.txt:169 and 583 s in the scratch clone here
+(Windows, and the clone ran beside other work). The range's two new tests that build git
+repositories add a few seconds of that (5.34 s and 2.44 s run alone, fixes.txt:141 and :138).
+
+A mistake of this review, in the scratchpad and not in the repository:
+The scratchpad folder is shared with the earlier phases of this session. I treated it as mine
+alone and did not look before writing into it. My helper was first saved as mutate.py and that
+replaced a file of the same name already there: the fix phase's mutation script, the one
+fixes.txt:112 names. Its content is gone. I have no copy and found none (no other .py in the
+folder holds its mutant labels). Its output is untouched: mutate.out (21:19:21) is, with CR
+removed, the same text as fixes.txt:115-156. I renamed my helper to gate2-cold-r2-mutate.py, so
+the path fixes.txt names now holds nothing instead of a different script. I also ran `rm -rf` on
+six folder names (cc155, mut, mut2, sim, m7, scen-work) before creating them, and sent command
+output to new file names by shell redirection, without checking that the names were free. The
+earlier phases' folders still there are clone, g2 and __pycache__. My two other scripts and the
+draft of this file were reported as newly created; a shell redirection reports nothing either way.
