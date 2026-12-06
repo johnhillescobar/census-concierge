@@ -405,11 +405,11 @@ def merged_files(key: str, manifest: dict[str, Any] | None, base: str) -> list[s
     return closure.merged_e2e_paths(ROOT, record, passed_heads(manifest), base, closure._git)
 
 
-def branch_commits(revs: str) -> list[str] | None:
-    """The commits in `revs` (a range such as base..HEAD), newest first, each as "sha subject"
+def branch_commits(*revs: str) -> list[str] | None:
+    """The commits `revs` select (base..HEAD, or HEAD ^a ^b), newest first, each as "sha subject"
     with the full sha; None when git cannot list them."""
     done = subprocess.run(
-        ["git", "rev-list", "--no-commit-header", "--format=%H %s", revs],
+        ["git", "rev-list", "--no-commit-header", "--format=%H %s", *revs],
         cwd=ROOT,
         capture_output=True,
         check=False,
@@ -534,7 +534,7 @@ def brief(
             rest = [f"  and {len(unread) - 5} more"] if len(unread) > 5 else []
             listed = [f"  {c}" for c in unread[:5]] + rest if unread else ["  none"]
             if reviewed:
-                lines += [f"Reviewed head it names: {reviewed}"]
+                lines += [f"Reviewed head (the newest branch commit the file names): {reviewed}"]
             lines += ["Commits after the head it reviewed, which it did not read:", *listed]
         lines += [
             "Then a general-purpose agent described as",
@@ -691,15 +691,17 @@ def main() -> int:
     cold = f"{folder}/{COLD}{round_of('gate2', existing)}.txt"
     if args.phase == "gate2" and (ROOT / cold).is_file():
         head, why = bug_pass(ROOT / cold, branch_commits(f"{args.base}..HEAD"), args.base)
-        after = None if head is None else branch_commits(f"{head.partition(' ')[0]}..HEAD")
+        # unread: in HEAD, in neither the reviewed head nor --base (a merged base is not unread)
+        seen = "" if head is None else head.partition(" ")[0]
+        after = None if head is None else branch_commits("HEAD", f"^{seen}", f"^{args.base}")
         if head is not None and after is None:
-            why = f"cannot be judged: git cannot list {head[:7]}..HEAD"
+            why = f"cannot be judged: git cannot list HEAD ^{head[:7]} ^{args.base}"
         if head is None or after is None:  # an existing file is never an output; owner decides
             stop = f"{cold} {why}, so it does not count as done; the next step is the owner's"
             print(f"  STOP  {stop}", file=sys.stderr)
             print(f"{key}: this phase may not start: {stop}.")
             return 1
-        unread, reviewed = [short(c) for c in after], short(head)  # unread: reviewed..HEAD
+        unread, reviewed = [short(c) for c in after], short(head)
     text = brief(
         args.phase,
         key,

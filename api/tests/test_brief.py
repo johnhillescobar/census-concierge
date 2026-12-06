@@ -1438,7 +1438,8 @@ def test_the_brief_prints_the_commit_it_took_as_the_reviewed_head(
     code, out, _ = gate2_main(repo, monkeypatch, capsys)
     assert code == 0
     named = out.split("which it did not read:")[0]
-    assert f"{later[:7]} evidence made while the pass ran" in named  # the reader can compare
+    label = "Reviewed head (the newest branch commit the file names):"  # an inference, not a quote
+    assert f"{label} {later[:7]} evidence made while the pass ran" in named  # the reader compares
     assert f"{reviewed[:7]} the code head" not in named
 
 
@@ -1476,7 +1477,52 @@ def test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_mer
     assert all(sha[:7] in listed for sha in truth) and reviewed[:7] not in listed
 
 
-@pytest.mark.parametrize("sep", [" ", " ", "\x85", "\x0c", "\x0b", "\x1c", "\r"])
+def test_a_base_merged_in_after_the_review_is_not_listed_as_unread(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    dated_commit(repo, "first", "2026-01-01T10:00:00")
+    reviewed = dated_commit(repo, "reviewed", "2026-01-01T10:01:00")
+    write_cold(repo, f"review head {reviewed}\n")
+    fix = dated_commit(repo, "branch fix after the review", "2026-01-01T10:02:00")
+    git(repo, "checkout", "-q", "main")
+    on_main = [dated_commit(repo, f"main {n}", f"2026-01-01T11:0{n}:00") for n in range(6)]
+    git(repo, "checkout", "-q", "work")
+    when = "2026-01-01T12:00:00"
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    merge_main = ["git", "merge", "-q", "-m", "merge main", "main"]
+    subprocess.run(merge_main, cwd=repo, env=env, check=True)
+    merge = git(repo, "rev-parse", "HEAD")
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    listed = out.split("which it did not read:")[1].split(" Then ")[0]
+    assert f"{merge[:7]} merge main" in listed and f"{fix[:7]} branch fix" in listed
+    assert all(sha[:7] not in listed for sha in on_main) and "more" not in listed
+
+
+def test_when_git_cannot_list_the_unread_commits_the_brief_stops(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    reviewed = commit(repo, "reviewed")
+    write_cold(repo, f"review head {reviewed}\n")
+    listing = brief.branch_commits
+    asked: list[tuple[str, ...]] = []
+
+    def second_fails(*revs: str) -> list[str] | None:
+        asked.append(revs)
+        return None if len(asked) == 2 else listing(*revs)  # base..HEAD lists; the next fails
+
+    monkeypatch.setattr(brief, "branch_commits", second_fails)
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1 and len(asked) == 2
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert len(stops) == 1 and "evidence/cc-9/gate2-cold.txt" in stops[0]
+    assert f"cannot be judged: git cannot list HEAD ^{reviewed[:7]} ^main" in stops[0]
+    assert "which it did not read" not in out and "Capture raw output" not in out
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x0c", "\x0b", "\x1c", "\r"])
 def test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit(
     repo: Path, sep: str
 ) -> None:
