@@ -405,35 +405,38 @@ def merged_files(key: str, manifest: dict[str, Any] | None, base: str) -> list[s
     return closure.merged_e2e_paths(ROOT, record, passed_heads(manifest), base, closure._git)
 
 
-def branch_commits(base: str) -> list[str] | None:
-    """The commits in base..HEAD (base excluded), newest first, each as "sha subject" with a
-    7-character sha; None when git cannot list them."""
+def branch_commits(revs: str) -> list[str] | None:
+    """The commits in `revs` (a range such as base..HEAD), newest first, each as "sha subject"
+    with the full sha; None when git cannot list them."""
     done = subprocess.run(
-        ["git", "rev-list", "--no-commit-header", "--format=%H %s", f"{base}..HEAD"],
+        ["git", "rev-list", "--no-commit-header", "--format=%H %s", revs],
         cwd=ROOT,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         check=False,
     )
     if done.returncode:
         return None
-    return [line[:7] + line[40:] for line in done.stdout.splitlines() if line]
+    out = done.stdout.decode("utf-8", errors="replace")  # bytes: no newline translation
+    return [line for line in out.split("\n") if line]  # git ends a record with LF only
 
 
-def bug_pass(path: Path, commits: list[str] | None, base: str) -> tuple[list[str] | None, str]:
-    """A bug-pass file's unread commits, newest first, or None and why it does not count as
-    done. Its reviewed head is the newest of `commits` whose short sha the file holds (a plain
-    substring check); the commits after it are the ones it did not read."""
+def short(commit: str) -> str:
+    """A "sha subject" line with its sha cut to 7 characters."""
+    sha, _, subject = commit.partition(" ")
+    return f"{sha[:7]} {subject}"
+
+
+def bug_pass(path: Path, commits: list[str] | None, base: str) -> tuple[str | None, str]:
+    """A bug-pass file's reviewed head, or None and why it does not count as done. Its reviewed
+    head is the newest of `commits` whose short sha the file holds (a plain substring check)."""
     text = path.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
         return None, "is empty"
     if commits is None:
         return None, f"cannot be judged: git cannot list {base}..HEAD"
-    for n, commit in enumerate(commits):
+    for commit in commits:
         if commit[:7] in text:
-            return commits[:n], ""
+            return commit, ""
     return None, f"names no commit in {base}..HEAD (cut short, or the branch was rebased)"
 
 
@@ -461,12 +464,14 @@ def brief(
     wait: str = "",
     base: str = "origin/main",
     unread: list[str] | None = None,
+    reviewed: str = "",
 ) -> str:
     """The phase's prompt for a fresh agent. `changed` is the branch's diff, or after the merge
     the E2E paths the ticket merged; None is unknown, and `unknown` says why. `wait` is a fix
     the reader makes before the E2E can be judged, so no run is prescribed until it is made.
     `existing` names the files already in the evidence folder, so a re-run gets -r2, -r3 ...
-    `unread` lists, newest first, the commits after the head this round's bug pass reviewed."""
+    `unread` lists, newest first, the commits after `reviewed`, the head this round's bug pass
+    reviewed (git rev-list reviewed..HEAD)."""
     first, second = status_commands(key)
     empty = phase == "final" and not after_merge and changed == []
     if empty:  # a merged branch shows the same empty diff as one that changed nothing: unknown
@@ -528,6 +533,8 @@ def brief(
         if cold_done and unread is not None:
             rest = [f"  and {len(unread) - 5} more"] if len(unread) > 5 else []
             listed = [f"  {c}" for c in unread[:5]] + rest if unread else ["  none"]
+            if reviewed:
+                lines += [f"Reviewed head it names: {reviewed}"]
             lines += ["Commits after the head it reviewed, which it did not read:", *listed]
         lines += [
             "Then a general-purpose agent described as",
@@ -599,6 +606,8 @@ def brief(
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a piped Windows stdout is cp1252; subjects are not
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -678,15 +687,19 @@ def main() -> int:
         wait, unknown = (why, unknown) if fix else ("", why or unknown)
     folder = evidence_dir(key)
     existing = {p.name for p in (ROOT / folder).glob("*.txt")}
-    unread = None
+    unread, reviewed = None, ""
     cold = f"{folder}/{COLD}{round_of('gate2', existing)}.txt"
     if args.phase == "gate2" and (ROOT / cold).is_file():
-        unread, why = bug_pass(ROOT / cold, branch_commits(args.base), args.base)
-        if unread is None:  # a file that exists is never named as an output; the owner decides
+        head, why = bug_pass(ROOT / cold, branch_commits(f"{args.base}..HEAD"), args.base)
+        after = None if head is None else branch_commits(f"{head.partition(' ')[0]}..HEAD")
+        if head is not None and after is None:
+            why = f"cannot be judged: git cannot list {head[:7]}..HEAD"
+        if head is None or after is None:  # an existing file is never an output; owner decides
             stop = f"{cold} {why}, so it does not count as done; the next step is the owner's"
             print(f"  STOP  {stop}", file=sys.stderr)
             print(f"{key}: this phase may not start: {stop}.")
             return 1
+        unread, reviewed = [short(c) for c in after], short(head)  # unread: reviewed..HEAD
     text = brief(
         args.phase,
         key,
@@ -699,6 +712,7 @@ def main() -> int:
         wait=wait,
         base=args.base,
         unread=unread,
+        reviewed=reviewed,
     )
     print(text, end="")
     return 0

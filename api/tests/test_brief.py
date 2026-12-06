@@ -3,6 +3,8 @@ criteria that differ from the ones approved at pre-flight."""
 
 from __future__ import annotations
 
+import io
+import os
 import subprocess
 import sys
 import urllib.parse
@@ -1405,25 +1407,101 @@ def test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what
     assert ("and 2 more" in listed) is (later == 7)
 
 
-def bug_pass_of(folder: Path, text: str, commits: list[str]) -> tuple[list[str] | None, str]:
+def bug_pass_of(folder: Path, text: str, commits: list[str]) -> tuple[str | None, str]:
     path = folder / "gate2-cold.txt"
     path.write_text(text, encoding="utf-8")
     return brief.bug_pass(path, commits, "main")
 
 
 @pytest.mark.parametrize(
-    ("text", "unread"),
+    ("text", "reviewed"),
     [
-        ("aaaaaaa then bbbbbbb", ["ccccccc third"]),
-        ("aaaaaaa ccccccc", []),
-        ("aaaaaaa", ["ccccccc third", "bbbbbbb second"]),
+        ("aaaaaaa then bbbbbbb", "bbbbbbb second"),
+        ("aaaaaaa ccccccc", "ccccccc third"),
+        ("aaaaaaa", "aaaaaaa first"),
     ],
 )
 def test_the_reviewed_head_is_the_newest_branch_commit_the_file_names(
-    tmp_path: Path, text: str, unread: list[str]
+    tmp_path: Path, text: str, reviewed: str
 ) -> None:
     commits = ["ccccccc third", "bbbbbbb second", "aaaaaaa first"]
-    assert bug_pass_of(tmp_path, text, commits) == (unread, "")
+    assert bug_pass_of(tmp_path, text, commits) == (reviewed, "")
+
+
+def test_the_brief_prints_the_commit_it_took_as_the_reviewed_head(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    reviewed = commit(repo, "the code head")
+    later = commit(repo, "evidence made while the pass ran")
+    write_cold(repo, f"HEAD {later}\nreview head {reviewed}\nNo findings.\n")  # names both
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    named = out.split("which it did not read:")[0]
+    assert f"{later[:7]} evidence made while the pass ran" in named  # the reader can compare
+    assert f"{reviewed[:7]} the code head" not in named
+
+
+def dated_commit(repo: Path, subject: str, when: str) -> str:
+    """A commit dated `when`, author and committer; its full sha."""
+    (repo / f"{subject}.txt").write_text(subject + "\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    subprocess.run(["git", "commit", "-q", "-m", subject], cwd=repo, env=env, check=True)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "side")
+    side = dated_commit(repo, "side", "2026-01-01T10:00:00")  # older than the reviewed head
+    git(repo, "checkout", "-q", "main")
+    git(repo, "checkout", "-q", "-b", "work")
+    dated_commit(repo, "first", "2026-01-01T10:01:00")
+    reviewed = dated_commit(repo, "reviewed", "2026-01-01T10:05:00")
+    write_cold(repo, f"review head {reviewed}\n")
+    when = "2026-01-01T10:10:00"
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    merge_side = ["git", "merge", "-q", "--no-ff", "-m", "merge side", "side"]
+    subprocess.run(merge_side, cwd=repo, env=env, check=True)
+    merge = git(repo, "rev-parse", "HEAD")
+    order = git(repo, "rev-list", "main..HEAD").split()
+    assert order.index(side) > order.index(reviewed)  # by date the side commit sorts after it
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    listed = out.split("which it did not read:")[1].split(" Then ")[0]
+    truth = git(repo, "rev-list", f"{reviewed}..HEAD").split()
+    assert sorted(truth) == sorted([merge, side])
+    assert all(sha[:7] in listed for sha in truth) and reviewed[:7] not in listed
+
+
+@pytest.mark.parametrize("sep", [" ", " ", "\x85", "\x0c", "\x0b", "\x1c", "\r"])
+def test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit(
+    repo: Path, sep: str
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    older = commit(repo, "older")
+    newest = commit(repo, f"docs: paste{sep}Gate 2 follow-up")
+    commits = brief.branch_commits("main..HEAD")
+    assert commits is not None
+    assert [c.split(" ", 1)[0] for c in commits] == [newest, older]
+
+
+def test_a_subject_outside_the_ansi_code_page_prints_on_a_cp1252_stdout(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    write_cold(repo, f"review head {commit(repo, 'reviewed')}\n")
+    subject = "fix: rank 1 → rank 2, p95 ≤ 30s"
+    newest = commit(repo, subject)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # a Windows pipe
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+    sys.stdout.flush()
+    assert code == 0
+    assert f"{newest[:7]} {subject}" in raw.getvalue().decode("utf-8")
 
 
 @pytest.mark.parametrize(
