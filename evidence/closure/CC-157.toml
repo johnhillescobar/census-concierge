@@ -18,28 +18,34 @@ id = "AC1"
 status = "PASS"
 command = "uv run python scripts/jira_fetch.py issue CC-157 --md"
 expected = "the owner's per-host decision on browser automation tools (denied, allowed with a recorded limit, or out of scope) is recorded on the ticket"
-observed = "At c62eb3f: jira_fetch.py issue CC-157 --md exit 0 (gate1-r2.txt, AC1 section; first at b8d2648, gate1.txt). The pre-flight comment records D1 (Claude Code claude-in-chrome: allowed with a recorded limit), D2 (Playwright MCP, Claude Code and Cursor: allowed, own profile never signed in to Atlassian), D3 (Codex chrome/browser plugins: allowed with a recorded limit) as owner decisions, D5 the limit 'never opens atlassian.net'; the owner's 'Approved:' comment follows it."
-evidence = [{ path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
-tested_head = "c62eb3fffd92ece5a6e3618312cf3e19606bb8ad"
+observed = "At e6885d3: jira_fetch.py issue CC-157 --md exit 0 (gate1-r3.txt; earlier at c62eb3f, gate1-r2.txt, and b8d2648, gate1.txt). The pre-flight comment records D1 (Claude Code claude-in-chrome: allowed with a recorded limit), D2 (Playwright MCP, Claude Code and Cursor: allowed, own profile never signed in to Atlassian), D3 (Codex chrome/browser plugins: allowed with a recorded limit) as owner decisions, D5 the limit 'never opens atlassian.net'; the owner's 'Approved:' comment follows it."
+evidence = [{ path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }, { path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "e6885d3a455434b963a42d828fafd8dc402bbbd4"
 affects = ["evidence/cc-157/preflight.txt"]
 new_tests = false
-reviewer = "Independent Gate 1 subagents (evidence/cc-157/gate1.txt; re-run evidence/cc-157/gate1-r2.txt)"
+reviewer = "Independent Gate 1 subagents (evidence/cc-157/gate1.txt; re-runs evidence/cc-157/gate1-r2.txt, evidence/cc-157/gate1-r3.txt)"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_process.py -q"
 expected = "the run-slice.md host table records the browser-tools decision for Claude Code, Cursor and Codex, pinned by a test"
-observed = "Not yet PASS. At c62eb3f the command passes (102 passed) and the re-run reproduces the fix: M1-M16 and N1-N3 19 of 19 killed, so gate1.txt's M2, M12, M16 are now killed. But 4 of the re-run's own mutations SURVIVE (gate1-r2.txt): R1 claude-in-chrome 'allowed' -> 'not allowed' and R2 Codex 'allowed' -> 'disallowed' (the substring check accepts a reversed decision); R5/R6 .claude/settings.json denies a whole server with the bare rule 'mcp__playwright' / 'mcp__claude-in-chrome' (the check looks only for 'mcp__<server>__' prefixes). Lesser survivors R7, R8, R11 recorded there. Fix the test, re-mutation-check, then set PASS."
+observed = "At e6885d3 (gate1-r3.txt): the command exits 0, 102 passed. The browser-tools row records D1-D3 with the D5 limit per host, pinned by test_the_host_table_records_each_hosts_browser_tools_and_their_limit. Independent mutation check: 45 mutations; M1-M16, N1-N3, R1-R7, R9, R10, S1-S6 (34) all killed, so gate1-r2.txt's survivors R1, R2, R5, R6, R7 are killed; own A4, A7, A8 killed; controls C1, C2, A10 pass. Survivors recorded for Gate 2, none a natural reversal: R8 (owner attribution) and R11 (Cursor 'disabled', unverified) out of scope, judged to hold against AC2's wording; A1, A2, A3, A5, A6 keep every pinned token inside self-contradicting text; A9 'mcp__playwright*' is an unverified rule form."
+evidence = [{ path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }]
+tested_head = "e6885d3a455434b963a42d828fafd8dc402bbbd4"
+affects = ["api/tests/test_process.py", "docs/playbooks/run-slice.md", ".claude/settings.json", ".cursor/mcp.json"]
+new_tests = true
+mutation = { path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }
+reviewer = "Independent Gate 1 subagent re-run (evidence/cc-157/gate1-r3.txt); fix evidence/cc-157/fixes-r2.txt"
 
 [[row]]
 id = "AC3"
 status = "PASS"
 command = "uv run python scripts/check_budgets.py --structural-only"
 expected = "prescriptive docs end at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
-observed = "At c62eb3f (gate1-r2.txt; first at b8d2648, gate1.txt): check_budgets.py --structural-only exit 0, doc lines 1832 <= 1832, all budgets met. doc_lines 1832 is the owner's own commit f777355 (John Hill Escobar, merged via PR #182, 061cf9a); git diff --name-only origin/main...HEAD -- budgets.toml is empty; check_invariants.py --base origin/main 'budget increases' ok; f777355 is an ancestor of HEAD."
-evidence = [{ path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
-tested_head = "c62eb3fffd92ece5a6e3618312cf3e19606bb8ad"
+observed = "At e6885d3 (gate1-r3.txt; earlier at c62eb3f, gate1-r2.txt, and b8d2648, gate1.txt): check_budgets.py --structural-only exit 0, doc lines 1832 <= 1832, all budgets met. doc_lines 1832 is the owner's own commit f777355 (John Hill Escobar, merged via PR #182, 061cf9a); git diff --name-only origin/main...HEAD -- budgets.toml is empty; check_invariants.py --base origin/main 'budget increases' ok; f777355 is an ancestor of HEAD."
+evidence = [{ path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }, { path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "e6885d3a455434b963a42d828fafd8dc402bbbd4"
 affects = ["docs/playbooks/run-slice.md", "budgets.toml"]
 new_tests = false
-reviewer = "Independent Gate 1 subagents (evidence/cc-157/gate1.txt; re-run evidence/cc-157/gate1-r2.txt)"
+reviewer = "Independent Gate 1 subagents (evidence/cc-157/gate1.txt; re-runs evidence/cc-157/gate1-r2.txt, evidence/cc-157/gate1-r3.txt)"
