@@ -725,8 +725,9 @@ def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> No
     rows = [cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     browser = [row for row in rows if row[0].startswith("browser tools")]
     assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
-    # each host names the browser tools it offers; the one clause (cells split on ";") naming a
-    # tool says it is allowed, with that tool's own limit keeping it off Jira: it never opens
+    # each host names the browser tools it offers; in the one clause (cells split on ";") naming a
+    # tool, the decision after its last ": " is exactly "allowed" (not "not allowed", not
+    # "disallowed"), with that tool's own limit keeping it off Jira: it never opens
     # atlassian.net, or its own profile is never signed in to Atlassian
     chrome = ("never open", "`atlassian.net`")
     profile = ("own profile never signed in to Atlassian",)
@@ -740,13 +741,21 @@ def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> No
         for name, limit in limits.items():
             naming = [c for c in clauses if name in c]
             assert len(naming) == 1, (host, name, clauses)
-            assert "allowed" in naming[0], (host, name, naming[0])
+            decision = naming[0].rsplit(": ", 1)[-1].split(",")[0].strip()
+            assert decision == "allowed", (host, name, naming[0])
             assert all(part in naming[0] for part in limit), (host, name, naming[0])
-    # what the cells state about the repo's own config holds: Claude Code denies neither
-    # browser server, and Cursor's Playwright comes from the tracked .cursor/mcp.json
+    # what the cells state about the repo's own config holds: Claude Code's cell says its
+    # settings deny neither browser server, and no deny rule names either server, whole
+    # (`mcp__<server>`) or by tool (`mcp__<server>__...`, `*` included); Cursor's Playwright
+    # comes from the tracked .cursor/mcp.json
+    claim = [c for c in browser[0][1].split(";") if "`.claude/settings.json`" in c]
+    assert len(claim) == 1 and "`.claude/settings.json` denies neither" in claim[0], claim
     deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
     for server in ("claude-in-chrome", "playwright"):
-        assert not any(t.startswith(f"mcp__{server}__") for t in deny["deny"]), server
+        named = [
+            t for t in deny["deny"] if t == f"mcp__{server}" or t.startswith(f"mcp__{server}__")
+        ]
+        assert not named, (server, named)
     cursor = json.loads((ROOT / ".cursor" / "mcp.json").read_text("utf-8"))["mcpServers"]
     assert "playwright" in cursor
 
