@@ -2,9 +2,16 @@ ticket = "CC-157"
 required = ["AC1", "AC2", "AC3"]
 # Criteria printed by `scripts/brief.py preflight CC-157` on 2026-12-06 at main db8715f
 # (evidence/cc-157/preflight.txt). Docs and tests only; none of closure.E2E_PATHS is touched, so no
-# E2E is owed. Owner decisions D1-D4 are in preflight.txt and the ticket comment.
+# E2E is owed. Owner decisions D1-D4 are in preflight.txt and the ticket comment. The owner
+# reworded AC3 on 2026-12-06 (owner raises doc_lines in their own commit) before approving;
+# the fingerprint is that live text.
 approved_ids = ["AC1", "AC2", "AC3"]
-approved_sha256 = "186e55c5f68261bb00ee099f53fd912fbc3389b7471803055646bc123337e851"
+approved_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02"
+
+[[approval]]
+date = "2026-12-06"
+owner = "John Hill Escobar"
+criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02"
 
 [[row]]
 id = "AC1"
@@ -22,4 +29,4 @@ expected = "the run-slice.md host table records the browser-tools decision for C
 id = "AC3"
 status = "NOT RUN"
 command = "uv run python scripts/check_budgets.py --structural-only"
-expected = "prescriptive docs end at or under doc_lines; the branch does not edit budgets.toml"
+expected = "prescriptive docs end at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
