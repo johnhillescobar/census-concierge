@@ -1,0 +1,108 @@
+CC-155 post-merge check on merged main. 2026-12-05T23:42:56-06:00. HEAD at start: 6af1b1cbf313ff4254a7572a9f3ce01a8d068c94 (origin/main 6af1b1cbf313ff4254a7572a9f3ce01a8d068c94). Brief: brief.py final CC-155 --after-merge -> no E2E owed.
+
+$ uv run ruff check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+323 files already formatted
+exit=0
+
+$ uv run mypy api/src
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider | tail -3
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2704 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 554.04s (0:09:14)
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ npm --prefix web ci --silent && npm --prefix web test 2>&1 | tail -4 && npm --prefix web run typecheck 2>&1 | tail -2
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 23:53:25
+[2m   Duration [22m 24.79s[2m (transform 9.79s, setup 20.19s, collect 24.27s, tests 18.27s, environment 58.37s, prepare 5.17s)[22m
+
+> tsc --noEmit
+
+exit=0
+
+$ uv run python scripts/generate_client.py --check
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp1s4kon26\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp1s4kon26\schema.d.ts [52.5ms]
+packages/client is up to date.
+exit=0
+
+$ uv run python scripts/check_budgets.py
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+CLOSURE OK
+exit=0
+
+HEAD at end: 6af1b1cbf313ff4254a7572a9f3ce01a8d068c94
