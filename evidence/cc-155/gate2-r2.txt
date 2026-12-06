@@ -1,0 +1,809 @@
+CC-155  Gate 2, project-invariants pass, final round (r2): docs/playbooks/review-pr.md in full
+==============================================================================================
+
+Run-slice section 5: the invariants half of the one Gate 2 re-run. This is the 4th and last Gate 2
+transcript allowed (cap 4). No new cold pass was started.
+Worktree     .worktrees/cc-155, branch docs/cc-155-e2e-owed-alignment, no uncommitted changes
+Review base  origin/main 726dc8d2170b82b01d9212fd7cd532f43d39ee8a (this includes the owner's
+             doc_lines raise 1825 -> 1831, bbe778a, merged as PR #178)
+Review head  3149d92a09d061eec789e3842ac8f4302e77af95 (merge-base with origin/main = 726dc8d)
+Date         2026-12-05
+Earlier      gate2-cold.txt (F1-F13 at 19e201b), gate2.txt (G1-G7, C1-C4 at 393c951),
+transcripts  gate2-cold-r2.txt (re-run F1-F6 on 3d6736e..fe473b8), fixes.txt (667c877),
+             fixes-r2.txt (b2fbb45). These are not repeated here. Section 3 gives each finding's
+             disposition.
+Scratch      throwaway scripts and a scratch clone are in the session scratchpad
+             (cc155-gate2-r2/), outside the repo. Nothing in the repo was mutated.
+Edits        the reviewer value of the AC1-AC4 rows in evidence/closure/CC-155.toml (the only
+             closure edit) and this file. Nothing pushed; Jira not changed. The only Jira call
+             was a read of CC-155 and CC-170.
+
+==========================================================================================
+0. VERDICT: Ready with follow-ups (review-pr.md: "Ship it with follow-ups")
+==========================================================================================
+
+The claim. Before a PR, an agent printing the final brief for a ticket that changes only docs or
+scripts outside closure.E2E_PATHS is now told that no make eval / make demo is owed, and why.
+The brief names the checks to run and their evidence file. A change that touches an E2E path
+still gets both runs, with the path named. When the brief cannot judge the change, it says what to fix first and prescribes no run.
+These cases are: an empty pre-merge diff; after the merge, a record or tested head missing from
+the base; a bad tested_head. The rule files now state the E2E-owed rule. Where they restate it,
+they use the same words, and they say a story owing no E2E owes no sealed-set run.
+This is process and tooling, not a user-facing product change. No api/src, evals/, web/ or data/
+path is touched, so no E2E is owed (CLAUDE.md, Definition of done). Done for this PR is a green
+make check plus the closure check. Both are green at 3149d92 (sections 1 and 2).
+
+Every machine exits 0, and so does every make-check recipe line. AC1-AC4 are PASS, and section 4
+checked each row against its cited evidence and re-ran it. Every evidence pin matches. Commits
+after tested_head b2fbb45 are evidence-only. The fixes were re-verified by independent spot
+mutations, MA-ME, all killed. No finding touches a response path, so none is a
+silent-wrong-answer finding. What remains open is low or informational: R1-R3 below, plus the
+items the owner moved to CC-170.
+
+New findings of this pass (R = this round):
+R1  LOW   After the merge, when git cannot read the base, the brief still says "run git fetch and
+          print this brief again" and in the next lines prescribes the live run. This is the
+          gate2-cold-r2 F2 pattern, and it survives for this one reason (brief.py:370,
+          not_landed returns fix=False; :653-654). It fails safe by design (fixes-r2.txt F2), and
+          the cost is at most one needless live run. Follow-up: add it to CC-170 or accept it.
+R2  INFO  The brief.py module docstring (:19-22) is stale again (F13 class). It says the final
+          brief prescribes make eval / make demo when "before the merge the branch shows no
+          change". Since b2fbb45, that case prescribes a fix and no run (section 1, scenario
+          "pre, empty diff"). A one-line follow-up.
+R3  INFO  The wait case still titles itself "e2e-pre brief" or "e2e-post brief" while it
+          prescribes no run (stem = "check" only when e2e == [], :454). main() also calls
+          not_landed twice when merged_files returns None (:400, :653), which repeats the git
+          calls with the same result. Both are cosmetic.
+Carried, still open (no PR yet):
+G6  INFO  scripts/closure.py (is_e2e_path extraction, its second caller is brief.py) is not on the
+          Jira Scope list. Name it in the PR body.
+G7  INFO  The PR body must carry the findings of all four Gate 2 transcripts. It must also replace
+          the scoreboard blocks with "E2E not owed" and the green make check (the PR template's
+          own instruction).
+
+==========================================================================================
+3. DISPOSITION OF EVERY EARLIER FINDING AT 3149d92
+==========================================================================================
+(Sections 1, 2 and 4-6 below are the raw command output that this section cites.)
+
+gate2-cold.txt (first cold pass, 19e201b)
+F1  HIGH  doc_lines over budget       FIXED by the owner. bbe778a raised doc_lines 1825 -> 1831
+                                      (PR #178, 726dc8d), and the branch took it in at 7880573.
+                                      check_budgets at HEAD: doc lines 1831 <= 1831, exit 0. The
+                                      branch does not touch budgets.toml (section 5). AC4 was
+                                      amended by the owner (3d6736e).
+F2  MED   empty diff = "not owed"     FIXED in fc5cd18 (fixes.txt F2a-F2c killed) and refined in
+                                      b2fbb45 (fixes-r2 M1, M3-M5 killed). It was re-verified here:
+                                      scenario "pre, empty diff" prescribes the fix and no run, and
+                                      mutation MA (section 6) is KILLED.
+F3  LOW   pre-merge speaks for post   FIXED in fc5cd18 (fixes.txt F3 killed). Section 1: the
+                                      pre-merge not-owed text speaks for "this branch" and points
+                                      to `final CC-N --after-merge`.
+F4  LOW   merged_e2e_paths misreads   MOVED to CC-170 (owner 2026-12-05). CC-170 lists it.
+F5  LOW   rows from tree, history base MOVED to CC-170. CC-170 lists it.
+F6  LOW   false "git could not list"  FIXED in fc5cd18 (fixes.txt F6a-F6d killed) and refined in
+                                      b2fbb45 (fixes-r2 M8-M10 killed). Section 1 not_landed:
+                                      record not on base, unreadable base, PASS row without hash,
+                                      and unknown commit each give their own reason.
+F7  LOW   `row` wrong type traceback  MOVED to CC-170. CC-170 lists it.
+F8  LOW   conditional_on_owed limit   MOVED to CC-170. CC-170 lists it.
+F9  LOW   close card unconditional    FIXED in 667c877 (fixes.txt F9 killed). Re-verified with
+                                      mutation MD, KILLED. run-slice.md:121-126 is now conditional.
+F10 LOW   PASS-only filter untested   FIXED in fc5cd18 (fixes.txt F10 killed). Section 1: a NOT RUN
+                                      row with an unknown commit gives ('', False).
+F11 LOW   unbounded path list         FIXED in fc5cd18 (fixes.txt F11 killed). "and 0 more" was
+                                      fixed in b2fbb45 (fixes-r2 M12 killed). Section 1: "(api/src/
+                                      a.py and 2 more)" and "(api/src/ask.py)".
+F12 INFO  no evidence file / title    FIXED in fc5cd18 (fixes.txt F12a-b killed). Section 1:
+                                      check-pre.txt / check-post.txt. See R3 for the wait case.
+F13 INFO  stale docstrings            FIXED in fc5cd18 for brief() and merged_files. The module
+                                      docstring went stale again in b2fbb45: R2.
+
+gate2.txt (first invariants pass, 393c951)
+G1  BLOCK make check red              FIXED (= F1, owner raise).
+G2  BLOCK AC4 cannot pass as written  FIXED. The owner's [[amendment]] for AC4 (3d6736e, criteria
+                                      1b869fa3) was accepted by closure.py, and AC4 is PASS (s.4).
+G3  BLOCK close-card contradiction    FIXED (= F9, 667c877).
+G4  BLOCK rows NOT RUN                FIXED. AC1-AC4 are PASS at b2fbb45. The closure check
+                                      --pre-merge exits 0 (s.2).
+G5  LOW   "Quote the scoreboard"      MOVED to CC-170 (= C4). CC-170 lists it.
+G6  INFO  closure.py not on Scope     STILL OPEN. It belongs in the PR body (above).
+G7  INFO  PR body content             STILL OPEN. No PR is open yet (above).
+C1  real  close card                  FIXED (667c877). Section 7 re-reads it.
+C2  low   sealed "closes only if"     MOVED to CC-170. It is still present (section 7).
+C3  low   PLAN.md:58 no exemption     MOVED to CC-170. It is still present (section 7).
+C4  low   = G5                        MOVED to CC-170. It is still present (section 7).
+
+gate2-cold-r2.txt (cold re-run, 3d6736e..fe473b8)
+F1  MED   doc_lines at fe473b8        FIXED by the merge of origin/main at 7880573 (the owner's
+                                      raise). Budgets are green at HEAD (s.1).
+F2  LOW   remedy + run in one brief   FIXED in b2fbb45 for the fix cases (fixes-r2 M1-M8 killed;
+                                      mutation MC here KILLED). Section 1 shows "Run neither make
+                                      eval nor make demo until a brief prescribes them" and the
+                                      full re-print command, with --base when it is not
+                                      origin/main. Residual: an unreadable base keeps the remedy
+                                      and the run (R1).
+F3  LOW   "main does not hold None"   FIXED in b2fbb45 (fixes-r2 M9, M10 killed; mutation MB here
+                                      KILLED). Section 1 has the PASS row without hash and the
+                                      unknown commit.
+F4  LOW   two surviving mutants       FIXED in b2fbb45 (fixes-r2 M11, M12 killed). Section 1
+                                      shows gate2 with an empty diff (no rule-file line) and one
+                                      path without "and 0 more".
+F5  LOW   non-ASCII merged path       MOVED to CC-170 (the addendum comment on CC-170).
+F6  INFO  squash-merge empty diff     MOVED to CC-170 (the addendum comment on CC-170).
+
+Mutation evidence sufficiency. Every new or changed test has a recorded kill:
+- gate1.txt round 1: M1-M12 and S1-S5, at 6f016f3.
+- gate1.txt round 2: D1-D16 and T1, "SURVIVED: none", at b194d6c.
+- fixes.txt: 13 of 13 killed, at 667c877.
+- fixes-r2.txt: 12 of 12 killed, at b2fbb45. M2's first exit 4 was a collection error; it was
+  re-run and killed.
+Five independent spot mutations were run here on a scratch clone of 3149d92 (section 6). All
+five were KILLED: MA (F2), MB (re-run F3), MC (re-run F2), MD (F9/C1) and ME (AC1's core
+branch). This is sufficient.
+
+==========================================================================================
+4. AC/TC EVIDENCE MATRIX (evidence/closure/CC-155.toml), checked row by row
+==========================================================================================
+tested_head b2fbb45 is the last code/doc commit. `git diff --stat b2fbb45 HEAD` shows only
+evidence/cc-155/fixes-r2.txt and evidence/closure/CC-155.toml (section 5). b2fbb45 comes after
+the merge of origin/main (7880573), so the owner's raise is under test.
+Evidence pins: sha256 of gate1.txt (7322d314...), fixes.txt (a82d2cb2...) and fixes-r2.txt
+(09a371e3...) match the committed files byte for byte (section 5).
+
+AC1  PASS, correct. Cited lines: fixes-r2.txt:158 "183 passed" is right. "fixes.txt 13/13" is
+     fixes.txt:155. "fixes-r2 12/12" is the fixes-r2 survivors line. "gate1 M1-M12" is
+     gate1.txt:40-160. "2703 passed" is the fixes-r2 full suite. Re-run at HEAD: 183 passed,
+     exit 0 (s.5). Behaviour was re-checked on fakes (s.1) and by mutations MA, MB, MC and ME
+     (s.6).
+AC2  PASS, correct. fixes-r2.txt:167 says "101 passed". D1-D16 and T1 are gate1.txt:304-406,
+     "SURVIVED: none". The close-card kill is fixes.txt:151. The claim that run-slice.md and
+     test_process are unchanged since 667c877 holds: `git diff --stat 667c877 b2fbb45` touches
+     neither (s.5). Re-run at HEAD: 101 passed, exit 0. Mutation MD here: KILLED.
+AC3  PASS, correct. The reuse rationale holds. From 6f016f3 to b2fbb45, CLAUDE.md, DESIGN.md and
+     30-evals are unchanged. run-slice.md changed only in the close-card paragraph. The sealed
+     test is unchanged: test_process changed only in E2E_DEMANDS and the conditional_on_owed
+     helper (s.5). S1-S5 are at gate1.txt:259-288. Re-run at HEAD: 101 passed.
+AC4  PASS, correct. The owner amended AC4 (3d6736e). The cited fixes-r2.txt:206-207 reads "doc
+     lines 1831 <= 1831". The row's own command (--structural-only) was re-run here and exits
+     0 at HEAD. The cited run used plain check_budgets.py, a superset, so it is acceptable.
+     budgets.toml is untouched against origin/main. bbe778a is the owner's commit, and it is
+     an ancestor of HEAD.
+Each row's reviewer value is replaced with this pass's verification (the only closure edit). The
+closure check --pre-merge exits 0 after the edit (section 8).
+
+==========================================================================================
+7. CONTRADICTIONS BETWEEN THE FILES MATCHED BY check_budgets.DOC_PATTERNS
+==========================================================================================
+21 files, 1831 lines (section 5 lists them). Since gate2.txt read all 21 at 393c951, one
+prescriptive change landed: run-slice.md's close card (667c877; `git diff --stat 393c951 HEAD`
+on the doc paths, s.5). The process-rule files were re-read here: CLAUDE.md, run-slice.md,
+review-pr.md, DESIGN.md §8, PLAN.md and 00-guardrails DoD. Every DOC_PATTERNS file and the PR
+template were grepped for close card, scoreboard, make demo/eval, sealed, E2E, done and story
+close (section 5).
+
+C1  RESOLVED. run-slice.md:121-126 now reads "The close comment of a story that owed E2E carries
+    the close card ... A story that owed none carries, instead, the result of make check and
+    scripts/closure.py check." This agrees with CLAUDE.md DoD ("for any other change done is a
+    green make check and scripts/closure.py check"), 00-guardrails.mdc:45-49 and DESIGN.md:110-111.
+C2  STILL PRESENT, moved to CC-170. DESIGN.md:118-120 and 30-evals-and-tests.mdc:86-88 both say
+    "A story closes only if regression minus sealed is <= 10 points", followed by the exemption.
+C3  STILL PRESENT, moved to CC-170. PLAN.md:58 says "one permitted sealed close look and gap <=10
+    points" and gives no exemption.
+C4  STILL PRESENT, moved to CC-170 (= G5). CLAUDE.md:20-21 says "Quote the scoreboard in the PR"
+    and 00-guardrails.mdc:49 says "Quote the printed scoreboard"; neither says "when owed".
+New contradictions: none. The new close-card sentence conflicts with no other file.
+.github/pull_request_template.md:7-11 says to replace both blocks with "E2E not owed" and the
+green check, which matches the close card's not-owed branch.
+
+==========================================================================================
+RAW OUTPUT
+==========================================================================================
+
+--- 1. The machines (review-pr.md, first section), the final brief, and brief scenarios on fakes ---
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+EXIT=0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+EXIT=0
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+320 files already formatted
+EXIT=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+EXIT=0
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+...............................................................sssssssss [ 91%]
+ss..s.ss................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+......                                                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-155\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2703 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 555.23s (0:09:15)
+EXIT=0
+
+$ uv run python scripts/brief.py final CC-155
+CC-155 check-pre brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-155 --md
+  uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+No E2E is owed before the PR: this branch touches none of closure.E2E_PATHS, so
+run neither make eval nor make demo for it. Whether the ticket owes the
+post-merge E2E is for the brief after the merge: final CC-155 --after-merge.
+Done for this PR is a green make check and the closure check above.
+Redirect both commands' output to evidence/cc-155/check-pre.txt (no tee). Report only the path,
+the two exit codes and a verdict; a non-zero exit blocks Done.
+EXIT=0
+$ uv run python scripts/brief.py final CC-155 --after-merge
+CC-155 e2e-post brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-155 --md
+  uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+The E2E cannot be judged yet: origin/main does not hold evidence/closure/CC-155.toml; if its PR
+merged, bring origin/main up to date (git fetch).
+Do that first, then print this brief again:
+  uv run python scripts/brief.py final CC-155 --after-merge
+Run neither make eval nor make demo until a brief prescribes them.
+EXIT=0
+$ uv run python scripts/brief.py final CC-155 --after-merge --base main
+CC-155 e2e-post brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-155 --md
+  uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+The E2E cannot be judged yet: main does not hold evidence/closure/CC-155.toml; if its PR merged,
+bring main up to date (git fetch).
+Do that first, then print this brief again:
+  uv run python scripts/brief.py final CC-155 --after-merge --base main
+Run neither make eval nor make demo until a brief prescribes them.
+EXIT=0
+
+Scenario script: <scratchpad>/cc155-gate2-r2/scenarios.py calls brief.brief(phase, 'CC-9', changed, 'evidence/cc-9', ...) and brief.not_landed / merged_files on this repo; main() is not called, so no Jira call is made.
+$ uv run python <scratchpad>/scenarios.py .   (brief.brief / not_landed called directly; no Jira)
+=== pre, docs only
+No E2E is owed before the PR: this branch touches none of closure.E2E_PATHS, so
+run neither make eval nor make demo for it. Whether the ticket owes the
+post-merge E2E is for the brief after the merge: final CC-9 --after-merge.
+Done for this PR is a green make check and the closure check above.
+Redirect both commands' output to evidence/cc-9/check-pre.txt (no tee). Report only the path,
+the two exit codes and a verdict; a non-zero exit blocks Done.
+[title] CC-9 check-pre brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] False
+
+=== pre, one E2E path
+The E2E is owed: the change touches closure.E2E_PATHS (api/src/ask.py).
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== pre, three E2E paths
+The E2E is owed: the change touches closure.E2E_PATHS (api/src/a.py and 2 more).
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== pre, git failed
+The E2E is owed: git could not list the change.
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== pre, empty diff
+The E2E cannot be judged yet: the branch shows no change against its base (merged already?).
+If its PR merged, print the brief after the merge:
+  uv run python scripts/brief.py final CC-9 --after-merge
+If not, commit the change and print this brief again.
+Run neither make eval nor make demo until a brief prescribes them.
+[title] CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] False
+
+=== post, merged none
+No E2E is owed: the ticket's merges touch none of closure.E2E_PATHS, so run
+neither make eval nor make demo against merged main. Done for it is a green
+make check and the closure check above without --pre-merge.
+Redirect both commands' output to evidence/cc-9/check-post.txt (no tee). Report only the path,
+the two exit codes and a verdict; a non-zero exit blocks Done.
+[title] CC-9 check-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] False
+
+=== post, merged one
+The E2E is owed: the change touches closure.E2E_PATHS (web/src/App.tsx).
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Against merged main. Then metric_compare.py compare evidence/latest.json --record
+and the closure check above without --pre-merge; a non-zero exit blocks Done.
+Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== post, git failed
+The E2E is owed: git could not list the change.
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Against merged main. Then metric_compare.py compare evidence/latest.json --record
+and the closure check above without --pre-merge; a non-zero exit blocks Done.
+Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== post, base unreadable (fix=False)
+The E2E is owed: git cannot read nope; run git fetch and print this brief again.
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Against merged main. Then metric_compare.py compare evidence/latest.json --record
+and the closure check above without --pre-merge; a non-zero exit blocks Done.
+Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== post, wait + base main
+The E2E cannot be judged yet: main does not hold x.
+Do that first, then print this brief again:
+  uv run python scripts/brief.py final CC-9 --after-merge --base main
+Run neither make eval nor make demo until a brief prescribes them.
+[title] CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] False
+
+=== post, wait but E2E path known (never hides)
+The E2E is owed: the change touches closure.E2E_PATHS (api/src/a.py).
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Against merged main. Then metric_compare.py compare evidence/latest.json --record
+and the closure check above without --pre-merge; a non-zero exit blocks Done.
+Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+[title] CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] True
+
+=== gate2, empty diff
+First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-9/gate2-cold.txt.
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-9/gate2-cold.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings.
+[title] CC-9 gate2 brief. Status comes from these two commands, never from chat or memory:
+[prescribes run] False
+
+=== not_landed on the real repo, record CC-155 vs origin/main and a fake manifest
+('origin/main does not hold evidence/closure/CC-155.toml; if its PR merged, bring origin/main up to date (git fetch)', True)
+('git cannot read no-such-ref; run git fetch and print this brief again', False)
+CC-153 real manifest: ('', False)
+CC-153 PASS row without tested_head: ('PASS row AC1 has no commit hash as its tested_head (None); fix the record, the closure check above names the row', True)
+CC-153 PASS row naming an unknown commit: ("git knows no commit deadbee, a PASS row's tested head; correct the row (the closure check above names it) or git fetch", True)
+CC-153 NOT RUN row naming an unknown commit: ('', False)
+CC-153 merged_files: []
+EXIT=0
+
+--- 2. Status commands and the remaining make-check recipe lines (Makefile check: lint types test invariants web-test, then generate_client --check and check_budgets) ---
+$ uv run python scripts/jira_fetch.py issue CC-155 --md   (head: status line)
+## CC-155 — Align the brief, review playbook, design docs and PR template with the E2E-owed rule
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+EXIT=0 (full output read; criteria AC1-AC4 and owner decisions Q1-Q5 as quoted in the closure record)
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge   (before this pass edited anything)
+CLOSURE OK
+EXIT=0
+$ uv run python scripts/jira_fetch.py issue CC-170 --md   (summary and Sites only)
+## CC-170 — Post-merge E2E reading edge cases and the last unconditional E2E wording (CC-155 Gate 2 follow-ups)
+- Status: To Do
+F4. closure.merged_e2e_paths (scripts/closure.py:431-449) under-reads after the merge in two cases. A non-ASCII path under an E2E directory 
+F5. brief.py final --after-merge takes the rows from the working tree but the history from --base, so a stale checkout can read "not owed".
+F7. A record whose row key has the wrong type (row = 5) gives a TypeError traceback in brief.py final --after-merge, not a reason; brief.SHA
+F8. conditional_on_owed (api/tests/test_process.py) checks that the word "owe" is present, not that the demand depends on it. It passes "owe
+C2. DESIGN.md and 30-evals-and-tests.mdc both say "A story closes only if regression minus sealed is <= 10". Read literally, an exempt story
+C3. PLAN.md:58 ("one permitted sealed close look") is the one slice-6 site that does not carry the sealed-set exemption.
+G5. CLAUDE.md:20-21 and .cursor/rules/00-guardrails.mdc:49 say "Quote the scoreboard" with no "when owed".
+Addendum from CC-155 Gate 2 cold re-run (evidence/cc-155/gate2-cold-r2.txt on docs/cc-155-e2e-owed-alignment): F5 there is the same closure.
+$ npm --prefix web ci && npm --prefix web test && npm --prefix web run typecheck
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+> tsc --noEmit
+
+EXIT=0
+$ uv run python scripts/generate_client.py --check
+packages/client is up to date.
+EXIT=0
+
+--- 5. Git state, evidence pins, AC re-runs at HEAD, reuse rationale, prescriptive files ---
+$ git rev-parse origin/main HEAD
+726dc8d2170b82b01d9212fd7cd532f43d39ee8a
+3149d92a09d061eec789e3842ac8f4302e77af95
+$ git merge-base origin/main HEAD
+726dc8d2170b82b01d9212fd7cd532f43d39ee8a
+$ git status --short
+$ git log --oneline origin/main..HEAD
+3149d92 evidence(CC-155): AC1-AC4 PASS at b2fbb45, reviewer pending the final Gate 2 invariants pass
+84c837c evidence(CC-155): fix phase round 2 for Gate 2 re-run F2-F4 at b2fbb45
+b2fbb45 fix(CC-155): the final brief prescribes a fix before any run and names a bad tested_head
+7880573 Merge remote-tracking branch 'origin/main' into docs/cc-155-e2e-owed-alignment
+8a1f6bc evidence(CC-155): Gate 2 cold re-run on the fix commits (3d6736e..fe473b8) - 0 high, 1 medium (budget, cleared by #178), 4 low, 1 info
+fe473b8 evidence(CC-155): fix phase for Gate 2 F2, F3, F6, F9, F10-F13 at 667c877
+667c877 docs(CC-155): only a story that owed E2E carries the close card
+fc5cd18 fix(CC-155): the final brief reads an empty pre-merge diff as unknown and names its reasons
+3d6736e evidence(CC-155): owner amendment of AC4 (1b869fa3) after Gate 2 G2
+fbaf9c1 evidence(CC-155): Gate 2 invariants pass at 393c951 - Not yet: doc_lines over budget, AC4 wording, close card contradiction
+393c951 evidence(CC-155): Gate 2 cold bug pass at 19e201b - 1 high (budget), 1 medium, 9 low, 2 info
+19e201b evidence(CC-155): Gate 1 mutation transcript, AC commands and full suite
+b194d6c test(CC-155): read 'owed' as a word, so 'however' no longer satisfies the E2E-owed check
+6f016f3 test(CC-155): the pre-merge final brief reads the branch's real diff
+2ed76b7 test(CC-155): Gate 1 tests for E2E-path lookalikes, an empty change and the post-merge brief
+8b3c0a0 docs(CC-155): align the final brief and rule docs with the E2E-owed rule
+65ae160 evidence(CC-155): owner approval of the amended criteria (1b532e61)
+5602ba7 evidence(CC-155): pre-flight facts at a1f66d7 and NOT RUN closure rows for AC1-AC4
+$ git diff --stat origin/main...HEAD
+ .claude/DESIGN.md                    |  10 +-
+ .claude/PLAN.md                      |   6 +-
+ .cursor/rules/30-evals-and-tests.mdc |   7 +-
+ .github/pull_request_template.md     |  11 +-
+ CLAUDE.md                            |   3 +-
+ api/tests/test_brief.py              | 272 +++++++++++++++++
+ api/tests/test_process.py            |  69 +++++
+ docs/playbooks/review-pr.md          |  12 +-
+ docs/playbooks/run-slice.md          |  22 +-
+ evidence/cc-155/fixes-r2.txt         | 230 ++++++++++++++
+ evidence/cc-155/fixes.txt            | 265 +++++++++++++++++
+ evidence/cc-155/gate1.txt            | 519 ++++++++++++++++++++++++++++++++
+ evidence/cc-155/gate2-cold-r2.txt    | 486 ++++++++++++++++++++++++++++++
+ evidence/cc-155/gate2-cold.txt       | 365 +++++++++++++++++++++++
+ evidence/cc-155/gate2.txt            | 562 +++++++++++++++++++++++++++++++++++
+ evidence/cc-155/preflight.txt        |  74 +++++
+ evidence/closure/CC-155.toml         |  73 +++++
+ scripts/brief.py                     | 117 +++++++-
+ scripts/closure.py                   |  11 +-
+ 19 files changed, 3072 insertions(+), 42 deletions(-)
+$ git diff --stat b2fbb45 HEAD
+ evidence/cc-155/fixes-r2.txt | 230 +++++++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-155.toml |  35 ++++++-
+ 2 files changed, 261 insertions(+), 4 deletions(-)
+$ sha256sum evidence/cc-155/*.txt   (before gate2-r2.txt)
+a82d2cb2be6e625d411b14fa93eb8f8ff8665c3fb2c4f2ec85fa3bd0bfa6d9bf *evidence/cc-155/fixes.txt
+09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559 *evidence/cc-155/fixes-r2.txt
+7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064 *evidence/cc-155/gate1.txt
+15d69a0f5289cbe57a3bfa6c1e3b142877363cb92f3346e0d616d375cd424300 *evidence/cc-155/gate2.txt
+8f74150b92d93b3f82eea7713968ada845a156dcee01aa914f233d82047b06ac *evidence/cc-155/gate2-cold.txt
+0ccba53fad2db92a9aeb8436cfe8b91e1a0434e1547f35afb221df1186f60e5d *evidence/cc-155/gate2-cold-r2.txt
+f0baf1d39265dfa3188e0e6699710567a53cb4aae5d14f0f8ea76cd4d8a08da2 *evidence/cc-155/preflight.txt
+$ git diff --stat 393c951 HEAD -- <prescriptive paths and the PR template>
+ docs/playbooks/run-slice.md | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+$ grep -nEi "close card|scoreboard|make demo|make eval|sealed|e2e|definition of done|done means|story close" <every DOC_PATTERNS file> .github/pull_request_template.md
+AGENTS.md:22:Owner-only merges, budgets and waivers still apply. Never read sealed eval sets
+AGENTS.md:23:or E2E transcripts, regardless of host protections. Codex skills are in
+CLAUDE.md:14:## Definition of done
+CLAUDE.md:16:Done means a user got an answer: `make demo` (real questions, real API, pass rate and p95 latency).
+CLAUDE.md:17:E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+CLAUDE.md:18:neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+CLAUDE.md:20:change done is a green `make check` and `scripts/closure.py check`. Quote the scoreboard in the PR;
+CLAUDE.md:115:`gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix -> **E2E** when owed (Definition of
+CLAUDE.md:116:done; `make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again** when owed, on
+CLAUDE.md:123:dated owner amendments remove scope. Gate 2 checks the matrix; post-merge E2E, when owed, precedes
+CLAUDE.md:137:- Tuning to the instrument. Never read the sealed eval set (owner-held, outside
+CLAUDE.md:140:  regression-minus-sealed gap at story close (CC-3 AC6–12). A story whose changes
+CLAUDE.md:141:  touch none of `closure.E2E_PATHS` owes no sealed-set run at story close.
+CLAUDE.md:169:make eval      # retrieval scoreboard; needs OPENAI_API_KEY and GEMINI_API_KEY
+CLAUDE.md:170:make demo      # end-to-end against live APIs; needs OPENAI_API_KEY, CENSUS_API_KEY
+CLAUDE.md:174:Targets wrap `uv run …` commands; `make demo` and `make check` also run
+.claude/DESIGN.md:92:number once an agent exists. `long_tail` is the scoreboard; `core` proves
+.claude/DESIGN.md:110:2. `make demo` is done, when owed (`CLAUDE.md`, Definition of done); for any other change
+.claude/DESIGN.md:117:   regression and sealed question sets; the sealed set is owner-held outside
+.claude/DESIGN.md:118:   the repo and blocked to agents in Claude Code and Cursor. A story closes
+.claude/DESIGN.md:119:   only if regression minus sealed is <= 10 points. A story whose changes touch none
+.claude/DESIGN.md:120:   of `closure.E2E_PATHS` owes no sealed-set run at story close. No eval phrasing or
+.claude/DESIGN.md:125:Final regression AND sealed gates: repeat 3, joint interpretation >=98% overall and >=95% per category (case and trial rates), overall 95% confidenc
+.claude/DESIGN.md:127:Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E, when owed, precedes Done. The canonical run-slice matrix appli
+.claude/PLAN.md:57:**Final gate:** DESIGN §8/CC-132 also require >=95% overall confidence lower bound, >=200 independent families per regression AND sealed suite, >=30/c
+.claude/PLAN.md:58:Retain leakage protection, frozen dev/regression/sealed rules, one permitted sealed close look and gap <=10 points; never read sealed/E2E transcripts. 
+.claude/PLAN.md:101:- When owed, the E2E shows long-tail retrieval, answered rate and p95 did not regress.
+.claude/PLAN.md:105:  E2E, when owed, is recorded before the ticket closes. No unverified requirement is a pass.
+.cursor/rules/00-guardrails.mdc:27:(tests + mutation check), Gate 2 (cold review), E2E before and after merge when owed. Every
+.cursor/rules/00-guardrails.mdc:43:## Definition of done
+.cursor/rules/00-guardrails.mdc:45:Done means a user got an answer: `make demo` (real questions, real APIs, pass rate and p95 latency).
+.cursor/rules/00-guardrails.mdc:46:E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+.cursor/rules/00-guardrails.mdc:47:neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+.cursor/rules/00-guardrails.mdc:49:change done is a green `make check` and `scripts/closure.py check`. Quote the printed scoreboard; do
+.cursor/rules/00-guardrails.mdc:77:- Do not read the sealed eval set or tune against its misses (owner-held, outside the
+.cursor/rules/30-evals-and-tests.mdc:12:## The scoreboard
+.cursor/rules/30-evals-and-tests.mdc:14:Slice 0 gates three numbers from `make eval`:
+.cursor/rules/30-evals-and-tests.mdc:40:longer and the scoreboard no better — check the per-tier `n` in the eval output,
+.cursor/rules/30-evals-and-tests.mdc:57:- Do not add a test file to demonstrate that work happened. `make demo` output is
+.cursor/rules/30-evals-and-tests.mdc:58:  the evidence, when owed (`CLAUDE.md`, Definition of done).
+.cursor/rules/30-evals-and-tests.mdc:82:set rather than the problem. They sit in the repo, so they are not sealed.
+.cursor/rules/30-evals-and-tests.mdc:84:**From slice 6, the sealed set is the generalization check** (DESIGN §8.6).
+.cursor/rules/30-evals-and-tests.mdc:86:A story closes only if regression minus sealed is <= 10 points at case level,
+.cursor/rules/30-evals-and-tests.mdc:88:of `closure.E2E_PATHS` owes no sealed-set run at story close. Never read it, never
+docs/playbooks/review-pr.md:30:in the script; the regex ratchet, the sealed-set gap and this review are what cover it.
+docs/playbooks/review-pr.md:38:**Is the evidence real?** The E2E, when owed (`CLAUDE.md`, Definition of done): the
+docs/playbooks/review-pr.md:39:`make eval` and `make demo` scoreboard quoted, not paraphrased. Link the transcript; do not
+docs/playbooks/review-pr.md:90:- A new test file is not evidence that anything works. `make demo` output is, when owed.
+docs/playbooks/review-pr.md:94:Reconcile every AC/TC against run-slice.md's evidence matrix and PLAN's metric gates. Missing/failed/unrun/unverified items mean **Not yet*
+docs/playbooks/run-slice.md:9:PR that owes E2E (section 6) and has not been demonstrated is not finished, however good the
+docs/playbooks/run-slice.md:11:the steps it prescribes (gates, E2E when owed) without asking; ask only the owner's decisions.
+docs/playbooks/run-slice.md:24:6  E2E pre-PR   when owed (section 6): run the real thing, scoreboard in the PR, transcript on disk
+docs/playbooks/run-slice.md:28:9  E2E post     when owed: re-run step 6 against merged `main`
+docs/playbooks/run-slice.md:55:Refresh the matrix with the post-merge E2E on merged main, when owed (section 6), before Done. No sealed/E2E transcript reads; use authoriz
+docs/playbooks/run-slice.md:100:## 6. E2E, before the PR and after the merge
+docs/playbooks/run-slice.md:102:`make eval` and `make demo` (`--repeat 3` is in the recipe) in an isolated worktree provisioned by
+docs/playbooks/run-slice.md:103:`uv run python scripts/e2e_setup.py provision` (main checkout's `.e2e-reference/`, L's hash), HEAD
+docs/playbooks/run-slice.md:104:recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
+docs/playbooks/run-slice.md:105:close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. A story whose
+docs/playbooks/run-slice.md:106:changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
+docs/playbooks/run-slice.md:107:`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+docs/playbooks/run-slice.md:109:`demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
+docs/playbooks/run-slice.md:110:report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
+docs/playbooks/run-slice.md:111:and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
+docs/playbooks/run-slice.md:112:`closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
+docs/playbooks/run-slice.md:113:`make demo`) nor the post-merge E2E.
+docs/playbooks/run-slice.md:121:The close comment of a story that owed E2E carries the **close card**, all at the same `--repeat`:
+docs/playbooks/run-slice.md:170:coordinator starts writes its own E2E transcript, read only through aggregates. The caller
+docs/playbooks/run-slice.md:174:`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`
+docs/playbooks/run-slice.md:176:capability is a reported blocker, never a skipped check. Live E2E needs keys and credit.
+docs/playbooks/run-slice.md:190:`uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py check *`,
+docs/slices.md:27:  index, golden set, `make eval` floors. Retrieval notes: `docs/retrieval.md`.
+docs/slices.md:29:  `docs/requirements.md` (none block), `make demo`. The selector is `rerank.choose` inside
+.github/pull_request_template.md:7:<!-- E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none
+.github/pull_request_template.md:8:     of them owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
+.github/pull_request_template.md:9:     When owed, quote the printed DEMO/MISSES scoreboard and link the transcript path; do not
+.github/pull_request_template.md:10:     paste the transcript. Otherwise replace both blocks with "E2E not owed" and the green
+.github/pull_request_template.md:14:$ make eval
+.github/pull_request_template.md:18:$ make demo
+.github/pull_request_template.md:20:# transcript: evidence/slice-<N>/cc-N-e2e-pre.txt
+.github/pull_request_template.md:31:- [ ] When E2E is owed: retrieval and answered rates did not regress on the `long_tail` tier.
+.github/pull_request_template.md:32:- [ ] When E2E is owed: p95 latency did not regress.
+$ git diff --stat 6f016f3 b2fbb45 -- CLAUDE.md .claude/DESIGN.md .cursor/rules/30-evals-and-tests.mdc docs/playbooks/run-slice.md api/tests/test_process.py
+ api/tests/test_process.py   | 14 +++++++++++++-
+ docs/playbooks/run-slice.md | 11 ++++++-----
+ 2 files changed, 19 insertions(+), 6 deletions(-)
+$ git diff 6f016f3 b2fbb45 -- docs/playbooks/run-slice.md api/tests/test_process.py
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index 72c452d..d04d037 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -1006,6 +1006,7 @@ E2E_DEMANDS = {
+         "has not been demonstrated",
+         "(gates, E2E",
+         "Refresh the matrix with",
++        "carries the **close card**",
+     ),
+     ".github/pull_request_template.md": ("did not regress", "DEMO/MISSES scoreboard"),
+ }
+@@ -1015,13 +1016,24 @@ SEALED_EXEMPTION = (
+ )
+ 
+ 
++def conditional_on_owed(sentence: str) -> bool:
++    """Whether the sentence says "owe", "owes" or "owed" as a word: "however" does not count."""
++    return any(w.strip("*`,.;:()").lower() in {"owe", "owes", "owed"} for w in sentence.split())
++
++
++def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
++    assert conditional_on_owed("A PR that owes E2E (section 6) is not finished.")
++    assert conditional_on_owed("Run the steps (gates, E2E when owed) without asking.")
++    assert not conditional_on_owed("A PR not demonstrated is not finished, however good it looks.")
++
++
+ def test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed() -> None:
+     for rel, demands in E2E_DEMANDS.items():
+         said = sentences((ROOT / rel).read_text("utf-8"))
+         for demand in demands:
+             holding = [s for s in said if demand in s]
+             assert holding, (rel, demand)  # reworded: point this test at the new wording
+-            assert all("owe" in s.lower() for s in holding), (rel, holding)
++            assert all(conditional_on_owed(s) for s in holding), (rel, holding)
+     # The PR template restates the rule where the evidence goes, word for word.
+     template = flat((ROOT / ".github" / "pull_request_template.md").read_text("utf-8"))
+     evidence = template.split("## Evidence", 1)[1].split("## Checklist", 1)[0]
+diff --git a/docs/playbooks/run-slice.md b/docs/playbooks/run-slice.md
+index 7458fea..f3b557d 100644
+--- a/docs/playbooks/run-slice.md
++++ b/docs/playbooks/run-slice.md
+@@ -118,11 +118,12 @@ and comment the numbers on the ticket and epic. E2E is owed by a change touching
+ 2. Any other red row gets one confirmation run, judged the same way.
+ 3. Red twice goes to the owner as a "blocked" comment; L does not move while a row is red.
+ 
+-Every close comment carries the **close card**, all at the same `--repeat`: long_tail
+-`demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
+-`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the
+-`re.*` call-site delta. `check_budgets.py` prints the p95, slowest trial and LOC;
+-`check_invariants.py --base origin/main` prints the regex delta.
++The close comment of a story that owed E2E carries the **close card**, all at the same `--repeat`:
++long_tail `demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
++`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the `re.*` call-site
++delta. `check_budgets.py` prints the p95, slowest trial and LOC, and
++`check_invariants.py --base origin/main` the regex delta. A story that owed none carries, instead,
++the result of `make check` and `scripts/closure.py check`.
+ 
+ ## The handoff rule
+ 
+$ git diff --stat 667c877 b2fbb45
+ api/tests/test_brief.py           |  79 ++++++-
+ budgets.toml                      |   3 +-
+ evidence/cc-155/fixes.txt         | 265 +++++++++++++++++++++
+ evidence/cc-155/gate2-cold-r2.txt | 486 ++++++++++++++++++++++++++++++++++++++
+ scripts/brief.py                  |  75 ++++--
+ 5 files changed, 872 insertions(+), 36 deletions(-)
+$ git diff --stat fe473b8 7880573 (what the merge of origin/main brought)
+ budgets.toml                      |   3 +-
+ evidence/cc-155/gate2-cold-r2.txt | 486 ++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 488 insertions(+), 1 deletion(-)
+$ uv run pytest api/tests/test_brief.py -q   (AC1)
+183 passed, 1 warning in 94.37s (0:01:34)
+EXIT=0
+$ uv run pytest api/tests/test_process.py -q   (AC2, AC3)
+101 passed, 1 warning in 6.64s
+EXIT=0
+$ uv run python scripts/check_budgets.py --structural-only   (AC4)
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+EXIT=0
+$ git diff --stat origin/main...HEAD -- budgets.toml   (AC4: the branch edits no budget)
+(empty = untouched)
+$ git log --oneline -1 bbe778a; git merge-base --is-ancestor bbe778a HEAD
+bbe778a John Hill Escobar chore(budgets): doc_lines 1825 -> 1831 for CC-155 (owner decision)
+EXIT=0
+$ prescriptive files (git ls-files filtered by check_budgets.is_prescriptive) and line counts
+DOC_PATTERNS = ('AGENTS.md', 'CLAUDE.md', '.claude/DESIGN.md', '.claude/PLAN.md', '.cursor/rules/*.mdc', '.cursor/commands/*.md', '.claude/skills/*/SKILL.md', '.agents/skills/*/SKILL.md', 'docs/playbooks/*.md', 'docs/requirements.md', 'docs/ask-path.md', 'docs/retrieval.md', 'docs/slices.md')
+    9 .agents/skills/review-pr/SKILL.md
+    6 .agents/skills/run-slice/SKILL.md
+  174 .claude/DESIGN.md
+  107 .claude/PLAN.md
+   12 .claude/skills/review-pr/SKILL.md
+    6 .claude/skills/run-slice/SKILL.md
+    8 .cursor/commands/review-pr.md
+    3 .cursor/commands/run-slice.md
+   85 .cursor/rules/00-guardrails.mdc
+  332 .cursor/rules/10-api-python.mdc
+   30 .cursor/rules/20-web-typescript.mdc
+   93 .cursor/rules/30-evals-and-tests.mdc
+   85 .cursor/rules/40-census-domain.mdc
+   25 AGENTS.md
+  184 CLAUDE.md
+  178 docs/ask-path.md
+  102 docs/playbooks/review-pr.md
+  199 docs/playbooks/run-slice.md
+   71 docs/requirements.md
+   75 docs/retrieval.md
+   47 docs/slices.md
+files 21 raw lines 1831
+EXIT=0
+$ git diff --stat origin/main...HEAD -- (prescriptive files changed)
+ .claude/DESIGN.md                    | 10 ++++++----
+ .claude/PLAN.md                      |  6 +++---
+ .cursor/rules/30-evals-and-tests.mdc |  7 ++++---
+ .github/pull_request_template.md     | 11 +++++++----
+ CLAUDE.md                            |  3 ++-
+ docs/playbooks/review-pr.md          | 12 ++++++------
+ docs/playbooks/run-slice.md          | 22 ++++++++++++----------
+ 7 files changed, 40 insertions(+), 31 deletions(-)
+
+--- 6. Independent spot mutations (scratch clone of 3149d92 via git clone --no-hardlinks; refs/remotes/origin/main set to 726dc8d; the worktree's .venv python; script <scratchpad>/cc155-gate2-r2/mutate.py) ---
+$ python <scratchpad>/mutate.py <scratch clone of 3149d92> <worktree .venv python>
+GOOD  MA empty pre-merge diff read as not owed again (reverts F2): baseline exit 0: 1 passed, 1 warning in 0.36s
+KILLED  MA empty pre-merge diff read as not owed again (reverts F2)
+  $ pytest -q api/tests/test_brief.py::test_before_the_merge_an_empty_branch_diff_asks_for_the_fix_before_any_run
+  exit 1: 1 failed, 1 warning in 0.41s
+GOOD  MB not_landed drops the tested_head hash check (reverts re-run F3): baseline exit 0: 4 passed, 1 warning in 29.59s
+KILLED  MB not_landed drops the tested_head hash check (reverts re-run F3)
+  $ pytest -q api/tests/test_brief.py::test_a_pass_row_with_no_tested_head_is_a_fault_in_the_record_not_on_main
+  exit 1: 4 failed, 1 warning in 15.97s
+GOOD  MC main never waits after the merge (reverts re-run F2): baseline exit 0: 3 passed, 1 warning in 10.56s
+KILLED  MC main never waits after the merge (reverts re-run F2)
+  $ pytest -q api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+  exit 1: 1 failed, 2 passed, 1 warning in 12.03s
+GOOD  MD close card demanded of every close comment again (reverts F9/C1): baseline exit 0: 1 passed, 1 warning in 0.21s
+KILLED  MD close card demanded of every close comment again (reverts F9/C1)
+  $ pytest -q api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+  exit 1: 1 failed, 1 warning in 0.32s
+GOOD  ME the not-owed final brief keeps prescribing the E2E (reverts AC1): baseline exit 0: 2 passed, 1 warning in 0.08s
+KILLED  ME the not-owed final brief keeps prescribing the E2E (reverts AC1)
+  $ pytest -q api/tests/test_brief.py::test_the_final_brief_prescribes_no_e2e_for_a_change_touching_no_e2e_path
+  exit 1: 2 failed, 1 warning in 0.36s
+git status --short in the clone: clean
+EXIT=0
+
+--- 8. After the reviewer edit to evidence/closure/CC-155.toml ---
+$ git diff --stat -- evidence/closure/CC-155.toml
+ evidence/closure/CC-155.toml | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+$ uv run python scripts/closure.py check evidence/closure/CC-155.toml --pre-merge
+CLOSURE OK
+EXIT=0
