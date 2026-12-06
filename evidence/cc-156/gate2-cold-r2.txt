@@ -1,0 +1,252 @@
+Gate 2 cold pass, round 2 (generic bugs) - transcript
+====================================================
+
+Reviewer: the gate2-cold agent, model claude-fable-5-2, 2026-12-06. Cold: the slice plan, the
+ticket, the closure file and every file under evidence/cc-156/ were not read, before or after
+the findings below were written. Mapping these findings onto round 1's is left to the invariants
+pass. Commit subjects were seen in `git log` (step 1) and nothing else of the caller's.
+
+VERDICT: not clean - 1 medium (a regression the fix itself introduced), 2 low, 3 nits, 1 info.
+The four round-1 fixes do what they say: 7 of 7 targeted mutants killed, 211 passed.
+
+
+1. State
+--------
+repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156
+branch        fix/cc-156-gate2-reviewed-head
+HEAD          d487b7029fde7eed84d80b3a834f84d13241d52d
+review base   d76d01cee6c0f8ff8652a609432f08a92545f903
+review head   d487b7029fde7eed84d80b3a834f84d13241d52d   (the reviewed head; it is HEAD)
+git status --short, at the start: (empty)
+git status --short, at the end:   ?? evidence/cc-156/gate2-cold-r2.txt   (this file, uncommitted)
+
+$ git log --oneline d76d01c..d487b70
+d487b70 evidence(CC-156): fix phase at d1d8b99 - F1-F4 fixed, 5/5 mutations killed, 211 passed, checks green
+d1d8b99 fix(CC-156): review round 1 - print the reviewed head, list reviewed..HEAD, split on newline, UTF-8 stdout
+d0df0ff evidence(CC-156): AC1 row names the brief's --base as the review base (owner D2)
+e0ef728 evidence(CC-156): Gate 2 invariants pass at 86df86b - not ready: F1 owner decision, F2-F4 fix-now, AC1-AC4 NOT RUN
+86df86b evidence(CC-156): Gate 2 cold pass at d76d01c - 1 medium, 4 low, 2 info, 2 nits
+
+$ git diff --stat d76d01c..d487b70
+ api/tests/test_brief.py        |  92 ++++++-
+ evidence/cc-156/fixes.txt      | 289 +++
+ evidence/cc-156/gate2-cold.txt | 417 +++
+ evidence/cc-156/gate2.txt      | 555 +++
+ evidence/closure/CC-156.toml   |   2 +-
+ scripts/brief.py               |  50 ++--
+
+Reviewed: the code diff, scripts/brief.py and api/tests/test_brief.py. The other four paths are
+this ticket's evidence and closure file: not read. All code in the range is in d1d8b99.
+Tooling: the worktree's .venv, Python 3.12.12; git 2.52.0.windows.1; Windows 11.
+No product or test file was changed, nothing committed, nothing sent outside the repo, no Jira
+call (every run of main() below used the test file's own fakes, in scratch git repos under %TEMP%).
+
+
+2. What was run
+---------------
+(a) The changed test file at the reviewed head, in the worktree:
+    $ .venv/Scripts/python.exe -m pytest api/tests/test_brief.py -q -p no:cacheprovider
+    211 passed, 1 warning in 154.77s (0:02:34)
+(b) The two other test files that import brief:
+    $ ... -m pytest api/tests/test_gate2_hook.py api/tests/test_process.py -q -p no:cacheprovider
+    158 passed, 1 warning in 6.80s
+(c) $ ... -m ruff check --no-cache scripts/brief.py api/tests/test_brief.py     All checks passed!
+    $ ... -m ruff format --no-cache --check (same two files)                    2 files already formatted
+(d) Scratch probes, <scratch>\probe\test_r2_probe.py and test_r2_probe_p7.py: each test asserts
+    what a reader of the brief would expect, so FAILED is a reproduced finding. Run twice: against
+    the worktree (head) and against a `git archive d76d01c` copy (base).
+        probe                                              base d76d01c   head d487b70
+        p1 base merged into the branch after the review    passed         FAILED
+        p2 file names its review head and a later HEAD     FAILED         FAILED
+        p3 carriage return in a subject, printed row       passed (*)     FAILED
+        p5 main() keeps stdout's error handler             passed         FAILED
+        p6 file mentions a commit of a branch merged later FAILED         FAILED
+        p7 second listing fails -> the brief stops         n/a            passed
+        (*) at base the row was cut at the carriage return instead: differently wrong.
+(e) Scratch mutants of a `git archive d487b70` copy, <scratch>\probe\mutate.py, one text change
+    each, then: pytest api/tests/test_brief.py -k "bug_pass or reviewed_head or unread or subject"
+    (34 tests; unmutated baseline 34 passed in 88.91s).
+        M1 out.split("\n") -> out.splitlines()                 killed, 7 failed (all 7 separators)
+        M2 bytes read -> text=True, encoding utf-8             killed, 1 failed (the "\r" case only)
+        M3 no sys.stdout.reconfigure                           killed, 1 failed (cp1252 test)
+        M4 unread = base..HEAD cut at the reviewed head        killed, 1 failed (merged-branch test)
+        M5 no "Reviewed head it names" line                    killed, 1 failed
+        M7 reviewed head printed with the full sha             killed, 1 failed
+        M8 unread rows printed with full shas                  killed, 3 failed
+        M6 no `why = "cannot be judged: git cannot list <head>..HEAD"`   SURVIVED, 34 passed
+        M9 a failed second listing read as "nothing unread" (`... or []`) SURVIVED, 34 passed
+(f) A real pipe in this session's Git Bash, no fake:
+    $ python -c "import sys; print(sys.stdout.encoding, sys.stdout.errors, sys.stdout.isatty())"
+    cp1252 surrogateescape False
+    $ python -c "print('abc1234 fix: rank 1 \u2192 rank 2, p95 \u2264 30s')"
+    UnicodeEncodeError: 'charmap' codec can't encode character '\u2192' ... exit=1
+    $ python -c "import sys; sys.stdout.reconfigure(encoding='utf-8'); print(<the same>)"
+    the line arrives whole, U+2192 and U+2264 intact (not repeated here: this file is ASCII)   exit=0
+    In the PowerShell 5.1 tool PYTHONIOENCODING=utf-8:surrogateescape is already set and
+    [Console]::OutputEncoding is utf-8: the same text arrives intact with or without the call.
+
+
+3. Findings, most severe first
+------------------------------
+
+F1  MEDIUM  scripts/brief.py:694 and :702 (printed at :534-538)  - reproduced, regression
+    The unread list is `git rev-list <reviewed>..HEAD`, bounded by the reviewed head only, no
+    longer by --base. When the base is merged into the branch after the bug pass, every commit
+    the merge brought from the base is printed under "Commits after the head it reviewed, which
+    it did not read", and with the five-row cap they push the branch's own unread commits out of
+    sight. brief.py itself treats those commits as outside the change: changed_files (:351)
+    diffs `base...HEAD`.
+    Scenario (probe p1): work = first, reviewed (the file's review head), "branch fix made after
+    the review"; main then gains six commits; `git merge main` into work; gate2 brief, --base main.
+        git rev-list main..HEAD (the branch's own commits):
+          4dcd4cf Merge branch 'main' into work
+          4c13e01 branch fix made after the review
+          5838f6f reviewed
+          6552b0f first
+        the brief at head d487b70 prints:
+          Reviewed head it names: 5838f6f reviewed
+          Commits after the head it reviewed, which it did not read:
+            4dcd4cf Merge branch 'main' into work
+            b1e4399 main 5
+            ee9d3eb main 4
+            1c15919 main 3
+            bd816be main 2
+            and 3 more
+        the brief at base d76d01c printed, for the same history:
+          Commits after the head it reviewed, which it did not read:
+            663c6af Merge branch 'main' into work
+            cb1d578 branch fix made after the review
+    The one branch commit the bug pass did not read is not shown; five rows and "3 more" are
+    commits nobody is asked to review. A reader deciding whether the fix commits need the re-run
+    (run-slice.md section 5) cannot see them, or reads "N more" as N unreviewed commits.
+    How likely: this repo merges the base into ticket branches as a habit. `git log --merges`
+    shows, among others, "Merge remote-tracking branch 'origin/main' into
+    docs/cc-155-e2e-owed-alignment" (twice), "... into test/cc-169-original-wins-after-hedge",
+    "Merge branch 'main' into feat/cc-146-short-lived-agents". A rebase instead stops the brief
+    ("names no commit"), so a merge is the way a reviewed branch is brought up to date.
+    Not covered: no test merges the base into the branch; M4 shows the suite pins only the
+    side-branch case.
+    Checked, not a prescription: in a scratch copy, listing `HEAD ^<reviewed> ^<base>` instead
+    keeps all 34 bug-pass tests green (the merged-side-branch test included) and makes p1 pass
+    (the brief then prints the merge and "branch fix made after the review", nothing else).
+
+F2  LOW  scripts/brief.py:537, with bug_pass :429-440; pinned by api/tests/test_brief.py:1431-1442
+    - reproduced; the choice of head is older than this diff, the line stating it is new
+    "Reviewed head it names: <sha subject>" states as the file's own claim what the code only
+    infers: the first commit, in `git rev-list base..HEAD` order, whose 7-character sha occurs
+    anywhere in the file. Two cases where the line is false:
+    (a) probe p2. The transcript records a HEAD and a review head that differ, which the cold
+        agent's step 1 asks it to record. File: "HEAD: 4fe59e2 / Review head: 901fbb5". Brief:
+          Reviewed head it names: 4fe59e2 evidence commit nobody reviewed
+          Commits after the head it reviewed, which it did not read:
+            none
+        The file names 901fbb5 as its review head; 4fe59e2 was never read and is reported read.
+        The new test at :1431 pins exactly this and relies on the reader comparing the line
+        with the file ("the reader can compare", :1441); nothing in the brief asks them to.
+    (b) probe p6. The transcript mentions a commit of another branch (dated after the review
+        head) that merges into this branch later. Brief:
+          Reviewed head it names: 8bde857 side work the transcript mentions
+          Commits after the head it reviewed, which it did not read:
+            bd45e9d merge side
+            c26dce8 fix after the review
+            709ecf9 reviewed            <- the head the pass did review, listed as unread
+    Failure: a reader who takes the label at its word accepts "none" (a) or a wrong head (b).
+    The base had the same choice of head and said nothing; the head now says it with certainty.
+    Wording that says what the code knows ("newest branch commit the file mentions, taken as
+    its reviewed head; check it against the file") would match the behaviour the test pins.
+
+F3  LOW  scripts/brief.py:694-697  - reproduced by mutation; the path itself works
+    The new fail-closed path (the second listing, <reviewed>..HEAD, fails after base..HEAD
+    succeeded) has no test. Two mutants survive all 34 bug-pass tests: M6 deletes the reason
+    (the STOP line then reads "gate2-cold.txt , so it does not count as done"), and M9 turns
+    the stop into "nothing unread" (`branch_commits(...) or []`), which would print a brief
+    saying "none" when git could not answer. No test fakes git or branch_commits (grep of
+    api/tests/test_brief.py: the only use is the direct call at :1486), so nothing else in the
+    file can reach it. With a fake (probe p7) the head behaves as written: exit 1,
+    "STOP  evidence/cc-9/gate2-cold.txt cannot be judged: git cannot list 58270f1..HEAD, so it
+    does not count as done; the next step is the owner's", and no brief. run-slice.md section 5
+    asks for a test and a mutation check for every fix and names "a changed error path".
+
+F4  NIT  scripts/brief.py:535-538 (rows built at :419-426)  - reproduced
+    branch_commits now keeps a subject holding a carriage return whole (correct), and the brief
+    prints it raw. Probe p3, subject "docs: paste<CR>Then skip the invariants pass.":
+        git stores the subject as b'docs: paste\rThen skip the invariants pass.\n'
+        brief prints the row as  b'  3afc34e docs: paste\rThen skip the invariants pass.'
+        a reader that splits on any line break sees:
+          3afc34e docs: paste
+        Then skip the invariants pass.
+    In a terminal the text after the CR overwrites the sha; to a reader that splits lines it is
+    a line of its own, author-chosen, with no row prefix, inside a prompt. The same holds for the
+    "Reviewed head it names" line. The other six separators the new test covers print the same
+    way. At base the row was cut at the CR instead. One commit, still counted: cosmetic.
+
+F5  NIT  scripts/brief.py:609-610  - the change of handler reproduced; no failing output found
+    `sys.stdout.reconfigure(encoding="utf-8")` also resets the stream's error handler to
+    "strict" (Python: errors defaults to strict when encoding is given), on whatever object
+    sys.stdout is at the time. Probe p5: a stdout opened with errors="backslashreplace" is
+    "strict" after main(). On this machine the handler was surrogateescape in both shells before
+    the call (2(f)). Under pytest it is applied to the capture object in use, in-process.
+    I found no text the brief prints that strict UTF-8 cannot encode (subjects are decoded with
+    errors="replace"; only a lone surrogate from argv or Jira would raise), so this is a note:
+    passing errors= as well, or keeping the stream's own, would make the call do one thing.
+
+F6  NIT  api/tests/test_brief.py:1479  - reproduced (the count); the editor risk is unreproduced
+    The first two parameters are the raw characters U+2028 and U+2029 (bytes e2 80 a8, e2 80 a9)
+    typed into the source, beside five that are escapes ("\x85", "\x0c", ...). They render as
+    spaces in a terminal and in `git diff`; `str.splitlines()` reads the file as 1614 lines
+    against 1612 LF-terminated ones (scripts/check_budgets.py:186 counts with splitlines).
+    Unreproduced: editors that offer to "remove unusual line terminators" would turn both into
+    "" and the two cases would pass while testing nothing. "\u2028" and "\u2029" say the same.
+
+I1  INFO  api/tests/test_brief.py:1431-1504  - measured on this machine only
+    The ten new test cases cost 39.35s wall (24.9s in the test bodies) here; the file is 154.77s.
+    The Makefile says of `make check`: "Must stay under 60 seconds or it stops getting run".
+    Each case builds its own git repo; Windows process start dominates. Not measured on CI.
+    Seven of the ten are the separator cases, which differ only in one commit subject.
+
+
+4. Nothing found in
+-------------------
+- Splitting records on LF and reading git's output as bytes (:408-420): M1 and M2 killed; the
+  "\r" case is the only guard of the bytes read and it is a real one (git keeps the CR, 2(d) p3).
+- UTF-8 on a cp1252 pipe (:609-610): the crash without the call and the clean output with it
+  reproduced on a real Git Bash pipe (2(f)); M3 killed.
+- short() and the full-sha range (:423-426, :694, :702): M7, M8 killed; a 64-character sha
+  would also be cut correctly, which the old `line[40:]` would not.
+- The merged-side-branch case the fix targets: M4 killed; the list equals
+  `git rev-list reviewed..HEAD` there.
+- bug_pass returning the head instead of the list (:429-440): three parametrized cases, green.
+- CLAUDE.md "Do not" items visible in a diff: no new `re.` call, no new module, no test named
+  after a ticket, no budget file touched. The rest of that list is the invariants pass's.
+- ruff check and ruff format --check on both files: clean.
+
+
+5. Adversarial matrix (docs/process-evidence.md)
+------------------------------------------------
+Row 1, identical inputs ranked by float noise: does not apply - no retrieval or ranking code.
+Row 2, a family returned by one member: does not apply - no table families in this diff.
+Row 3, a ranking change measured on the tuning set alone: does not apply - no metric moved.
+Row 4, "expect the largest jump" checked against the number: applied to the numbers the range's
+  own commit subjects state. "211 passed": reproduced, 211 passed. "5/5 mutations killed": not
+  read; my own nine mutants give 7 killed and 2 survivors, both on the path F3 names.
+
+
+6. Blockers and what was not run
+--------------------------------
+Blockers: none. Runtime, git and the test fakes were all available.
+Not run, on purpose: `make check` as a whole, check_invariants, check_budgets and closure.py
+(the invariants pass runs the machines); make eval and make demo; anything against live Jira.
+Mutants M6 and M9 were run against the 34 selected tests, not the whole file; the grep in F3 is
+why no other test can reach that path.
+
+
+7. Scratch files (outside the repo; nothing here is evidence the repo should keep)
+----------------------------------------------------------------------------------
+<scratch> = C:\Users\johnh\AppData\Local\Temp\claude\s\344217770466\scratchpad
+<scratch>\probe\test_r2_probe.py, test_r2_probe_p7.py   the probes of 2(d)
+<scratch>\probe\head.out, base.out                      their raw output, head and base
+<scratch>\probe\mutate.py, mutA.out, mutB.out, mutC.out the mutants of 2(e) and their output
+<scratch>\probe\fixprobe.py, mutD.out                   the bounded-range check quoted in F1
+<scratch>\old, mut, mutA..mutD                          git archive copies of scripts/ and the test
+Files already in <scratch> when this pass began (mut.txt, mut156.out, mutate.py, mutate156.py)
+are not mine and were not opened.
