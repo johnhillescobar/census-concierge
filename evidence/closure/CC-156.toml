@@ -1,0 +1,31 @@
+ticket = "CC-156"
+required = ["AC1", "AC2", "AC3", "AC4"]
+# Criteria printed by `scripts/brief.py preflight CC-156` on 2026-12-06 at main db8715f
+# (evidence/cc-156/preflight.txt). scripts/brief.py and api/tests/test_brief.py only; none of
+# closure.E2E_PATHS is touched, so no E2E is owed.
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+approved_sha256 = "822d461a979af098242d442e1eda4cc3832724ffbe269ce957a3674201c1c774"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py -q"
+expected = "a round's bug-pass file that is non-empty and names a commit in base..HEAD (base excluded) counts as done: the gate2 brief does not ask for the cold pass again, names the round's invariants output and lists the commits after the reviewed head ('none' when it is HEAD); a file naming only the review base or commits outside base..HEAD does not count"
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py -q"
+expected = "the gate2 brief never names an existing file as an output path; a round's bug-pass file that exists but does not count (empty, truncated, or naming no commit in base..HEAD, as after a rebase) makes the brief stop, name the file and the reason, and prescribe no run"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py -q"
+expected = "an empty bug-pass file, or one naming no commit in base..HEAD, does not count as done"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = "uv run python scripts/check_budgets.py --structural-only"
+expected = "prescriptive docs end at or under doc_lines (1831 at db8715f); no budget is raised"

@@ -1,0 +1,77 @@
+CC-156 pre-flight facts. 2026-12-06, worktree .worktrees/cc-156, branch fix/cc-156-gate2-reviewed-head
+at origin/main db8715f (clean). Python 3.12. No file outside evidence/ was modified. Criteria
+fingerprint printed by `brief.py preflight CC-156` after the owner's description edit:
+822d461a979af098242d442e1eda4cc3832724ffbe269ce957a3674201c1c774 (ids AC1-AC4).
+
+== F1 c5461a0 made a bug-pass file count only when it names HEAD ==
+$ git show c5461a0 (commit message bullet F2) "brief.py gate2: a bug-pass file counts as done only when it names HEAD"
+$ git merge-base --is-ancestor c5461a0 HEAD -> yes (on main)
+scripts/brief.py:414-424 counted(): a gate2-cold*.txt is dropped when `head[:7] not in text`.
+CONFIRMED.
+
+== F2 PR #160 is CC-147's; its final invariants pass found the over-correction ==
+$ gh pr view 160 -> "feat(jira): agents use their own Jira account; briefs check who edited and
+approved (CC-147)", head feat/cc-147-agent-jira-account
+evidence/cc-147/gate2-r2.txt:188-199 finding 1 LOW-MEDIUM "introduced by c5461a0 ... asks for the
+bug pass and names the existing file as its output", recommends this follow-up. CONFIRMED.
+
+== F3 the failure reproduces ==
+Scratch repo (scratchpad repro156.py; brief.counted + brief.brief from this head): commit base,
+commit "reviewed", write e/gate2-cold.txt naming both shas, commit it.
+  case A, HEAD = the evidence commit: counted -> [] ; asks for the cold pass again: True ;
+    names the committed e/gate2-cold.txt as output: True ; reviewed head ancestor of HEAD: True
+  case B, HEAD = reviewed head: asks for the cold pass again: False
+Committing the transcript is itself the intervening commit, so the normal flow reaches it.
+CONFIRMED.
+
+== F4 the playbook rules the brief breaks ==
+docs/playbooks/run-slice.md:94 "Stop after one re-run; still fix what it finds."
+docs/playbooks/run-slice.md:171 "edits neither afterward" (transcripts). CONFIRMED.
+scripts/closure.py:45 GATE2_CAP = 4; a further cold file counts toward it (is_gate2_name :271).
+
+== F5 "Seen again on CC-153" ==
+$ jira_fetch.py issue CC-153 --md :82 "Follow-ups filed under CC-142: ... CC-156 (the gate2 brief
+asks for a fresh cold pass after any intervening commit ...)". CC-153's own close card files it.
+evidence/cc-153 holds no brief output showing the recurrence. CONFIRMED as filed by CC-153;
+the recurrence itself is not evidenced in the repo.
+
+== F6 scope and E2E ==
+scripts/brief.py (674 lines) and api/tests/test_brief.py exist. Neither is in closure.E2E_PATHS
+(scripts/closure.py:54-72). No E2E owed. docs/ARCHITECTURE.md does not describe counted() or the
+bug-pass rule (grep "bug pass|gate2-cold|names HEAD": no hit), so no shape update is due.
+.claude/hooks/gate2.py reads no head or sha (grep rev-parse|head[: none). CONFIRMED.
+
+== F7 how cold transcripts name commits (basis of the ticket's Definitions) ==
+Survey of every evidence/**/gate2-cold*.txt: the head label varies ("Review head", "review head",
+"review head:", "Review head     :", "HEAD at start"), shas are full (40) or short (7), and some files
+(cc-151, cc-159 r1/r3/r4, cc-166, cc-169 r1) carry no "review head" label at all. Every file names
+its review base, an ancestor of HEAD; a round-2 file's review base is round 1's head, a commit in
+the branch's base..HEAD. A label parser would miss files; a substring check over the commits in
+base..HEAD does not. CONFIRMED.
+
+== F8 limit of the approved "truncated" definition ==
+gate2-cold.md step 1 records base and head first; step 5 writes the transcript once, at the end.
+A file cut after its header still names the reviewed head, so under the approved Definitions it
+counts as done. Only a file cut before naming any commit in base..HEAD is "truncated". Detecting a
+cut after the header needs an end marker in .claude/agents/gate2-cold.md, which the ticket puts out
+of scope. Recorded as decision Q4.
+
+== F9 false-match odds of a 7-hex substring ==
+Largest cold transcript 95,336 bytes (slice-6/cc-145/gate2-cold-r2.txt); recent branches have
+17-18 commits (a1f66d7..b2fbb45, 181014c..ed5b883). Only commits made after the transcript can
+shift the reviewed head by accident (it cannot know their shas), typically 1-5. Odds of a random
+7-hex hit: about 5 x 95,000 / 16^7 = 0.18% per brief in the worst case; effect: a shorter
+unread-commits list. Recorded as decision Q1.
+
+== F10 the test that pins today's behaviour ==
+api/tests/test_brief.py:1354 test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head
+(ids empty / another-head / this-head). It pins "names HEAD"; the fix changes it on purpose.
+
+== F11 budgets ==
+$ uv run python scripts/check_budgets.py --structural-only -> All budgets met; doc lines 1831 <= 1831
+(no headroom). The ticket changes no prescriptive doc, so AC4 holds if scope holds.
+
+== F12 not already a ticket ==
+$ jira_fetch.py epic CC-142 --list: no other ticket on the gate2 bug-pass rule. CC-170 (To Do) also
+edits scripts/brief.py (final phase, F5/F7/R1-R3): a merge-conflict risk only, no overlap in
+behaviour. CONFIRMED.
