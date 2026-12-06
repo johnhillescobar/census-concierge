@@ -89,20 +89,39 @@ def test_the_first_response_back_wins() -> None:
 
 def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
     calls: list[str] = []
+    roles = threading.Lock()
     hedge_sent = threading.Event()
     answered = threading.Event()
+    hedge_done = threading.Event()
+    hedge_released: list[bool] = []
+
+    def reply(client: httpx.Client, text: str) -> httpx.Response:
+        # A read on a closed client fails, as it does on a real socket.
+        if client.is_closed:
+            raise httpx.ReadError(f"client closed before {text!r} was read")
+        return httpx.Response(200, text=text)
 
     def get(url: str, client: httpx.Client) -> httpx.Response:
-        _ = client
-        calls.append(url)
-        if len(calls) == 1:
+        # Roles go by arrival at this fake, taken under the lock so two callers cannot
+        # both see themselves second. One window remains: if the original's thread is
+        # held off the CPU from its start until the hedge's thread has arrived (longer
+        # than hedge_after plus building the hedge's httpx.Client), the hedge plays the
+        # original and the test cannot tell the two calls apart.
+        with roles:
+            calls.append(url)
+            original = len(calls) == 1
+        if original:
             # The original answers only once the hedge is in flight.
             hedge_sent.wait(10)
-            return httpx.Response(200, text="original")
+            return reply(client, "original")
         hedge_sent.set()
-        # The hedge is still in flight until census_get has returned.
-        answered.wait(10)
-        return httpx.Response(200, text="backup")
+        try:
+            # The hedge is still in flight until census_get has returned: False here
+            # means census_get waited for the hedge instead.
+            hedge_released.append(answered.wait(10))
+            return reply(client, "backup")
+        finally:
+            hedge_done.set()
 
     try:
         response = census_get(URL, hedge_after=0.05, total=30, get=get)
@@ -111,6 +130,8 @@ def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
         answered.set()
     assert response.text == "original"
     assert calls == [URL, URL]
+    assert hedge_done.wait(10)
+    assert hedge_released == [True]
 
 
 def test_a_dropped_connection_is_retried_once_with_the_same_url() -> None:
