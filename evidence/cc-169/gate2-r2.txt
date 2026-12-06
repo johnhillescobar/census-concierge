@@ -1,0 +1,183 @@
+Gate 2 re-run, pass 2 (invariants, docs/playbooks/review-pr.md) - CC-169
+========================================================================
+Branch test/cc-169-original-wins-after-hedge; review base origin/main (merge-base a1f66d7);
+reviewed head 2fb6baa (fix commits 31f3cf3..2fb6baa). Date 2026-12-05.
+HEAD at start is the first line below. Raw machine output follows, in playbook order.
+(pytest run with -p no:cacheprovider added; the last lines of its output are kept.)
+
+e2dd367add9efb579d0abdf185447299bf44d82e
+(code under api/ identical to 2fb6baa: git diff --stat 2fb6baa HEAD -- api lists nothing)
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+EXIT=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+EXIT=0
+
+$ uv run ruff check .
+All checks passed!
+EXIT=0
+
+$ uv run ruff format --check .
+323 files already formatted
+EXIT=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+EXIT=0
+
+$ uv run pytest -q -m "not integration"
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2650 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 501.75s (0:08:21)
+EXIT=0
+
+
+REVIEW (docs/playbooks/review-pr.md; what the machines cannot check)
+--------------------------------------------------------------------
+Pass 1 of this re-run (generic bugs) is evidence/cc-169/gate2-cold-r2.txt; the owner's decisions
+on it are evidence/cc-169/rerun-decisions.md (also the Jira comment of 2026-12-05 22:06). Both
+read here; the bug pass is not repeated.
+Status commands at the start of this pass (from `uv run python scripts/brief.py gate2 CC-169`):
+  uv run python scripts/jira_fetch.py issue CC-169 --md   exit 0 (Status: In Progress; AC1, AC2
+      approved 2026-12-05 15:39; AC3 approved 20:59; re-run decisions R1-R4 and gate2-cap-5 at 22:06)
+  uv run python scripts/closure.py check evidence/closure/CC-169.toml --pre-merge   exit 0, CLOSURE OK
+Catalogs: the diff touches api/tests/ and evidence/ only. No response path, /ask behaviour, index,
+search or rerank is touched, so docs/requirements.md, docs/ask-path.md and docs/retrieval.md do not
+apply; the code under test (api/src/census_http.py:58-80) was read.
+
+Branch vs base. origin/main is 726dc8d, two commits ahead of the merge-base a1f66d7 (PR #178,
+bbe778a: doc_lines 1825 -> 1831 for CC-155). A two-dot diff origin/main..2fb6baa therefore shows
+budgets.toml lowering doc_lines; that is main's change reversed, not the branch's.
+`git log origin/main..2fb6baa -- budgets.toml` is empty and the three-dot diff lists only
+api/tests/test_census_http.py plus evidence. check_invariants --base origin/main "budget
+increases" ok. The branch's budgets.toml still reads doc_lines 1825 (measured 1825 <= 1825);
+merge or rebase onto main before the PR.
+
+The claim. No user can do anything new: test-only. One sentence: a test now fails if census_get
+ignores the original once the hedge is sent ([backup] at census_http.py:79), cancels the original
+before building the hedge, or waits for the hedge before returning. No PR exists yet
+(`gh pr list --head test/cc-169-original-wins-after-hedge --state all`: empty).
+
+Evidence. E2E not owed: the only non-evidence path in origin/main...2fb6baa is
+api/tests/test_census_http.py, outside closure.E2E_PATHS (owner pre-flight decision). Done = green
+make-check machines (above, every exit 0) + closure check (exit 0).
+
+Scope. Fix diff 31f3cf3..2fb6baa: 1 file, api/tests/test_census_http.py (+28 -7). Branch total:
+1 test file (+47) and 7 evidence files. api/src unchanged (regex delta +0). Nothing added "while
+in there". git diff --check on api/ clean; trailing whitespace only in raw machine output under
+evidence/ (as in gate2.txt).
+
+Silent-wrong-answer review. Not applicable: no response path, URL, CensusURL, model-handled
+number, guard or input repair is touched. The test URL constant carries no key.
+
+Shape. No new tool, route, model, node or module. docs/ARCHITECTURE.md needs no change.
+
+Tests. Behaviour, not wording: asserts response.text, calls, hedge_done and hedge_released; no
+prompt or prose assertion; not named after a ticket; no time.sleep in the test. The fake now
+answers through the client it is handed (reply raises httpx.ReadError on a closed client), which
+closes the gate2.txt G2 "ignores its input" gap for the cancel-before placement only (R1).
+
+Evidence matrix reconciliation (closure rows, tested_head 2fb6baa; HEAD e2dd367 adds evidence only):
+  AC1  PASS recorded (50/50 alone; full suite 2650 passed). Corroborated: full suite exit 0 in
+       this pass (2650 passed, 501.75s). Met as written.
+  AC2  PASS recorded ([backup] 'backup' == 'original', 11.73s). Corroborated by gate2-cold-r2
+       section 4 (m5 killed 8/8). Met as written; the role-swap window (R2) can still let it pass.
+  AC3  PASS recorded for the placement the AC names (primary.cancel() before census_http.py:77),
+       corroborated by gate2-cold-r2 m1 killed 8/8. The same cancel placed after line 77-78
+       survives (R1, 55/55 Windows). Met as written; the owner has ruled that AC3's evidence gains
+       the after-hedge placement (rerun-decisions.md R1), which is not yet recorded.
+  All three rows' reviewer field still says "Gate 2 re-run on the fix commit still owed"; update
+  when this re-run is recorded.
+
+FINDINGS (this pass)
+  H1  MEDIUM (= gate2-cold-r2 FINDING 1 / owner R1) api/tests/test_census_http.py:100,115
+      The fake checks client.is_closed once, as soon as hedge_sent fires, which is before a
+      primary.cancel() placed after census_http.py:77 can land. Owner: fix in this ticket
+      (bounded 0.5s wait on a client-closed event), with the after-hedge placement added to
+      AC3's evidence (fix-2.txt). Not done at 2fb6baa; this is what holds the verdict.
+  H2  LOW (= gate2-cold-r2 FINDING 2 / owner R2) api/tests/test_census_http.py:105-112
+      Roles still follow arrival at the fake; the "One window remains" comment is shown wrong
+      (at least two windows). Owner: roles from httpx.Client construction order; comment goes.
+      Owed in fix-2.
+  H3  LOW (owner R4) api/tests/test_census_http.py:99
+      "A read on a closed client fails, as it does on a real socket" is new prose making a
+      factual claim that is false on Linux for an in-flight read. Owner: correct the comment.
+      Owed in fix-2.
+  H4  LOW (owner R3, recorded known limitation) api/tests/test_census_http.py:134
+      A census_get that waits for the hedge with a timeout under 10s (join(9)) passes. Accepted
+      by the owner; no action. Keep it out of any PR claim that "waiting for the backup fails".
+  H5  INFO  evidence wording. 40fa8fe's subject ("one scheduling window remains") and the three
+      closure reviewer fields repeat the claim R2 shows wrong; do not carry it into the PR or Jira.
+  H6  INFO  branch is two commits behind origin/main (PR #178 budgets.toml doc_lines). No branch
+      change to budgets; merge or rebase before opening the PR, then re-run check_budgets.
+
+
+VERDICT: Not yet.
+  Single most important reason: the owner's re-run decisions put R1 (the cancel-after-hedge
+  survivor, H1) in this ticket with AC3's evidence gaining that placement, and at 2fb6baa that
+  fix and its mutation check are not done (fix-2.txt does not exist). R2 and R4 (H2, H3) are owed
+  in the same fix-2 pass.
+  Claim in my words: a test-only change that makes census_get's hedge test fail when the
+  original's answer is ignored, the original is cancelled before the hedge, or census_get waits
+  for the hedge; no product change and no E2E owed.
+  Not silent-wrong-answer findings. Every machine exit 0; closure check --pre-merge exit 0.
+  Per rerun-decisions.md there is no further Gate 2 round: fix-2 is checked by tests and
+  mutation checks, then the closure rows are refreshed.
+
+HEAD at end of pass: e2dd367add9efb579d0abdf185447299bf44d82e
