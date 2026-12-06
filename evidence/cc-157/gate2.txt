@@ -1,0 +1,267 @@
+# CC-157 Gate 2 invariants pass (docs/playbooks/review-pr.md)
+# worktree /c/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-157-budget, branch docs/cc-157-browser-tools, head 8fec726a4516d95de4eb49c19783134beb06d38e, base origin/main 061cf9ad0329d271b3592da00ad6280f51bc84a0, merge-base 061cf9ad0329d271b3592da00ad6280f51bc84a0
+# date 2026-12-06T17:17:03-06:00
+# cold bug pass already done: evidence/cc-157/gate2-cold.txt (untracked, not repeated)
+
+$ uv run python scripts/brief.py gate2 CC-157
+CC-157 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-157 --md
+  uv run python scripts/closure.py check evidence/closure/CC-157.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-157/gate2-cold-r2.txt.
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-157/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-157/gate2-r2.txt. Report the path, a verdict and the findings.
+This change touches a prescriptive rule file (docs/playbooks/run-slice.md). Read every file in
+check_budgets.DOC_PATTERNS and list each contradiction between them, or 'none'.
+exit=0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-157.toml --pre-merge
+CLOSURE OK
+exit=0
+
+$ git diff --stat origin/main...HEAD
+ api/tests/test_process.py     |  39 ++
+ docs/playbooks/run-slice.md   |   1 +
+ evidence/cc-157/fixes-r2.txt  | 502 ++++++++++++++++++++++++
+ evidence/cc-157/fixes.txt     | 415 ++++++++++++++++++++
+ evidence/cc-157/gate1-r2.txt  | 662 ++++++++++++++++++++++++++++++++
+ evidence/cc-157/gate1-r3.txt  | 864 ++++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-157/gate1.txt     | 425 +++++++++++++++++++++
+ evidence/cc-157/implement.txt |  53 +++
+ evidence/cc-157/preflight.txt |  69 ++++
+ evidence/closure/CC-157.toml  |  51 +++
+ 10 files changed, 3081 insertions(+)
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+.......................................sssssssssssssssss..sss........... [ 31%]
+........................................................................ [ 34%]
+.................................xxxx......x............................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+.................................................................sssssss [ 91%]
+ssss..s.ss.............................................................. [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+........                                                                 [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2705 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 517.64s (0:08:37)
+exit=0
+
+
+# NOTE on the brief capture above: the shell redirect created evidence/cc-157/gate2.txt before
+# brief.py ran, so the in-file brief names gate2-cold-r2.txt / gate2-r2.txt. Run before the file
+# existed (same session, same head), it printed "The bug pass is done
+# (evidence/cc-157/gate2-cold.txt exists); do not run it again ... Capture raw output to
+# evidence/cc-157/gate2.txt". This is the first Gate 2 invariants pass; the r2 naming is an
+# artifact of the capture order, not a second round.
+
+== Status (the brief's two commands) ==
+jira_fetch.py issue CC-157 --md: Story, In Progress, epic CC-142. AC1-AC3 as reworded (AC3: "at or
+under doc_lines as set by the owner's own commit; the agent edits no budget"). Owner "Approved:"
+14:50 follows the pre-flight comment (D1-D4 owner, D5-D6 default). The last comment is a brief
+"Blocked" from 14:50:37, superseded by the [[approval]] row 770029e4 committed in 953784d.
+closure.py check evidence/closure/CC-157.toml --pre-merge: CLOSURE OK. AC1, AC2, AC3 PASS at
+tested_head e6885d3; HEAD 8fec726 adds evidence only (gate1-r3.txt), so the rows are current.
+
+== Cold bug pass ==
+evidence/cc-157/gate2-cold.txt (untracked, 367 lines), done by the gate2-cold agent; not repeated
+here. It records no High and five Medium findings (F1 loose substring matching of decision/limit;
+F2 only five named clauses bound, label and other clauses unread; F3 "never opens atlassian.net"
+held by nothing; F4 Codex computer-use plugins unrecorded; F5 Playwright "own profile" is a
+persistent per-workspace profile the config does not make true), and three Low (F6 "allowed" vs
+run-slice.md:181-182; F7 attribution unchecked/misplaced; F8 desktop browser pane unrecorded).
+No fix commit follows it on the branch (git log origin/main..HEAD ends at 8fec726, Gate 1 r3).
+
+== review-pr.md: machines ==
+All six exit 0 (above; pytest 2705 passed, 34 skipped, 5 xfailed): check_budgets (doc lines 1832 <= 1832; p95 excepted by owner, CC-140),
+check_invariants --base origin/main (budget increases ok; regex delta +0), ruff check, ruff
+format --check, mypy api/src, pytest -m "not integration".
+budgets.toml: not in git diff --name-only origin/main...HEAD. doc_lines 1832 came from the
+owner's commit f777355 (merged via PR #182, 061cf9a = the review base).
+
+== The claim ==
+No user-facing capability; this is a process/harness change: the run-slice host table now records,
+per host, the owner's decision on browser automation tools and the limit that keeps them off Jira,
+pinned by one test. The PR should say so plainly. E2E not owed: the diff touches
+api/tests/test_process.py, docs/playbooks/run-slice.md and evidence/ only; none is in
+closure.E2E_PATHS (api/src/, evals/, web/, Makefile, pins, run-harness scripts).
+
+== Scope ==
+10 files (3 non-evidence). In scope of the ticket (settings/host table; no api/src). Nothing added
+"while in there". .claude/settings.json, .cursor/mcp.json unchanged (D6). No ARCHITECTURE.md
+change needed (shape unchanged).
+
+== Silent-wrong-answer / Shape ==
+Not applicable: no response path, tool, route, model or graph node touched.
+
+== Tests ==
+The new test pins doc text plus two repo-config facts; the same pattern as its sibling host-table
+tests in test_process.py; check_invariants "prompt assertions" and "ticket-named tests" ok. It is
+not on prompt or LLM prose. Mutation evidence: gate1-r3.txt (37/45 killed). The cold pass F1/F2
+show reversals (W1-W5, D1, U1-U4, L1-L2) still pass; that is the open test weakness.
+
+== Findings (this pass), most severe first ==
+I1  MEDIUM  Five Medium cold-pass findings are open, with no fix commit and no owner disposition.
+    evidence/cc-157/gate2-cold.txt:142-228 against git log origin/main..HEAD (last commit 8fec726
+    is Gate 1 evidence). run-slice.md:89-94 (section 5): every finding gets a fix with tests and
+    a mutation check, or goes to the owner; the AC2 PASS row (evidence/closure/CC-157.toml, row
+    AC2) rests on a test the cold pass shows passing on reversed limits (F1) and unread clauses
+    (F2). AC2's substance ("records the decision for each host") is also in question for Codex
+    (F4: computer-use plugins enabled, unrecorded) and Claude Code (F8).
+I2  LOW     The host-table row attributes default decisions to the owner.
+    docs/playbooks/run-slice.md:161 "(owner, 2026-12-06)" in each cell, against
+    evidence/cc-157/preflight.txt:66-69 and the Jira pre-flight comment, which tag D5 (the limit
+    "never opens atlassian.net") and D6 ("one row; .claude/settings.json unchanged") as default.
+    run-slice.md:146-147 ("Tag decisions owner or default ... A default is never recorded in Jira
+    as an owner decision") is about Jira, but the playbook row now carries the same mislabel in a
+    prescriptive file. The owner's later "Approved:" approved the criteria, not D5/D6 as decisions.
+    Corroborates cold F7 (placement), from the provenance side.
+I3  LOW     The cold-pass transcript is untracked.
+    git status: ?? evidence/cc-157/gate2-cold.txt. run-slice.md:130-133 (handoff rule) and
+    CLAUDE.md "Every phase persists to git / the PR / evidence/ ... before the next". It must be
+    committed with this transcript before the fix phase.
+I4  INFO    brief.py keys the Gate 2 round on the existence of evidence/cc-157/gate2.txt, so a
+    capture that creates the file before running the brief prints r2 names (see NOTE above).
+    Not in this diff; no change asked.
+
+== Contradictions among check_budgets.DOC_PATTERNS files ==
+Read whole: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00,10,20,30,40
+*.mdc, .cursor/commands/review-pr.md, run-slice.md, .claude/skills/{review-pr,run-slice}/SKILL.md,
+.agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/review-pr.md, run-slice.md,
+docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md.
+
+C1  (introduced by this diff) docs/playbooks/run-slice.md:161 says each browser tool is "allowed";
+    run-slice.md:181-182 says `.claude/settings.json` allows only the listed commands and
+    "Anything else ... prompts the owner"; :157 says a delegated agent sees no owner prompts. The
+    browser tools are in no allow rule (.claude/settings.json), so "allowed" (owner decision) and
+    "Allowed:" (permission list) use one word for two things. Same as cold F6.
+C2  (introduced by this diff) run-slice.md:161 label "Jira is written only through the scripts"
+    is stated for every host while the same row's Cursor cell says "Cursor's own browser:
+    unverified"; the row cannot both assert the guarantee host-wide and leave a host's browser
+    unverified. (Cold F3 makes the enforcement point; this is the in-row inconsistency.)
+C3  (pre-existing) .cursor/rules/10-api-python.mdc:255-258 calls eval phrasings in prompts.py and
+    tools.py a "Known violation" that CC-103 removes; .claude/PLAN.md:26 lists CC-103 finished,
+    `grep -rn "Texas and Louisiana\|Harris and Travis" api/src` finds nothing, and
+    check_invariants "eval phrasing in api/src" is ok. The rule file is stale.
+C4  (pre-existing, acknowledged) docs/ask-path.md:42-45, 96-100, 125-126, 140-142 describe live
+    keyword/word-scan geography parsing and a geography check that "fails open"; CLAUDE.md
+    ("Never interpret question wording with regex, keyword ...", "Geography is level-complete":
+    a question that carries less "cannot be answered") forbids both. requirements.md:3-5,
+    DESIGN.md:72-74 ("target, not yet shipped") and ask-path.md:142 ("CC-104 removes the
+    word-reading paths") record it as as-is vs target, so this is a known gap, not a silent one.
+C5  (pre-existing, minor) .cursor/rules/10-api-python.mdc:161-162 "See .claude/PLAN.md for which
+    slice owns which route"; PLAN.md holds no route-to-slice map.
+Also noted, a doc-vs-script mismatch rather than doc-vs-doc: run-slice.md:72, :87, :170 put
+transcripts at evidence/slice-<N>/cc-N/<phase>.txt; brief.py and this ticket use evidence/cc-N/.
+
+== Verdict ==
+Not yet. The single most important reason: the cold pass's five Medium findings
+(gate2-cold.txt F1-F5) have neither a fix commit nor an owner disposition, and F1/F2/F4 go to
+the substance of AC2's PASS. Machines are green, scope is clean, no budget moved, no E2E owed.
+After fixes: commit gate2-cold.txt and this file, re-run Gate 2 once on the fix commit
+(run-slice.md section 5), and fix C1/C2 (and I2's attribution) in the same row.
