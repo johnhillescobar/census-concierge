@@ -1,0 +1,319 @@
+GATE 2, PASS 1 (generic bugs, cold) - re-run on the fix commit
+==============================================================
+
+Reviewer: gate2-cold agent, no context from the caller. Date: 2026-12-05.
+
+1. STATE
+--------
+repo            C:\Users\johnh\Dropbox\Python\census-concierge
+branch          test/cc-169-original-wins-after-hedge
+HEAD            40fa8fe06581342b90bac5d56c71097ac3486eb0
+review base     31f3cf3ab482d0fb714f22e0a91e32ce612bac8f
+review head     2fb6baa2e922946c28b99e1caa50e01595da43ca   <- REVIEWED HEAD
+git status --short (before and after the review):
+    ?? pyrightconfig.json
+
+git diff --stat 31f3cf3 2fb6baa:
+    api/tests/test_census_http.py | 35 ++++++++++++++++++++++++++++-------
+    1 file changed, 28 insertions(+), 7 deletions(-)
+
+The diff is one test: test_the_original_answer_wins_when_it_lands_after_the_hedge
+(api/tests/test_census_http.py:90-134 at 2fb6baa). api/src/census_http.py is byte-identical at
+base and head (cmp), and the working tree's api/ equals 2fb6baa (git diff 2fb6baa -- api/ is
+empty; HEAD 40fa8fe adds only evidence/cc-169/fix.txt and evidence/closure/CC-169.toml).
+
+What I did not read before sections 1-9 were written to this file: the slice plan, anything
+under evidence/ for this ticket, the ticket, the caller's explanation. Unavoidable exposure,
+stated so it can be weighed: commit subject lines (git log --oneline, and the session's git
+status), and the names - not the contents - of earlier phases' files in the shared scratchpad
+(for example m3_cancel_original_at_hedge, m8_join_100ms). My own work is under
+scratchpad\gate2r2\. One slip: a mkdir/mv of mine moved the earlier phase's scratchpad\base
+directory; I moved it straight back with its two entries (api, pyproject.toml) intact and
+unopened; only its mtime changed. Section 10 was written after reading ticket evidence; it
+says what was read and lists the three edits made to sections 1-9 afterwards.
+
+No product or test file changed. Nothing committed, pushed or sent to Jira. No approval file.
+
+2. METHOD
+---------
+Everything ran against scratch copies pinned with `git show 2fb6baa:...` (and 31f3cf3 for the
+old test), never against a live system. Sockets: 127.0.0.1 fake servers only.
+
+  gate2r2\mutate.py        builds mutated copies of census_http.py (exact-string edits, each
+                           asserted to apply once) plus one stderr line naming whose response
+                           census_get returned (WINNER primary|backup)
+  gate2r2\harness.py       loads a scratch census_http.py as src.census_http in-process and
+                           runs the test function N times (the real test file, real src.*)
+  gate2r2\pt\              real pytest on a copy of the head test; conftest swaps the module
+  gate2r2\mini_runner.py   the head test function lifted by ast, for Linux (needs only httpx)
+  gate2r2\make_trace.py    the surviving mutant with a timestamped event trace
+  gate2r2\socket_probe*.py, real_scenario.py   what closing a client does to a read in flight
+  gate2r2\fixtry\, fixtry2\   two remedy sketches (scratch copies of the test, not proposals
+                           written into the repo)
+
+Runtimes: Windows 11, Python 3.12.12, httpx 0.28.1, pytest 9.1.1 (the repo's .venv, called
+directly, no uv sync). Linux: WSL2 Ubuntu, kernel 6.6.87.2, Python 3.12.3, with the venv's own
+pure-Python httpx 0.28.1 / httpcore / h11 / anyio copied to scratch (no install, no network).
+CI runs on ubuntu-latest (.github/workflows/check.yml:17).
+
+In place at the reviewed head:
+    .venv\Scripts\python.exe -m pytest api/tests/test_census_http.py -q -p no:cacheprovider
+    11 passed, 1 warning in 14.50s      (the changed test: 2.47s call)
+    ruff check / ruff format --check on the file: All checks passed / already formatted
+
+3. ADVERSARIAL MATRIX (docs/process-evidence.md)
+------------------------------------------------
+Row 1  identical inputs ranked by float noise ........ does not apply (no retrieval, no ranking)
+Row 2  a family returned by one member ............... does not apply
+Row 3  a ranking change measured on the tuning set ... does not apply
+Row 4  "expect the largest jump" vs the number ....... does not apply
+All four rows are retrieval probes; the diff is a threading test of the Census GET hedge. I did
+not stretch them. The two nearest relatives I did try, as plain probes and not as matrix rows:
+two identical calls told apart only by scheduling order (finding 2), and CLAUDE.md's trap of a
+fake that answers the same whatever the code does (finding 1). "Verify library behaviour, never
+from memory" (same file) was applied to the new comment at line 99 (finding 4).
+
+4. WHAT THE DIFF NEWLY CATCHES (context for the findings)
+---------------------------------------------------------
+Same mutants, old test (31f3cf3) against new test (2fb6baa), Windows harness.
+"survives" = the test passed against the broken code.
+
+  mutant                                   old test          new test
+  m0 control (no mutation)                 3/3 pass          3/3 pass, + 150/150 under load
+  m1 cancel original BEFORE hedge built    survives 3/3      killed 8/8  (line 131, 'backup')
+  m4 original's client closed by a timer
+     at hedge_after                        survives 3/3      killed 8/8  (line 131)
+  m5 ignore original once hedge is sent    killed 3/3        killed 8/8  (line 131)
+  m6 wait for both, return the first       survives 3/3      killed 8/8  (line 134)
+  m7 untimed join on the hedge             survives 3/3      killed 8/8  (line 134)
+  m2 cancel original right AFTER the
+     hedge is started                      survives 3/3      SURVIVES    -> finding 1
+  m3 cancel original at the top of the
+     wait for the pair                     (not run)         SURVIVES    -> finding 1
+  m8 join waits 9s for the hedge           (not run)         SURVIVES    -> finding 3
+
+So the change does what it says for four of the mutants, and the unmutated code never failed.
+
+5. FINDINGS, most severe first
+------------------------------
+
+FINDING 1 - MEDIUM - a cancelled original passes the test when the cancel comes after the
+hedge is started.
+  api/tests/test_census_http.py:98-102 (reply), :113-116 (original's branch), and the comment
+  at :105-109 ("One window remains").
+
+  The fake reads client.is_closed once, at the instant the original wakes (line 116 -> 100).
+  It wakes on hedge_sent, which the hedge sets from inside its own getter (line 117), and the
+  hedge's getter runs while census_get's own thread is still inside _Attempt.__init__ for the
+  backup (thread.start() / timer.start(), census_http.py:149-150). So the original has built
+  its Response before control reaches the line after `backup = _Attempt(...)`. A cancel placed
+  there closes a client whose answer is already in the queue; the run is then
+  indistinguishable from the unmutated one.
+
+  Traced (gate2r2\mutants\t2_trace_cancel_after_hedge.py; ms since census_get took its
+  deadline; every traced run the same order, 2 Windows, 3 Linux):
+    Windows   529.924  backup: client built, starting thread
+              530.508  primary: getter returned Response
+              530.566  backup: thread.start() returned
+              530.887  backup: timer.start() returned
+              530.894  main: calling primary.cancel(), primary.client.is_closed=True
+    Linux     238.460  backup: client built, starting thread
+              238.791  backup: thread.start() returned
+              239.236  primary: getter returned Response
+              239.436  backup: timer.start() returned
+              239.444  main: calling primary.cancel(), primary.client.is_closed=True
+  The original has answered, and closed its own client, 0.2-0.4 ms before the cancel is called.
+
+  Failure scenario: a later change "tidies up" by cancelling the original once the hedge is in
+  flight -
+      backup = _Attempt(url, deadline, done, getter)
+      attempts.append(backup)
+      primary.cancel()                                   # the mutation (m2)
+      return _first_response(done, [primary, backup], deadline)
+  - and this test stays green. Over real sockets on Windows that change loses the original's
+  answer every time (below): the caller waits out the hedge and gets an error at the deadline.
+
+  Reproduced.
+    Windows, harness, 7 processes at once:
+      SUMMARY head-test/m2_cancel_original_after_hedge: n=8 test-passed=8 test-failed=0
+      SUMMARY head-test/m3_cancel_original_when_waiting: n=8 test-passed=8 test-failed=0
+          every run: WINNER ['primary'] closed_at_return [True, False]
+    Windows, harness, one process alone:
+      SUMMARY head-test/m2-standalone: n=25 test-passed=25 test-failed=0 errored=0 slowest=2.65s
+      SUMMARY head3/m3_cancel_original_when_waiting: n=10 test-passed=10 test-failed=0
+    Windows, real pytest on the head test file, src.census_http swapped for m2:
+      1 passed in 7.30s        exit=0
+      (same command with m1, cancel BEFORE the hedge:  1 failed,
+       E  AssertionError: assert 'backup' == 'original'   test_census_http.py:131)
+    Linux (WSL2), the same test function:
+      SUMMARY [Linux py3.12.3 httpx 0.28.1] m2_cancel_original_after_hedge: n=20 test-passed=19 test-failed=1
+      SUMMARY [Linux py3.12.3 httpx 0.28.1] m3_cancel_original_when_waiting: n=20 test-passed=16 test-failed=4
+      SUMMARY [Linux py3.12.3 httpx 0.28.1] m1_cancel_original_before_hedge: n=2 test-passed=0 test-failed=2
+      SUMMARY [Linux py3.12.3 httpx 0.28.1] m0_control: n=10 test-passed=10 test-failed=0
+    Totals: the test passed against a cancelled original in 55 of 55 Windows runs (m2 37, m3 18)
+    and 35 of 40 Linux runs. Where it is killed at all, it is by scheduling luck.
+
+    That m2 is a real regression and not an equivalent mutant - real sockets, local fake
+    server, original answers 3.0s after accept, hedge never answers, hedge_after=0.2, total=10:
+      [Windows] head-unmutated run 1..3:  200 'original'   returned +0.01s / +0.00s / +0.00s after the original's answer
+      [Windows] m2 run 1..3:  ReadError: [WinError 10053] ...   census_get took 10.02s / 10.02s / 9.99s
+
+  Consequences for the text of the test: the comment at :105-109 says one window remains;
+  there are at least two (this one and finding 2). Any statement that the test fails when the
+  original is cancelled holds for the cancel-before placement only.
+
+  Remedy sketch, checked in scratch only (gate2r2\fixtry): keep the original in flight for a
+  bounded grace after hedge_sent, failing as soon as its client closes -
+      hedge_sent.wait(10)
+      grace = time.monotonic() + 0.5
+      while not client.is_closed and time.monotonic() < grace:
+          time.sleep(0.005)
+      return reply(client, "original")
+    SUMMARY fixtry/m0_control: n=10 test-passed=10 test-failed=0
+    SUMMARY fixtry/m1_cancel_original_before_hedge: n=3 test-passed=0 test-failed=3
+    SUMMARY fixtry/m2_cancel_original_after_hedge: n=10 test-passed=0 test-failed=10
+    SUMMARY fixtry/m3_cancel_original_when_waiting: n=10 test-passed=0 test-failed=10
+    SUMMARY fixtry/m6_wait_for_both_return_first: n=2 test-passed=0 test-failed=2
+  Cost: 0.5s on every green run, and a sleep in a test that so far has none. I see no
+  black-box way to do it without a wait: the fake cannot observe that census_get has finished
+  reacting to the hedge. The owner may prefer another shape; this only shows the gap is
+  closable.
+
+FINDING 2 - LOW - roles still go by arrival; when they swap, the test passes without testing
+anything, and two mutants ride through. Acknowledged in the code, but closable.
+  api/tests/test_census_http.py:105-112.
+
+  The lock at :110-112 does remove the case it names (two callers both second). What is left
+  is the window the comment describes: if the original's thread reaches the fake after the
+  hedge's, the hedge is told to be "original", answers at once with its own open client, and
+  every assertion holds. The comment is accurate about the mechanism; it is silent on the
+  consequence, which is that in that window the test also passes for a cancelled original
+  (even the cancel-before placement that is killed otherwise) and for an ignored original.
+
+  Reproduced with a scheduling simulation, not a product mutation (the primary's getter is
+  entered 3s late, gate2r2\mutants\d0..d3):
+    d0 hold only ................... 4/4 pass, every run WINNER ['backup']   (hedge labelled "original")
+    d1 hold + cancel-before (m1) ... 4/4 pass   <- m1 is killed 8/8 without the hold
+    d2 hold + ignore-original (m5) . 4/4 pass   <- m5 is killed 8/8 without the hold
+    d3 hold + wait-for-both (m6) ... 0/4 pass   (still killed, line 134)
+  How often it happens unprovoked: 0 of 150 unmutated runs under a 10-process load on this
+  machine (all WINNER ['primary']); the window here is hedge_after 0.05s plus one
+  httpx.Client build, measured 0.20-0.32s. Rare, and always a false pass, never a false
+  failure - hence low.
+
+  It can be closed outright, because the two clients are built one after the other on the
+  calling thread: take the role from which client was built first instead of which call
+  arrived first. Checked in scratch (gate2r2\fixtry2, a recording subclass swapped in for
+  httpx.Client around the call, `original = client is built[0]`):
+    fixtry2/m0_control ....................... 3/3 pass, WINNER ['primary']
+    fixtry2/d0_hold_original_only ............ 3/3 pass, WINNER ['primary']  (right roles under the hold)
+    fixtry2/d1_hold_original_plus_cancel_before ... 0/3 pass (line 141)
+    fixtry2/d2_hold_original_plus_ignore_original . 0/3 pass (line 141)
+  That couples the test to "one client per attempt", which the Getter signature already
+  exposes. A design call for the owner, not a defect in what was written.
+
+FINDING 3 - LOW - "census_get waited for the hedge" is only noticed past 10 seconds.
+  api/tests/test_census_http.py:119-121 and :134.
+
+  hedge_released is False only when answered.wait(10) times out, so census_get may sit on the
+  in-flight hedge for anything under 10s and the test passes. Today's code waits 1s there
+  (census_http.py:167, join(timeout=1)); nine times that is invisible.
+  Reproduced: m8, join(timeout=1) -> join(timeout=9):
+      SUMMARY head3/m8_join_waits_9s: n=2 test-passed=2 test-failed=0 errored=0 slowest=10.46s
+  A wall-clock bound on the call, as test_a_hung_pair_stops_on_the_wall_clock already uses at
+  :206, would catch it. Related cost, not a defect: every kill above took 11-14s (26.5s for the
+  pytest run under load), because each failure path sits out one of the 10s waits.
+
+FINDING 4 - LOW - the new comment states a library fact that is false on the CI platform.
+  api/tests/test_census_http.py:99: "A read on a closed client fails, as it does on a real
+  socket."
+
+  Checked by running it, pinned httpx 0.28.1, client closed from another thread 0.5s into a
+  request, 127.0.0.1 fake server:
+    Windows  server never answers ............ ReadError 0.001s after close ([WinError 10053])
+    Windows  server answers 1.0s after close . ReadError 0.001s after close
+    Linux    raw socket, never answers ....... recv STILL BLOCKED 4s after close()
+    Linux    raw socket, answers 1.0s later .. recv returned the full reply 0.999s after close
+    Linux    httpx, never answers ............ call STILL BLOCKED 4s after client.close()
+    Linux    httpx, answers 1.0s later ....... Response: <Response [200 OK]> body='ok'
+  True on Windows; on Linux a read in flight when the client closes is not interrupted and
+  still returns the answer. Through census_get itself (same real-socket scenario as finding 1):
+    [Linux] head-unmutated run 1..3:  200 'original'   returned +1.00s after the original's answer
+    [Linux] m2 run 1..3:              200 'original'   returned +1.00s  (the "cancel" cancels nothing)
+  The fake is still a fair strict model (it is exactly Windows), and the test behaves the same
+  on both platforms because the fake is plain Python. The sentence is what is wrong: it should
+  say where it holds. Plain HTTP only; TLS not tried (unverified).
+
+6. NOTHING FOUND
+----------------
+- False failures of the new test on unmutated code: nothing. 150/150 under a 10-process load
+  (Windows), 10/10 Linux, 11 passed in place. Slowest loaded run 5.69s.
+- Hangs: nothing. Every wait in the test is bounded (10s) and total=30.
+- Leaked or noisy threads: nothing. The hedge's ReadError after return is caught by
+  _Attempt._run; hedge_done is awaited before the last assertion.
+- hedge_released read before it is written: nothing. The append (:121) precedes the set (:124).
+- Lint and format: nothing.
+- CLAUDE.md "Do not" list (ticket-named test, prompt or prose assertions, regex over wording,
+  new abstraction, new module): nothing; no api/src change, so no budget, URL, MOE, GEOID,
+  universe or alternatives surface is touched.
+- Budgets and invariants scripts: not run by me; that is pass 2 (docs/playbooks/review-pr.md).
+
+7. SEEN OUTSIDE THE DIFF - not findings against 31f3cf3..2fb6baa, product code is unchanged
+-------------------------------------------------------------------------------------------
+For the owner, since the measurements fell out of findings 1 and 4:
+- On Linux, client.close() does not interrupt the loser's read, so census_get returns exactly
+  1.00s (the join timeout, census_http.py:167) after the winning answer whenever the other
+  call is still in flight: 3 of 3 runs above; +0.00/+0.01s on Windows. Reproduced, real
+  sockets, local server.
+- The deadline is taken (census_http.py:37) before the primary's httpx.Client is built on the
+  calling thread (:145), so the build is spent out of `total` and is not bounded by it. In the
+  trace the primary's thread starts 232 ms and 800 ms after the deadline is taken (Windows),
+  83-98 ms (Linux, warm), and 10,632 ms in a cold Linux process. In two such cold processes
+  census_get(total=6.0) raised TimeoutException after 11.51s and 11.52s with one connection
+  made. The ten seconds are an artefact of my setup (scratch site-packages on a slow 9p
+  mount); the ordering is the code's. A lead, not sized against production.
+
+8. BLOCKERS
+-----------
+None. No credential or permission was needed. Linux was available through local WSL2.
+
+9. VERDICT
+----------
+Not clean. One medium finding: the test passes against an original cancelled just after the
+hedge is started (55/55 Windows, 35/40 Linux), so it does not establish that a cancelled
+original fails. Three low findings. No false failures, no product code changed; the change
+is a strict improvement on 31f3cf3 (four more mutants killed).
+
+10. AFTER THE FINDINGS WERE RECORDED - cross-check against the ticket's own evidence
+------------------------------------------------------------------------------------
+Sections 1-9 were on disk, with every finding, count and severity, before any of this was
+opened. Then read: evidence/closure/CC-169.toml (all), evidence/cc-169/gate2-decisions.md
+(all), evidence/cc-169/fix.txt (lines 1-40 and a grep), evidence/cc-169/gate2-cold.txt
+(lines 70-109 and a grep). Three edits were made to sections 1-9 afterwards; no finding,
+count or severity changed: the trace block under finding 1 (the trace was run before the
+read and written in after it), the trace numbers in the second bullet of section 7, and the
+remark under finding 1's remedy sketch that it adds a sleep (prompted by AC1, below).
+
+- AC3's recorded mutation (CC-169.toml, row AC3; fix.txt:23 and :74-78) is `primary.cancel()`
+  inserted BEFORE census_http.py:77, the placement the first cold review used
+  (gate2-cold.txt:79-81). That is my m1, and I reproduce the recorded kill: 8/8 Windows,
+  2/2 Linux, 1 failed under pytest at test_census_http.py:131. The row's observed text is
+  accurate for the mutation it names.
+- The defect AC3 was added for is worded more widely: "census_get cancelling the original
+  once the hedge is sent passes the test" (the [[amendment]] reason and gate2-decisions.md,
+  G2). With the cancel one statement later - after the hedge is sent, which is what those
+  words say - that sentence is still true at 2fb6baa (finding 1). The cancel-after placement
+  appears nowhere in fix.txt. Whether AC3 as written is met by the one placement, or the wider
+  sentence is the bar, is the owner's reading; the evidence for both placements is above.
+- AC1's expected text says the answers are "ordered by events, not sleeps". The scratch sketch
+  under finding 1 keeps that ordering by events but adds a timed wait to hold the original in
+  flight. If finding 1 is fixed that way it has to be weighed against AC1's wording; I found
+  no way to see a late cancel without some bounded wait.
+- The remaining window in the reviewer notes and fix.txt:14-17, :27, :33 is finding 2, and my
+  results agree with theirs (stall + [backup] passes). New here: the same window also lets
+  the AC3 mutation itself through (d1, 4/4 pass), and the window can be closed (fixtry2).
+- gate2-decisions.md leaves G4, the fixed 1s cleanup join per run, out of scope, and
+  gate2-cold.txt:262 says nothing there was run on Linux or in CI. Section 7's first bullet is
+  that same second measured on Linux over real sockets, where the caller pays it and not only
+  the test; and finding 4 is the Linux half of the sentence fix.txt:11-12 repeats ("as a read
+  on a real socket would"). Both are new information, neither is in this ticket's scope.
