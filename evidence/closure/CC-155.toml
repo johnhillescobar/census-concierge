@@ -12,6 +12,15 @@ date = "2026-12-05"
 owner = "John Hill Escobar"
 criteria_sha256 = "1b532e61a13f2148ebf3ad13e37389dbb9f6fd8ddf73c03d822e7b19722181af"
 
+[[amendment]]
+id = "AC4"
+date = "2026-12-05"
+owner = "John Hill Escobar"
+reason = "Gate 2 G2: AC4 said no budget is raised, which contradicts owner decision Q1 (quality over line count; the owner raises doc_lines in their own commit). The owner reworded AC4 in Jira and approved it 2026-12-05 21:01."
+destination = "AC4 now: prescriptive docs end at or under doc_lines as set by the owner's own commit; the agent edits no budget."
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+criteria_sha256 = "1b869fa38049135a463e7bf3e3b42b794f999fdafffab931872e37bac5120690"
+
 [[row]]
 id = "AC1"
 status = "NOT RUN"
@@ -34,4 +43,4 @@ expected = "run-slice.md section 6, DESIGN.md, 30-evals-and-tests.mdc and CLAUDE
 id = "AC4"
 status = "NOT RUN"
 command = "uv run python scripts/check_budgets.py --structural-only"
-expected = "doc lines at or under 1825; budgets.toml unchanged"
+expected = "doc lines at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
