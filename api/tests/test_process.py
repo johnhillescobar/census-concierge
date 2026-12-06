@@ -1006,6 +1006,7 @@ E2E_DEMANDS = {
         "has not been demonstrated",
         "(gates, E2E",
         "Refresh the matrix with",
+        "carries the **close card**",
     ),
     ".github/pull_request_template.md": ("did not regress", "DEMO/MISSES scoreboard"),
 }

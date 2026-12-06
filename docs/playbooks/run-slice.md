@@ -118,11 +118,12 @@ and comment the numbers on the ticket and epic. E2E is owed by a change touching
 2. Any other red row gets one confirmation run, judged the same way.
 3. Red twice goes to the owner as a "blocked" comment; L does not move while a row is red.
 
-Every close comment carries the **close card**, all at the same `--repeat`: long_tail
-`demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
-`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the
-`re.*` call-site delta. `check_budgets.py` prints the p95, slowest trial and LOC;
-`check_invariants.py --base origin/main` prints the regex delta.
+The close comment of a story that owed E2E carries the **close card**, all at the same `--repeat`:
+long_tail `demo.answered_rate`, grid visible / held-out, retriever@10 / selector@1,
+`demo.p95_latency_seconds` with the slowest trial, api LOC before / after, and the `re.*` call-site
+delta. `check_budgets.py` prints the p95, slowest trial and LOC, and
+`check_invariants.py --base origin/main` the regex delta. A story that owed none carries, instead,
+the result of `make check` and `scripts/closure.py check`.
 
 ## The handoff rule
 
