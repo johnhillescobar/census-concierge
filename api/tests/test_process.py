@@ -722,23 +722,26 @@ def test_the_host_table_records_each_hosts_jira_connector() -> None:
 
 
 def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> None:
-    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
-    browser = [row for name, row in rows.items() if name.startswith("browser tools")]
+    rows = [cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
+    browser = [row for row in rows if row[0].startswith("browser tools")]
     assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
-    # each host names the browser tools it offers; each is allowed with a stated limit that
-    # keeps it off Jira: it never opens atlassian.net, or its profile is never signed in there
-    chrome, profile = "never open", "own profile never signed in to Atlassian"
+    # each host names the browser tools it offers; the one clause (cells split on ";") naming a
+    # tool says it is allowed, with that tool's own limit keeping it off Jira: it never opens
+    # atlassian.net, or its own profile is never signed in to Atlassian
+    chrome = ("never open", "`atlassian.net`")
+    profile = ("own profile never signed in to Atlassian",)
     stated = {
         1: {"claude-in-chrome": chrome, "Playwright MCP": profile},
         2: {"Playwright MCP": profile},
         3: {"chrome@openai-bundled": chrome, "browser@openai-bundled": chrome},
     }
     for host, limits in stated.items():
-        cell = browser[0][host]
+        clauses = browser[0][host].split(";")
         for name, limit in limits.items():
-            assert name in cell and limit in cell, (host, name, limit)
-        assert "allowed" in cell, cell
-        assert "atlassian.net" in cell or profile in cell, cell
+            naming = [c for c in clauses if name in c]
+            assert len(naming) == 1, (host, name, clauses)
+            assert "allowed" in naming[0], (host, name, naming[0])
+            assert all(part in naming[0] for part in limit), (host, name, naming[0])
     # what the cells state about the repo's own config holds: Claude Code denies neither
     # browser server, and Cursor's Playwright comes from the tracked .cursor/mcp.json
     deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
