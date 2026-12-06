@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import httpx
 import pytest
@@ -87,37 +88,50 @@ def test_the_first_response_back_wins() -> None:
     assert calls == [URL, URL]
 
 
-def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
+def test_the_original_answer_wins_when_it_lands_after_the_hedge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[str] = []
-    roles = threading.Lock()
+    built: list[Recording] = []
     hedge_sent = threading.Event()
     answered = threading.Event()
     hedge_done = threading.Event()
     hedge_released: list[bool] = []
 
+    class Recording(httpx.Client):
+        # Each attempt builds its own client on the calling thread, original first, so
+        # roles follow construction order whichever thread reaches the fake first.
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.closed = threading.Event()
+            built.append(self)
+
+        def close(self) -> None:
+            super().close()
+            self.closed.set()
+
+    monkeypatch.setattr(httpx, "Client", Recording)
+
     def reply(client: httpx.Client, text: str) -> httpx.Response:
-        # A read on a closed client fails, as it does on a real socket.
+        # A deliberately strict model: a read on a closed client fails. Windows sockets
+        # behave so; on Linux, close() does not interrupt a read already in flight.
         if client.is_closed:
             raise httpx.ReadError(f"client closed before {text!r} was read")
         return httpx.Response(200, text=text)
 
     def get(url: str, client: httpx.Client) -> httpx.Response:
-        # Roles go by arrival at this fake, taken under the lock so two callers cannot
-        # both see themselves second. One window remains: if the original's thread is
-        # held off the CPU from its start until the hedge's thread has arrived (longer
-        # than hedge_after plus building the hedge's httpx.Client), the hedge plays the
-        # original and the test cannot tell the two calls apart.
-        with roles:
-            calls.append(url)
-            original = len(calls) == 1
-        if original:
-            # The original answers only once the hedge is in flight.
+        calls.append(url)
+        if client is built[0]:
+            # The original answers only once the hedge is in flight, and stays in flight
+            # up to 0.5s more so a cancel issued as the hedge starts lands first.
             hedge_sent.wait(10)
+            built[0].closed.wait(0.5)
             return reply(client, "original")
         hedge_sent.set()
         try:
             # The hedge is still in flight until census_get has returned: False here
-            # means census_get waited for the hedge instead.
+            # means census_get waited for the hedge instead. Known limitation: a wait on
+            # the hedge shorter than these 10s passes, since nothing here times the call.
             hedge_released.append(answered.wait(10))
             return reply(client, "backup")
         finally:
