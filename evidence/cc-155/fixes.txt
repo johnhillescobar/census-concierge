@@ -1,0 +1,265 @@
+Fix phase (docs/playbooks/run-slice.md section 5) - CC-155
+==========================================================
+branch   docs/cc-155-e2e-owed-alignment, worktree .worktrees/cc-155
+start    3d6736e (evidence: owner amendment of AC4)
+commits  fc5cd18 fix(CC-155): the final brief reads an empty pre-merge diff as unknown and names
+                 its reasons                                 scripts/brief.py, api/tests/test_brief.py
+         667c877 docs(CC-155): only a story that owed E2E carries the close card
+                                                  docs/playbooks/run-slice.md, api/tests/test_process.py
+tested   667c8776440a33df0c8dbc5fcdc8b327f1777835
+date     2026-12-05
+scope    owner decision 2026-12-05: F2, F3, F6, F9/G3/C1, F10, F11, F12, F13 fixed here.
+         F4, F5, F7, F8, C2, C3, G5 are CC-170 and were not touched. budgets.toml not touched.
+         Closure rows not edited. Nothing pushed; Jira not changed.
+
+$ git diff --stat 3d6736e 667c877
+ api/tests/test_brief.py     | 67 +++++++++++++++++++++++++++++--
+ api/tests/test_process.py   |  1 +
+ docs/playbooks/run-slice.md | 11 ++---
+ scripts/brief.py            | 97 +++++++++++++++++++++++++++++++--------------
+ 4 files changed, 137 insertions(+), 39 deletions(-)
+
+
+1. Finding by finding
+---------------------
+F2  Empty pre-merge diff no longer reads as "No E2E is owed".
+    brief(): before the merge (`final` without --after-merge) `changed == []` is turned into
+    unknown with the reason "the branch shows no change against its base (merged already?)":
+    the E2E is owed, and one line points to `final CC-N --after-merge`. After the merge `[]`
+    still means "the ticket's merges touch no E2E path" and owes none.
+    Tests: test_the_final_brief_prescribes_no_e2e_for_an_empty_change (the one that pinned
+    [] -> not owed, both modes) is split into
+      test_after_the_merge_the_final_brief_prescribes_no_e2e_for_an_empty_change    (owes none)
+      test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed       (owed)
+    test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged: its
+    pre-merge half (changed_files faked to []) now asserts the run is owed and why.
+F3  The pre-merge not-owed text speaks for this branch only: "No E2E is owed before the PR:
+    this branch touches none of closure.E2E_PATHS ... Whether the ticket owes the post-merge
+    E2E is for the brief after the merge: final CC-N --after-merge." "after the merge." is gone
+    from it. Test: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief.
+F6  New brief.not_landed(key, manifest, base) returns why `base` cannot yet show the merges,
+    with the fix, or "": "git cannot read <base>; run git fetch and print this brief again",
+    "<base> does not hold evidence/closure/CC-N.toml; if it merged, run git fetch and print
+    this brief again", "<base> does not hold <sha7>, a PASS row's tested head; if it merged,
+    ...". merged_files uses it (returns None when it is non-empty); main() asks it for the
+    reason only when merged_files returned None and passes it to brief(unknown=...). "git
+    could not list the change" stays only for a real git failure (and the brief() default).
+    Tests: test_why_main_cannot_yet_show_what_the_ticket_merged (new, real git repo);
+    test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket now asserts the
+    record-not-on-main reason and that "git could not list" is absent.
+F9  (G3, C1) run-slice.md section 6: "The close comment of a story that owed E2E carries the
+    **close card** ... A story that owed none carries, instead, the result of `make check` and
+    `scripts/closure.py check`." Reflowed within 100 columns; one counted line added (5 -> 6).
+    test_process.E2E_DEMANDS["docs/playbooks/run-slice.md"] gains "carries the **close card**",
+    so test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed watches it.
+F10 New test_after_the_merge_only_a_pass_rows_tested_head_must_be_on_main: NOT RUN and FAIL rows
+    whose tested head is not on main leave merged_files at [] (not None). The filter now lives in
+    brief.passed_heads, shared by merged_files and not_landed.
+F11 The owed line names the first E2E path "and N more", as closure.py:527-528 does.
+    Test: test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest (4000 data paths:
+    "t0.json and 3999 more", no t1.json, every line < 120 chars).
+F12 The not-owed brief ends "Redirect both commands' output to <folder>/check-pre.txt (no tee).
+    Report only the path, the two exit codes and a verdict; a non-zero exit blocks Done." Its
+    name (title line and file) is check-pre / check-post, not e2e-pre / e2e-post, since it runs
+    the checks and no E2E. Test: the F3 test above (file named, "e2e-" absent).
+F13 brief() docstring: `changed` is the branch's diff, or after the merge the E2E paths the
+    ticket merged; None is unknown and `unknown` says why. merged_files docstring: "The paths
+    under closure.E2E_PATHS that the ticket's merges changed ...". Module docstring: an empty
+    branch diff before the merge is one the brief cannot read.
+
+Sample output of brief.brief() at 667c877 (lines after the status block):
+=== pre-merge, empty branch diff (F2)
+The E2E is owed: the branch shows no change against its base (merged already?).
+If the branch is merged, print the brief after it: final CC-9 --after-merge
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+=== pre-merge, docs only (F3, F12)
+No E2E is owed before the PR: this branch touches none of closure.E2E_PATHS, so
+run neither make eval nor make demo for it. Whether the ticket owes the
+post-merge E2E is for the brief after the merge: final CC-9 --after-merge.
+Done for this PR is a green make check and the closure check above.
+Redirect both commands' output to evidence/cc-9/check-pre.txt (no tee). Report only the path,
+the two exit codes and a verdict; a non-zero exit blocks Done.
+
+=== after merge, nothing under E2E (F12)
+No E2E is owed: the ticket's merges touch none of closure.E2E_PATHS, so run
+neither make eval nor make demo against merged main. Done for it is a green
+make check and the closure check above without --pre-merge.
+Redirect both commands' output to evidence/cc-9/check-post.txt (no tee). Report only the path,
+the two exit codes and a verdict; a non-zero exit blocks Done.
+
+=== owed, 4000 data paths (F11)
+The E2E is owed: the change touches closure.E2E_PATHS (data/raw/t0.json and 3999 more).
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+=== after merge, record not on base (F6; reason from not_landed)
+The E2E is owed: origin/main does not hold evidence/closure/CC-9.toml; if it merged, run git fetch and print this brief again.
+Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+record HEAD at start and end. Never Read the transcript.
+Against merged main. Then metric_compare.py compare evidence/latest.json --record
+and the closure check above without --pre-merge; a non-zero exit blocks Done.
+Redirect every command's output to evidence/cc-9/e2e-post.txt (no tee). Report only the path, a
+verdict and the gated keys plus demo.misses from evidence/latest.json.
+
+
+2. Mutation check (each mutant applied to the committed tree at 667c877, only the named tests
+   run, restored with git checkout --; script: C:/Users/johnh/AppData/Local/Temp/claude/s/939423106526/scratchpad/mutate.py)
+------------------------------------------------------------------------------------------
+$ uv run python mutate.py <worktree>
+GOOD  F2a an empty pre-merge diff reads as not owed again
+      file scripts/brief.py; tests: test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed, test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+      pytest exit 1: 2 failed, 1 warning in 0.81s
+GOOD  F2b an empty diff after the merge is unknown too
+      file scripts/brief.py; tests: test_after_the_merge_the_final_brief_prescribes_no_e2e_for_an_empty_change
+      pytest exit 1: 1 failed, 1 warning in 0.24s
+GOOD  F2c the empty-diff owed brief drops its --after-merge pointer
+      file scripts/brief.py; tests: test_before_the_merge_an_empty_branch_diff_is_unknown_so_the_e2e_is_owed
+      pytest exit 1: 1 failed, 1 warning in 0.27s
+GOOD  F3 the pre-merge not-owed brief speaks for after the merge again
+      file scripts/brief.py; tests: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief
+      pytest exit 1: 1 failed, 1 passed, 1 warning in 0.27s
+GOOD  F6a main does not ask not_landed for the reason
+      file scripts/brief.py; tests: test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+      pytest exit 1: 1 failed, 2 passed, 1 warning in 14.13s
+GOOD  F6b a record not on base reads as git could not list the change
+      file scripts/brief.py; tests: test_why_main_cannot_yet_show_what_the_ticket_merged, test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+      pytest exit 1: 2 failed, 2 passed, 1 warning in 13.32s
+GOOD  F6c not_landed ignores the PASS rows' tested heads
+      file scripts/brief.py; tests: test_why_main_cannot_yet_show_what_the_ticket_merged, test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+      pytest exit 1: 2 failed, 1 warning in 11.79s
+GOOD  F6d a base git cannot read gives no reason of its own
+      file scripts/brief.py; tests: test_why_main_cannot_yet_show_what_the_ticket_merged
+      pytest exit 1: 1 failed, 1 warning in 2.44s
+GOOD  F10 every row's tested head counts, PASS or not
+      file scripts/brief.py; tests: test_after_the_merge_only_a_pass_rows_tested_head_must_be_on_main
+      pytest exit 1: 1 failed, 1 warning in 5.34s
+GOOD  F11 the owed line lists every E2E path
+      file scripts/brief.py; tests: test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest
+      pytest exit 1: 2 failed, 1 warning in 0.27s
+GOOD  F12a the not-owed brief names no evidence file
+      file scripts/brief.py; tests: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief
+      pytest exit 1: 2 failed, 1 warning in 0.22s
+GOOD  F12b the not-owed brief keeps the e2e- file name
+      file scripts/brief.py; tests: test_the_not_owed_final_brief_names_its_evidence_file_and_the_post_merge_brief
+      pytest exit 1: 2 failed, 1 warning in 0.27s
+GOOD  F9 the close card is demanded of every close comment again
+      file docs/playbooks/run-slice.md; tests: test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+      pytest exit 1: 1 failed, 1 warning in 0.28s
+
+13 mutants, 13 killed, 0 survived
+git status --short after restore: (empty)
+
+
+3. Machines at 667c877
+----------------------
+$ uv run pytest api/tests/test_brief.py -q
+174 passed, 1 warning in 104.83s (0:01:44)
+exit=0
+
+$ uv run pytest api/tests/test_process.py -q
+101 passed, 1 warning in 7.23s
+
+$ uv run pytest -q -m "not integration"
+2694 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 557.17s (0:09:17)
+
+$ uv run ruff check .
+All checks passed!
+$ uv run ruff format --check .
+320 files already formatted
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  FAIL  doc lines                 1831 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+1 budget(s) exceeded:
+
+  - doc lines: 1831 (limit 1825)
+
+A floor that main already misses is excepted only by the owner, in its own commit:
+an [[exception]] table in budgets.toml with metric, baseline, approved and ticket. It
+holds while the value is no worse than the baseline by the rule in metric_protocol.toml.
+
+STOP. Do not edit budgets.toml to make this pass.
+
+A budget exceeded means one of two things:
+  1. The change is carrying complexity it does not need -> simplify it.
+  2. The product genuinely outgrew the budget -> stop and ask the human,
+     who will raise it in a separate commit with a written reason.
+
+Raising a limit yourself defeats the only mechanism protecting this
+project from the failure mode it was built to avoid.
+
+exit=1
+
+(check_invariants re-run alone for its exit code; full output:)
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+Doc lines: 1831 of 1825 (1830 at Gate 2 + 1 for F9). Owner raises doc_lines in their own
+commit per AC4 as amended (1b869fa3); budgets.toml untouched by the agent.
