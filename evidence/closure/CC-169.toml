@@ -1,5 +1,5 @@
 ticket = "CC-169"
-required = ["AC1", "AC2"]
+required = ["AC1", "AC2", "AC3"]
 # Criteria printed by `scripts/brief.py preflight CC-169` on 2026-12-05 at main a1f66d7
 # (evidence/cc-169/preflight.txt). census_http.py:79 waits on [primary, backup]; changing it to
 # [backup] survives every test in api/tests/test_census_http.py because no test has the original
@@ -13,6 +13,15 @@ date = "2026-12-05"
 owner = "John Hill Escobar"
 criteria_sha256 = "51147006d3b556be68889296949a467dfdec537e5eea4521602523d2486a4027"
 
+[[amendment]]
+id = "AC3"
+date = "2026-12-05"
+owner = "John Hill Escobar"
+reason = "Gate 2 (evidence/cc-169/gate2-cold.txt F1, gate2.txt G2) showed census_get cancelling the original once the hedge is sent passes the test at bd44b6e, because the fake ignores the client it is handed. The owner added AC3 to the description and approved it (Jira comment 2026-12-05 20:59). The same decision batch fixes G1/F2/D1 (backup wait result unchecked) and G3/F3/D2 (roles by call order) in this ticket."
+destination = "CC-169 (this ticket), AC3. Jira: https://johnhillescobar.atlassian.net/browse/CC-169"
+criteria_sha256 = "f2d9452bbcf21c392abc9ceced465dfb2ec69eeebac8b5e8f759b237814d2a9d"
+approved_ids = ["AC1", "AC2", "AC3"]
+
 [[row]]
 id = "AC1"
 status = "PASS"
@@ -24,7 +33,7 @@ tested_head = "bd44b6e461d837df613303c6ebb910f9a12584cf"
 affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
 new_tests = true
 mutation = { path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }
-reviewer = "Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
+reviewer = "Gate 2 (evidence/cc-169/gate2-cold.txt, gate2.txt): ship with follow-ups; G1-G3 fixed in the fix phase per owner decisions. Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
 
 [[row]]
 id = "AC2"
@@ -37,4 +46,10 @@ tested_head = "bd44b6e461d837df613303c6ebb910f9a12584cf"
 affects = ["api/tests/test_census_http.py", "api/src/census_http.py"]
 new_tests = true
 mutation = { path = "evidence/cc-169/gate1.txt", sha256 = "0299b1cc7b773050f249e58052f55f7fbc8c9007b7a9330c37e76047c834753e" }
-reviewer = "Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
+reviewer = "Gate 2 (evidence/cc-169/gate2-cold.txt, gate2.txt): ship with follow-ups; G1-G3 fixed in the fix phase per owner decisions. Independent Gate 1 subagent (evidence/cc-169/gate1.txt): AC2 mutation and no-hedge (BAD) fail the test, two GOOD stall probes pass; two defects in the test reported, not fixed: D1 wait-for-both survives (answered.wait(10) times out, so code that waits for the hedge then returns the original passes in 11.6s, contrary to pre-flight Q2); D2 roles follow call order, so with the original's thread stalled 1.0s the AC2 mutation passes (scheduling false pass)"
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = "mutation check: insert primary.cancel() before api/src/census_http.py:77 (backup = _Attempt(...)); run only uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; restore with git checkout -- api/src/census_http.py; git status clean"
+expected = "the test's fake getter raises httpx.ReadError when the client it is handed is closed; the test fails against the cancel mutation and passes after the restore"
