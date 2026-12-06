@@ -721,6 +721,33 @@ def test_the_host_table_records_each_hosts_jira_connector() -> None:
             assert f"mcp__{server}__{write}" in deny["deny"], (server, write)
 
 
+def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> None:
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    browser = [row for name, row in rows.items() if name.startswith("browser tools")]
+    assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
+    # each host names the browser tools it offers; each is allowed with a stated limit that
+    # keeps it off Jira: it never opens atlassian.net, or its profile is never signed in there
+    chrome, profile = "never open", "own profile never signed in to Atlassian"
+    stated = {
+        1: {"claude-in-chrome": chrome, "Playwright MCP": profile},
+        2: {"Playwright MCP": profile},
+        3: {"chrome@openai-bundled": chrome, "browser@openai-bundled": chrome},
+    }
+    for host, limits in stated.items():
+        cell = browser[0][host]
+        for name, limit in limits.items():
+            assert name in cell and limit in cell, (host, name, limit)
+        assert "allowed" in cell, cell
+        assert "atlassian.net" in cell or profile in cell, cell
+    # what the cells state about the repo's own config holds: Claude Code denies neither
+    # browser server, and Cursor's Playwright comes from the tracked .cursor/mcp.json
+    deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
+    for server in ("claude-in-chrome", "playwright"):
+        assert not any(t.startswith(f"mcp__{server}__") for t in deny["deny"]), server
+    cursor = json.loads((ROOT / ".cursor" / "mcp.json").read_text("utf-8"))["mcpServers"]
+    assert "playwright" in cursor
+
+
 def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
     rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     first = rows[0].lower()
