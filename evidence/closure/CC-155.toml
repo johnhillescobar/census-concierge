@@ -23,24 +23,51 @@ criteria_sha256 = "1b869fa38049135a463e7bf3e3b42b794f999fdafffab931872e37bac5120
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "the final brief, for a change touching none of closure.E2E_PATHS, prescribes no make eval / make demo run and says why; for a change touching one it still prescribes both"
+observed = "At b2fbb45: uv run pytest api/tests/test_brief.py -q 183 passed (fixes-r2.txt:158). The final brief prescribes no make eval / make demo for a change touching none of closure.E2E_PATHS and says why; it prescribes both for a change touching one (paths named, bounded 'and N more'); git failure fails safe (run owed); an empty pre-merge diff or a record/tested head not on base prescribes the fix and a re-print first, no run. Mutations: gate1.txt M1-M12 killed at 6f016f3; fixes.txt 13/13 killed at 667c877; fixes-r2.txt 12/12 killed at b2fbb45. Full non-integration suite at b2fbb45: 2703 passed, 0 failed."
+evidence = [{ path = "evidence/cc-155/gate1.txt", sha256 = "7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064" }, { path = "evidence/cc-155/fixes.txt", sha256 = "a82d2cb2be6e625d411b14fa93eb8f8ff8665c3fb2c4f2ec85fa3bd0bfa6d9bf" }, { path = "evidence/cc-155/fixes-r2.txt", sha256 = "09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559" }]
+tested_head = "b2fbb45e9f28aaeba0cdc0727f50b414593fe543"
+affects = ["scripts/brief.py", "scripts/closure.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-155/fixes-r2.txt", sha256 = "09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559" }
+reviewer = "pending: Gate 2 invariants pass r2 (evidence/cc-155/gate2-r2.txt)"
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_process.py -q"
 expected = "review-pr.md, DESIGN.md, PLAN.md, 30-evals-and-tests.mdc, run-slice.md:8-11 and :55 and the PR template state the E2E-owed rule (CLAUDE.md, Definition of done), word for word where they restate it"
+observed = "At b2fbb45: uv run pytest api/tests/test_process.py -q 101 passed (fixes-r2.txt:167). Every AC2 site (review-pr.md, DESIGN.md, PLAN.md, 30-evals-and-tests.mdc, run-slice.md :8-11 and :55, PR template) asks for E2E only when owed; the PR template restates E2E_OWED and E2E_EXEMPTION word for word. Mutations D1-D16 and T1 killed at b194d6c (gate1.txt round 2, none survived after the D9 fix); the close-card sentence (Gate 2 F9) killed in fixes.txt. run-slice.md and process tests unchanged since 667c877; fixes-r2 touched only brief.py and test_brief.py."
+evidence = [{ path = "evidence/cc-155/gate1.txt", sha256 = "7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064" }, { path = "evidence/cc-155/fixes.txt", sha256 = "a82d2cb2be6e625d411b14fa93eb8f8ff8665c3fb2c4f2ec85fa3bd0bfa6d9bf" }, { path = "evidence/cc-155/fixes-r2.txt", sha256 = "09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559" }]
+tested_head = "b2fbb45e9f28aaeba0cdc0727f50b414593fe543"
+affects = ["docs/playbooks/review-pr.md", ".claude/DESIGN.md", ".claude/PLAN.md", ".cursor/rules/30-evals-and-tests.mdc", "docs/playbooks/run-slice.md", ".github/pull_request_template.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-155/gate1.txt", sha256 = "7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064" }
+reviewer = "pending: Gate 2 invariants pass r2 (evidence/cc-155/gate2-r2.txt)"
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_process.py -q"
 expected = "run-slice.md section 6, DESIGN.md, 30-evals-and-tests.mdc and CLAUDE.md's CC-3 reference say a story touching none of closure.E2E_PATHS owes no sealed-set run at story close"
+observed = "At b2fbb45: uv run pytest api/tests/test_process.py -q 101 passed. The sentence 'A story whose changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close.' sits right after the sealed-run sentence at run-slice.md section 6, DESIGN.md, 30-evals-and-tests.mdc and CLAUDE.md's CC-3 reference. Mutations S1-S5 killed at 6f016f3 (gate1.txt); none of those four sites changed after 6f016f3 except run-slice.md's close-card paragraph (F9), which the AC3 test does not read, so the 6f016f3 results still hold."
+evidence = [{ path = "evidence/cc-155/gate1.txt", sha256 = "7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064" }, { path = "evidence/cc-155/fixes-r2.txt", sha256 = "09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559" }]
+tested_head = "b2fbb45e9f28aaeba0cdc0727f50b414593fe543"
+affects = ["CLAUDE.md", ".claude/DESIGN.md", ".cursor/rules/30-evals-and-tests.mdc", "docs/playbooks/run-slice.md", "api/tests/test_process.py"]
+new_tests = true
+mutation = { path = "evidence/cc-155/gate1.txt", sha256 = "7322d3149015cda7cb47be39fd13ac6799acfdc13f65d6bcbfb3b153a000d064" }
+reviewer = "pending: Gate 2 invariants pass r2 (evidence/cc-155/gate2-r2.txt)"
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run python scripts/check_budgets.py --structural-only"
 expected = "doc lines at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
+observed = "At b2fbb45 (merged origin/main 726dc8d, owner's doc_lines raise 1825 -> 1831 in PR #178, bbe778a): uv run python scripts/check_budgets.py: all budgets met, doc lines 1831 <= 1831 (fixes-r2.txt:206-207). The branch's own diff against origin/main does not touch budgets.toml; check_invariants --base origin/main: all invariants held. AC4 as amended 2026-12-05 (owner)."
+evidence = [{ path = "evidence/cc-155/fixes-r2.txt", sha256 = "09a371e3880efae8705a6e53ef3f66b06b7d5ef0ca7fad9049c6336b5ba50559" }]
+tested_head = "b2fbb45e9f28aaeba0cdc0727f50b414593fe543"
+affects = ["budgets.toml"]
+new_tests = false
+reviewer = "pending: Gate 2 invariants pass r2 (evidence/cc-155/gate2-r2.txt)"
