@@ -1,0 +1,180 @@
+Gate 2, pass 2 (invariants, docs/playbooks/review-pr.md) - CC-169
+=================================================================
+Branch test/cc-169-original-wins-after-hedge; review base origin/main a1f66d7; reviewed head bd44b6e.
+Date 2026-12-05. HEAD at start is the first line below. Raw machine output follows, in playbook order.
+(pytest run with -p no:cacheprovider added; the last lines of its output are kept.)
+
+e44c341bbc591a8564b487d5f93db789d858080a
+(code under api/ identical to bd44b6e: git diff --stat bd44b6e HEAD -- api lists nothing)
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1825
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+EXIT=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+EXIT=0
+
+$ uv run ruff check .
+All checks passed!
+EXIT=0
+
+$ uv run ruff format --check .
+321 files already formatted
+EXIT=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+EXIT=0
+
+$ uv run pytest -q -m "not integration"
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2650 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 363.82s (0:06:03)
+EXIT=0
+
+
+REVIEW (docs/playbooks/review-pr.md; what the machines cannot check)
+--------------------------------------------------------------------
+Pass 1 (generic bugs) is evidence/cc-169/gate2-cold.txt, read here and not repeated.
+Status commands at the start of this pass (from `uv run python scripts/brief.py gate2 CC-169`):
+  uv run python scripts/jira_fetch.py issue CC-169 --md   exit 0 (Status: In Progress; AC1, AC2
+      approved by owner 2026-12-05 15:39; pre-flight decisions and Q1-Q3 answers in the 15:48 comment)
+  uv run python scripts/closure.py check evidence/closure/CC-169.toml --pre-merge   exit 0, CLOSURE OK
+Catalogs: the diff touches api/tests/ and evidence/ only. No response path, /ask behaviour, index,
+search or rerank is touched, so docs/requirements.md, docs/ask-path.md and docs/retrieval.md do not
+apply; the code under test (api/src/census_http.py:58-80, census_get/_first_response) was read.
+
+The claim. No user can do anything new: this is a test-only change. One sentence: a test now
+fails if census_get stops listening to the original request once the hedge is sent (the
+census_http.py:79 [primary, backup] -> [backup] change), which no test in the file caught before.
+No PR exists yet (`gh pr list --head test/cc-169-original-wins-after-hedge --state all`: empty);
+the PR description should say test-only plainly.
+
+Evidence. E2E not owed: the only non-evidence path in origin/main..bd44b6e is
+api/tests/test_census_http.py, which matches nothing in closure.E2E_PATHS (api/src/, evals/, web/,
+Makefile, dependency pins, scripts/run_*, data/). This matches the owner pre-flight decision. No
+eval or demo scoreboard is therefore required. Done = green make-check machines (above) + closure
+check (exit 0). make check's web tests and client drift steps were not run in this pass (outside the
+review-pr.md machine list; the diff touches no web/ or client file).
+
+Scope. 4 files in origin/main..bd44b6e: 1 test file (+26 -0) and 3 evidence files; e44c341 adds
+gate1.txt and closure edits only (`git diff --stat bd44b6e HEAD -- api` empty). Belongs to CC-169
+(epic CC-124). Nothing added "while in there": api/src unchanged (regex delta +0; budgets.toml not
+in the diff). The existing test_the_first_response_back_wins is unchanged, per the owner decision.
+`git diff --check origin/main bd44b6e` clean.
+
+Silent-wrong-answer review. Not applicable: no response path, URL formatting, CensusURL use,
+model-handled numbers, guard, or input repair is touched. No product code changed. The URL
+constant in the test carries no key.
+
+Shape. No new tool, route, Pydantic model, node or module. docs/ARCHITECTURE.md needs no change.
+
+Tests. Behaviour, not wording: asserts response.text == "original" and calls == [URL, URL]; no
+prompt or LLM prose assertion. Not named after a ticket. The fake answers differently per role,
+but ignores the client it is handed (gate2-cold F1) - the CLAUDE.md "same answer for any input"
+trap by analogy, which is how a cancelled original survives.
+
+Evidence matrix reconciliation (AC/TC vs closure file, tested_head bd44b6e; HEAD e44c341 adds
+evidence only, api/ identical):
+  AC1  PASS recorded (50/50 alone; full suite exit 0). Corroborated: full suite exit 0 in this
+       pass (above) and in gate2-cold (2650 passed); gate2-cold 90/90 under load up to 36 busy
+       processes. Ordering is by events for the answer order; which thread is "original" is
+       still decided by arrival order after the 0.05 s hedge wait (gate2-cold F3), so "events,
+       not sleeps" holds for the answers, not for the roles. AC1 as written is met.
+  AC2  PASS recorded ([backup] mutant: 'backup' == 'original'). Corroborated by gate2-cold m1
+       (FAILED in 10.41 s; the other ten tests in the file pass on m1).
+  Both rows' reviewer field still names only Gate 1; update when Gate 2 is recorded (not
+  required by run-slice.md and not done in this commit).
+
+FINDINGS (this pass)
+  G1  MEDIUM (gate2-cold F2 = Gate 1 D1) api/tests/test_census_http.py:104
+      An owner pre-flight answer rests on a refuted premise. Q2 ("code that waits for the backup
+      cannot pass ... structurally") is false: answered.wait(10)'s result is dropped, so a
+      census_get that drains both attempts (m5) or joins the hedge thread unbounded (m6) passes in
+      ~10.4 s; on loopback m5 turns a 0.78 s answer into the full deadline. Not a silent wrong
+      answer and AC1/AC2 do not mention it, so it does not block; but the owner approved on that
+      premise. Owner decision needed: fix in this ticket (record the wait's result and assert it;
+      direction checked in gate2-cold, fails m5 and m6, passes base) or file a ticket.
+  G2  MEDIUM (gate2-cold F1, new; in neither gate1.txt nor pre-flight) api/tests/test_census_http.py:96
+      The fake discards `client`, so a census_get that cancels the original when hedging (m3)
+      passes the test and the file, while on a real socket it loses the original's answer
+      (ReadError at the deadline). Outside AC1/AC2 as written: a new requirement, so a new ticket
+      per run-slice.md section 5, unless the owner folds it in.
+  G3  LOW (gate2-cold F3 = Gate 1 D2 plus a new false-failure half) api/tests/test_census_http.py:97-98
+      Roles follow arrival order. Forced pauses show both a false pass of the [backup] mutant
+      (original thread paused 1.0 s before line 97) and a false FAIL on unchanged code after 10 s
+      (pause >= 0.25 s between lines 97 and 98). Not reproduced unforced (50 idle in Gate 1;
+      90 under load in gate2-cold; nothing run on Linux CI). Follow-up at owner's option; a
+      repeat of CC-166's flake class if it ever fires in CI.
+  G4  INFO (gate2-cold F4; already a [default] out-of-scope decision at pre-flight)
+      Each passing run pays census_get's 1 s cleanup join. No action.
+  G5  INFO  Evidence wording. Do not repeat "Ordering uses events, not sleeps" (bd44b6e body) or
+      "code that waits for the backup cannot pass" (pre-flight Q2) unqualified in the PR or Jira:
+      the first holds for answer order only (G3), the second is refuted (G1).
+
+
+VERDICT: Ship it with follow-ups.
+  Claim in my words: a test-only change adds a test that fails if census_get ignores the
+  original request once the hedge is sent; it kills the [backup] mutation that every other
+  test in the file let through, with no product change and no E2E owed.
+  Follow-ups (none silent-wrong-answer): G1 owner ruling on pre-flight Q2 (fix the dropped
+  answered.wait result here, or ticket); G2 new ticket for the cancelled-original gap unless
+  folded in by the owner; G3 optional ticket; G5 keep the two unqualified claims out of the
+  PR/Jira; update the closure rows reviewer field to name Gate 2.
+  Every machine exit 0; closure check --pre-merge exit 0.
+
+HEAD at end of pass: e44c341bbc591a8564b487d5f93db789d858080a

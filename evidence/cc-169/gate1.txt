@@ -1,0 +1,378 @@
+CC-169 Gate 1. Tested head bd44b6e (test/cc-169-original-wins-after-hedge), review base origin/main (a1f66d7). Windows 11, 12 CPUs, Python 3.12.
+HEAD at start: bd44b6e461d837df613303c6ebb910f9a12584cf. Untracked pyrightconfig.json is the owner's; left alone throughout.
+New test: api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge (the hedge's fake sets hedge_sent, then blocks on answered until census_get returns; the original's fake waits on hedge_sent, then answers "original"; roles are assigned by call order, len(calls) == 1).
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval probes; none applies to a test-only census_http change. Probes run here instead: reverts of the behaviour (the AC2 mutation and two neighbours), a late hedge, and thread scheduling (the original's thread stalled so the hedge's thread reaches the fake first).
+Mutation helper: scratchpad mutate.py (exact, unique text replacements in api/src/census_http.py; each diff is printed below). Each runs alone, is restored with git checkout, and the tree and sha256 are checked after each.
+  only-the-hedge:        line 79 [primary, backup] -> [backup] (the AC2 mutation, the same as pre-flight)
+  wait-for-both:         line 79 -> wait on [backup], then return primary.outcome (the ticket's stated consequence: a slow-but-answering request waits for its backup)
+  no-hedge:              drop the backup _Attempt; wait on [primary] alone
+  stall-backup:          time.sleep(1.0) before the backup _Attempt (not a revert)
+  stall-original-thread: the first _Attempt's thread sleeps 1.0s before calling the getter (not a revert; thread scheduling)
+
+FINDINGS (defects in the test; not fixed here, reported to the coordinator):
+  D1 wait-for-both survives (1 passed in 11.60s). Pre-flight owner answer Q2 says code that waits for the backup cannot pass because the backup is released only after census_get returns. It can: answered.wait(10) times out, the hedge answers "backup" after 10s, and code that waited for it and then returned the original's answer passes. Nothing asserts census_get returned before the hedge answered.
+  D2 roles follow call order, not the attempt. If the original's thread reaches the fake after the hedge's thread (stall-original-thread), the hedge plays the "original" role. Under that schedule the AC2 mutation passes (stall-original-thread+only-the-hedge: 1 passed in 3.29s). Unmutated, the window is hedge_after (0.05s) plus the backup's httpx.Client build (0.17-0.60s per CC-166 pre-flight): rare, not observed in 50 idle runs, but the test can pass against the broken implementation on thread scheduling alone.
+
+################ PART 1: mutation checks (AC2 and probes) ################
+CC-169 Gate 1 mutations. HEAD bd44b6e461d837df613303c6ebb910f9a12584cf (test/cc-169-original-wins-after-hedge), 2026-12-05T16:01:53-06:00
+git status --porcelain (pyrightconfig.json is the owner's untracked file, left alone): [?? pyrightconfig.json ]
+sha256 api/src/census_http.py: bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (unmutated baseline)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 4.43s
+Exit code 0
+
+== mutation: only-the-hedge ==
+applied mutation only-the-hedge to census_http.py
+ api/src/census_http.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [backup], deadline)
+BAD the original's answer is ignored once the hedge is sent, census_http.py:79 [primary, backup] -> [backup] (AC2; expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_the_original_answer_wins_when_it_lands_after_the_hedge _________
+
+    def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
+        calls: list[str] = []
+        hedge_sent = threading.Event()
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # The original answers only once the hedge is in flight.
+                hedge_sent.wait(10)
+                return httpx.Response(200, text="original")
+            hedge_sent.set()
+            # The hedge is still in flight until census_get has returned.
+            answered.wait(10)
+            return httpx.Response(200, text="backup")
+    
+        try:
+            response = census_get(URL, hedge_after=0.05, total=30, get=get)
+        finally:
+            hedge_sent.set()
+            answered.set()
+>       assert response.text == "original"
+E       AssertionError: assert 'backup' == 'original'
+E         
+E         - original
+E         + backup
+
+api\tests\test_census_http.py:112: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed, 1 warning in 16.06s
+Exit code 1
+wall seconds: 22.73
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.41s
+Exit code 0
+
+== mutation: wait-for-both ==
+applied mutation wait-for-both to census_http.py
+ api/src/census_http.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+-    return _first_response(done, [primary, backup], deadline)
++    _first_response(done, [backup], deadline)
++    return primary.outcome  # type: ignore[return-value]
+BAD wait for the hedge's answer too, then return the original's (the ticket's consequence: a slow-but-answering request waits for its backup; expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 11.60s
+Exit code 0
+wall seconds: 14.89
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.61s
+Exit code 0
+
+== mutation: no-hedge ==
+applied mutation no-hedge to census_http.py
+ api/src/census_http.py | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+-    backup = _Attempt(url, deadline, done, getter)
+-    attempts.append(backup)
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [primary], deadline)
+BAD never send the hedge, wait on the original alone (expect FAIL: calls == [URL, URL])
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_the_original_answer_wins_when_it_lands_after_the_hedge _________
+
+    def test_the_original_answer_wins_when_it_lands_after_the_hedge() -> None:
+        calls: list[str] = []
+        hedge_sent = threading.Event()
+        answered = threading.Event()
+    
+        def get(url: str, client: httpx.Client) -> httpx.Response:
+            _ = client
+            calls.append(url)
+            if len(calls) == 1:
+                # The original answers only once the hedge is in flight.
+                hedge_sent.wait(10)
+                return httpx.Response(200, text="original")
+            hedge_sent.set()
+            # The hedge is still in flight until census_get has returned.
+            answered.wait(10)
+            return httpx.Response(200, text="backup")
+    
+        try:
+            response = census_get(URL, hedge_after=0.05, total=30, get=get)
+        finally:
+            hedge_sent.set()
+            answered.set()
+        assert response.text == "original"
+>       assert calls == [URL, URL]
+E       AssertionError: assert ['https://api...&in=state:48'] == ['https://api...&in=state:48']
+E         
+E         Right contains one more item: 'https://api.census.gov/data/2024/acs/acs5?get=NAME,GEO_ID,B01003_001E,B01003_001M&for=county:201&in=state:48'
+E         Use -v to get more diff
+
+api\tests\test_census_http.py:113: AssertionError
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed, 1 warning in 11.78s
+Exit code 1
+wall seconds: 14.20
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.98s
+Exit code 0
+
+== mutation: stall-backup ==
+applied mutation stall-backup to census_http.py
+ api/src/census_http.py | 1 +
+ 1 file changed, 1 insertion(+)
++    time.sleep(1.0)
+GOOD the hedge starts 1.0s late, census_get otherwise unchanged (expect PASS)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 4.35s
+Exit code 0
+wall seconds: 7.29
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.50s
+Exit code 0
+
+== mutation: stall-original-thread ==
+applied mutation stall-original-thread to census_http.py
+ api/src/census_http.py | 6 ++++++
+ 1 file changed, 6 insertions(+)
++_STALLED: list[object] = []
++        if not _STALLED:
++            _STALLED.append(self)
++            time.sleep(1.0)
+GOOD the original's thread stalls 1.0s before calling the fake, census_get otherwise unchanged (expect PASS)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 3.39s
+Exit code 0
+wall seconds: 6.77
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.60s
+Exit code 0
+
+== mutation: stall-original-thread+only-the-hedge ==
+applied mutation stall-original-thread+only-the-hedge to census_http.py
+ api/src/census_http.py | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [backup], deadline)
++_STALLED: list[object] = []
++        if not _STALLED:
++            _STALLED.append(self)
++            time.sleep(1.0)
+BAD [backup] mutation with the original's thread stalled 1.0s, so the hedge's thread calls the fake first (scheduling probe; expect FAIL)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge 
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 3.29s
+Exit code 0
+wall seconds: 6.53
+restored; git status --porcelain api/: []; sha256 unchanged
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge   (after restore)
+.                                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 2.38s
+Exit code 0
+
+final git status --porcelain: [?? pyrightconfig.json ]
+final sha256 api/src/census_http.py: bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+
+################ PART 2: AC1 ################
+GOOD AC1a expect 50/50 alone, idle; GOOD AC1b expect the full non-integration suite to exit 0
+
+== AC1a: 50 runs alone, idle ==
+HEAD bd44b6e461d837df613303c6ebb910f9a12584cf, git status --porcelain: [?? pyrightconfig.json ], start 2026-12-05T16:04:37-06:00
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; done
+run 1: 1 passed, 1 warning in 2.64s
+run 2: 1 passed, 1 warning in 4.00s
+run 3: 1 passed, 1 warning in 2.45s
+run 4: 1 passed, 1 warning in 2.43s
+run 5: 1 passed, 1 warning in 2.27s
+run 6: 1 passed, 1 warning in 2.35s
+run 7: 1 passed, 1 warning in 2.23s
+run 8: 1 passed, 1 warning in 3.20s
+run 9: 1 passed, 1 warning in 2.74s
+run 10: 1 passed, 1 warning in 2.51s
+run 11: 1 passed, 1 warning in 2.64s
+run 12: 1 passed, 1 warning in 2.53s
+run 13: 1 passed, 1 warning in 2.30s
+run 14: 1 passed, 1 warning in 2.41s
+run 15: 1 passed, 1 warning in 2.33s
+run 16: 1 passed, 1 warning in 2.24s
+run 17: 1 passed, 1 warning in 2.30s
+run 18: 1 passed, 1 warning in 2.34s
+run 19: 1 passed, 1 warning in 2.25s
+run 20: 1 passed, 1 warning in 2.94s
+run 21: 1 passed, 1 warning in 2.58s
+run 22: 1 passed, 1 warning in 2.28s
+run 23: 1 passed, 1 warning in 2.36s
+run 24: 1 passed, 1 warning in 2.45s
+run 25: 1 passed, 1 warning in 2.31s
+run 26: 1 passed, 1 warning in 2.36s
+run 27: 1 passed, 1 warning in 2.48s
+run 28: 1 passed, 1 warning in 2.36s
+run 29: 1 passed, 1 warning in 2.36s
+run 30: 1 passed, 1 warning in 2.32s
+run 31: 1 passed, 1 warning in 2.33s
+run 32: 1 passed, 1 warning in 2.39s
+run 33: 1 passed, 1 warning in 2.38s
+run 34: 1 passed, 1 warning in 2.59s
+run 35: 1 passed, 1 warning in 2.59s
+run 36: 1 passed, 1 warning in 2.68s
+run 37: 1 passed, 1 warning in 2.59s
+run 38: 1 passed, 1 warning in 2.74s
+run 39: 1 passed, 1 warning in 2.67s
+run 40: 1 passed, 1 warning in 2.61s
+run 41: 1 passed, 1 warning in 2.62s
+run 42: 1 passed, 1 warning in 2.95s
+run 43: 1 passed, 1 warning in 2.66s
+run 44: 1 passed, 1 warning in 2.80s
+run 45: 1 passed, 1 warning in 2.61s
+run 46: 1 passed, 1 warning in 2.69s
+run 47: 1 passed, 1 warning in 3.18s
+run 48: 1 passed, 1 warning in 2.57s
+run 49: 1 passed, 1 warning in 2.57s
+run 50: 1 passed, 1 warning in 2.36s
+TOTAL: 50 passed, 0 failed of 50
+end 2026-12-05T16:09:21-06:00
+
+== AC1b: full non-integration suite, idle ==
+HEAD bd44b6e461d837df613303c6ebb910f9a12584cf, git status --porcelain: [?? pyrightconfig.json ], start 2026-12-05T16:09:29-06:00
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+..........sssssssssss..s.ss............................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.........................                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2650 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 405.03s (0:06:45)
+Exit code 0
+end 2026-12-05T16:16:17-06:00
+git status --porcelain: [?? evidence/cc-169/gate1.txt ?? pyrightconfig.json ]
+HEAD at end: bd44b6e461d837df613303c6ebb910f9a12584cf
+
+################ PART 3: closure check ################
+evidence/closure/CC-169.toml rows AC1, AC2 set PASS at tested_head bd44b6e with evidence = this file. Run after this file's final sha256 was recorded in the manifest:
+$ uv run python scripts/closure.py check evidence/closure/CC-169.toml --pre-merge
+CLOSURE OK
+Exit code 0
