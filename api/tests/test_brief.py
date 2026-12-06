@@ -1509,3 +1509,26 @@ def test_with_no_bug_pass_file_the_brief_asks_for_the_bug_pass(
     code, out, _ = gate2_main(repo, monkeypatch, capsys)
     assert code == 0 and f"the {brief.COLD} agent for the bug pass" in out
     assert "e/cc-9/gate2-cold.txt" in out and "did not read" not in out
+
+
+@pytest.mark.parametrize(("count", "more"), [(5, None), (6, "and 1 more")])
+def test_unread_commits_past_five_are_counted_not_listed(count: int, more: str | None) -> None:
+    unread = [f"{n:07d} subject {n}" for n in range(count)]
+    text = brief.brief("gate2", "CC-9", [], "e", existing={"gate2-cold.txt"}, unread=unread)
+    listed = " ".join(text.split()).split("which it did not read:")[1].split(" Then ")[0]
+    assert all(c in listed for c in unread[:5])
+    assert all(c not in listed for c in unread[5:])
+    assert ("more" in listed) is (more is not None)
+    assert more is None or more in listed
+
+
+@pytest.mark.parametrize("phase", ["gate1", "final"])
+def test_only_the_gate2_brief_judges_a_bug_pass_file(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], phase: str
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    write_cold(repo, "")  # would stop the gate2 brief
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, phase, "CC-9", "--base", "main")
+    assert code == 0 and "gate2-cold.txt is empty" not in capsys.readouterr().err
