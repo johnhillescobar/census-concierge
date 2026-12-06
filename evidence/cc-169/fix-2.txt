@@ -1,0 +1,621 @@
+CC-169 fix-2 phase (run-slice step 5, after the one Gate 2 re-run). Raw transcript.
+Branch test/cc-169-original-wins-after-hedge. HEAD at start: cd44ad6 (origin/main merged in).
+Fix commit: b86b7c2f12b97909de2fee331f564033ae921574 (parent cd44ad6). Machine: Windows 11,
+Python 3.12 via uv. Test-only change: api/tests/test_census_http.py,
+test_the_original_answer_wins_when_it_lands_after_the_hedge. api/src untouched;
+test_the_first_response_back_wins unchanged.
+
+Fixes (owner decisions, evidence/cc-169/rerun-decisions.md; gate2-cold-r2.txt findings 1, 2, 4;
+gate2-r2.txt H1-H3):
+  R1 (H1)  After hedge_sent the original waits on its client's "closed" event with a 0.5s bound
+           (built[0].closed.wait(0.5)), then answers through reply(), which raises
+           httpx.ReadError when the client is closed. A cancel issued as the hedge starts, or at
+           the top of _first_response, now lands before the original answers. Answer order is
+           still event-driven (hedge_sent, answered, hedge_done, closed); no time.sleep. Cost:
+           0.5s on every green run.
+  R2 (H2)  Roles come from httpx.Client construction order: a Recording subclass of httpx.Client
+           (monkeypatched onto httpx for the test) appends each client as it is built and sets
+           its closed event on close(); the original is `client is built[0]`. The roles lock and
+           the "One window remains" comment are gone.
+  R4 (H3)  The reply() comment now says the fake is a deliberately strict model: a read on a
+           closed client fails; Windows sockets behave so, and on Linux close() does not
+           interrupt a read already in flight.
+  R3 (H4)  Accepted known limitation, no elapsed-time assertion: a census_get that waits on the
+           hedge for less than the hedge's 10s wait still passes. Noted in a test comment.
+
+SUMMARY (real counts are in the parts below)
+  GOOD  unmutated test, 30 runs (PART 1)                                 30 passed, 0 failed (2.90-6.62s)
+  BAD   (a) AC2 census_http.py:79 [backup]                               1 failed  'backup' == 'original' (13.90s)
+  BAD   (b) AC3 primary.cancel() before census_http.py:77                1 failed  'backup' == 'original' (15.21s)
+  BAD   (b2) AC3/R1 primary.cancel() after attempts.append(backup) :78   30 runs: 0 passed, 30 failed, every one 'backup' == 'original' (13.03-17.39s)
+                                                                         (at 2fb6baa gate2-cold-r2 saw this survive 55/55 on Windows)
+  BAD   (b2) AC3/R1 cancel all but newest at top of _first_response     30 runs: 0 passed, 30 failed, every one 'backup' == 'original' (11.68-17.26s)
+  BAD   (c) G1 wait-for-both, return first back (gate2-cold m5)         1 failed  [False] == [True] (11.72s)
+  GOOD  (d) R2 probe: original's getter entered 3.0s late               1 passed (5.59s): roles kept by construction order
+  BAD   (d) R2 hold-original + (a) [backup]                             1 failed  'backup' == 'original' (11.71s)  (was a false PASS at 2fb6baa)
+  BAD   (d) R2 hold-original + (b) cancel before :77                    1 failed  'backup' == 'original' (11.89s)  (was a false PASS at 2fb6baa)
+  GOOD  final unmutated run                                              1 passed (2.97s)
+  AC1   50 runs alone (PART 2)                                           50 passed, 0 failed (2.75-3.51s)
+  AC1   full non-integration suite (PART 3, the make check pytest line)  2650 passed, 34 skipped, 1 deselected, 5 xfailed in 487.16s, exit 0
+  make check recipe lines: ruff check, ruff format --check, mypy, pytest, check_invariants, check_budgets
+        exit 0 in PART 3. The four web/client lines failed there only because `npm --prefix web ci`
+        hit EBUSY (rmdir web\node_modules\@babel, a lock held outside this run; Dropbox and another
+        session were active), which left vitest/tsc/openapi-typescript missing; re-run in PART 4,
+        all four exit 0 (vitest 9 files, 115 tests passed).
+  census_http.py sha256 bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88 after
+  every restore; git status only "?? pyrightconfig.json" (the owner's untracked file, left alone).
+
+Note on a discarded first run of PART 1 (kept in scratch only): its per-run tally read exit codes
+with ${PIPESTATUS[0]} after a $(...) assignment, which records the subshell's last command, so
+every run tallied exit=0 whatever pytest did. Its pytest lines agreed with PART 1 (baseline 30
+passed; cancel-after 30 of 30 '1 failed' 'backup' == 'original'). I stopped it during the
+cancel-when-waiting loop and restored census_http.py while the loop was still alive, so two of its
+runs ran unmutated and passed; that run is discarded. The script was fixed (rc=$? after capturing
+pytest's output) and PART 1 below is the complete re-run, from the start.
+
+################ THE FIX: git show --stat b86b7c2, and the test at b86b7c2 ################
+commit b86b7c2f12b97909de2fee331f564033ae921574
+parent cd44ad6e5b669dfff3c265b8f7ed9cf118d903e8
+test(CC-169): original holds 0.5s for a late cancel; roles by client build order
+
+ api/tests/test_census_http.py | 42 ++++++++++++++++++++++++++++--------------
+ 1 file changed, 28 insertions(+), 14 deletions(-)
+
+def test_the_original_answer_wins_when_it_lands_after_the_hedge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    built: list[Recording] = []
+    hedge_sent = threading.Event()
+    answered = threading.Event()
+    hedge_done = threading.Event()
+    hedge_released: list[bool] = []
+
+    class Recording(httpx.Client):
+        # Each attempt builds its own client on the calling thread, original first, so
+        # roles follow construction order whichever thread reaches the fake first.
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.closed = threading.Event()
+            built.append(self)
+
+        def close(self) -> None:
+            super().close()
+            self.closed.set()
+
+    monkeypatch.setattr(httpx, "Client", Recording)
+
+    def reply(client: httpx.Client, text: str) -> httpx.Response:
+        # A deliberately strict model: a read on a closed client fails. Windows sockets
+        # behave so; on Linux, close() does not interrupt a read already in flight.
+        if client.is_closed:
+            raise httpx.ReadError(f"client closed before {text!r} was read")
+        return httpx.Response(200, text=text)
+
+    def get(url: str, client: httpx.Client) -> httpx.Response:
+        calls.append(url)
+        if client is built[0]:
+            # The original answers only once the hedge is in flight, and stays in flight
+            # up to 0.5s more so a cancel issued as the hedge starts lands first.
+            hedge_sent.wait(10)
+            built[0].closed.wait(0.5)
+            return reply(client, "original")
+        hedge_sent.set()
+        try:
+            # The hedge is still in flight until census_get has returned: False here
+            # means census_get waited for the hedge instead. Known limitation: a wait on
+            # the hedge shorter than these 10s passes, since nothing here times the call.
+            hedge_released.append(answered.wait(10))
+            return reply(client, "backup")
+        finally:
+            hedge_done.set()
+
+    try:
+        response = census_get(URL, hedge_after=0.05, total=30, get=get)
+    finally:
+        hedge_sent.set()
+        answered.set()
+    assert response.text == "original"
+    assert calls == [URL, URL]
+    assert hedge_done.wait(10)
+    assert hedge_released == [True]
+
+
+################ PART 1: mutation checks (a)-(d), 30-run repeats of the unmutated test and both (b2) placements ################
+CC-169 fix-2 mutation checks. HEAD b86b7c2f12b97909de2fee331f564033ae921574 (test/cc-169-original-wins-after-hedge), 2026-12-05T22:36:08-06:00
+git status --porcelain at start (pyrightconfig.json is the owner's untracked file, left alone): [?? pyrightconfig.json ]
+sha256 api/src/census_http.py: bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+
+================ GOOD (unmutated baseline, 30 runs) ================
+$ for i in $(seq 1 30); do uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge; done
+  run 1 exit=0 1 passed in 4.57s
+  run 2 exit=0 1 passed in 2.90s
+  run 3 exit=0 1 passed in 3.23s
+  run 4 exit=0 1 passed in 4.34s
+  run 5 exit=0 1 passed in 6.62s
+  run 6 exit=0 1 passed in 3.33s
+  run 7 exit=0 1 passed in 3.13s
+  run 8 exit=0 1 passed in 3.03s
+  run 9 exit=0 1 passed in 2.98s
+  run 10 exit=0 1 passed in 4.93s
+  run 11 exit=0 1 passed in 3.72s
+  run 12 exit=0 1 passed in 4.11s
+  run 13 exit=0 1 passed in 3.55s
+  run 14 exit=0 1 passed in 3.98s
+  run 15 exit=0 1 passed in 3.92s
+  run 16 exit=0 1 passed in 3.81s
+  run 17 exit=0 1 passed in 3.12s
+  run 18 exit=0 1 passed in 3.48s
+  run 19 exit=0 1 passed in 4.71s
+  run 20 exit=0 1 passed in 3.29s
+  run 21 exit=0 1 passed in 3.37s
+  run 22 exit=0 1 passed in 3.17s
+  run 23 exit=0 1 passed in 3.21s
+  run 24 exit=0 1 passed in 4.20s
+  run 25 exit=0 1 passed in 3.44s
+  run 26 exit=0 1 passed in 3.86s
+  run 27 exit=0 1 passed in 3.01s
+  run 28 exit=0 1 passed in 3.44s
+  run 29 exit=0 1 passed in 3.24s
+  run 30 exit=0 1 passed in 3.08s
+TALLY runs=30 passed=30 failed=0
+
+================ BAD (a) AC2, census_http.py:79 [primary, backup] -> [backup]: only-the-hedge ================
+applied mutation only-the-hedge to census_http.py
+ api/src/census_http.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [backup], deadline)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+E       AssertionError: assert 'backup' == 'original'
+E
+E         - original
+E         + backup
+api\tests\test_census_http.py:145: AssertionError
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed in 13.90s
+pytest_exit=1
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (b) AC3, primary.cancel() inserted before census_http.py:77: cancel-original ================
+applied mutation cancel-original to census_http.py
+ api/src/census_http.py | 1 +
+ 1 file changed, 1 insertion(+)
++    primary.cancel()
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+E       AssertionError: assert 'backup' == 'original'
+E
+E         - original
+E         + backup
+api\tests\test_census_http.py:145: AssertionError
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed in 15.21s
+pytest_exit=1
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (b2) AC3/R1, primary.cancel() inserted after attempts.append(backup) at census_http.py:78, 30 runs: cancel-original-after-hedge ================
+applied mutation cancel-original-after-hedge to census_http.py
+ api/src/census_http.py | 1 +
+ 1 file changed, 1 insertion(+)
++    primary.cancel()
+$ for i in $(seq 1 30); do uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge; done
+  run 1 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.42s
+  run 2 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.76s
+  run 3 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.38s
+  run 4 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.68s
+  run 5 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.92s
+  run 6 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.60s
+  run 7 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.73s
+  run 8 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.77s
+  run 9 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.78s
+  run 10 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.65s
+  run 11 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.78s
+  run 12 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.54s
+  run 13 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.83s
+  run 14 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 16.24s
+  run 15 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.89s
+  run 16 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 17.24s
+  run 17 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 17.39s
+  run 18 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 16.26s
+  run 19 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.69s
+  run 20 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.15s
+  run 21 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.73s
+  run 22 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.67s
+  run 23 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.97s
+  run 24 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.69s
+  run 25 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.83s
+  run 26 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.66s
+  run 27 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.03s
+  run 28 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.60s
+  run 29 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 16.06s
+  run 30 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.90s
+TALLY runs=30 passed=0 failed=30
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (b2) AC3/R1, all but the newest attempt cancelled at the top of _first_response, 30 runs: cancel-original-when-waiting ================
+applied mutation cancel-original-when-waiting to census_http.py
+ api/src/census_http.py | 2 ++
+ 1 file changed, 2 insertions(+)
++    for _stale in pending[:-1]:
++        _stale.cancel()
+$ for i in $(seq 1 30); do uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge; done
+  run 1 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.41s
+  run 2 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.74s
+  run 3 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 17.26s
+  run 4 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.27s
+  run 5 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.90s
+  run 6 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.32s
+  run 7 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.03s
+  run 8 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.72s
+  run 9 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.72s
+  run 10 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.77s
+  run 11 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.73s
+  run 12 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 14.23s
+  run 13 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 15.25s
+  run 14 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.48s
+  run 15 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.54s
+  run 16 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.06s
+  run 17 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.77s
+  run 18 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.70s
+  run 19 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.74s
+  run 20 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.77s
+  run 21 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.68s
+  run 22 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.09s
+  run 23 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.77s
+  run 24 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.13s
+  run 25 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.94s
+  run 26 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 12.18s
+  run 27 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.76s
+  run 28 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 13.26s
+  run 29 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.81s
+  run 30 exit=1 E       AssertionError: assert 'backup' == 'original' 1 failed in 11.61s
+TALLY runs=30 passed=0 failed=30
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (c) G1, _first_response waits for both attempts then returns the first response back: wait-for-both ================
+applied mutation wait-for-both to census_http.py
+ api/src/census_http.py | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
++    responses: list[httpx.Response] = []
+-            return item.outcome
++            responses.append(item.outcome)
++    if responses:
++        return responses[0]
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+E       assert [False] == [True]
+E
+E         At index 0 diff: False != True
+E         Use -v to get more diff
+api\tests\test_census_http.py:148: AssertionError
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed in 11.72s
+pytest_exit=1
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ GOOD probe (d) R2, original's getter entered 3.0s late (census_get correct): hold-original ================
+applied mutation hold-original to census_http.py
+ api/src/census_http.py | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
++def _held(getter: Getter) -> Getter:
++    def late(url: str, client: httpx.Client) -> httpx.Response:
++        time.sleep(3.0)
++        return getter(url, client)
++    return late
+-    primary = _Attempt(url, deadline, done, getter)
++    primary = _Attempt(url, deadline, done, _held(getter))
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 passed in 5.59s
+pytest_exit=0
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (d) R2, hold-original + (a) [backup]: hold-original+only-the-hedge ================
+applied mutation hold-original+only-the-hedge to census_http.py
+ api/src/census_http.py | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
++def _held(getter: Getter) -> Getter:
++    def late(url: str, client: httpx.Client) -> httpx.Response:
++        time.sleep(3.0)
++        return getter(url, client)
++    return late
+-    primary = _Attempt(url, deadline, done, getter)
++    primary = _Attempt(url, deadline, done, _held(getter))
+-    return _first_response(done, [primary, backup], deadline)
++    return _first_response(done, [backup], deadline)
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+E       AssertionError: assert 'backup' == 'original'
+E
+E         - original
+E         + backup
+api\tests\test_census_http.py:145: AssertionError
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed in 11.71s
+pytest_exit=1
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ BAD (d) R2, hold-original + (b) cancel before line 77: hold-original+cancel-original ================
+applied mutation hold-original+cancel-original to census_http.py
+ api/src/census_http.py | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
++def _held(getter: Getter) -> Getter:
++    def late(url: str, client: httpx.Client) -> httpx.Response:
++        time.sleep(3.0)
++        return getter(url, client)
++    return late
+-    primary = _Attempt(url, deadline, done, getter)
++    primary = _Attempt(url, deadline, done, _held(getter))
++    primary.cancel()
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+E       AssertionError: assert 'backup' == 'original'
+E
+E         - original
+E         + backup
+api\tests\test_census_http.py:145: AssertionError
+FAILED api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 failed in 11.89s
+pytest_exit=1
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+
+================ final GOOD ================
+$ uv run pytest -q -p no:cacheprovider api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge
+1 passed in 2.97s
+pytest_exit=0
+after restore: sha256 api/src/census_http.py = bfb40fbfa431dae53879a955898e2958cfa9b51ebcf86fb1b2caa880f4a79e88
+sha256 unchanged: yes
+git status --porcelain: [?? pyrightconfig.json ]
+HEAD at end: b86b7c2f12b97909de2fee331f564033ae921574
+
+################ PART 2: AC1, 50 runs alone ################
+CC-169 fix-2 AC1, 50 runs alone. HEAD b86b7c2f12b97909de2fee331f564033ae921574, 2026-12-05T22:59:15-06:00
+$ for i in $(seq 1 50); do uv run pytest api/tests/test_census_http.py::test_the_original_answer_wins_when_it_lands_after_the_hedge -q -p no:cacheprovider; done
+  run 1 exit=0 1 passed in 2.79s
+  run 2 exit=0 1 passed in 2.80s
+  run 3 exit=0 1 passed in 2.78s
+  run 4 exit=0 1 passed in 2.78s
+  run 5 exit=0 1 passed in 2.77s
+  run 6 exit=0 1 passed in 2.81s
+  run 7 exit=0 1 passed in 3.22s
+  run 8 exit=0 1 passed in 2.78s
+  run 9 exit=0 1 passed in 2.81s
+  run 10 exit=0 1 passed in 2.94s
+  run 11 exit=0 1 passed in 2.75s
+  run 12 exit=0 1 passed in 3.13s
+  run 13 exit=0 1 passed in 2.90s
+  run 14 exit=0 1 passed in 2.81s
+  run 15 exit=0 1 passed in 2.99s
+  run 16 exit=0 1 passed in 3.02s
+  run 17 exit=0 1 passed in 2.82s
+  run 18 exit=0 1 passed in 2.75s
+  run 19 exit=0 1 passed in 2.78s
+  run 20 exit=0 1 passed in 2.88s
+  run 21 exit=0 1 passed in 2.87s
+  run 22 exit=0 1 passed in 3.01s
+  run 23 exit=0 1 passed in 2.80s
+  run 24 exit=0 1 passed in 2.77s
+  run 25 exit=0 1 passed in 2.77s
+  run 26 exit=0 1 passed in 2.93s
+  run 27 exit=0 1 passed in 3.25s
+  run 28 exit=0 1 passed in 2.90s
+  run 29 exit=0 1 passed in 2.93s
+  run 30 exit=0 1 passed in 2.89s
+  run 31 exit=0 1 passed in 2.80s
+  run 32 exit=0 1 passed in 3.06s
+  run 33 exit=0 1 passed in 2.94s
+  run 34 exit=0 1 passed in 3.02s
+  run 35 exit=0 1 passed in 3.15s
+  run 36 exit=0 1 passed in 3.18s
+  run 37 exit=0 1 passed in 2.83s
+  run 38 exit=0 1 passed in 3.51s
+  run 39 exit=0 1 passed in 2.96s
+  run 40 exit=0 1 passed in 2.86s
+  run 41 exit=0 1 passed in 3.00s
+  run 42 exit=0 1 passed in 2.80s
+  run 43 exit=0 1 passed in 2.98s
+  run 44 exit=0 1 passed in 2.83s
+  run 45 exit=0 1 passed in 2.86s
+  run 46 exit=0 1 passed in 3.10s
+  run 47 exit=0 1 passed in 2.95s
+  run 48 exit=0 1 passed in 3.11s
+  run 49 exit=0 1 passed in 2.81s
+  run 50 exit=0 1 passed in 3.48s
+TALLY runs=50 passed=50 failed=0
+git status --porcelain: [?? pyrightconfig.json ]
+
+################ PART 3: make check recipe lines (make is not installed) ################
+CC-169 fix-2 make check recipe lines. HEAD b86b7c2f12b97909de2fee331f564033ae921574, 2026-12-05T23:04:03-06:00
+
+$ uv run ruff check .
+All checks passed!
+exit=0 (1s)
+
+$ uv run ruff format --check .
+323 files already formatted
+exit=0 (1s)
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0 (3s)
+
+$ uv run pytest -q -m not integration
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+..........sssssssssss..s.ss............................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.........................                                                [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2650 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 487.16s (0:08:07)
+exit=0 (491s)
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0 (19s)
+
+$ npm --prefix web ci
+npm error code EBUSY
+npm error syscall rmdir
+npm error path C:\Users\johnh\Dropbox\Python\census-concierge\web\node_modules\@babel
+npm error errno -4082
+npm error EBUSY: resource busy or locked, rmdir 'C:\Users\johnh\Dropbox\Python\census-concierge\web\node_modules\@babel'
+npm error A complete log of this run can be found in: C:\Users\johnh\AppData\Local\npm-cache\_logs\2026-12-06T05_12_42_527Z-debug-0.log
+exit=127 (17s)
+
+$ npm --prefix web test
+
+> test
+> vitest run
+
+'vitest' is not recognized as an internal or external command,
+operable program or batch file.
+exit=1 (3s)
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+'tsc' is not recognized as an internal or external command,
+operable program or batch file.
+exit=1 (3s)
+
+$ uv run python scripts/generate_client.py --check
+openapi-typescript is not installed. Run: npm --prefix web ci
+exit=1 (6s)
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1825 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0 (1s)
+
+make check recipe lines: worst exit 1
+git status --porcelain: [?? pyrightconfig.json ]
+HEAD at end: b86b7c2f12b97909de2fee331f564033ae921574
+
+################ PART 4: web/client make check lines re-run after the npm ci EBUSY ################
+CC-169 fix-2 make check web/client lines, retry after npm ci EBUSY. HEAD b86b7c2f12b97909de2fee331f564033ae921574, 2026-12-05T23:13:42-06:00
+
+$ npm --prefix web ci
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit=0
+
+$ npm --prefix web test
+   ✓ App result > shows every attempted URL and copies them without a key  327ms
+   ✓ App result > replaces every previous table row when a new result arrives  615ms
+   ✓ App workspace > keeps the prior result visible while a later question is loading  581ms
+   ✓ App workspace > replaces the active result only after a successful response  507ms
+   ✓ App workspace > keeps the prior result and shows a later failure separately  486ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  564ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  23:14:18
+   Duration  25.98s (transform 5.67s, setup 19.66s, collect 21.29s, tests 23.72s, environment 51.82s, prepare 3.95s)
+
+exit=0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit=0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmphuoisl4o\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmphuoisl4o\schema.d.ts [55ms]
+packages/client is up to date.
+exit=0
+git status --porcelain: [?? pyrightconfig.json ]
+HEAD at end: b86b7c2f12b97909de2fee331f564033ae921574
+
+HEAD at end of fix-2 runs: b86b7c2f12b97909de2fee331f564033ae921574
