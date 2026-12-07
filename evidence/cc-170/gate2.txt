@@ -297,6 +297,8 @@ case). Follow-ups for the owner to file or decline: F3 (pre-existing fast-forwar
 C-1 (CLAUDE.md:140 sealed-gap wording, unless reworded in place). N1: merge current main and
 re-run make check before the PR.
 
-The machines all exit 0; budgets untouched; no response path touched; no E2E owed. After the fixes
+Budgets, invariants (both bases), ruff, format and mypy exit 0; the pytest machine did not complete
+(stopped for host memory; see MACHINES) and is owed before the PR. Budgets untouched; no response
+path touched; no E2E owed. After the fixes
 (new code each, tests + mutation check), run-slice.md section 5 calls for one Gate 2 re-run on the
 fix commit: F2's fix changes an error path.
