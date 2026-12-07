@@ -33,6 +33,7 @@ import hashlib
 import subprocess
 import sys
 import textwrap
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -381,12 +382,21 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
     record = f"evidence/closure/{key}.toml"
     if not on_base:
         return f"{base} does not hold {record}; {again}", True
-    # the rows are read from this checkout, the history from base: they must be the same record
-    here = closure._git(ROOT, "hash-object", "--", record)
-    there = closure._git(ROOT, "rev-parse", "--verify", "--quiet", f"{base}:{record}")
-    if here.returncode or here.stdout.strip() != there.stdout.strip():
-        return f"this checkout's {record} is not the one on {base}; bring it up to {base}", True
+    # the rows are read from this checkout, the history from base: a checkout behind base's record
+    # would judge less than merged; one that only adds to it (a [post_merge] block) is judged
+    shown = closure._git(ROOT, "show", f"{base}:{record}")
+    try:
+        theirs = None if shown.returncode else tomllib.loads(shown.stdout)
+    except ValueError:  # tomllib.TOMLDecodeError
+        theirs = None
+    if theirs is None or wrong_shapes(theirs):
+        return f"{record} on {base} cannot be read as a closure record; fix it on {base}", True
     rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
+    ids = {r.get("id") for r in rows}
+    lacks = {r.get("id") for r in theirs.get("row") or []} - ids
+    lacks |= set(passed_heads(theirs)) - set(passed_heads(manifest))
+    if lacks:
+        return f"this checkout's {record} is behind the one on {base}; bring it up to {base}", True
     for row in (r for r in rows if r.get("status") == "PASS"):
         tested = row.get("tested_head")
         if not closure._is_commit_hash(tested):
@@ -618,9 +628,9 @@ def brief(
             lines += textwrap.wrap(f"The E2E is owed: {reason}.", 99)
         if e2e and not after_merge:  # a squash merge leaves the branch's diff as it was
             lines += [
-                "A squash-merged branch still shows its change here. If its PR merged, print the",
-                "brief after the merge instead:",
-                f"  {again}",
+                "A squash-merged branch still shows its change here. If its PR was squash-merged,",
+                "neither this brief nor the one after the merge can judge it (its tested heads are",
+                "not on the base): take it to the owner and run nothing.",
             ]
         lines += [
             "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",

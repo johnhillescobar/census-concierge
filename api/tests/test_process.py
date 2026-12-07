@@ -1020,20 +1020,24 @@ SEALED_EXEMPTION = (
 
 
 OWE_WORDS = {"owe", "owes", "owed"}
-CONDITIONS = {"when", "if", "unless", "that"}  # "when owed", "a PR that owes E2E"
+CONDITIONS = {"when", "if", "that"}  # "when owed", "a PR that owes E2E"; "unless owed" negates
 EITHER_WAY = ("or not", "every change", "regardless", "either way")  # "owed or not"
+# between the condition and the owe-word, these turn it around: "if not owed", "that every PR owes"
+NOT_ONLY_WHEN_OWED = {"not", "no", "never", "every", "all", "each", "any"}
 
 
 def conditional_on_owed(sentence: str) -> bool:
     """Whether the demand depends on the run being owed: "owe", "owes" or "owed" as a word
-    ("however" does not count) within three words after a condition, and nothing saying it holds
-    either way."""
+    ("however" does not count) within three words after a condition, with no negation or
+    universal between the two, and nothing saying it holds either way."""
     if any(phrase in " ".join(sentence.lower().split()) for phrase in EITHER_WAY):
         return False
     words = [w.strip("*`,.;:()[]").lower() for w in sentence.split()]
     return any(
-        word in OWE_WORDS and CONDITIONS & set(words[max(0, i - 3) : i])
+        words[j] in CONDITIONS and not NOT_ONLY_WHEN_OWED & set(words[j + 1 : i])
         for i, word in enumerate(words)
+        if word in OWE_WORDS
+        for j in range(max(0, i - 3), i)
     )
 
 
@@ -1051,6 +1055,11 @@ def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
         "Whether or not owed, the post-merge E2E precedes Done.",
         "When owed or not, quote the scoreboard.",
         "The E2E is owed; run it before Done.",
+        "Even when not owed, quote the scoreboard in the PR.",
+        "If not owed, the post-merge E2E still precedes Done.",
+        "Unless owed elsewhere, the post-merge E2E precedes Done for all work.",
+        "Quote the scoreboard that every PR owes.",
+        "The post-merge E2E, that all work owes, precedes Done.",
     ],
 )
 def test_an_unconditional_demand_holding_an_owe_word_is_not_conditional(sentence: str) -> None:

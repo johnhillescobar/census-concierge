@@ -417,8 +417,11 @@ def test_whether_main_holds_the_record_and_when_git_cannot_say(repo: Path) -> No
     assert brief.record_on("CC-9", "no-such-ref") is None
 
 
-def merge_ticket(repo: Path, *paths: str, record: str = "x\n", branch: str = "work") -> None:
-    """Branch, commit CC-9's record and `paths`, and merge it into main with a merge commit."""
+def merge_ticket(
+    repo: Path, *paths: str, record: str = 'ticket = "CC-9"\n', branch: str = "work"
+) -> None:
+    """Branch, commit CC-9's record (a TOML table with no rows unless given) and `paths`, and
+    merge it into main with a merge commit."""
     git(repo, "checkout", "-q", "-b", branch)
     for rel in ("evidence/closure/CC-9.toml", *paths):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -1698,6 +1701,51 @@ def test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_
     assert runs_e2e(out) and "api/src/ask.py" in out
 
 
+@pytest.mark.parametrize("changed", ["api/src/ask.py", "docs/new.md"])
+def test_after_the_merge_a_checkout_whose_record_only_adds_to_the_base_record_is_judged(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], changed: str
+) -> None:
+    record = "evidence/closure/CC-9.toml"
+    tested = land(repo, "product", changed)
+    row = f'[[row]]\nid = "AC1"\nstatus = "PASS"\ntested_head = "{tested}"\n'
+    land(repo, "pass", record, APPROVED_CRITERIA + row)
+    git(repo, "checkout", "-q", "-b", "evidence/cc-9-e2e-post")  # the post-merge evidence branch
+    later = row.replace('"AC1"', '"AC2"')
+    post = f'[post_merge]\nmain_head = "{git(repo, "rev-parse", "HEAD")}"\n'
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    argv = ("final", "CC-9", "--after-merge", "--base", "main")
+    for added in (post, later, post + later):
+        assert run_main(repo, monkeypatch, fields, APPROVED_CRITERIA + row + added, *argv) == 0
+        out = capsys.readouterr().out
+        assert "cannot be judged" not in out
+        assert runs_e2e(out) is (changed == "api/src/ask.py")
+        assert ("No E2E is owed" in out) is (changed == "docs/new.md")
+    git(repo, "commit", "-q", "-am", "post-merge evidence")  # committed, the same answer
+    assert run_main(repo, monkeypatch, fields, None, *argv) == 0
+    assert runs_e2e(capsys.readouterr().out) is (changed == "api/src/ask.py")
+
+
+@pytest.mark.parametrize("on_base", ["pass-head", "row", "unreadable"])
+def test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], on_base: str
+) -> None:
+    record = "evidence/closure/CC-9.toml"
+    tested = land(repo, "product", "api/src/ask.py")
+    row = f'[[row]]\nid = "AC1"\nstatus = "PASS"\ntested_head = "{tested}"\n'
+    later = '[[row]]\nid = "AC2"\nstatus = "NOT RUN"\n'
+    there = {"pass-head": row, "row": row + later}.get(on_base)
+    land(repo, "pass", record, APPROVED_CRITERIA + there if there else "row = = 1\n")
+    # "pass-head": the same row ids, but the checkout lacks the PASS head the base holds;
+    # "row": the same PASS heads, but the checkout lacks a row the base holds
+    here = APPROVED_CRITERIA + (row.replace("PASS", "FAIL") if on_base == "pass-head" else row)
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    argv = ("final", "CC-9", "--after-merge", "--base", "main")
+    assert run_main(repo, monkeypatch, fields, here, *argv) == 0
+    said = " ".join(capsys.readouterr().out.split())
+    assert "The E2E cannot be judged yet" in said and not runs_e2e(said)
+    assert "No E2E is owed" not in said and "on main" in said
+
+
 @pytest.mark.parametrize("rows", ["row = 5", 'row = "AC1"', "row = [5]"])
 def test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], rows: str
@@ -1727,8 +1775,9 @@ def test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so(repo:
     text = brief.brief("final", "CC-9", changed, "e")
     said = " ".join(text.split())
     assert "squash" in said and runs_e2e(text)
-    pointer = "uv run python scripts/brief.py final CC-9 --after-merge"
-    assert said.index("squash") < said.index(pointer) < said.index("Run make eval")
+    assert "--after-merge" not in said  # that brief cannot judge a squash merge either
+    assert "neither this brief nor the one after the merge can judge it" in said
+    assert said.index("squash") < said.index("owner") < said.index("Run make eval")
 
 
 def test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction(repo: Path) -> None:
