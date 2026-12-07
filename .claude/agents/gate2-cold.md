@@ -19,8 +19,10 @@ This file is a pointer to it, not a second copy of the rules.
 3. Read the adversarial matrix in `docs/process-evidence.md` and try each row that applies.
 4. Reproduce every finding before reporting it, with fakes or a scratch copy, never against
    a live system. A finding you could not reproduce is reported as unreproduced, not dropped.
-5. Write the transcript to the evidence path you were given, with the reviewed head: each
-   finding with file:line, a concrete failure scenario and a severity; "nothing" where true.
+5. Write the transcript to the evidence path you were given, as UTF-8. Its first line is
+   exactly `Reviewed-head: <full 40-character sha of the head you reviewed>`, nothing before
+   it: `scripts/brief.py` reads the reviewed head from that line alone. Then each finding with
+   file:line, a concrete failure scenario and a severity; "nothing" where true.
 
 Change no product or test file. Do not commit, push, or write to Jira or any other system
 outside the repo; never create an approval file. Helper scripts go in your scratchpad. A

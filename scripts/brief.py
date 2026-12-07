@@ -20,8 +20,10 @@ key of the wrong type stops the phase with a reason. The final brief prescribes 
 demo only for a change touching closure.E2E_PATHS, or one it cannot read: git cannot list it, or
 before the merge the branch shows no change (CLAUDE.md, Definition of done). It prints a prompt;
 it launches nothing.
-The gate2 brief never names an existing file as an output: a round's bug-pass file that is empty
-or names no commit in base..HEAD stops it, and the owner decides the next step.
+The gate2 brief reads a round's reviewed head from its bug-pass file's first line only:
+"Reviewed-head: " then a full sha in base..HEAD. It never names an existing file as an output: a
+bug-pass file that is not UTF-8, empty or without that line, or named so only when case is ignored,
+stops it, and the owner decides: rename it to <name>.orig (not counted) and print it again.
 The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
@@ -421,23 +423,48 @@ def branch_commits(*revs: str) -> list[str] | None:
 
 
 def short(commit: str) -> str:
-    """A "sha subject" line with its sha cut to 7 characters."""
+    """A "sha subject" line with its sha cut to 7 characters, each character of the subject that
+    is not printable (a carriage return, ESC) shown as its repr escape, so it stays one line."""
     sha, _, subject = commit.partition(" ")
-    return f"{sha[:7]} {subject}"
+    shown = "".join(c if c.isprintable() else repr(c)[1:-1] for c in subject)
+    return f"{sha[:7]} {shown}"
+
+
+HEAD_LINE = "Reviewed-head: "  # a bug-pass transcript's first line: this, then the full sha
+HEX = set("0123456789abcdef")
 
 
 def bug_pass(path: Path, commits: list[str] | None, base: str) -> tuple[str | None, str]:
-    """A bug-pass file's reviewed head, or None and why it does not count as done. Its reviewed
-    head is the newest of `commits` whose short sha the file holds (a plain substring check)."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+    """A bug-pass file's reviewed head, or None and why it does not count as done. The head is
+    read from the file's first line only, HEAD_LINE then a full lowercase sha in `commits`; a
+    sha named anywhere else in the file changes nothing."""
+    raw = path.read_bytes()
+    try:
+        text: str | None = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = None
+    if text is None or "\0" in text:  # BOM-less UTF-16 of ASCII decodes, with NULs
+        return None, "is not UTF-8 text (UTF-16 or another encoding), so it cannot be read"
+    text = text.removeprefix("﻿")
     if not text.strip():
         return None, "is empty"
     if commits is None:
         return None, f"cannot be judged: git cannot list {base}..HEAD"
+    first = text.splitlines()[0]
+    if not first.startswith(HEAD_LINE):
+        return None, f'does not open with the line "{HEAD_LINE}<full 40-character commit sha>"'
+    sha = first[len(HEAD_LINE) :]
+    if len(sha) != 40 or not set(sha) <= HEX:
+        return None, f'opens with "{first}", which names no full 40-character lowercase sha'
     for commit in commits:
-        if commit[:7] in text:
+        if commit.partition(" ")[0] == sha:
             return commit, ""
-    return None, f"names no commit in {base}..HEAD (cut short, or the branch was rebased)"
+    return None, f"names {sha[:7]} as its reviewed head, which is not in {base}..HEAD (rebased?)"
+
+
+def case_variants(names: set[str], name: str) -> list[str]:
+    """The names in a folder that are `name` only when letter case is ignored."""
+    return sorted(n for n in names if n != name and n.lower() == name.lower())
 
 
 def round_of(name: str, taken: set[str]) -> str:
@@ -523,18 +550,22 @@ def brief(
             f"Capture raw output to {out_file}. Report back only the path and a one-line verdict.",
         ]
     elif phase == "gate2":
-        first = (
-            f"The bug pass is done ({cold} exists); do not run it again."
+        bug = (
+            [f"The bug pass is done ({cold} exists); do not run it again."]
             if cold_done
-            else f"First the {COLD} agent for the bug pass: give it only the repo path, the review"
-            f" base and head, and {cold}."
+            else [
+                f"First the {COLD} agent for the bug pass: give it only the repo path, the review"
+                f" base and head, and {cold}. Its first line must be exactly",
+                f"  {HEAD_LINE}<full 40-character sha of the head it reviewed>",
+                "since that line alone names the reviewed head.",
+            ]
         )
-        lines += [first]
+        lines += bug
         if cold_done and unread is not None:
             rest = [f"  and {len(unread) - 5} more"] if len(unread) > 5 else []
             listed = [f"  {c}" for c in unread[:5]] + rest if unread else ["  none"]
             if reviewed:
-                lines += [f"Reviewed head (the newest branch commit the file names): {reviewed}"]
+                lines += [f"Reviewed head (the file's first line): {reviewed}"]
             lines += ["Commits after the head it reviewed, which it did not read:", *listed]
         lines += [
             "Then a general-purpose agent described as",
@@ -607,7 +638,7 @@ def brief(
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):  # a piped Windows stdout is cp1252; subjects are not
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors=sys.stdout.errors)  # keep its handler
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -689,8 +720,17 @@ def main() -> int:
     existing = {p.name for p in (ROOT / folder).glob("*.txt")}
     unread, reviewed = None, ""
     cold = f"{folder}/{COLD}{round_of('gate2', existing)}.txt"
-    if args.phase == "gate2" and (ROOT / cold).is_file():
-        head, why = bug_pass(ROOT / cold, branch_commits(f"{args.base}..HEAD"), args.base)
+    # the names as the folder holds them: on a case-insensitive disk is_file() matches any case
+    names = {p.name for p in (ROOT / folder).iterdir()} if (ROOT / folder).is_dir() else set()
+    name = cold.rsplit("/", 1)[1]
+    cased = case_variants(names, name)
+    if args.phase == "gate2" and (cased or name in names):
+        head: str | None = None
+        why = "matches this round's bug-pass name only when letter case is ignored"
+        if cased:  # never judged, and never named as an output while it exists
+            cold = f"{folder}/{cased[0]}"
+        else:
+            head, why = bug_pass(ROOT / cold, branch_commits(f"{args.base}..HEAD"), args.base)
         # unread: in HEAD, in neither the reviewed head nor --base (a merged base is not unread)
         seen = "" if head is None else head.partition(" ")[0]
         after = None if head is None else branch_commits("HEAD", f"^{seen}", f"^{args.base}")
@@ -700,6 +740,10 @@ def main() -> int:
             stop = f"{cold} {why}, so it does not count as done; the next step is the owner's"
             print(f"  STOP  {stop}", file=sys.stderr)
             print(f"{key}: this phase may not start: {stop}.")
+            print(
+                f"The way past: the owner renames {cold} to {cold}.orig (kept, not counted against"
+                " GATE2_CAP) and prints this brief again; any other gate2 name counts against it."
+            )
             return 1
         unread, reviewed = [short(c) for c in after], short(head)
     text = brief(
