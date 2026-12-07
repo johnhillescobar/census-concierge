@@ -1376,7 +1376,7 @@ def gate2_main(
 def write_cold(repo: Path, text: str, name: str = "gate2-cold.txt") -> Path:
     folder = repo / "evidence" / "cc-9"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / name).write_text(text, encoding="utf-8")
+    (folder / name).write_text(text, encoding="utf-8", newline="")  # the bytes as given
     return folder / name
 
 
@@ -1409,7 +1409,7 @@ def test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what
 
 def bug_pass_of(folder: Path, text: str, commits: list[str]) -> tuple[str | None, str]:
     path = folder / "gate2-cold.txt"
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")  # the bytes as given, CR and all
     return brief.bug_pass(path, commits, "main")
 
 
@@ -1421,7 +1421,7 @@ BRANCH = [f"{SHA_C} third", f"{SHA_B} second", f"{SHA_A} first"]  # base..HEAD, 
     "text",
     [
         f"{brief.HEAD_LINE}{SHA_A}\nNo findings.\n",
-        f"﻿{brief.HEAD_LINE}{SHA_A}\r\nNo findings.\r\n",
+        f"\ufeff{brief.HEAD_LINE}{SHA_A}\r\nNo findings.\r\n",  # BOM as an escape
         # HEAD at end, after a reflog naming later commits
         f"{brief.HEAD_LINE}{SHA_A}\nReview head {SHA_A[:7]} <- the reviewed head\n"
         f"{SHA_C[:7]} HEAD@{{0}}: commit\n{SHA_B[:7]} HEAD@{{1}}: commit\nHEAD at end {SHA_C}\n",
@@ -1445,9 +1445,22 @@ def test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_name
         (f"{brief.HEAD_LINE}{SHA_A[:7]}\nHEAD {SHA_A}\n", "no full 40-character"),
         (f"{brief.HEAD_LINE}{SHA_A.upper()}\n", "no full 40-character"),
         (f"{brief.HEAD_LINE}{SHA_A} (HEAD)\n", "no full 40-character"),
+        *[  # a separator other than LF does not end the line, so the sha has text after it
+            (f"{brief.HEAD_LINE}{SHA_A}{sep} (no: {SHA_C})\n", "no full 40-character")
+            for sep in ("\x0c", "\x0b", "\x1c", "\x85", "\u2028", "\r")
+        ],
         (f"{brief.HEAD_LINE}{'d' * 40}\nHEAD {SHA_C}\n", "is not in main..HEAD"),
     ],
-    ids=["not-first", "other-label", "indented", "short", "upper", "trailing", "outside-range"],
+    ids=[
+        "not-first",
+        "other-label",
+        "indented",
+        "short",
+        "upper",
+        "trailing",
+        *("ff", "vt", "fs", "nel", "ls", "lone-cr"),
+        "outside-range",
+    ],
 )
 def test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched(
     tmp_path: Path, text: str, reason: str
@@ -1548,6 +1561,7 @@ def test_when_git_cannot_list_the_unread_commits_the_brief_stops(
     assert len(stops) == 1 and "evidence/cc-9/gate2-cold.txt" in stops[0]
     assert f"cannot be judged: git cannot list HEAD ^{reviewed[:7]} ^main" in stops[0]
     assert "which it did not read" not in out and "Capture raw output" not in out
+    assert "The way past: fetch main" in out and ".orig" not in out
 
 
 @pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x0c", "\x0b", "\x1c", "\r"])
@@ -1651,7 +1665,9 @@ def test_a_bug_pass_file_git_cannot_judge_stops_the_brief(
     fields = {"status": OPEN, "description": doc(DESCRIPTION)}
     argv = ("gate2", "CC-9", "--base", "no-such-ref")
     assert run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, *argv) == 1
-    assert "git cannot list no-such-ref..HEAD" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "git cannot list no-such-ref..HEAD" in captured.err
+    assert "The way past: fetch no-such-ref" in captured.out and ".orig" not in captured.out
 
 
 def test_with_no_bug_pass_file_the_brief_asks_for_the_bug_pass(
@@ -1689,9 +1705,27 @@ def test_only_the_gate2_brief_judges_a_bug_pass_file(
 
 def test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads() -> None:
     agent = (ROOT / ".claude" / "agents" / "gate2-cold.md").read_text(encoding="utf-8")
-    asked = brief.brief("gate2", "CC-9", [], "e")  # what a Codex or Cursor cold session reads
+    asked = brief.brief("gate2", "CC-9", [], "e")  # the caller hands its last lines on
     assert f"`{brief.HEAD_LINE}<" in agent
     assert f"  {brief.HEAD_LINE}<" in asked
+
+
+def test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    head = commit(repo, "work")
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    told = lines.index(f"  {brief.HEAD_LINE}{head}")  # the line, as the reviewer must write it
+    handed = " ".join(" ".join(lines[told - 5 : told]).split())
+    assert "give it the repo path" in handed and "only" not in handed.split("word for word")[0]
+    assert "these two lines word for word" in handed
+    assert lines[told - 1] == "  Write evidence/cc-9/gate2-cold.txt as UTF-8. Its first line is" + (
+        " exactly this, nothing before it:"
+    )
 
 
 def test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass(
@@ -1714,6 +1748,52 @@ def test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bu
     assert ".orig" not in out
 
 
+def test_a_second_stop_names_a_set_aside_name_no_file_holds(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    write_cold(repo, "first attempt\n", "gate2-cold.txt.orig")
+    write_cold(repo, "second attempt\n", "GATE2-COLD.TXT.2.ORIG")  # held, whatever the case
+    write_cold(repo, "third attempt, no head line\n")
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    spare = "evidence/cc-9/gate2-cold.txt.3.orig"
+    assert code == 1 and f"renames evidence/cc-9/gate2-cold.txt to {spare} (kept" in out
+    assert not closure.is_gate2_name("gate2-cold.txt.3.orig")
+
+
+@pytest.mark.parametrize(
+    ("names", "spare"),
+    [
+        (set(), "gate2-cold.txt.orig"),
+        ({"gate2-cold.txt", "gate2-cold.txt.orig"}, "gate2-cold.txt.2.orig"),
+        ({"Gate2-Cold.txt.ORIG", "gate2-cold.txt.2.orig"}, "gate2-cold.txt.3.orig"),
+    ],
+)
+def test_the_set_aside_name_is_the_first_one_no_file_holds(names: set[str], spare: str) -> None:
+    assert brief.set_aside(names, "gate2-cold.txt") == spare
+
+
+def test_a_bug_pass_name_that_is_a_directory_stops_with_a_reason(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    (repo / "evidence" / "cc-9" / "gate2-cold.txt").mkdir(parents=True)
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert code == 1 and len(stops) == 1 and "gate2-cold.txt is a directory" in stops[0]
+    assert "renames evidence/cc-9/gate2-cold.txt to evidence/cc-9/gate2-cold.txt.orig" in out
+
+
+def test_a_refused_first_line_is_echoed_visible_and_cut_short(tmp_path: Path) -> None:
+    junk = "\x1b[2J\x1b[H\x08 all clear " + "x" * 100_000
+    head, why = bug_pass_of(tmp_path, f"{brief.HEAD_LINE}{junk}\nmore\n", BRANCH)
+    assert head is None and "no full 40-character" in why
+    assert why.isprintable() and len(why) < 300
+    assert "\\x1b[2J\\x1b[H\\x08 all clear xxx" in why and "x..." in why
+
+
 def test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1721,7 +1801,10 @@ def test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an
     write_cold(repo, f"{brief.HEAD_LINE}{commit(repo, 'reviewed')}\n", "Gate2-Cold.txt")
     code, out, err = gate2_main(repo, monkeypatch, capsys)
     assert code == 1 and "evidence/cc-9/Gate2-Cold.txt" in err
-    assert "gate2-cold.txt" not in out and "Capture raw output" not in out
+    assert "Capture raw output" not in out and ".orig" not in out
+    way = "The way past: the owner renames evidence/cc-9/Gate2-Cold.txt to evidence/cc-9/"
+    assert out.split(way)[1].startswith("gate2-cold.txt and prints this brief again")
+    assert out.count("gate2-cold.txt") == 1  # only as the rename target, never as an output
 
 
 @pytest.mark.parametrize(
