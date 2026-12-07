@@ -314,7 +314,16 @@ def _cap_problems(key: str, amendments: list[dict[str, Any]], root: Path, git: G
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+    # UTF-8: git writes paths as UTF-8 (under -z unquoted); Windows would read them as cp1252
+    return subprocess.run(
+        ["git", *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
 
 
 def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = False) -> list[str]:
@@ -428,12 +437,15 @@ def merged_e2e_paths(
         commit = full.stdout.strip()
         if full.returncode or not commit:
             return None
-        after = git(root, "rev-list", "--first-parent", "--ancestry-path", f"{commit}..{base}")
-        if after.returncode:
-            return None
         # the oldest first-parent commit of base that contains `commit`: the merge that brought it
-        # in, or `commit` itself when it was committed straight onto base
-        merge = (after.stdout.split() or [commit])[-1]
+        # in, or `commit` itself when it was committed straight onto base. Both walks: with
+        # --first-parent, --ancestry-path loses a commit made before its branch merged base in
+        chain = git(root, "rev-list", "--first-parent", f"{commit}..{base}")
+        after = git(root, "rev-list", "--ancestry-path", f"{commit}..{base}")
+        if chain.returncode or after.returncode:
+            return None
+        descends = set(after.stdout.split())
+        merge = ([c for c in chain.stdout.split() if c in descends] or [commit])[-1]
         first = git(root, "rev-parse", "--verify", "--quiet", f"{merge}^1")
         landed.add(commit if first.stdout.strip() == commit or merge == commit else merge)
     changed: set[str] = set()
@@ -442,10 +454,11 @@ def merged_e2e_paths(
         if since is None:
             return None
         # --no-renames: a file moved out of api/src is a file that left api/src
-        diff = git(root, "diff", "--name-only", "--no-renames", since, commit)
+        # -z: a non-ASCII path arrives as itself, not git-quoted ("data/\303\201rea.json")
+        diff = git(root, "diff", "--name-only", "--no-renames", "-z", since, commit)
         if diff.returncode:
             return None
-        changed.update(diff.stdout.splitlines())
+        changed.update(p for p in diff.stdout.split("\0") if p)
     return sorted(path for path in changed if is_e2e_path(path))
 
 
