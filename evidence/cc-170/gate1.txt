@@ -1,0 +1,821 @@
+CC-170 Gate 1 - tests and the mutation check
+branch: fix/cc-170-post-merge-e2e-edge-cases
+HEAD (commit under test): 1977213025bd4c848575d226e4aff3ca572c5921
+review base: origin/main = 9ba90dc0bc0c3acf1a855694ad6a55ed87d75e06
+date: 2026-12-07T03:25:21Z
+
+Method: scratchpad driver (not committed) applies one mutation, runs only the test(s) covering it
+(uv run pytest <node> -q -p no:cacheprovider), prints the FAILED lines, first assertion lines and
+pytest's real summary count, restores with git checkout HEAD -- <file>, then checks git status.
+GOOD = unmutated (must pass); BAD = mutated (must fail). The adversarial matrix in
+docs/process-evidence.md has retrieval rows only; none applies to scripts/closure.py, scripts/brief.py
+or the rule docs, so no matrix test was added. No tests were added at Gate 1.
+
+PART 1 - mutation transcript (raw)
+==================================
+branch fix/cc-170-post-merge-e2e-edge-cases  HEAD 1977213025bd4c848575d226e4aff3ca572c5921
+git status clean (untracked pyrightconfig.json only)
+
+##### GOOD: every new or changed test at HEAD, unmutated
+GOOD test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+1 passed, 1 warning in 5.08s
+(exit 0)
+GOOD test_a_product_commit_made_before_its_branch_merged_main_in_is_seen
+1 passed, 1 warning in 9.27s
+(exit 0)
+GOOD test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_no_run
+1 passed, 1 warning in 12.27s
+(exit 0)
+GOOD test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason
+3 passed, 1 warning in 9.98s
+(exit 0)
+GOOD test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+1 passed, 1 warning in 3.80s
+(exit 0)
+GOOD test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+1 passed, 1 warning in 1.68s
+(exit 0)
+GOOD test_the_module_docstring_says_what_an_empty_branch_diff_prescribes
+1 passed, 1 warning in 0.17s
+(exit 0)
+GOOD test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run
+2 passed, 1 warning in 0.21s
+(exit 0)
+GOOD test_the_post_merge_brief_asks_once_why_the_base_cannot_show_the_merge
+1 passed, 1 warning in 0.43s
+(exit 0)
+GOOD test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+3 passed, 1 warning in 11.61s
+(exit 0)
+GOOD test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+1 passed, 1 warning in 0.15s
+(exit 0)
+GOOD test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+1 passed, 1 warning in 6.11s
+(exit 0)
+GOOD test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+1 passed, 1 warning in 0.12s
+(exit 0)
+GOOD test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+1 passed, 1 warning in 0.23s
+(exit 0)
+GOOD test_an_unconditional_demand_holding_an_owe_word_is_not_conditional
+5 passed, 1 warning in 0.10s
+(exit 0)
+
+##### AC1 / AC4: the new tests against cd857f8's scripts/closure.py and scripts/brief.py
+BAD (cd857f8 scripts) test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+FAILED api/tests/test_closure_gate.py::test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+E       AssertionError: assert [] == ['data/Área.json']
+E         
+E         Right contains one more item: 'data/Área.json'
+E         Use -v to get more diff
+1 failed, 1 warning in 6.87s
+(exit 1)
+BAD (cd857f8 scripts) test_a_product_commit_made_before_its_branch_merged_main_in_is_seen
+FAILED api/tests/test_closure_gate.py::test_a_product_commit_made_before_its_branch_merged_main_in_is_seen
+E       AssertionError: assert [] == ['api/src/ask.py']
+E         
+E         Right contains one more item: 'api/src/ask.py'
+E         Use -v to get more diff
+1 failed, 1 warning in 9.08s
+(exit 1)
+BAD (cd857f8 scripts) test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_no_run
+FAILED api/tests/test_brief.py::test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_no_run
+E       AssertionError: assert ('No E2E is owed' not in 'CC-9 check-...ocks Done.\n'
+E         
+E         'No E2E is owed' is contained here:
+E           d paths.
+1 failed, 1 warning in 9.79s
+(exit 1)
+BAD (cd857f8 scripts) test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = 5]
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = "AC1"]
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = [5]]
+E       TypeError: 'int' object is not iterable
+E       assert 0 == 1
+E        +  where 0 = run_main(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5904/test_after_the_merge_a_row_key1'), <_pytest.monkeypatch.MonkeyPatch object at 0x00000218CE00DCA0>, {'status': {'name': 'In Progress', 'statusCategory': {'key': 'indeterminate'}}, 'description': {'type': 'doc', 'conten...'type': 'text', 'text': 'TC1. A test.'}]}, {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Decisions'}]}]}}, 'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "9cab89b55174ce51da6fcdcd9bac2a08ff9f02768b1c18439a4a93d011d74b70"\nrow = "AC1"\n', *('final', 'CC-9', '--after-merge', '--base', 'main'))
+E       assert 0 == 1
+3 failed, 1 warning in 15.56s
+(exit 1)
+BAD (cd857f8 scripts) test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+FAILED api/tests/test_brief.py::test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+E       AssertionError: assert ('squash' in 'CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory: uv run python scripts/jira_fetch...e/e2e-pre.txt (no tee). Report only the path, a verdict and the gated keys plus demo.misses from evidence/latest.json.')
+1 failed, 1 warning in 4.72s
+(exit 1)
+BAD (cd857f8 scripts) test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+FAILED api/tests/test_brief.py::test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+E       AssertionError: assert (not False and 'git fetch' not in 'git cannot ... brief again'
+E         
+E         'git fetch' is contained here:
+E           git cannot read no-such-ref; run git fetch and print this brief again
+1 failed, 1 warning in 2.82s
+(exit 1)
+BAD (cd857f8 scripts) test_the_module_docstring_says_what_an_empty_branch_diff_prescribes
+FAILED api/tests/test_brief.py::test_the_module_docstring_says_what_an_empty_branch_diff_prescribes
+E       AssertionError: []
+E       assert (0 == 1)
+E        +  where 0 = len([])
+1 failed, 1 warning in 0.89s
+(exit 1)
+BAD (cd857f8 scripts) test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run
+FAILED api/tests/test_brief.py::test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run[False]
+FAILED api/tests/test_brief.py::test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run[True]
+E       AssertionError: assert (not False and 'e2e-' not in 'CC-9 e2e-pr...t or memory:'
+E        +  where False = runs_e2e('CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_fe...t, commit the change and print this brief again.\nRun neither make eval nor make demo until a brief prescribes them.\n')
+E         
+E         'e2e-' is contained here:
+2 failed, 1 warning in 0.59s
+(exit 1)
+BAD (cd857f8 scripts) test_the_post_merge_brief_asks_once_why_the_base_cannot_show_the_merge
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_asks_once_why_the_base_cannot_show_the_merge
+E       AssertionError: assert (['CC-9', 'CC-9'] == ['CC-9']
+E         
+E         Left contains one more item: 'CC-9'
+E         Use -v to get more diff)
+1 failed, 1 warning in 1.01s
+(exit 1)
+    restored both scripts; git status clean (untracked pyrightconfig.json only)
+
+##### AC1: one behaviour at a time
+
+=== MUTATION F4a-no-z: diff without -z, split by lines (git-quoted path)
+    file: scripts/closure.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/closure.py b/scripts/closure.py
+index 7c9470e..8844553 100644
+--- a/scripts/closure.py
++++ b/scripts/closure.py
+@@ -455,7 +455,7 @@ def merged_e2e_paths(
+             return None
+         # --no-renames: a file moved out of api/src is a file that left api/src
+         # -z: a non-ASCII path arrives as itself, not git-quoted ("data/\303\201rea.json")
+-        diff = git(root, "diff", "--name-only", "--no-renames", "-z", since, commit)
++        diff = git(root, "diff", "--name-only", "--no-renames", since, commit)
+         if diff.returncode:
+             return None
+         changed.update(p for p in diff.stdout.split("\0") if p)
+BAD (mutated) test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+FAILED api/tests/test_closure_gate.py::test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+E       AssertionError: assert [] == ['data/Área.json']
+E         
+E         Right contains one more item: 'data/Área.json'
+E         Use -v to get more diff
+1 failed, 1 warning in 5.86s
+(exit 1)
+    restored: git checkout HEAD -- scripts/closure.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F4a-split: -z kept but output split by lines
+    file: scripts/closure.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/closure.py b/scripts/closure.py
+index 7c9470e..bf31cdf 100644
+--- a/scripts/closure.py
++++ b/scripts/closure.py
+@@ -458,7 +458,7 @@ def merged_e2e_paths(
+         diff = git(root, "diff", "--name-only", "--no-renames", "-z", since, commit)
+         if diff.returncode:
+             return None
+-        changed.update(p for p in diff.stdout.split("\0") if p)
++        changed.update(diff.stdout.splitlines())
+     return sorted(path for path in changed if is_e2e_path(path))
+BAD (mutated) test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+FAILED api/tests/test_closure_gate.py::test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+E       AssertionError: assert ['data/Área.json\x00'] == ['data/Área.json']
+E         
+E         At index 0 diff: 'data/Área.json\x00' != 'data/Área.json'
+E         Use -v to get more diff
+1 failed, 1 warning in 7.47s
+(exit 1)
+    restored: git checkout HEAD -- scripts/closure.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F4a-encoding: _git decodes with the locale codec, not UTF-8
+    file: scripts/closure.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/closure.py b/scripts/closure.py
+index 7c9470e..8daa175 100644
+--- a/scripts/closure.py
++++ b/scripts/closure.py
+@@ -320,8 +320,6 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+         cwd=root,
+         capture_output=True,
+         text=True,
+-        encoding="utf-8",
+-        errors="replace",
+         check=False,
+     )
+BAD (mutated) test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+FAILED api/tests/test_closure_gate.py::test_a_merged_path_git_would_quote_is_read_as_the_path_it_is
+E           AttributeError: 'NoneType' object has no attribute 'split'
+1 failed, 2 warnings in 7.15s
+(exit 1)
+    restored: git checkout HEAD -- scripts/closure.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F4b: --first-parent --ancestry-path walk restored
+    file: scripts/closure.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/closure.py b/scripts/closure.py
+index 7c9470e..e8932d3 100644
+--- a/scripts/closure.py
++++ b/scripts/closure.py
+@@ -444,8 +444,8 @@ def merged_e2e_paths(
+         after = git(root, "rev-list", "--ancestry-path", f"{commit}..{base}")
+         if chain.returncode or after.returncode:
+             return None
+-        descends = set(after.stdout.split())
+-        merge = ([c for c in chain.stdout.split() if c in descends] or [commit])[-1]
++        after = git(root, "rev-list", "--first-parent", "--ancestry-path", f"{commit}..{base}")
++        merge = (after.stdout.split() or [commit])[-1]
+         first = git(root, "rev-parse", "--verify", "--quiet", f"{merge}^1")
+         landed.add(commit if first.stdout.strip() == commit or merge == commit else merge)
+     changed: set[str] = set()
+BAD (mutated) test_a_product_commit_made_before_its_branch_merged_main_in_is_seen
+FAILED api/tests/test_closure_gate.py::test_a_product_commit_made_before_its_branch_merged_main_in_is_seen
+E       AssertionError: assert [] == ['api/src/ask.py']
+E         
+E         Right contains one more item: 'api/src/ask.py'
+E         Use -v to get more diff
+1 failed, 1 warning in 10.49s
+(exit 1)
+    restored: git checkout HEAD -- scripts/closure.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F5: checkout record not compared with base's
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..002d779 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -384,7 +384,7 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
+     # the rows are read from this checkout, the history from base: they must be the same record
+     here = closure._git(ROOT, "hash-object", "--", record)
+     there = closure._git(ROOT, "rev-parse", "--verify", "--quiet", f"{base}:{record}")
+-    if here.returncode or here.stdout.strip() != there.stdout.strip():
++    if False:
+         return f"this checkout's {record} is not the one on {base}; bring it up to {base}", True
+     rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
+     for row in (r for r in rows if r.get("status") == "PASS"):
+BAD (mutated) test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_no_run
+FAILED api/tests/test_brief.py::test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes_no_run
+E       AssertionError: assert ('No E2E is owed' not in 'CC-9 check-...ocks Done.\n'
+E         
+E         'No E2E is owed' is contained here:
+E           d paths.
+1 failed, 1 warning in 11.35s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F7a: row dropped from SHAPES
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..b0df9af 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -141,7 +141,6 @@ SHAPES = {
+     "approved_sha256": str,
+     "approval": list,
+     "amendment": list,
+-    "row": list,
+ }
+BAD (mutated) test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = 5]
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = "AC1"]
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = [5]]
+E       TypeError: 'int' object is not iterable
+E       assert 0 == 1
+E        +  where 0 = run_main(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5913/test_after_the_merge_a_row_key1'), <_pytest.monkeypatch.MonkeyPatch object at 0x0000021911501DC0>, {'status': {'name': 'In Progress', 'statusCategory': {'key': 'indeterminate'}}, 'description': {'type': 'doc', 'conten...'type': 'text', 'text': 'TC1. A test.'}]}, {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Decisions'}]}]}}, 'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "9cab89b55174ce51da6fcdcd9bac2a08ff9f02768b1c18439a4a93d011d74b70"\nrow = "AC1"\n', *('final', 'CC-9', '--after-merge', '--base', 'main'))
+E       assert 0 == 1
+3 failed, 1 warning in 13.53s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F7b: [[table]] check only for approval/amendment
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..1b1ce50 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -156,7 +156,7 @@ def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
+         if not isinstance(value, kind):
+             wanted = "a list" if kind is list else "a string"
+             out.append(f"{key} in the closure record must be {wanted}, not {type(value).__name__}")
+-        elif kind is list and key != "approved_ids" and not all(isinstance(r, dict) for r in value):
++        elif key in ("approval", "amendment") and not all(isinstance(r, dict) for r in value):
+             out.append(f"every {key} entry in the closure record must be a [[{key}]] table")
+     return out
+BAD (mutated) test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason
+FAILED api/tests/test_brief.py::test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[row = [5]]
+E       assert 0 == 1
+E        +  where 0 = run_main(WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5914/test_after_the_merge_a_row_key2'), <_pytest.monkeypatch.MonkeyPatch object at 0x000002CFD2A2EBD0>, {'status': {'name': 'In Progress', 'statusCategory': {'key': 'indeterminate'}}, 'description': {'type': 'doc', 'conten...'type': 'text', 'text': 'TC1. A test.'}]}, {'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Decisions'}]}]}}, 'approved_ids = ["AC1", "AC2", "TC1"]\napproved_sha256 = "9cab89b55174ce51da6fcdcd9bac2a08ff9f02768b1c18439a4a93d011d74b70"\nrow = [5]\n', *('final', 'CC-9', '--after-merge', '--base', 'main'))
+1 failed, 2 passed, 1 warning in 12.99s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION CH1: record compare always mismatches (changed test still sees the owed run)
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..882530c 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -384,7 +384,7 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
+     # the rows are read from this checkout, the history from base: they must be the same record
+     here = closure._git(ROOT, "hash-object", "--", record)
+     there = closure._git(ROOT, "rev-parse", "--verify", "--quiet", f"{base}:{record}")
+-    if here.returncode or here.stdout.strip() != there.stdout.strip():
++    if True:
+         return f"this checkout's {record} is not the one on {base}; bring it up to {base}", True
+     rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
+     for row in (r for r in rows if r.get("status") == "PASS"):
+BAD (mutated) test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[docs/playbooks/new.md-False]
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_owes_the_run_by_what_main_holds_of_the_ticket[api/src/ask.py-True]
+E       AssertionError: assert ('No E2E is owed' in 'CC-9 wait-post brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_...ts/brief.py final CC-9 --after-merge --base main\nRun neither make eval nor make demo until a brief prescribes them.\n') is not False
+E       AssertionError: assert False is ((True and 'api/src/ask.py' is not None))
+E        +  where False = runs_e2e('CC-9 wait-post brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_...ts/brief.py final CC-9 --after-merge --base main\nRun neither make eval nor make demo until a brief prescribes them.\n')
+2 failed, 1 passed, 1 warning in 12.34s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION CH2: main() ignores fix (a fix-first reason runs the E2E)
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..efdb76c 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -716,7 +716,7 @@ def main() -> int:
+         changed = changed_files(args.base)
+     elif args.phase == "final":
+         changed, why, fix = merged_files(key, manifest, args.base)
+-        wait, unknown = (why, unknown) if fix else ("", why or unknown)
++        wait, unknown = ("", why or unknown)
+     folder = evidence_dir(key)
+     existing = {p.name for p in (ROOT / folder).glob("*.txt")}
+     unread, reviewed = None, ""
+BAD (mutated) test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+FAILED api/tests/test_brief.py::test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged
+E           AssertionError: assert (True is False)
+E            +  where True = runs_e2e('CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_f...e-post.txt (no tee). Report only the path, a\nverdict and the gated keys plus demo.misses from evidence/latest.json.\n')
+1 failed, 1 warning in 0.78s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION CH3: merged_files reports [] when not_landed has a reason
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..1f9a7c1 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -417,7 +417,7 @@ def merged_files(
+     so it cannot answer."""
+     why, fix = not_landed(key, manifest, base)
+     if why:
+-        return None, why, fix
++        return [], why, fix
+     record = f"evidence/closure/{key}.toml"
+     heads = passed_heads(manifest)
+     return closure.merged_e2e_paths(ROOT, record, heads, base, closure._git), "", False
+BAD (mutated) test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+FAILED api/tests/test_brief.py::test_after_the_merge_a_record_or_tested_head_not_on_main_is_unknown
+E       assert [] is None
+1 failed, 1 warning in 11.63s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+##### AC4: one behaviour at a time
+
+=== MUTATION F6: squash-merge note removed
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..0403791 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -616,7 +616,7 @@ def brief(
+             ]
+         else:
+             lines += textwrap.wrap(f"The E2E is owed: {reason}.", 99)
+-        if e2e and not after_merge:  # a squash merge leaves the branch's diff as it was
++        if False:  # a squash merge leaves the branch's diff as it was
+             lines += [
+                 "A squash-merged branch still shows its change here. If its PR merged, print the",
+                 "brief after the merge instead:",
+BAD (mutated) test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+FAILED api/tests/test_brief.py::test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+E       AssertionError: assert ('squash' in 'CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory: uv run python scripts/jira_fetch...e/e2e-pre.txt (no tee). Report only the path, a verdict and the gated keys plus demo.misses from evidence/latest.json.')
+1 failed, 1 warning in 4.08s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION R1a: not_landed again says 'run git fetch and print this brief again'
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..4d520cb 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -376,7 +376,7 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
+     """Why `base` cannot yet show what the ticket merged ("" when it can), and whether that is a
+     fix the reader makes first (True) rather than git failing, which leaves the run owed."""
+     if (on_base := record_on(key, base)) is None:
+-        return f"git cannot read {base}", False  # brief() says to fetch, the run the fallback
++        return f"git cannot read {base}; run git fetch and print this brief again", False  # brief() says to fetch, the run the fallback
+     again = f"if its PR merged, bring {base} up to date (git fetch)"
+     record = f"evidence/closure/{key}.toml"
+     if not on_base:
+BAD (mutated) test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+FAILED api/tests/test_brief.py::test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+E       AssertionError: assert (not False and 'git fetch' not in 'git cannot ... brief again'
+E         
+E         'git fetch' is contained here:
+E           git cannot read no-such-ref; run git fetch and print this brief again
+1 failed, 1 warning in 2.73s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION R1b: post-merge unknown prints 'The E2E is owed:' (two orders)
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..feb14f2 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -607,7 +607,7 @@ def brief(
+         if e2e is not None:  # bounded as the closure check bounds it: a data regen is thousands
+             more = f" and {len(e2e) - 1} more" if len(e2e) > 1 else ""
+             reason = f"the change touches closure.E2E_PATHS ({e2e[0]}{more})"
+-        if after_merge and e2e is None:  # one instruction; the fail-safe run is its fallback
++        if False:  # one instruction; the fail-safe run is its fallback
+             judged = f"The E2E cannot be judged yet: {reason}. Run git fetch, then:"
+             lines += textwrap.wrap(judged, 99)
+             lines += [
+BAD (mutated) test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+FAILED api/tests/test_brief.py::test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction
+E       AssertionError: assert (0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x000002B4B616A350>('git fetch')
+E        +    where <built-in method count of str object at 0x000002B4B616A350> = 'CC-9 e2e-post brief. Status comes from these two commands, never from chat or memory: uv run python scripts/jira_fetc.../e2e-post.txt (no tee). Report only the path, a verdict and the gated keys plus demo.misses from evidence/latest.json.'.count
+1 failed, 1 warning in 5.73s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION R2: module docstring restored to cd857f8's
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..eebf3a2 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -17,10 +17,9 @@ criteria_sha256) and a comment beginning "Approved:" by the owner's account, wri
+ last description edit and edited by nobody else. When it may not start it posts one Blocked
+ comment on the ticket per criteria text and reason, so a different block posts its own. A record
+ key of the wrong type stops the phase with a reason. The final brief prescribes make eval and make
+-demo only for a change touching closure.E2E_PATHS, or one git cannot list; after the merge that
+-run is the fallback should git fetch not help (CLAUDE.md, Definition of done). An empty branch
+-diff before the merge, and a base or checkout that cannot yet show the merge after it, prescribe a
+-fix and no run. It prints a prompt; it launches nothing.
++demo only for a change touching closure.E2E_PATHS, or one it cannot read: git cannot list it, or
++before the merge the branch shows no change (CLAUDE.md, Definition of done). It prints a prompt;
++it launches nothing.
+ The gate2 brief never names an existing file as an output: a round's bug-pass file that is empty
+ or names no commit in base..HEAD stops it, and the owner decides the next step.
+ The phase's evidence is written by the agent that runs it, never by the caller.
+BAD (mutated) test_the_module_docstring_says_what_an_empty_branch_diff_prescribes
+FAILED api/tests/test_brief.py::test_the_module_docstring_says_what_an_empty_branch_diff_prescribes
+E       AssertionError: []
+E       assert (0 == 1)
+E        +  where 0 = len([])
+1 failed, 1 warning in 1.04s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION R3a: wait case titled e2e-pre/e2e-post
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..425aa53 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -498,7 +498,7 @@ def brief(
+         changed, wait = None, "the branch shows no change against its base (merged already?)"
+     e2e = None if changed is None else [p for p in changed if closure.is_e2e_path(p)]
+     # the not-owed final runs the checks, and the one with a fix to make first runs nothing
+-    stem = "check" if e2e == [] else "wait" if wait and e2e is None else "e2e"
++    stem = "check" if e2e == [] else "e2e"
+     name = f"{stem}-{'post' if after_merge else 'pre'}" if phase == "final" else phase
+     taken = existing or set()
+     # a gate2 round ends with its invariants transcript: a bug-pass file alone is that round's
+BAD (mutated) test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run
+FAILED api/tests/test_brief.py::test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run[False]
+FAILED api/tests/test_brief.py::test_a_brief_that_waits_for_a_fix_is_not_titled_as_an_e2e_run[True]
+E       AssertionError: assert (not False and 'e2e-' not in 'CC-9 e2e-pr...t or memory:'
+E        +  where False = runs_e2e('CC-9 e2e-pre brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_fe...t, commit the change and print this brief again.\nRun neither make eval nor make demo until a brief prescribes them.\n')
+E         
+E         'e2e-' is contained here:
+2 failed, 1 warning in 0.88s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION R3b: main() calls not_landed a second time
+    file: scripts/brief.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/scripts/brief.py b/scripts/brief.py
+index 7b0b2cd..a4b6ebe 100644
+--- a/scripts/brief.py
++++ b/scripts/brief.py
+@@ -716,6 +716,7 @@ def main() -> int:
+         changed = changed_files(args.base)
+     elif args.phase == "final":
+         changed, why, fix = merged_files(key, manifest, args.base)
++        why, fix = not_landed(key, manifest, args.base) if changed is None else ("", False)
+         wait, unknown = (why, unknown) if fix else ("", why or unknown)
+     folder = evidence_dir(key)
+     existing = {p.name for p in (ROOT / folder).glob("*.txt")}
+BAD (mutated) test_the_post_merge_brief_asks_once_why_the_base_cannot_show_the_merge
+FAILED api/tests/test_brief.py::test_the_post_merge_brief_asks_once_why_the_base_cannot_show_the_merge
+E       AssertionError: assert (['CC-9', 'CC-9'] == ['CC-9']
+E         
+E         Left contains one more item: 'CC-9'
+E         Use -v to get more diff)
+1 failed, 1 warning in 1.08s
+(exit 1)
+    restored: git checkout HEAD -- scripts/brief.py; git status clean (untracked pyrightconfig.json only)
+
+##### AC2: each rule-doc site reverted to origin/main (cd857f8), one at a time
+
+=== MUTATION AC2-revert CLAUDE.md to cd857f8
+BAD (reverted) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('CLAUDE.md', 'quote the scoreboard')
+E               assert []
+1 failed, 1 warning in 0.87s
+(exit 1)
+    restored: git checkout HEAD -- CLAUDE.md; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC2-revert .cursor/rules/00-guardrails.mdc to cd857f8
+BAD (reverted) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.cursor/rules/00-guardrails.mdc', 'quote the printed scoreboard')
+E               assert []
+1 failed, 1 warning in 0.68s
+(exit 1)
+    restored: git checkout HEAD -- .cursor/rules/00-guardrails.mdc; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC2-revert .claude/DESIGN.md to cd857f8
+BAD (reverted) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.claude/DESIGN.md', ['A story closes only if regression minus sealed is <= 10 points.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x0000018FA9E39560>)
+1 failed, 1 warning in 0.33s
+(exit 1)
+    restored: git checkout HEAD -- .claude/DESIGN.md; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC2-revert .cursor/rules/30-evals-and-tests.mdc to cd857f8
+BAD (reverted) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.cursor/rules/30-evals-and-tests.mdc', ['A story closes only if regression minus sealed is <= 10 points at case level, where the unit is the question, not the trial.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x0000016750E29630>)
+1 failed, 1 warning in 0.71s
+(exit 1)
+    restored: git checkout HEAD -- .cursor/rules/30-evals-and-tests.mdc; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC2-revert .claude/PLAN.md to cd857f8
+BAD (reverted) test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+FAILED api/tests/test_process.py::test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+E           AssertionError: ('.claude/PLAN.md', ["# PLAN — census-concierge This file is the plan: slice order, each slice's scope, what is not in...ants.py` enforces this file's rule.", 'What and why: `.claude/DESIGN.md`.', 'What runs: `docs/ARCHITECTURE.md`.', ...])
+E           assert 0 == 1
+E            +  where 0 = <built-in method count of list object at 0x0000029205EB7F00>('A story whose changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close.')
+E            +    where <built-in method count of list object at 0x0000029205EB7F00> = ["# PLAN — census-concierge This file is the plan: slice order, each slice's scope, what is not in it and why, and the...iants.py` enforces this file's rule.", 'What and why: `.claude/DESIGN.md`.', 'What runs: `docs/ARCHITECTURE.md`.', ...].count
+1 failed, 1 warning in 1.43s
+(exit 1)
+    restored: git checkout HEAD -- .claude/PLAN.md; git status clean (untracked pyrightconfig.json only)
+
+##### AC3: E2E demands made unconditional while keeping an owe-word, one at a time
+
+=== MUTATION AC3-every-change: DESIGN.md post-merge E2E 'is owed by every change'
+    file: .claude/DESIGN.md  (occurrences of the target text: 1)
+    diff:
+diff --git a/.claude/DESIGN.md b/.claude/DESIGN.md
+index 75667ed..03fb659 100644
+--- a/.claude/DESIGN.md
++++ b/.claude/DESIGN.md
+@@ -124,7 +124,7 @@ nothing.
+ ### Understanding and completion gates (2026-11-08)
+ Final regression AND sealed gates: repeat 3, joint interpretation >=98% overall and >=95% per category (case and trial rates), overall 95% confidence lower bound >=95%; >=200 independent families/suite and >=30/category. Categories: geography/coverage, time/product, measure/universe/cells, operations, follow-ups and ambiguous/incomplete/unavailable cases. All applicable fields must match independently reviewed expectations; cluster paraphrases/repeats by family.
+ Supported answerable-request determinate coverage >=95%, accuracy among determinate interpretations >=98%; report negative controls separately. Freeze oracle/scorer and sampling before results; self-confidence is not proof. Fixed intent must execute identically under changed/absent question wording, including repair. Wrong cells/coverage fail despite HTTP success. Zero silent substitutions/fabrications in acceptance suites is not a universal guarantee.
+-Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E, when owed, precedes Done. The canonical run-slice matrix applies now and CC-133's instrument enforces it (`scripts/closure.py`, `scripts/metric_compare.py`, `api/tests/test_execution_isolation.py`); CC-132 certifies the final release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not current performance claims. Missing evidence/precision blocks readiness; no budget or quality-gate weakening.
++Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E is owed by every change and precedes Done. The canonical run-slice matrix applies now and CC-133's instrument enforces it (`scripts/closure.py`, `scripts/metric_compare.py`, `api/tests/test_execution_isolation.py`); CC-132 certifies the final release. PLAN holds per-story targets and cumulative non-regression rules, Jira the full protocol; these are future gates, not current performance claims. Missing evidence/precision blocks readiness; no budget or quality-gate weakening.
+ 
+ ## 9. Open decisions
+BAD (mutated) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.claude/DESIGN.md', ['Every in-scope AC/TC requires verified PASS evidence before shipping; post-merge E2E is owed by every change and precedes Done.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x000001EC35CD9560>)
+1 failed, 1 warning in 0.86s
+(exit 1)
+    restored: git checkout HEAD -- .claude/DESIGN.md; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC3-whether-or-not: CLAUDE.md 'Whether or not owed, quote the scoreboard'
+    file: CLAUDE.md  (occurrences of the target text: 1)
+    diff:
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 31362ed..ec2407e 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -17,7 +17,7 @@ Done means a user got an answer: `make demo` (real questions, real API, pass rat
+ E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+ neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+ `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts; for any other
+-change done is a green `make check` and `scripts/closure.py check`. When owed, quote the scoreboard
++change done is a green `make check` and `scripts/closure.py check`. Whether or not owed, quote the scoreboard
+ in the PR; never Read the transcript. A pytest pass, new test file or closed ticket is not done.
+ 
+ **This pipeline is nondeterministic.** One run tells you nothing — compare rates
+BAD (mutated) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('CLAUDE.md', ['Whether or not owed, quote the scoreboard in the PR; never Read the transcript.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x000001E0C9A89220>)
+1 failed, 1 warning in 0.53s
+(exit 1)
+    restored: git checkout HEAD -- CLAUDE.md; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC3-owed-or-not: 30-evals 'the evidence, owed or not'
+    file: .cursor/rules/30-evals-and-tests.mdc  (occurrences of the target text: 1)
+    diff:
+diff --git a/.cursor/rules/30-evals-and-tests.mdc b/.cursor/rules/30-evals-and-tests.mdc
+index 0c2ba8a..175b9c2 100644
+--- a/.cursor/rules/30-evals-and-tests.mdc
++++ b/.cursor/rules/30-evals-and-tests.mdc
+@@ -55,7 +55,7 @@ not the file length.
+   predecessor had one returning `B01003` unconditionally; it hid a broken
+   retriever for months and every test built on it was worthless.
+ - Do not add a test file to demonstrate that work happened. `make demo` output is
+-  the evidence, when owed (`CLAUDE.md`, Definition of done).
++  the evidence, owed or not (`CLAUDE.md`, Definition of done).
+ 
+ ## Commands
+BAD (mutated) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.cursor/rules/30-evals-and-tests.mdc', ['`make demo` output is the evidence, owed or not (`CLAUDE.md`, Definition of done).'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x000001AD236D9630>)
+1 failed, 1 warning in 0.37s
+(exit 1)
+    restored: git checkout HEAD -- .cursor/rules/30-evals-and-tests.mdc; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC3-condition-deleted: review-pr.md '`make demo` output is owed.'
+    file: docs/playbooks/review-pr.md  (occurrences of the target text: 1)
+    diff:
+diff --git a/docs/playbooks/review-pr.md b/docs/playbooks/review-pr.md
+index 0d960e9..b26d035 100644
+--- a/docs/playbooks/review-pr.md
++++ b/docs/playbooks/review-pr.md
+@@ -87,7 +87,7 @@ also `docs/retrieval.md`. Then:
+ - Behaviour, not wording. No assertions on prompt text or LLM prose.
+ - No fake that returns the same table for every input. The predecessor had one
+   returning `B01003` unconditionally and it hid a broken retriever for months.
+-- A new test file is not evidence that anything works. `make demo` output is, when owed.
++- A new test file is not evidence that anything works. `make demo` output is owed.
+ 
+ ## The verdict
+BAD (mutated) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('docs/playbooks/review-pr.md', ['`make demo` output is owed.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x0000020DDCEF8C70>)
+1 failed, 1 warning in 0.62s
+(exit 1)
+    restored: git checkout HEAD -- docs/playbooks/review-pr.md; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION AC3-condition-deleted-2: guardrails 'Owed, quote the printed'
+    file: .cursor/rules/00-guardrails.mdc  (occurrences of the target text: 1)
+    diff:
+diff --git a/.cursor/rules/00-guardrails.mdc b/.cursor/rules/00-guardrails.mdc
+index 4547031..f2e1ee3 100644
+--- a/.cursor/rules/00-guardrails.mdc
++++ b/.cursor/rules/00-guardrails.mdc
+@@ -46,7 +46,7 @@ Done means a user got an answer: `make demo` (real questions, real APIs, pass ra
+ E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
+ neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
+ `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts; for any other
+-change done is a green `make check` and `scripts/closure.py check`. When owed, quote the printed
++change done is a green `make check` and `scripts/closure.py check`. Owed, quote the printed
+ scoreboard; do not Read the transcript. A pytest pass, new test file or closed ticket is not done.
+ 
+ ## Every response ships
+BAD (mutated) test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+FAILED api/tests/test_process.py::test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed
+E               AssertionError: ('.cursor/rules/00-guardrails.mdc', ['Owed, quote the printed scoreboard; do not Read the transcript.'])
+E               assert False
+E                +  where False = all(<generator object test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed.<locals>.<genexpr> at 0x000001748FBE8C70>)
+1 failed, 1 warning in 0.30s
+(exit 1)
+    restored: git checkout HEAD -- .cursor/rules/00-guardrails.mdc; git status clean (untracked pyrightconfig.json only)
+
+=== MUTATION F8-helper: conditional_on_owed reverted to the bare owe-word check
+    file: api/tests/test_process.py  (occurrences of the target text: 1)
+    diff:
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index 494c558..be5c673 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -1028,6 +1028,7 @@ def conditional_on_owed(sentence: str) -> bool:
+     """Whether the demand depends on the run being owed: "owe", "owes" or "owed" as a word
+     ("however" does not count) within three words after a condition, and nothing saying it holds
+     either way."""
++    return any(w.strip("*`,.;:()").lower() in OWE_WORDS for w in sentence.split())
+     if any(phrase in " ".join(sentence.lower().split()) for phrase in EITHER_WAY):
+         return False
+     words = [w.strip("*`,.;:()[]").lower() for w in sentence.split()]
+BAD (mutated) test_an_unconditional_demand_holding_an_owe_word_is_not_conditional
+FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[The post-merge E2E is owed by every change.]
+FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[`make demo` output is the evidence, owed or not.]
+FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Whether or not owed, the post-merge E2E precedes Done.]
+FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[When owed or not, quote the scoreboard.]
+FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[The E2E is owed; run it before Done.]
+E       AssertionError: assert not True
+E        +  where True = conditional_on_owed('The post-merge E2E is owed by every change.')
+E       AssertionError: assert not True
+E        +  where True = conditional_on_owed('`make demo` output is the evidence, owed or not.')
+5 failed, 1 warning in 0.72s
+(exit 1)
+    restored: git checkout HEAD -- api/tests/test_process.py; git status clean (untracked pyrightconfig.json only)
+
+##### GOOD: every new or changed test after all restores
+GOOD all
+24 passed, 1 warning in 62.69s (0:01:02)
+(exit 0)
+git status clean (untracked pyrightconfig.json only)
+
+PART 2 - make check recipe (make is not installed; Makefile recipe lines run one by one)
+=======================================================================================
+$ uv run ruff check .
+All checks passed!
+(exit 0)
+
+$ uv run ruff format --check .
+323 files already formatted
+(exit 0)
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+(exit 0)
+
+$ uv run pytest -q -m not integration -p no:cacheprovider
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+.........sssssssssssssssss..sss......................................... [ 33%]
+........................................................................ [ 36%]
+...xxxx......x.......................................................... [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+.......................................sssssssssss..s.ss................ [ 92%]
+....................................................
+NOT COMPLETED: Claude Code stopped the background make check run during the pytest line
+(uv run pytest -q -m "not integration") because the system was critically low on memory; the
+stop says nothing about the run. Not restarted, per the harness instruction. The lines after it
+(check_invariants --base origin/main, npm ci/test/typecheck, generate_client --check,
+check_budgets) did not run. Lines that ran: ruff check exit 0, ruff format --check exit 0,
+mypy api/src exit 0. Earlier in this Gate 1, at 1977213, the three touched test files ran whole:
+uv run pytest api/tests/test_brief.py api/tests/test_closure_gate.py api/tests/test_process.py -q
+-p no:cacheprovider -> 535 passed, 1 warning in 450.81s (exit 0).
+
+VERDICT: every new or changed test passes unmutated (24 passed after all restores) and fails on
+its mutation (27 mutations, 27 killed, plus all 9 new AC1/AC4 tests fail on cd857f8's scripts);
+tree clean after each restore. make check NOT complete (memory stop): AC1, AC2 and AC4 name
+make check exit 0 and stay NOT RUN until it is re-run; AC3 (mutation-only) PASS.
