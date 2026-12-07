@@ -1,0 +1,302 @@
+Fix phase after Gate 2 round 2 - CC-156
+=======================================
+
+Tested head: bae7f3a  (the fix commit; full sha in section 3)
+Branch       fix/cc-156-gate2-reviewed-head, worktree .worktrees/cc-156
+Base         188dfb4 (round 2 evidence); review base for the branch: origin/main
+Date         2026-12-06
+Procedure    docs/playbooks/run-slice.md section 5 (fixes are new code: a test that fails
+             without the fix, a mutation check per fix, committed before mutating)
+Findings     evidence/cc-156/gate2-cold-r2.txt (cold re-run at d487b70), evidence/cc-156/gate2-r2.txt
+Decisions    Jira comment on CC-156, 2026-12-06 17:40: E1 (default) F1, F3, F6 fix now;
+             E2 (default) F2 label reworded, choice of head unchanged; E3 F4, F5 to CC-173 (untouched).
+             Q1-Q6 and D1-D5 unchanged.
+Scope        scripts/brief.py, api/tests/test_brief.py only. No budget, doc, closure or Jira edit.
+             No Gate 2 transcript (the cap of 4 is spent); this file's name holds "fixes".
+
+
+1. Fix per finding
+------------------
+F1 MEDIUM (E1)  The unread list is `git rev-list HEAD ^<reviewed> ^<--base>`: the commits in HEAD
+    that are in neither the reviewed head nor the brief's --base (default origin/main). Round 1's
+    <reviewed>..HEAD listed every base commit a later `git merge main` brought in, and the
+    five-row cap pushed the branch's own unread commits out of sight. branch_commits() now takes
+    its revisions as separate arguments (`*revs`); the first listing (base..HEAD) is unchanged.
+    Test: test_a_base_merged_in_after_the_review_is_not_listed_as_unread (real tmp repo: work =
+    first, reviewed (named by the file), "branch fix after the review"; main then gains six
+    commits dated later; main merged into work). The brief lists the merge and the branch fix,
+    none of main's six commits, and no "and N more". Round 1's side-branch test
+    (test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch)
+    unchanged and green: a non-base branch merged after the review still lists its commits.
+
+F3 LOW (E1)  Test for the stop when the second listing fails:
+    test_when_git_cannot_list_the_unread_commits_the_brief_stops monkeypatches brief.branch_commits
+    so the first call (base..HEAD) lists for real and the second returns None. Asserts exit 1,
+    one STOP line naming evidence/cc-9/gate2-cold.txt with "cannot be judged: git cannot list
+    HEAD ^<reviewed7> ^main", and no brief. The stop's reason now names the range it lists
+    (was "<reviewed7>..HEAD").
+
+F6 NIT (E1)  api/tests/test_brief.py: the raw U+2028 / U+2029 parameters of
+    test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit are written as
+    " " / " " escapes; the file now holds no raw U+2028 (grep count 0), no CR.
+
+F2 LOW (E2)  The printed label reads "Reviewed head (the newest branch commit the file names):"
+    instead of "Reviewed head it names:". How the head is chosen is unchanged.
+    Test: test_the_brief_prints_the_commit_it_took_as_the_reviewed_head now asserts the label
+    followed by the sha and subject.
+
+F4, F5 (E3): not touched; CC-173.
+
+
+2. Mutation checks (fix commit bae7f3a committed first; each mutation reverts one behaviour,
+   runs only its tests, restores with git checkout; script outside the repo)
+--------------------------------------------------------------------------------------------
+Unmutated baseline of the tests the mutants run (with -k over the same names):
+  $ uv run pytest -q -p no:cacheprovider -k "base_merged or cannot_list_the_unread or prints_the_commit_it_took or naming_a_branch_commit_ends or line_break" api/tests/test_brief.py
+  13 passed, 200 deselected, 1 warning in 53.67s
+
+Labels: GOOD = the mutant was killed (its tests fail), BAD = it survived. F1b's run shows 1 passed:
+that is the new base-merged test, which a list bounded by --base alone does not break (it
+still shows the merge and the branch fix); the existing listing test kills that mutant.
+
+GOOD (killed)  F1  unread list bounded by the reviewed head only (round-1 <reviewed>..HEAD)
+  mutation: 'branch_commits("HEAD", f"^{seen}", f"^{args.base}")' -> 'branch_commits(f"{seen}..HEAD")'
+  tests: test_a_base_merged_in_after_the_review_is_not_listed_as_unread
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 11.22s
+    FAILED api/tests/test_brief.py::test_a_base_merged_in_after_the_review_is_not_listed_as_unread
+
+GOOD (killed)  F1b unread list bounded by --base only (the reviewed head's ancestors listed too)
+  mutation: 'branch_commits("HEAD", f"^{seen}", f"^{args.base}")' -> 'branch_commits("HEAD", f"^{args.base}")'
+  tests: test_a_base_merged_in_after_the_review_is_not_listed_as_unread, test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read
+  $ uv run pytest -q <tests>  ->  exit 1: 3 failed, 1 passed, 1 warning in 26.65s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[0]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[1]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+
+GOOD (killed)  M6  the 'cannot be judged: git cannot list ...' reason dropped from the second-listing stop
+  mutation: 'why = f"cannot be judged: git cannot list HEAD ^{head[:7]} ^{args.base}"' -> 'pass'
+  tests: test_when_git_cannot_list_the_unread_commits_the_brief_stops
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 3.15s
+    FAILED api/tests/test_brief.py::test_when_git_cannot_list_the_unread_commits_the_brief_stops
+
+GOOD (killed)  M9  a failed second listing read as 'none unread' (`or []`)
+  mutation: 'branch_commits("HEAD", f"^{seen}", f"^{args.base}")' -> '(branch_commits("HEAD", f"^{seen}", f"^{args.base}") or [])'
+  tests: test_when_git_cannot_list_the_unread_commits_the_brief_stops
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 2.78s
+    FAILED api/tests/test_brief.py::test_when_git_cannot_list_the_unread_commits_the_brief_stops
+
+GOOD (killed)  E2  the head label reverted to 'Reviewed head it names:'
+  mutation: 'Reviewed head (the newest branch commit the file names):' -> 'Reviewed head it names:'
+  tests: test_the_brief_prints_the_commit_it_took_as_the_reviewed_head
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 3.67s
+    FAILED api/tests/test_brief.py::test_the_brief_prints_the_commit_it_took_as_the_reviewed_head
+
+GOOD (killed)  F6  (escaped params still bite) git output split with str.splitlines
+  mutation: 'out.split("\\n")' -> 'out.splitlines()'
+  tests: test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit
+  $ uv run pytest -q <tests>  ->  exit 1: 7 failed, 1 warning in 21.91s
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\u2028]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\u2029]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x85]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x0c]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x0b]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x1c]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\r]
+
+TALLY: GOOD 6 / BAD 0 of 6; working tree clean after restore: yes
+
+
+3. Test file and the Makefile check recipe, line by line (make is not installed)
+-------------------------------------------------------------------------------
+Each command's last lines and its exit code, ANSI colour codes stripped. Raw run:
+tested head: bae7f3a1d40842214fef83469a78685ddf2dd60e
+
+$ uv run pytest api/tests/test_brief.py -q
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+213 passed, 1 warning in 171.04s (0:02:51)
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+......................sssssssssss..s.ss................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.....................................                                    [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2734 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 539.57s (0:08:59)
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ npm --prefix web ci
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+> vitest run
+
+
+ RUN  v3.2.7 C:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-156/web
+
+ ✓ src/plan.test.ts (7 tests) 15ms
+ ✓ src/ask.test.ts (7 tests) 22ms
+ ✓ src/csv.test.ts (4 tests) 20ms
+exit 1
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpc0_gn4qj\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpc0_gn4qj\schema.d.ts [69.8ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+DONE
+INTERRUPTED, one line only: during `npm --prefix web test` the harness stopped the background
+run because the machine was critically low on memory (a host memory reap, not a test failure).
+The reap killed the vitest process, so that line's "exit 1" is the kill: vitest had reported 3
+of 9 files, all passing (18 tests). The script went on, and every later line above ran to its
+own exit 0. The harness asked that the stopped run not be restarted unprompted, so
+`npm --prefix web test` is NOT RUN to completion at this head and is owed before closure. This
+branch changes no file under web/ (git diff --stat origin/main...HEAD touches scripts/brief.py,
+api/tests/test_brief.py, evidence/ and the closure file only).
+
+No wall-clock flake: the full pytest passed first time, so nothing was re-run.
+
+
+VERDICT: F1, F3, F6 fixed and E2 applied, each with a test; 6/6 mutations killed (GOOD 6, BAD 0),
+M6 and M9 among them. test_brief.py 213 passed (211 + 2 new tests). ruff check, ruff format,
+mypy, full pytest (2734 passed, 34 skipped, 5 xfailed), check_invariants --base origin/main,
+npm ci, web typecheck, client drift, check_budgets and check_budgets --structural-only (AC4):
+exit 0, budgets met, none raised. npm --prefix web test: interrupted by a memory reap, NOT RUN
+to completion. Tested head bae7f3a1d40842214fef83469a78685ddf2dd60e.
+Not run (not this phase's): a Gate 2 re-run (cap spent), make eval, make demo (no E2E path).
