@@ -1,0 +1,248 @@
+Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md) - transcript
+CC-173. Date: 2026-12-07. Reviewer: a general-purpose agent, "Gate 2 invariants pass".
+Repo: C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf
+Branch fix/cc-173-gate2-reviewed-head-line. Review base origin/main = merge-base cd857f8
+(origin/main itself is 1635816, one docs line ahead, no file of this diff). Review head c5f3bd3.
+Code last changed at 4a821b6 (git diff --stat 4a821b6 c5f3bd3 -- scripts api .claude: empty).
+The bug pass is evidence/cc-173/gate2-cold.txt (Reviewed-head: bc41d71..., 3 medium, 7 low,
+2 info); it was read, not repeated. bc41d71..c5f3bd3 adds only that file and closure metadata.
+Nothing committed, pushed or posted to Jira; no code, test, budget or closure row changed.
+
+================================================================================
+1. MACHINES (raw output below, section 6). Every one exits 0.
+================================================================================
+  brief.py gate2 CC-173 --base origin/main        exit 0 (criteria approved, fingerprint matches)
+  jira_fetch.py issue CC-173 --md                 exit 0
+  closure.py check evidence/closure/CC-173.toml --pre-merge   CLOSURE OK, exit 0
+  check_budgets.py                                exit 0 (doc lines 1831 <= 1832; p95 excepted
+                                                  by owner, CC-140; unchanged by this branch)
+  check_invariants.py --base origin/main          exit 0, regex delta +0, budget increases ok
+  ruff check . / ruff format --check .            exit 0 / exit 0
+  mypy api/src                                    exit 0
+  pytest api/tests/test_brief.py -q               235 passed in 199s, exit 0
+  Full pytest -m "not integration": NOT rerun here (machine low on memory). Cited from
+  evidence/cc-173/gate1-ac8.txt at 55a7d83: 2756 passed, 34 skipped, 5 xfailed, exit 0; web ci
+  (after an EBUSY retry), web test 115 passed, typecheck, generate_client --check all exit 0.
+  git diff --stat 55a7d83 c5f3bd3 shows only evidence files and the closure toml, so the code
+  under that run is the code under review. Evidence sha256 recomputed and matching the toml:
+    gate1.txt     50c90b9d...86ac   gate1-ac8.txt 83c7239c...f0
+
+================================================================================
+2. THE CLAIM, SCOPE, SHAPE, TESTS
+================================================================================
+Claim (no user-facing product change; process tooling): the gate2 brief now takes a bug pass's
+reviewed head from a fixed first line "Reviewed-head: <40-hex sha>" instead of guessing from
+short shas anywhere in the file; its STOP names a way past (.orig rename); a case-only name
+mismatch and a non-UTF-8 file stop with the right reason; subjects print one line each; stdout
+keeps its error handler.
+Scope: 3 code/doc files (scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md)
+plus evidence/ - exactly AC8's list. No api/src, no E2E path, no budget, no regex
+(grep of added brief.py lines for "import re"/"re." exits 1). Nothing "while in there".
+Catalogs: the mandatory catalogs (requirements, ask-path, retrieval, slices) cover response,
+/ask and retrieval paths; none is touched, so the silent-wrong-answer section (URL, MOE, GEOID,
+universe, key redaction) does not apply. docs/ARCHITECTURE.md:18's one-line brief.py entry
+stays true; the shape did not change. run-slice.md unedited (AC2 / D2).
+Tests: behaviour, not prose; the fakes are input-sensitive (three distinct shas, assertions
+tell line 1's sha from the others). test names describe behaviour, none names a ticket. Every
+new test has a named mutation in gate1.txt.
+
+================================================================================
+3. AC/TC MATRIX, FOR SUBSTANCE (evidence/closure/CC-173.toml vs the Jira description,
+   approved 2026-12-06 21:05 "Approved:", and decisions D1-D10)
+================================================================================
+AC1  PASS, substance holds. Line-1 only, startswith/partition, 40 lowercase hex, sha in
+     base..HEAD, no short-sha fallback (M2 kills it). Caveat: cold F3 - a file cut after line
+     1 now counts as done; the base caught a cut-before-sha file. AC1 does not forbid it.
+AC2  PASS on the letter, NOT on its stated purpose. See finding N1 (with cold F1).
+AC3  PASS. Rename test shows exit 1, nothing posted, no output, then a fresh bug pass and
+     is_gate2_name(".orig") false. Cold F2/F4/F12 are within or beside the criterion.
+AC4  PASS. Main path tested on this case-insensitive disk; case-sensitive both-names read,
+     not run (cold U1): code at brief.py:726-731 stops on any variant before judging. Holds.
+AC5  PASS. UTF-16 with/without BOM and cp1252 refused as "not UTF-8 text", never "rebased"
+     nor a missing head line. Cold F9 is D8 as worded.
+AC6  PASS. short() applied to reviewed and unread lines; CR/ESC escaped, non-ASCII unchanged.
+     Cold F11 (NBSP, ZWJ escaped) is D6's isprintable() as worded.
+AC7  PASS. reconfigure(encoding="utf-8", errors=sys.stdout.errors); surrogate test.
+AC8  PASS. Scope, no regex, budgets/invariants exit 0 here; make check recipe at 55a7d83,
+     code-identical to head.
+
+================================================================================
+4. FINDINGS
+================================================================================
+From the bug pass (gate2-cold.txt), confirmed by reading the code at c5f3bd3, not repeated:
+  F1 MEDIUM  brief.py:557-560, gate2-cold.md:22-25 - the first-line rule does not reach the
+             reviewer; old-shape transcripts STOP. (Extended below as N1.)
+  F2 MEDIUM  brief.py:743-746 - the way-past line follows every STOP, including "git cannot
+             list base..HEAD" and the wrong-case stop, where it discards a valid review.
+  F3 MEDIUM  brief.py:453-461 - a transcript cut short after line 1 counts as done.
+  F4-F10 LOW, F11-F12 INFO, U1 - as recorded there.
+
+New in this pass:
+N1 MEDIUM (AC2 substance)  scripts/brief.py:557-558, api/tests/test_brief.py:1692.
+   The brief tells the caller "give it only the repo path, the review base and head, and
+   <file>. Its first line must be exactly ...". The required line is addressed to the caller,
+   and the same sentence tells the caller to hand over nothing else. A Codex or Cursor cold
+   session is "code only" (run-slice.md section 4) and never reads the brief. The AC2 test
+   checks brief.brief(...) output under the comment "what a Codex or Cursor cold session
+   reads", which is false; it pins that the brief carries the prefix, not that the cold
+   session is asked for it, which is what AC2 says the mechanism is for. Reproduced by this
+   ticket's own Gate 2: the cold agent got only path/base/head(7 chars)/file, its loaded agent
+   file was the base text, and it wrote the line only because the diff under review is the rule
+   (gate2-cold.txt F1). Failure scenario: the next Codex/Cursor bug pass, or any Claude session
+   whose agent file predates the merge, writes the old shape; the brief STOPs and the printed
+   way past sets a finished review aside and spends a GATE2_CAP slot on a re-run. Fix size:
+   reword the caller instruction to pass the line along with the four items (one string), and
+   a test on that sentence's shape.
+N2 INFO  evidence/closure/CC-173.toml:4 - the comment still says "Not yet approved." while the
+   [[approval]] row below records the approval. Stale comment; closure.py does not read it.
+
+================================================================================
+5. VERDICT
+================================================================================
+Not yet. The single most important reason: AC2 is recorded PASS, but its stated purpose (a
+Codex or Cursor cold session is asked for the Reviewed-head line) is not met; the brief tells
+the caller to give the cold reviewer only four items, and the test's premise is false (N1,
+reproduced by this ticket's own cold pass, cold F1). It is a one-sentence fix plus a mutation-
+checked test. Then the owner should decide cold F2 (way-past on git-failure STOPs) and F3
+(cut-short file counts as done; a regression from the base's check) - fix or accept as
+follow-ups. No silent-wrong-answer finding (no response path touched). All machines exit 0;
+AC1, AC3-AC8 hold in substance.
+
+================================================================================
+6. RAW OUTPUT
+================================================================================
+$ uv run python scripts/brief.py gate2 CC-173 --base origin/main
+CC-173 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-173 --md
+  uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+First the gate2-cold agent for the bug pass: give it only the repo path, the review base and head, and evidence/cc-173/gate2-cold-r2.txt. Its first line must be exactly
+  Reviewed-head: <full 40-character sha of the head it reviewed>
+since that line alone names the reviewed head.
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-173/gate2-cold-r2.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-173/gate2-r2.txt. Report the path, a verdict and the findings.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge
+CLOSURE OK
+exit 0
+
+$ git diff --name-only origin/main...HEAD
+.claude/agents/gate2-cold.md
+api/tests/test_brief.py
+evidence/cc-173/criteria.txt
+evidence/cc-173/gate1-ac8.txt
+evidence/cc-173/gate1.txt
+evidence/cc-173/gate2-cold.txt
+evidence/cc-173/implement.txt
+evidence/cc-173/preflight.txt
+evidence/closure/CC-173.toml
+scripts/brief.py
+exit 0
+
+$ git diff --stat 55a7d83 c5f3bd3
+ evidence/cc-173/gate1-ac8.txt  | 261 ++++++++++++++++++++++++++++++++++++
+ evidence/cc-173/gate2-cold.txt | 297 +++++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-173.toml   |   6 +-
+ 3 files changed, 563 insertions(+), 1 deletion(-)
+exit 0
+
+$ git rev-parse HEAD origin/main
+c5f3bd356f9cd8970855b05c00157deafa0cf2a4
+163581605591f6b34908a2d3c6fbf6c84bb5d8ea
+exit 0
+
+$ git merge-base origin/main HEAD
+cd857f8838e62f87ca591aadecf162cdafcfdca6
+exit 0
+
+$ uv run pytest api/tests/test_brief.py -q
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 91%]
+...................                                                      [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+235 passed, 1 warning in 199.16s (0:03:19)
+exit 0
