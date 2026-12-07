@@ -1,0 +1,277 @@
+CC-173 Gate 2 invariants pass, re-run (round 2) - docs/playbooks/review-pr.md
+Date: 2026-12-07. Branch fix/cc-173-gate2-reviewed-head-line.
+Review base origin/main = 1635816 (merge base cd857f8). Review head fa7ba6d (code last changed at
+ed05b3a; ed05b3a..fa7ba6d is evidence only, shown below).
+Bug pass for this round: evidence/cc-173/gate2-cold-r2.txt (Reviewed-head: defa411; 0 high,
+0 medium, 7 low, 5 info). Not repeated here. Round 1: gate2-cold.txt, gate2.txt; decisions G1-G7
+(Jira comment 2026-12-07); fixes: evidence/cc-173/fixes.txt.
+Run by a general-purpose agent described as "Gate 2 invariants pass". Nothing committed, pushed or
+posted to Jira; no code, test, budget or closure row changed. This file is the only file written.
+
+================================================================================
+PART 1. BRIEF (uv run python scripts/brief.py gate2 CC-173 --base origin/main)
+================================================================================
+The bug pass is done (evidence/cc-173/gate2-cold-r2.txt exists); do not run it again.
+Reviewed head (the file's first line): defa411 evidence(CC-173): AC8 PASS at the review-fix head ce3bd79 - every make check line exits 0, closure OK
+Commits after the head it reviewed, which it did not read:
+  fa7ba6d evidence(CC-173): Gate 2 re-run cold bug pass at defa411 - nothing blocking (7 low, 5 info)
+Capture raw output to evidence/cc-173/gate2-r2.txt.
+(fa7ba6d adds only evidence/cc-173/gate2-cold-r2.txt: git diff --stat defa411 fa7ba6d -> 1 file, +286.)
+
+================================================================================
+PART 2. MACHINES at fa7ba6d (raw)
+================================================================================
+Full suite and the whole make check recipe NOT rerun here (machine low on memory, ~13 min). They
+ran at ce3bd79 with every line exit 0 (evidence/cc-173/fixes-ac8.txt: pytest -m 'not integration'
+2769 passed, 34 skipped, 5 xfailed; mypy, web tests, client drift exit 0). ce3bd79..fa7ba6d is
+evidence only (below), so that run stands for this head's code.
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge
+CLOSURE OK
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run pytest -q api/tests/test_brief.py api/tests/test_gate2_hook.py -p no:cacheprovider
+........................................................................ [ 23%]
+........................................................................ [ 47%]
+........................................................................ [ 70%]
+........................................................................ [ 94%]
+.................                                                        [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+305 passed, 1 warning in 238.43s (0:03:58)
+exit 0
+
+================================================================================
+PART 2b. GIT FACTS at fa7ba6d (raw)
+================================================================================
+$ git rev-parse HEAD origin/main; git merge-base HEAD origin/main
+fa7ba6deef2cb2423390de1ae3f62824b4304efc
+163581605591f6b34908a2d3c6fbf6c84bb5d8ea
+cd857f8838e62f87ca591aadecf162cdafcfdca6
+
+$ git diff --stat ce3bd79 fa7ba6d
+ evidence/cc-173/fixes-ac8.txt     | 287 ++++++++++++++++++++++++++++++++++++++
+ evidence/cc-173/gate2-cold-r2.txt | 286 +++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-173.toml      |  10 +-
+ 3 files changed, 578 insertions(+), 5 deletions(-)
+
+$ git diff --stat ed05b3a fa7ba6d
+ evidence/cc-173/fixes-ac8.txt     | 287 ++++++++++++++++++++++++++++
+ evidence/cc-173/fixes.txt         | 390 ++++++++++++++++++++++++++++++++++++++
+ evidence/cc-173/gate2-cold-r2.txt | 286 ++++++++++++++++++++++++++++
+ evidence/closure/CC-173.toml      |  78 ++++----
+ 4 files changed, 1002 insertions(+), 39 deletions(-)
+
+$ git diff --name-only origin/main...HEAD
+.claude/agents/gate2-cold.md
+api/tests/test_brief.py
+evidence/cc-173/criteria.txt
+evidence/cc-173/fixes-ac8.txt
+evidence/cc-173/fixes.txt
+evidence/cc-173/followups.txt
+evidence/cc-173/gate1-ac8.txt
+evidence/cc-173/gate1.txt
+evidence/cc-173/gate2-cold-r2.txt
+evidence/cc-173/gate2-cold.txt
+evidence/cc-173/gate2.txt
+evidence/cc-173/implement.txt
+evidence/cc-173/preflight.txt
+evidence/closure/CC-173.toml
+scripts/brief.py
+
+$ git merge-tree --write-tree origin/main HEAD
+237922b50a741b19947f47059c288f539344a5a3
+exit 0
+
+$ git diff --name-only cd857f8 origin/main -- scripts api/tests/test_brief.py .claude
+(empty: main changed none of this branch's code files since the merge base)
+
+$ git diff origin/main...HEAD -- scripts/brief.py api/tests/test_brief.py | grep -nE '^\+.*(import re\b|\bre\.)'
+exit 1 (1 = no regex added)
+
+$ LC_ALL=C grep -c $'\xef\xbb\xbf' scripts/brief.py api/tests/test_brief.py
+scripts/brief.py:0
+api/tests/test_brief.py:0
+
+$ sed -n 4p evidence/closure/CC-173.toml   (N2)
+# decisions Q1-Q10 owner (the defaults); text in evidence/cc-173/criteria.txt. Approved 2026-12-06 ([[approval]]).
+
+
+================================================================================
+PART 3. ROUND 1 DECISIONS FIXED NOW (G1, G2, G4) - checked against the code at fa7ba6d
+================================================================================
+G1 (cold F1, invariants N1) FIXED. scripts/brief.py brief(), gate2 branch: when no bug pass is done
+  the brief says "on every host: give it the repo path, the review base, the review head as its
+  full 40-character sha, and these two lines word for word", then "Write <cold> as UTF-8. Its
+  first line is exactly this, nothing before it:" and "Reviewed-head: <tip>"; main() passes HEAD's
+  full sha as tip. "only" is gone. gate2-cold.md step 5 asks for the line. Mutations G1a (old text
+  restored) and G1b (no tip passed) each caught (fixes.txt PART 2).
+  Residual, already found by the bug pass (gate2-cold-r2 F7, F10): the hook's deny text and
+  run-slice.md:165 still say "pass only" the four items; with no HEAD the placeholder is handed on.
+G2 (cold F2) FIXED. main(): the .orig way past is built only in the branch that judged the file
+  (bug_pass); an unreadable base, or an unread list git cannot produce, prints "fetch <base> ... and
+  print this brief again"; a case variant prints "renames <variant> to <exact name>". Mutations
+  G2a, G2b, G2c each caught. Residual (gate2-cold-r2 F3): an OSError on read, e.g. a lock, is
+  treated as the file's fault; fixes.txt lists "unreadable" among faults on purpose.
+G4 FIXED, each mutation caught (fixes.txt PART 2):
+  F4 set_aside() picks the first unused <name>[.N].orig, case ignored (F4a, F4b).
+  F6 refused first line echoed through visible() and cut to ECHO=80 (F6a, F6b).
+  F7 a directory stops with "is a directory"; any read OSError stops with strerror (F7).
+  F8 first line = text.split("\n",1)[0].removesuffix("\r") (F8: 6 cases caught).
+  F10 BOM written "﻿"; grep for raw EF BB BF in brief.py and test_brief.py: 0 and 0 (F10).
+  N2 evidence/closure/CC-173.toml:4 now reads "Approved 2026-12-06 ([[approval]])" (doc fix, no
+     mutation needed).
+AC5, AC6, AC7 re-mutated at the fix head (NUL check dropped, visible() raw, reconfigure without
+errors=): each caught. 15 of 15 mutations caught; scripts restored clean after each.
+
+================================================================================
+PART 4. AC/TC MATRIX (evidence/closure/CC-173.toml) against the approved description
+================================================================================
+approved_sha256 51e8f890... and the [[approval]] row match the owner's "Approved:" of
+2026-12-06 21:05 (Jira); closure.py check --pre-merge: CLOSURE OK.
+AC1 PASS in substance. bug_pass reads line 1 only (startswith/partition/split, no regex), full
+    40-char lowercase sha, must equal a base..HEAD commit; no short-sha fallback; M1-M6 + F8/F10.
+AC2 PASS as worded and now in purpose: the brief itself prints the required line and the head on
+    every host (G1); test pins the prefix in both the brief and gate2-cold.md; run-slice.md is not
+    in the branch diff. Purpose is still weakened by run-slice.md:165 "Pass only" (r2 F7), which
+    AC2 by owner decision D2 leaves unedited.
+AC3 PASS. STOP exits 1, writes nothing to Jira, names no output, prints the .orig way past; the
+    test renames and shows a fresh bug pass is asked and is_gate2_name is false for .orig.
+    Wording note: the AC says "its name plus .orig"; after G4 a second set-aside gets .2.orig.
+    This is the owner's G4 decision and the first set-aside is still <name>.orig.
+AC4 PASS as worded. Evidence for "holds on case-sensitive filesystems" is the case_variants unit
+    test (api/tests/test_brief.py:1813) only; main() is exercised on this case-insensitive disk.
+    The both-files-present case on a case-sensitive disk prints a rename onto the valid file
+    (r2 F1).
+AC5 PASS (strict decode + NUL; D8 as worded; r2 F4 is a decided limit).
+AC6 PASS (visible(); r2 F12 (a)(b) decided under G5 as round 1 F11).
+AC7 PASS (reconfigure(encoding="utf-8", errors=sys.stdout.errors); mutation caught).
+AC8 PASS at ce3bd79 (code = ed05b3a = fa7ba6d's code). Scope: branch diff names only the three
+    scoped files and evidence/; no api/src; no regex added (grep exit 1); budgets and invariants
+    exit 0 again here against today's origin/main 1635816. No E2E owed (no closure.E2E_PATHS
+    path). The make check evidence is the recipe lines run one by one (no make on this machine),
+    npm ci retried after EBUSY; both runs are in fixes-ac8.txt.
+
+================================================================================
+PART 5. SCOPE, SHAPE, SILENT-WRONG-ANSWER, TESTS
+================================================================================
+Claim: the gate2 brief now reads a bug-pass transcript's reviewed head from a fixed first line and
+asks every host's caller to hand that line on, so later commits are listed as unread and a bad
+transcript stops with a stated way past. Process tooling, not a user-facing feature.
+Scope: 3 code files (scripts/brief.py +106 -23, api/tests/test_brief.py, .claude/agents/
+gate2-cold.md) + evidence. No api/src, web/, evals/, data/, Makefile or pins. Nothing "while in
+there" beyond the decided G4 items.
+Silent-wrong-answer: no response path touched (no /ask, URL, MOE, GEOID, universe, CensusURL).
+Shape: no tool, route, model, node, module name or ARCHITECTURE.md change needed.
+Tests: assert on the script's own printed text and exit codes, not LLM prose; no ticket-named test
+(invariant ok); no regex added in test_brief.py; no fake returning a fixed answer.
+Merge: origin/main moved cd857f8 -> 1635816 (CC-157: docs/playbooks/run-slice.md host-table row,
+api/tests/test_process.py, evidence/). None of this branch's code files; git merge-tree writes a
+tree with no conflict.
+
+================================================================================
+PART 6. FINDINGS OF THIS PASS (new relative to gate2-cold-r2.txt unless marked)
+================================================================================
+I1 INFO (new)  evidence/closure/CC-173.toml:27,40,53,66,79,92,105,117 - every row's reviewer field
+   says "Gate 2 re-run pending (G7)" or "Gate 2 re-run not yet run". After this round both passes
+   have run. Scenario: the record closes with a reviewer line that says the re-run never happened,
+   so a later reader cannot tell from the manifest that Gate 2 round 2 exists. Update the rows
+   (owner's step; this pass changes no closure row).
+I2 INFO (new)  AC8 evidence (fixes-ac8.txt) was taken against origin/main as it stood at ce3bd79;
+   origin/main is now 1635816 (CC-157 added api/tests/test_process.py tests and a run-slice.md
+   row). The merged tree's full suite has not run. Scenario: a CC-157 test that pins run-slice.md
+   or a .claude file in a way this branch's gate2-cold.md change breaks would surface only after
+   merge. Low likelihood: main's changes touch none of this branch's files and merge-tree is
+   clean; the post-merge make check (no E2E owed) covers it.
+I3 LOW (not new: extends r2 F1 to the matrix)  AC4's "holds on case-sensitive filesystems" is
+   evidenced by the unit test at api/tests/test_brief.py:1813 only; no main() test runs with both
+   gate2-cold.txt and Gate2-Cold.txt present, where brief.py:759-762 prints a rename whose target
+   exists (reproduced by the bug pass on a case-sensitive NTFS folder).
+Not new, carried from gate2-cold-r2.txt for the owner's G7 fix list: F1-F7 LOW, F8-F12 INFO. Of
+these, r2 F3, F6, F7, F9, F10, F11, F12(c) are new at this head (from the round-1 fixes); r2 F2,
+F4, F5, F12(a)(b) repeat decided round-1 items; r2 F1 reproduces round-1 U1.
+
+================================================================================
+PART 7. VERDICT
+================================================================================
+Ship it with follow-ups. Every machine exits 0 (budgets, invariants --base origin/main, closure
+--pre-merge, ruff, test_brief + test_gate2_hook 305 passed; full make check at ce3bd79, code
+unchanged since). G1, G2 and G4 are fixed in the code and each was mutation-checked (15/15
+caught). AC1-AC8 hold in substance against the approved text. No silent-wrong-answer finding: no
+response path is touched. No E2E is owed.
+Follow-ups (G7: fixed without a further Gate 2 round, or filed): gate2-cold-r2 F1-F12, with r2 F7
+(run-slice.md:165 and the hook's deny text still say "pass only") and r2 F1 (destructive rename
+remedy on a case-sensitive disk) first; update the closure rows' reviewer fields (I1) before
+closure; post-merge make check on main covers I2.
