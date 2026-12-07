@@ -1,11 +1,17 @@
 ticket = "CC-170"
-required = ["AC1", "AC2", "AC3"]
+required = ["AC1", "AC2", "AC3", "AC4"]
 # Criteria printed by `scripts/brief.py preflight CC-170` on 2026-12-06 at main cd857f8
 # (evidence/cc-170/preflight.txt). F4 (both cases), F5 and F7 reproduce in scratch repos; F8, C2, C3
 # and G5 hold as written. Likely touched: scripts/closure.py, scripts/brief.py, api/tests/, and five
 # prescriptive docs; none is in closure.E2E_PATHS, so no E2E is owed unless that changes.
-approved_ids = ["AC1", "AC2", "AC3"]
-approved_sha256 = "1eb5f87e475e206cceebf634cb4885acb3ba4bdb7f7c1f9c9667f198d09c9811"
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+approved_sha256 = "b44c60c42fac634cc30c48f90bf3d75c1c6340f5be5f9b250d369f015e31e971"
+# AC4 added to the description by the owner 2026-12-06 (owner decision in the pre-flight comment).
+
+[[approval]]
+date = "2026-12-06"
+owner = "John Hill Escobar"
+criteria_sha256 = "b44c60c42fac634cc30c48f90bf3d75c1c6340f5be5f9b250d369f015e31e971"
 
 [[row]]
 id = "AC1"
@@ -24,3 +30,9 @@ id = "AC3"
 status = "NOT RUN"
 command = "mutation check, one at a time: rewrite one E2E_DEMANDS sentence in a rule file to an unconditional demand that keeps an owe-word ('The post-merge E2E is owed by every change.', 'Whether or not owed, ...', '... owed or not.'); run only uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k owed; restore with git checkout -- <file>; git status clean"
 expected = "the E2E-demand test fails on each unconditional-but-owed mutation and on deleting the condition, and passes after each restore"
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = 'uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "<the new F6, R1, R2 and R3 tests>"; mutation check each one at a time (git checkout cd857f8 -- scripts/brief.py, or revert the single behaviour), run only that test, confirm it fails, restore; git status clean; then make check'
+expected = "F6: a test pins the squash-merged branch's pre-merge final brief, which says the diff may be a squash merge instead of silently prescribing a run; R1: the post-merge brief that cannot read the base gives one instruction, the fail-safe run named as the fallback; R2: the brief.py docstring matches what an empty pre-merge diff prescribes; R3: the wait case is not titled e2e-pre/e2e-post and main() computes not_landed once. Each test fails on its mutation and passes after restore; make check exits 0"
