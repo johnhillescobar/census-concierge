@@ -12,6 +12,7 @@ Bug-pass judging
 r1 F3 / r2 F5 (medium). A transcript cut short after its first line counts as a finished bug pass: a file holding only "Reviewed-head: <sha>" makes the brief say "The bug pass is done ... do not run it again". Likely fix: a fixed last line (an end marker) the cold agent writes and brief.py requires. Three tests use the one-line file as their valid fixture (api/tests/test_brief.py:1505, 1527, 1549).
 r2 F9 (info). On a branch with no commit ahead of base the brief hands on HEAD's line, then refuses it as not in base..HEAD with the .orig remedy.
 r2 F10 (info). When git cannot name HEAD, the hand-off lines end in a placeholder that the agent file says to write as given.
+fixes-r2 note (info). round_of() in scripts/brief.py uses next() with no default, the pattern r2 F11 fixed in set_aside; it was outside H1 and left as is.
 r2 F4 / r1 F9 (low). One NUL byte in otherwise valid UTF-8 is refused as "not UTF-8 text (UTF-16 or another encoding)", a false reason; decided as worded under D8 in CC-173.
 
 Names and letter case
