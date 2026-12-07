@@ -1,0 +1,337 @@
+CC-170 Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md) - round 2: the re-run on the fix commits
+==========================================================================================================
+Reviewer   general-purpose agent "Gate 2 invariants pass", model claude-opus-5-5, 2026-12-07
+Repo       C:\Users\johnh\Dropbox\Python\census-concierge
+Branch     fix/cc-170-post-merge-e2e-edge-cases
+HEAD       488b84f22e8d129f78bd0db11866da6776882257
+Review     d8d7a46..488b84f (code fix commit 8efae39; 83326a8 and 488b84f are evidence only)
+Whole branch confirmed with the machines: cd857f8..488b84f (cd857f8 = merge-base with origin/main)
+Bug pass   evidence/cc-170/gate2-cold-r2.txt (gate2-cold, at 83326a8). Named, not repeated.
+Uncommitted at start: `?? pyrightconfig.json` (unrelated, untouched).
+
+Brief: `uv run python scripts/brief.py gate2 CC-170` printed and followed (status commands below).
+origin/main: 1635816, 21 commits past the merge-base cd857f8; `git merge-tree --write-tree
+origin/main HEAD` exits 0 (clean merge). Per the owner's fix-cycle decision, main is merged and
+make check run after this re-run.
+
+VERDICT: Not yet. Every machine exits 0 and every AC row is PASS at 8efae39, but the re-run's own
+findings are to be fixed ("Stop after one re-run; still fix what it finds", run-slice.md section 5),
+and two of them sit squarely in approved criteria: F2 (a traceback this branch introduced, the very
+F7 class AC1 removes) and F4 (a new guard branch with no test, against the owner's "each with tests
+and a mutation check"). Single most important reason: F2 - the fix regressed AC1/F7.
+
+Machines (raw output below)
+---------------------------
+check_budgets                          exit 0 (doc lines 1831 <= 1832; p95 excepted by owner)
+check_invariants --base origin/main    exit 0 (regex delta +0)
+check_invariants --base cd857f8        exit 0 (the whole-branch diff)
+ruff check . / ruff format --check .   exit 0 / exit 0
+mypy api/src                           exit 0
+pytest -m "not integration", run in the foreground one process at a time, three disjoint file sets
+  that together are api/tests/test_*.py (testpaths = api/tests):
+  A test_brief.py test_process.py      exit 0  339 passed
+  B 28 files (listed in its command)   exit 0  1237 passed, 20 skipped, 1 deselected, 5 xfailed
+  C 24 files (listed in its command)   exit 0  1185 passed, 14 skipped
+  total 2761 passed, 34 skipped, 5 xfailed, 1 deselected (integration); 0 failed
+closure.py check CC-170 --pre-merge    exit 0 (before and after this file was added)
+Gate 2 transcript cap: closure.GATE2_CAP = 4, no gate2_cap amendment. Counted before this file:
+  gate2-cold.txt, gate2.txt, gate2-cold-r2.txt = 3; with gate2-r2.txt = 4 <= 4. Not exceeded, but
+  at the cap: any further Gate 2 transcript needs an owner [[amendment]] with gate2_cap.
+
+The claim
+---------
+Not a user-facing change (scripts/, api/tests/, rule files): process/harness work. It makes the
+post-merge E2E brief read edge cases correctly and makes the rule files state "when owed"
+consistently. No E2E is owed: no path in closure.E2E_PATHS is touched (check_invariants and the
+diff stats below agree: scripts/brief.py, scripts/closure.py, api/tests/, five rule files,
+evidence/). Done = green make check + closure.py check.
+
+Scope
+-----
+Whole branch: 16 files, 10 outside evidence/ (356+/68-). Over ~15 only by evidence transcripts.
+Fix commit 8efae39 touches scripts/brief.py, api/tests/test_brief.py, api/tests/test_process.py only,
+all within round 1's owner-scoped F1/F2/F4. Nothing added "while in there". No api/src, no new
+re.* call, no budgets.toml change, no closure-row edit outside CC-170's own record.
+
+Silent-wrong-answer review
+--------------------------
+No response path touched (no api/src, web/, evals/). URL/MOE/GEOID/universe, CensusURL, model
+handling of numbers, blocking clarification: not applicable. The harness analogue - a wrong
+"No E2E is owed" - was the cold pass's main question; it found none in d8d7a46..83326a8
+(mutants M2/M3 show the new comparison is pinned in that direction).
+
+Shape / tests
+-------------
+No tool, route, model or graph node. Tests are behaviour tests on brief.py output and on the doc
+sentences' conditionality; no prompt or LLM-prose asserts; no ticket-named test. conditional_on_owed
+is a word list over prescriptive doc prose in a test, not over question wording or model output:
+outside CLAUDE.md's regex/word-list rule (which governs api/src and model output), but its
+incompleteness is the substance of F5.
+
+AC matrix (evidence/closure/CC-170.toml): AC1-AC4 PASS, tested_head 8efae39 (the code fix commit;
+later commits are evidence only, so the heads are current). Gate 2 substance: AC1 is weakened by
+re-run F2 (a new TypeError path for a record field of the wrong type) and AC3 is still not met as
+written for every phrasing (F5a); see scope below.
+
+Re-run findings (from gate2-cold-r2.txt) - in scope for CC-170's final fix round?
+-----------------------------------------------------------------------------------
+Owner decisions (Jira, 2026-12-07): fix cycle = round-1 F1, F2, F4 each with tests and a mutation
+check; then one Gate 2 re-run; then merge main and make check. F2 criterion, verbatim: "waits only
+when the checkout's record is behind main's (missing rows or PASS heads main holds); a record that
+only adds to main's is judged normally". F3 no ticket; C-1 not fixed.
+
+F1 MEDIUM - re-pinned/FAILed PASS row reads as "behind", remedy discards the record.
+  Scope: PARTLY, owner call. The behaviour (wait) is exactly the owner's F2 criterion as written
+  ("missing ... PASS heads main holds"), fails closed and is not a regression, so changing what
+  waits is a change to an owner decision - not the agent's to make. But the printed remedy is new
+  prose this fix wrote ("is behind ... bring it up to <base>") and is false for this case (4 of 11
+  historical post-merge evidence merges), and following it discards the [post_merge] block and
+  re-prescribes the live repeat-3 E2E. Recommend: ask the owner to choose (a) amend the F2
+  criterion so a checkout whose lacked PASS heads are ancestors of its own PASS heads is judged,
+  or (b) keep the wait and fix only the message (name `lacks`; do not prescribe overwriting the
+  record). Default if the owner does not answer: (b), in scope as a correction of new prose.
+F2 LOW (regression) - non-scalar row id -> TypeError traceback in final --after-merge.
+  Scope: IN. Introduced by 8efae39; it is the exact defect class AC1/F7 removes ("gives a
+  TypeError traceback ... not a reason"). Small fix + test + mutation check.
+F3 LOW - squash note over-broad; after-merge brief loops on a squash merge.
+  Scope: (b) IN as a one-clause wording fix: the new sentence "neither ... can judge it" is new
+  prose making a factual claim that is false when the record holds no PASS row. (a) OUT: the
+  after-merge loop is pre-existing (identical output at d8d7a46), outside AC4/F6 (which is about
+  the pre-merge brief), fails closed; squash merges are not this repo's merge mode. Record it in
+  evidence only, as with round-1 F3, unless the owner asks for a ticket.
+F4 LOW - `or wrong_shapes(theirs)` guard pinned by no test.
+  Scope: IN. New code from round-1 F2, which the owner scoped "with tests and a mutation check";
+  CLAUDE.md requires every new test (and so every fixed branch) mutation-checked. Add the S2-style
+  case (base record row = 5, checkout well-formed).
+F5 LOW - conditional_on_owed: unconditional demands still read as conditional; 4 of 7 new words
+  unpinned; 2 correct conditionals now rejected.
+  Scope: (b) IN - pin "no", "never", "each", "any" with cases (mutation check of the round-1 F4
+  fix, owner-scoped). (a) PARTLY - AC3 says the docs check fails on "a demand made unconditional
+  while still holding the word owed"; a word list cannot cover every phrasing, so either add the
+  listed shapes (none/nothing/neither/n't, a negation before the condition) or ask the owner to
+  bound AC3 to the enumerated mutations its pre-flight default named (owed by every change /
+  whether or not owed / owed or not / condition deleted), which already PASS. Recommend the
+  latter as an owner decision, plus the cheap additions. (c) OUT unless cheap: fails closed, no
+  site sentence hits it today.
+
+Contradiction scan (rule files are touched; every file in check_budgets.DOC_PATTERNS read, 21 files,
+1831 lines: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00,10,20,30,40,
+.cursor/commands/review-pr.md, run-slice.md, .claude/skills/{review-pr,run-slice}/SKILL.md,
+.agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/review-pr.md, run-slice.md,
+docs/requirements.md, ask-path.md, retrieval.md, slices.md)
+  New contradictions: none. The AC2 sites now agree with CLAUDE.md's Definition of done:
+  CLAUDE.md:20-21 and 00-guardrails.mdc:49-50 ("When owed, quote the scoreboard"), DESIGN.md:118-120
+  and 30-evals-and-tests.mdc:84-88 ("A story that owes the run closes only if ... <= 10"),
+  PLAN.md:58 (exemption sentence added), run-slice.md:104-106 and :121-126, review-pr.md ("The E2E,
+  when owed"), PLAN.md:101,104-105, DESIGN.md:110-111,127.
+  Known and out of scope by owner decision: C-1, CLAUDE.md:139-141 ("Report the regression-minus-
+  sealed gap at story close" unconditional, the exemption in the next sentence).
+  Pre-existing tensions, not contradictions of the touched rules, noted only:
+  - CLAUDE.md:147-148 "LangGraph only where durable checkpointing ... genuinely require it" vs
+    DESIGN.md:50 and 10-api-python.mdc:19 "No LangGraph" (DESIGN records the CC-9 decision; the
+    CLAUDE.md wording is the older permissive form).
+  - Evidence paths: CLAUDE.md:117 and run-slice.md:72,87,107,110,169 name evidence/slice-<N>/...; the brief
+    and this ticket use evidence/cc-170/. Doc vs script, not doc vs doc.
+  - ask-path.md:44-45 describes keyword detection ("versus"/"compared to") in question text that
+    CLAUDE.md forbids; requirements.md:4-5 declares such gaps ticket work (CC-104). Known.
+
+
+RAW OUTPUT
+==========
+
+$ uv run python scripts/brief.py gate2 CC-170   (first lines; the two status commands follow)
+CC-170 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-170 --md
+  uv run python scripts/closure.py check evidence/closure/CC-170.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+$ uv run python scripts/closure.py check evidence/closure/CC-170.toml --pre-merge
+CLOSURE OK
+EXIT=0
+
+$ git rev-parse HEAD
+488b84f22e8d129f78bd0db11866da6776882257
+$ git status --short
+?? pyrightconfig.json
+$ git fetch origin
+exit=0
+$ git rev-parse origin/main
+163581605591f6b34908a2d3c6fbf6c84bb5d8ea
+$ git merge-base HEAD origin/main
+cd857f8838e62f87ca591aadecf162cdafcfdca6
+$ git rev-list --count cd857f8..origin/main
+21
+$ git log --oneline d8d7a46..488b84f
+488b84f evidence(CC-170): Gate 2 cold re-run at 83326a8 - one medium, four low
+83326a8 evidence(CC-170): fix cycle Gate 1 at 8efae39 - F1, F2, F4 mutation-checked, make check
+8efae39 fix(CC-170): Gate 2 fix cycle - squash note, record-behind wait, negated owe demands
+$ git diff --stat d8d7a46 488b84f
+ api/tests/test_brief.py           |  57 +++++++-
+ api/tests/test_process.py         |  17 ++-
+ evidence/cc-170/gate1.txt         | 224 ++++++++++++++++++++++++++++++
+ evidence/cc-170/gate2-cold-r2.txt | 282 ++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-170.toml      |  40 +++---
+ scripts/brief.py                  |  26 ++--
+ 6 files changed, 610 insertions(+), 36 deletions(-)
+$ git diff --stat cd857f8 488b84f
+ .claude/DESIGN.md                    |   14 +-
+ .claude/PLAN.md                      |    2 +-
+ .cursor/rules/00-guardrails.mdc      |    4 +-
+ .cursor/rules/30-evals-and-tests.mdc |   10 +-
+ CLAUDE.md                            |    4 +-
+ api/tests/test_brief.py              |  200 +++++-
+ api/tests/test_closure_gate.py       |   29 +
+ api/tests/test_process.py            |   52 +-
+ evidence/cc-170/gate1.txt            | 1153 ++++++++++++++++++++++++++++++++++
+ evidence/cc-170/gate2-cold-r2.txt    |  282 +++++++++
+ evidence/cc-170/gate2-cold.txt       |  303 +++++++++
+ evidence/cc-170/gate2.txt            |  304 +++++++++
+ evidence/cc-170/preflight.txt        |  157 +++++
+ evidence/closure/CC-170.toml         |   66 ++
+ scripts/brief.py                     |   80 ++-
+ scripts/closure.py                   |   29 +-
+ 16 files changed, 2621 insertions(+), 68 deletions(-)
+$ git merge-tree --write-tree origin/main HEAD
+69e9df97762f2855f58e877e826b21b0ea8f919b
+exit=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+$ uv run python scripts/check_invariants.py --base cd857f8
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+323 files already formatted
+exit=0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+$ uv run python scripts/closure.py check evidence/closure/CC-170.toml --pre-merge
+CLOSURE OK
+exit=0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider api/tests/test_brief.py api/tests/test_process.py
+........................................................................ [ 21%]
+........................................................................ [ 42%]
+........................................................................ [ 63%]
+........................................................................ [ 84%]
+...................................................                      [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+339 passed, 1 warning in 297.68s (0:04:57)
+exit=0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider api/tests/test_ask_loop.py api/tests/test_ask_one.py api/tests/test_ask_responses.py api/tests/test_ask_route.py api/tests/test_ask_tools.py api/tests/test_auc_order.py api/tests/test_availability.py api/tests/test_budgets.py api/tests/test_build.py api/tests/test_census_http.py api/tests/test_chart.py api/tests/test_closure_gate.py api/tests/test_comparison_work.py api/tests/test_conversation_routes.py api/tests/test_demo_harness.py api/tests/test_e2e_latency_chart.py api/tests/test_e2e_setup.py api/tests/test_execution_isolation.py api/tests/test_expected_level_scoring.py api/tests/test_experiment_corpus.py api/tests/test_fetch_years.py api/tests/test_figures.py api/tests/test_finish.py api/tests/test_gate2_hook.py api/tests/test_generated_client.py api/tests/test_geography_completeness.py api/tests/test_geography_report.py api/tests/test_grid_labels.py 
+......................................                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1237 passed, 20 skipped, 1 deselected, 5 xfailed, 1 warning in 315.05s (0:05:15)
+exit=0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider api/tests/test_grid_scorer.py api/tests/test_guards.py api/tests/test_index.py api/tests/test_invariants.py api/tests/test_jira_fetch.py api/tests/test_jira_gate_line.py api/tests/test_level_fidelity.py api/tests/test_level_inferred_flow.py api/tests/test_level_per_leg.py api/tests/test_level_repair.py api/tests/test_level_stated_run.py api/tests/test_lexical_ranking.py api/tests/test_metadata.py api/tests/test_metric_compare.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_rerank.py api/tests/test_static_frontend.py api/tests/test_store.py api/tests/test_text.py api/tests/test_tracts_in_place.py api/tests/test_url_grid.py api/tests/test_verify_golden_places.py api/tests/test_vintages.py 
+...............................................                          [100%]
+============================== warnings summary ===============================
+api/tests/test_grid_scorer.py::test_one_wildcard_url_per_expected_parent_passes
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1185 passed, 14 skipped, 1 warning in 272.72s (0:04:32)
+exit=0
