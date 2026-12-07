@@ -724,32 +724,39 @@ def test_the_host_table_records_each_hosts_jira_connector() -> None:
 def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> None:
     rows = [cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     browser = [row for row in rows if row[0].startswith("browser tools")]
-    assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
-    # each host names the browser tools it offers; in the one clause (cells split on ";") naming a
-    # tool, the decision after its last ": " is exactly "allowed" (not "not allowed", not
-    # "disallowed"), with that tool's own limit keeping it off Jira: it never opens
-    # atlassian.net, or its own profile is never signed in to Atlassian
-    chrome = ("never open", "`atlassian.net`")
-    profile = ("own profile never signed in to Atlassian",)
-    stated = {
-        1: {"claude-in-chrome": chrome, "Playwright MCP": profile},
-        2: {"Playwright MCP": profile},
-        3: {"chrome@openai-bundled": chrome, "browser@openai-bundled": chrome},
-    }
-    for host, limits in stated.items():
-        clauses = browser[0][host].split(";")
-        for name, limit in limits.items():
-            naming = [c for c in clauses if name in c]
-            assert len(naming) == 1, (host, name, clauses)
-            decision = naming[0].rsplit(": ", 1)[-1].split(",")[0].strip()
-            assert decision == "allowed", (host, name, naming[0])
-            assert all(part in naming[0] for part in limit), (host, name, naming[0])
-    # what the cells state about the repo's own config holds: Claude Code's cell says its
-    # settings deny neither browser server, and no deny rule names either server, whole
-    # (`mcp__<server>`) or by tool (`mcp__<server>__...`, `*` included); Cursor's Playwright
-    # comes from the tracked .cursor/mcp.json
-    claim = [c for c in browser[0][1].split(";") if "`.claude/settings.json`" in c]
-    assert len(claim) == 1 and "`.claude/settings.json` denies neither" in claim[0], claim
+    assert len(browser) == 1, browser
+    # every clause (cells split on "; "), the label included, reads exactly as decided: each tool
+    # is not denied, with the limit that keeps it off Jira and who set it; a tool nobody checked
+    # says "unverified". Exact clauses, so a reversed, weakened, added or dropped clause fails.
+    chrome = "not denied, never opens `atlassian.net` (default, unenforced)"
+    profile = (
+        "not denied, its own profile never signed in to Atlassian"
+        " (the owner cleared its profiles, 2026-12-06)"
+    )
+    assert [cell.split("; ") for cell in browser[0]] == [
+        [
+            "browser tools (not denied, each use prompts the owner: owner, 2026-12-06",
+            "this row and its test: default)",
+        ],
+        [
+            f"claude-in-chrome, in the owner's Chrome: {chrome}",
+            f"Playwright MCP: {profile}",
+            "`.claude/settings.json` denies neither",
+            "the desktop app's browser pane and computer use: unverified",
+        ],
+        [f"Playwright MCP from `.cursor/mcp.json`: {profile}", "Cursor's own browser: unverified"],
+        [
+            "Codex: `chrome@openai-bundled`, `browser@openai-bundled`,"
+            " `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`:"
+            " not denied, never open `atlassian.net` (default, unenforced)"
+        ],
+    ]
+    # as in the Jira connector row, no cell may record a tool signed in as the owner
+    assert not any("as the owner" in cell for cell in browser[0]), browser[0]
+    # what the cells state about the repo's own config holds: no deny rule names either browser
+    # server, whole (`mcp__<server>`) or by tool (`mcp__<server>__...`, `*` included); Cursor's
+    # Playwright comes from the tracked .cursor/mcp.json with no flag pointing it at another
+    # browser or profile (`--extension`, `--cdp-endpoint`, `--user-data-dir`)
     deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
     for server in ("claude-in-chrome", "playwright"):
         named = [
@@ -757,7 +764,7 @@ def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> No
         ]
         assert not named, (server, named)
     cursor = json.loads((ROOT / ".cursor" / "mcp.json").read_text("utf-8"))["mcpServers"]
-    assert "playwright" in cursor
+    assert cursor.get("playwright") == {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}
 
 
 def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
