@@ -819,3 +819,111 @@ VERDICT: every new or changed test passes unmutated (24 passed after all restore
 its mutation (27 mutations, 27 killed, plus all 9 new AC1/AC4 tests fail on cd857f8's scripts);
 tree clean after each restore. make check NOT complete (memory stop): AC1, AC2 and AC4 name
 make check exit 0 and stay NOT RUN until it is re-run; AC3 (mutation-only) PASS.
+
+PART 3 - make check recipe re-run at 9d6e16efbca8fd1773dd1efbe1b27af8d74d3dc3 (coordinator request, about 4 GB free)
+============================================================================================
+9d6e16e differs from 1977213 only in evidence/ (gate1.txt and the closure record); scripts, tests and
+docs are byte-identical. make is not installed; every recipe line ran in the foreground, one at a
+time. The pytest line (uv run pytest -q -m "not integration") ran as three invocations over
+disjoint test-file sets, split A, B and C below, together the 54 api/tests/test_*.py files the
+testpaths setting collects (no test file sits in a subdirectory). Tail of each line's output:
+
+HEAD 9d6e16efbca8fd1773dd1efbe1b27af8d74d3dc3
+$ uv run ruff check .
+All checks passed!
+(exit 0)
+$ uv run ruff format --check .
+323 files already formatted
+(exit 0)
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+(exit 0)
+$ uv run pytest -q -m "not integration" [split B: api/tests/test_ask_loop.py api/tests/test_ask_one.py api/tests/test_ask_responses.py api/tests/test_ask_route.py api/tests/test_ask_tools.py api/tests/test_auc_order.py api/tests/test_availability.py api/tests/test_budgets.py api/tests/test_build.py api/tests/test_census_http.py api/tests/test_chart.py api/tests/test_comparison_work.py api/tests/test_conversation_routes.py api/tests/test_demo_harness.py api/tests/test_e2e_latency_chart.py api/tests/test_e2e_setup.py api/tests/test_execution_isolation.py api/tests/test_expected_level_scoring.py api/tests/test_experiment_corpus.py api/tests/test_fetch_years.py api/tests/test_figures.py api/tests/test_finish.py api/tests/test_gate2_hook.py api/tests/test_generated_client.py api/tests/test_geography_completeness.py api/tests/test_geography_report.py ]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1026 passed, 20 skipped, 1 deselected, 5 xfailed, 1 warning in 55.63s
+(exit 0)
+$ uv run pytest -q -m "not integration" [split C: api/tests/test_grid_labels.py api/tests/test_grid_scorer.py api/tests/test_guards.py api/tests/test_index.py api/tests/test_invariants.py api/tests/test_jira_fetch.py api/tests/test_jira_gate_line.py api/tests/test_level_fidelity.py api/tests/test_level_inferred_flow.py api/tests/test_level_per_leg.py api/tests/test_level_repair.py api/tests/test_level_stated_run.py api/tests/test_lexical_ranking.py api/tests/test_metadata.py api/tests/test_metric_compare.py api/tests/test_plan.py api/tests/test_plan_override.py api/tests/test_rerank.py api/tests/test_static_frontend.py api/tests/test_store.py api/tests/test_text.py api/tests/test_tracts_in_place.py api/tests/test_url_grid.py api/tests/test_verify_golden_places.py api/tests/test_vintages.py ]
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1190 passed, 14 skipped, 1 warning in 262.59s (0:04:22)
+(exit 0)
+$ uv run pytest -q -m "not integration" [split A: api/tests/test_brief.py api/tests/test_closure_gate.py api/tests/test_process.py]
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+535 passed, 1 warning in 464.26s (0:07:44)
+(exit 0)
+split total: 1026+20 skipped+5 xfailed (B) + 1190+14 skipped (C) + 535 (A) = 2790 = the 2790 that pytest -m "not integration" collects (1 deselected)
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+(exit 0)
+$ npm --prefix web ci
+
+added 258 packages, and audited 259 packages in 19s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+(exit 0)
+$ npm --prefix web test
+   [33m[2m✓[22m[39m plan refinement[2m > [22muses the original question even if the chat input changed [33m 377[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mclears a chat error after a successful plan apply [33m 422[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 5026[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows a loading state distinct from idle while the request is in flight [33m 468[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 392[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mreplaces every previous table row when a new result arrives [33m 336[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 21:42:22
+[2m   Duration [22m 19.17s[2m (transform 6.45s, setup 12.77s, collect 12.05s, tests 12.61s, environment 49.53s, prepare 6.63s)[22m
+
+(exit 0)
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+(exit 0)
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpzv5ux_4a\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpzv5ux_4a\schema.d.ts [94.5ms]
+packages/client is up to date.
+(exit 0)
+$ uv run python scripts/check_budgets.py
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+(exit 0)
+
+VERDICT (PART 3): every make check recipe line exits 0 at 9d6e16e. With PART 1, AC1-AC4 PASS.

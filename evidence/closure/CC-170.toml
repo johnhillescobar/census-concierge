@@ -15,17 +15,29 @@ criteria_sha256 = "b44c60c42fac634cc30c48f90bf3d75c1c6340f5be5f9b250d369f015e31e
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_closure_gate.py api/tests/test_brief.py -q -p no:cacheprovider -k "<the new F4a, F4b, F5 and F7 tests>"; then git checkout cd857f8 -- scripts/closure.py scripts/brief.py and run the same tests (each must fail); git checkout HEAD -- scripts/closure.py scripts/brief.py; git status clean; then make check'
 expected = "one test per site reproduces it: F4a a merged data/<non-ASCII>.json is in merged_e2e_paths; F4b a product commit before the branch's merge of main, tested head not at the tip, is in merged_e2e_paths; F5 a checkout whose record lacks the base's PASS row does not print 'No E2E is owed'; F7 a record with row = 5 stops brief.py final --after-merge with a reason, not a traceback. Each fails on cd857f8's scripts and passes after the fix; make check exits 0"
-observed = "Not yet PASS: make check did not complete (gate1.txt PART 2, memory stop during pytest). Done at 1977213 (gate1.txt PART 1): the F4a, F4b, F5 and F7 tests each fail on cd857f8's scripts (1, 1, 1 and 3 failed) and pass at HEAD; one-at-a-time mutations killed: F4a no -z, -z split by lines, locale decoding; F4b first-parent ancestry-path walk; F5 record compare removed; F7 row out of SHAPES (3 failed), [[table]] check narrowed (row = [5], 1 failed); changed tests killed by record-always-differs, fix ignored in main(), [] for an unknown merge. Tree clean after each restore."
+observed = "At 1977213 (gate1.txt PART 1): the F4a, F4b, F5 and F7 tests each fail on cd857f8's scripts (1, 1, 1 and 3 failed) and pass at HEAD; one-at-a-time mutations killed: F4a no -z, -z split by lines, locale decoding; F4b first-parent ancestry-path walk; F5 record compare removed; F7 row out of SHAPES (3 failed), [[table]] check narrowed (row = [5], 1 failed); changed tests killed by record-always-differs, fix ignored in main(), [] for an unknown merge. Tree clean after each restore. make check at 9d6e16e (gate1.txt PART 3): every recipe line exit 0 in the foreground; pytest -m 'not integration' split over three disjoint file sets, 535 + 1026 (20 skipped, 5 xfailed) + 1190 (14 skipped) = the 2790 collected; check_invariants, check_budgets, generate_client --check and web ci/test/typecheck exit 0. 9d6e16e differs from 1977213 only in evidence/."
+evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }]
+tested_head = "9d6e16efbca8fd1773dd1efbe1b27af8d74d3dc3"
+affects = ["scripts/closure.py", "scripts/brief.py", "api/tests/test_closure_gate.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }
+reviewer = "Gate 1 (gate1.txt PARTS 1 and 3) at 1977213 and 9d6e16e; Gate 2 not yet run."
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_process.py -q -p no:cacheprovider; uv run python scripts/check_budgets.py; make check"
 expected = "CLAUDE.md:20 and .cursor/rules/00-guardrails.mdc:49 make the scoreboard quote conditional on the E2E being owed (G5); .claude/DESIGN.md:118-119 and .cursor/rules/30-evals-and-tests.mdc:86 state the <= 10 gap for a story that owes the sealed-set run (C2); .claude/PLAN.md:58 carries the sealed-set exemption (C3); test_process.py pins all five sites; doc_lines stays within budgets.toml; make check exits 0"
-observed = "Not yet PASS: make check (with check_budgets) did not complete (gate1.txt PART 2, memory stop during pytest). Done at 1977213 (gate1.txt PART 1): reverting each of CLAUDE.md, 00-guardrails.mdc, DESIGN.md and 30-evals-and-tests.mdc to cd857f8 fails test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed (1 failed each); reverting PLAN.md fails test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e (1 failed); test_process.py passes unmutated within 535 passed for the three touched test files."
+observed = "At 1977213 (gate1.txt PART 1): reverting each of CLAUDE.md, 00-guardrails.mdc, DESIGN.md and 30-evals-and-tests.mdc to cd857f8 fails test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed (1 failed each); reverting PLAN.md fails test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e (1 failed); test_process.py passes unmutated within 535 passed for the three touched test files. make check at 9d6e16e (gate1.txt PART 3): every recipe line exit 0 in the foreground; pytest -m 'not integration' split over three disjoint file sets, 535 + 1026 (20 skipped, 5 xfailed) + 1190 (14 skipped) = the 2790 collected; check_invariants, check_budgets, generate_client --check and web ci/test/typecheck exit 0. 9d6e16e differs from 1977213 only in evidence/."
+evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }]
+tested_head = "9d6e16efbca8fd1773dd1efbe1b27af8d74d3dc3"
+affects = ["api/tests/test_process.py", "CLAUDE.md", ".claude/DESIGN.md", ".claude/PLAN.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/30-evals-and-tests.mdc"]
+new_tests = true
+mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }
+reviewer = "Gate 1 (gate1.txt PARTS 1 and 3) at 1977213 and 9d6e16e; Gate 2 not yet run."
 
 [[row]]
 id = "AC3"
@@ -33,16 +45,22 @@ status = "PASS"
 command = "mutation check, one at a time: rewrite one E2E_DEMANDS sentence in a rule file to an unconditional demand that keeps an owe-word ('The post-merge E2E is owed by every change.', 'Whether or not owed, ...', '... owed or not.'); run only uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k owed; restore with git checkout -- <file>; git status clean"
 expected = "the E2E-demand test fails on each unconditional-but-owed mutation and on deleting the condition, and passes after each restore"
 observed = "At 1977213 (gate1.txt PART 1): test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed fails (1 failed) on each of five one-at-a-time rewrites: DESIGN.md 'post-merge E2E is owed by every change', CLAUDE.md 'Whether or not owed, quote the scoreboard', 30-evals-and-tests.mdc 'the evidence, owed or not', review-pr.md '`make demo` output is owed.' (condition deleted), 00-guardrails.mdc 'Owed, quote the printed' (condition deleted); git status clean after each git checkout HEAD restore. Reverting conditional_on_owed to the bare owe-word check fails test_an_unconditional_demand_holding_an_owe_word_is_not_conditional 5 of 5. Unmutated: 1 passed and 5 passed; all 24 new or changed tests passed after every restore."
-evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "04fd99abbc7055b6e31a828cfd943ee0a761dd953ba2287e450e831723918785" }]
+evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }]
 tested_head = "1977213025bd4c848575d226e4aff3ca572c5921"
 affects = ["api/tests/test_process.py", "CLAUDE.md", ".claude/DESIGN.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/30-evals-and-tests.mdc", "docs/playbooks/review-pr.md"]
 new_tests = true
-mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "04fd99abbc7055b6e31a828cfd943ee0a761dd953ba2287e450e831723918785" }
+mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }
 reviewer = "Gate 1 (gate1.txt) at 1977213; Gate 2 not yet run."
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = 'uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "<the new F6, R1, R2 and R3 tests>"; mutation check each one at a time (git checkout cd857f8 -- scripts/brief.py, or revert the single behaviour), run only that test, confirm it fails, restore; git status clean; then make check'
 expected = "F6: a test pins the squash-merged branch's pre-merge final brief, which says the diff may be a squash merge instead of silently prescribing a run; R1: the post-merge brief that cannot read the base gives one instruction, the fail-safe run named as the fallback; R2: the brief.py docstring matches what an empty pre-merge diff prescribes; R3: the wait case is not titled e2e-pre/e2e-post and main() computes not_landed once. Each test fails on its mutation and passes after restore; make check exits 0"
-observed = "Not yet PASS: make check did not complete (gate1.txt PART 2, memory stop during pytest). Done at 1977213 (gate1.txt PART 1): each new test fails on cd857f8's brief.py and on its one-at-a-time mutation: F6 squash note removed (1 failed); R1 old 'run git fetch' reason (1 failed) and the 'The E2E is owed:' order restored (1 failed); R2 old docstring (1 failed); R3 title stem 'e2e' (2 failed) and a second not_landed call in main() (1 failed). Tree clean after each restore."
+observed = "At 1977213 (gate1.txt PART 1): each new test fails on cd857f8's brief.py and on its one-at-a-time mutation: F6 squash note removed (1 failed); R1 old 'run git fetch' reason (1 failed) and the 'The E2E is owed:' order restored (1 failed); R2 old docstring (1 failed); R3 title stem 'e2e' (2 failed) and a second not_landed call in main() (1 failed). Tree clean after each restore. make check at 9d6e16e (gate1.txt PART 3): every recipe line exit 0 in the foreground; pytest -m 'not integration' split over three disjoint file sets, 535 + 1026 (20 skipped, 5 xfailed) + 1190 (14 skipped) = the 2790 collected; check_invariants, check_budgets, generate_client --check and web ci/test/typecheck exit 0. 9d6e16e differs from 1977213 only in evidence/."
+evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }]
+tested_head = "9d6e16efbca8fd1773dd1efbe1b27af8d74d3dc3"
+affects = ["scripts/brief.py", "api/tests/test_brief.py"]
+new_tests = true
+mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "60ccb418b960f0b2e574718297f4c86319879fe4917afe06db22913394a1f7b9" }
+reviewer = "Gate 1 (gate1.txt PARTS 1 and 3) at 1977213 and 9d6e16e; Gate 2 not yet run."
