@@ -1,0 +1,28 @@
+CC-173 criteria for the owner's description edit (pre-flight 2026-12-06, main cd857f8,
+decisions Q1-Q10 owner = the defaults, evidence/cc-173/preflight.txt). Paste the
+corrections and AC1-AC8 into the Jira description, each AC as its own paragraph, in place
+of "Acceptance criteria: to be written and approved by the owner."
+
+Corrections (pre-flight, evidence/cc-173/preflight.txt).
+F1: 3 of 18 holds; 3 of 20 today, cc-156's two transcripts are both judged right.
+F7: renaming the file to any other name clears the STOP; only .bak and .orig (and names holding "fixes" or "mutations") are not counted against GATE2_CAP; .md, .log and -stale.txt still count.
+F8: naming the case variant as the output predates CC-156; judging it is CC-156's.
+New: Codex and Cursor run the cold pass from run-slice.md section 4 and never read .claude/agents/gate2-cold.md.
+
+Acceptance criteria
+
+AC1. F1: the gate2 brief takes a bug-pass transcript's reviewed head only from its first line, which must be exactly "Reviewed-head: " followed by a full 40-character lowercase commit sha (a leading UTF-8 BOM is ignored), read with plain string operations and no regex. That commit must be in --base..HEAD. Commits named elsewhere in the file (HEAD, HEAD at end, a reflog: the cc-147 r2, cc-169 r1 and cc-169 r2 shapes) do not change it, and later commits are listed as unread. A transcript whose first line is not that line, or whose sha is short or not in --base..HEAD, does not count: the brief exits 1, names the file and the reason, prescribes no run and names no existing file as an output. There is no fallback to searching the file for a short sha. Command: uv run pytest api/tests/test_brief.py -q
+
+AC2. F1, every host: .claude/agents/gate2-cold.md tells the cold agent to write that first line, and the gate2 brief's bug-pass instruction prints the same required line, so a Codex or Cursor cold session that never reads gate2-cold.md is asked for it. A test pins that both carry the prefix brief.py parses. run-slice.md is not edited. Command: uv run pytest api/tests/test_brief.py -q
+
+AC3. F7: when a round's bug-pass file does not count, the brief still exits 1, writes nothing to Jira and names no output, and adds one line naming the way past: the owner renames the file to its name plus .orig (kept, not counted against GATE2_CAP) and prints the brief again; any other gate2 name counts against the cap. A test shows that after that rename the next gate2 brief asks for a fresh bug pass and closure.is_gate2_name does not count the .orig file. Command: uv run pytest api/tests/test_brief.py -q
+
+AC4. F8: a file whose name matches the round's bug-pass name only when letter case is ignored (Gate2-Cold.txt for gate2-cold.txt) is not judged as the round's file: the brief exits 1, names the mis-cased file, and never names gate2-cold.txt as an output while it exists. Holds on case-insensitive and case-sensitive filesystems. Command: uv run pytest api/tests/test_brief.py -q
+
+AC5. F9: a bug-pass file that fails strict UTF-8 decoding or holds a NUL byte (UTF-16 with or without a BOM) stops the brief with a reason saying it is not UTF-8 text, never "cut short, or the branch was rebased" and never a missing reviewed-head line. Command: uv run pytest api/tests/test_brief.py -q
+
+AC6. F4: in the gate2 brief's reviewed-head and unread lines, each character of a commit subject that is not printable (str.isprintable() is false, such as a carriage return or ESC) is printed as its Python repr escape, so each listed commit is one visible line; printable subjects, non-ASCII included, are printed unchanged. Command: uv run pytest api/tests/test_brief.py -q
+
+AC7. F5: brief.main() switches stdout to UTF-8 while keeping its existing error handler (errors=sys.stdout.errors), so a stdout that used surrogateescape keeps it and printing a lone surrogate through it does not raise. Command: uv run pytest api/tests/test_brief.py -q
+
+AC8. Scope: the branch changes only scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md and files under evidence/; no api/src change; the brief.py diff adds no regex; no budget is raised or weakened (check_budgets.py and check_invariants.py --base origin/main exit 0); make check exits 0; no E2E is owed (none of closure.E2E_PATHS is touched). Command: git diff --name-only origin/main...HEAD; make check; uv run python scripts/check_invariants.py --base origin/main

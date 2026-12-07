@@ -1,0 +1,165 @@
+CC-173 pre-flight facts. 2026-12-06, worktree .claude/worktrees/agent-a505b19f2ae641caf, branch
+fix/cc-173-gate2-reviewed-head-line at origin/main cd857f8 (git fetch origin; HEAD == origin/main;
+clean). Python 3.12.12. No file outside evidence/ was modified. Reproductions ran from the session
+scratchpad (cc173/replay_f1.py, cc173/repro.py, cc173/jql.py), outside the repo; the scratch git
+repo was made in a temp dir.
+
+Brief: `uv run python scripts/brief.py preflight CC-173 --base origin/main` -> exit 0, printed
+  approved_ids = []
+  approved_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+(the sha256 of empty input: the live description holds no AC ids yet, "Acceptance criteria: to be
+written and approved by the owner").
+Status: `uv run python scripts/jira_fetch.py issue CC-173 --md` -> To Do, epic CC-142. Last two
+comments: 2026-12-06T17:40 (agent account) adds F4/F5; 2026-12-06T20:03 (owner) "Approved:" with
+no text after it. The criteria do not exist yet, so that comment approves nothing; once the owner
+adds the criteria to the description, that edit voids it (brief.owner_approved needs an
+"Approved:" after the last description edit), which is the intended order.
+
+== F1 brief.py takes the newest base..HEAD commit whose short sha the file holds ==
+scripts/brief.py:429-440 bug_pass(): `for commit in commits: if commit[:7] in text: return commit`
+over branch_commits(f"{base}..HEAD"), newest first. brief.py:537 prints it as "Reviewed head (the
+newest branch commit the file names): ...". api/tests/test_brief.py:1424
+test_the_reviewed_head_is_the_newest_branch_commit_the_file_names pins this rule; the fix changes
+it on purpose. CONFIRMED.
+
+Replay (scratchpad cc173/replay_f1.py; analysis tooling, not product code). For every
+`git ls-files evidence` file named gate2-cold*: A = first commit that added it (git log
+--diff-filter=A), M = oldest first-parent merge on origin/main that descends from A
+(git rev-list --first-parent --merges --reverse origin/main, intersected with
+git rev-list --ancestry-path A..origin/main), commits = git rev-list M^1..A; judged = first of
+commits whose 7-char sha is a substring of the file (brief.bug_pass). Stated head read by hand
+from each file's header.
+
+  judged == stated (17): cc-118 r3 7dd4ab7, r4 b8872a7, r5 18be0ad; cc-147 r1 3fcf438;
+    cc-150 r3 bf14150; cc-151 -main bd296f1; cc-152 r1 05dc414, r2 036b803; cc-155 r1 19e201b,
+    r2 fe473b8; cc-156 r1 d76d01c, r2 d487b70; cc-159 r4 215fc3c; cc-166 2cf735a;
+    cc-167 7315eae; cc-145 r1 1f38280, r2 7949261
+  judged by a later commit (3):
+    evidence/cc-147/gate2-cold-r2.txt  judged e4eb615; :17 "Review head 1ef0479a... <- the
+      reviewed head", :56 "HEAD at end e4eb615a...", :46-47 a reflog naming e4eb615, 40d8e1e
+    evidence/cc-169/gate2-cold-r2.txt  judged 40fa8fe; :10 "HEAD 40fa8fe...", :12 "review head
+      2fb6baa... <- REVIEWED HEAD"
+    evidence/cc-169/gate2-cold.txt     judged e44c341; :27 "HEAD: e44c341...", :28 "Reviewed
+      head: bd44b6e..."
+  STOP, names no branch commit (12): cc-118 r1 and -rerun, cc-150 r1 and r2, cc-151 r1,
+    cc-153 r1 and r2, cc-159 r1, r2 and r3, cc-146 r1 and r2 (see F7)
+In all 20 judged files the judged commit is A^, the commit just before the transcript's own commit.
+Result: 3 of 18 on the corpus CC-156's cold pass replayed (evidence/cc-156/gate2-cold.txt:153,
+which predates cc-156's own two transcripts); 3 of 20 on today's corpus (cc-156 r1, r2 added, both
+right). The 3 named files are exactly cc-147 r2, cc-169 r1, cc-169 r2. CONFIRMED (3 of 18 then,
+3 of 20 now). Note: two of the 32 files (cc-118/gate2-cold-rerun.txt, cc-151/gate2-cold-main.txt)
+are not round names; brief.round_of only ever builds gate2-cold{"",-rN}.txt, so the brief itself
+never judges those two.
+
+.claude/agents/gate2-cold.md exists (29 lines, git ls-files). What it tells the agent to write,
+step 5: "Write the transcript to the evidence path you were given, with the reviewed head: each
+finding with file:line, a concrete failure scenario and a severity; 'nothing' where true." Step 1:
+"Record the repo path, branch, HEAD, review base and head, and git status --short." No fixed line,
+label or position: it asks for both HEAD and the review head, which is why a later HEAD is named.
+CONFIRMED. `uv run python -c "...check_budgets.is_prescriptive('.claude/agents/gate2-cold.md')"`
+-> False: outside doc_lines. CONFIRMED.
+Other hosts: `grep -rln cold .agents .cursor docs/playbooks` -> only review-pr skill/playbook,
+00-guardrails.mdc, run-slice.md. Codex/Cursor run the bug pass as "a fresh cold session"
+(run-slice.md section 4) and never read .claude/agents/gate2-cold.md, so a line only that file
+asks for will be missing from their transcripts. NEW FACT (question Q2).
+
+== F4 a subject holding a carriage return is printed raw ==
+repro.py, scratch repo: commit -m "subject\rwith a carriage return".
+  branch_commits: ['e4bc851... subject\rwith a carriage return', '7484397... reviewed']
+  brief line repr: '  e4bc851 subject'   (the rest of the line is after the CR)
+  CR in printed brief: True
+brief.branch_commits splits on "\n" only (:419-420); short() (:423) and brief() (:535-537) keep any
+other control character, so ESC sequences would reach the terminal too. Both the "Reviewed head"
+line and the unread lines use short(). CONFIRMED.
+
+== F5 reconfigure(encoding='utf-8') resets the error handler to strict ==
+$ uv run python -c "import sys; e1=sys.stdout.errors; sys.stdout.reconfigure(encoding='utf-8');
+  print('piped stdout errors before:', e1, 'after:', sys.stdout.errors)" | cat
+  piped stdout errors before: surrogateescape after: strict
+repro.py: TextIOWrapper(cp1252, errors=surrogateescape).reconfigure(encoding='utf-8') -> errors
+strict; writing "\udcff" -> UnicodeEncodeError: surrogates not allowed.
+brief.py:609-610 is that call. CONFIRMED. Not settled: a source of a lone surrogate on brief's
+stdout. Git subjects are decoded with errors="replace" (:419), so they cannot carry one; Jira JSON
+strings (status names, closed_status) could in principle. Latent, no reachable input found.
+
+== F7 the STOP names no way past it ==
+brief.py:705-709: "<cold> <why>, so it does not count as done; the next step is the owner's",
+exit 1. It names no action. CONFIRMED.
+Escape: main() only judges the exact round name, cold = gate2-cold{round_of('gate2',...)}.txt
+(:691-692). Any rename away from that exact name clears the STOP, .txt or not.
+repro.py, closure.is_gate2_name on the renamed name (counted against GATE2_CAP = 4):
+  gate2-cold.txt.orig      False      gate2-cold.txt.bak      False
+  gate2-cold.md            True       gate2-cold.log          True
+  gate2-cold-stale.txt     True       gate2-cold-rebased.txt  True
+  gate2-cold-mutations.txt False      gate2-cold-fixes.txt    False
+CORRECTED: "Renaming the file to a non-.txt name clears it without counting against GATE2_CAP" is
+true only for .bak and .orig (and for any name holding "fixes" or "mutations", .txt included).
+gate2-cold.md / .log clear the STOP and still count. "Another gate2*.txt name counts" holds.
+"Branches are rewritten on 6 of 13 tickets": replay above, for each STOP file the stated reviewed
+head was checked (git rev-parse --verify <sha>^{commit}; merge-base --is-ancestor <sha> A;
+merge-base --is-ancestor <sha> origin/main). 11 files name a reviewed head git still holds that is
+neither an ancestor of the commit that added the file nor on origin/main: cc-118 r1 5b6df00,
+-rerun 6c0606b; cc-146 r1 99e8cfe, r2 6e34279; cc-150 r1 6d630e7, r2 ddbe8e7; cc-151 r1 3cc8f1a;
+cc-153 r1 0d40fb7, r2 18b5c1a; cc-159 r1 d927832, r2 2446c6b. The 12th STOP, cc-159 r3, reviewed
+8280bc4, which is on main (the merged main itself), not a rewrite. Tickets: cc-118, cc-146, cc-150,
+cc-151, cc-153, cc-159 = 6 of the 13 tickets that had bug-pass transcripts before CC-156 (6 of 14
+counting CC-156). CONFIRMED as counted. Not settled: that each was a rewrite (rebase/amend)
+rather than a commit on a side branch never merged, and whether any rewrite fell between a round's
+bug pass and its invariants brief (merged history cannot show it; no reflog of those branches).
+
+== F8 a case-variant name is judged, then named as the output path ==
+repro.py, Windows NTFS temp dir, file e/cc-1/Gate2-Cold.txt naming the reviewed head:
+  existing: {'Gate2-Cold.txt'} round suffix: '' cold path: e/cc-1/gate2-cold.txt
+  (ROOT / cold).is_file(): True            (case-insensitive filesystem)
+  bug_pass judged: 7484397                 (main() judges it and does not stop)
+  brief first gate2 line: First the gate2-cold agent for the bug pass: give it only the repo
+    path, the review base and head, and e/cc-1/gate2-cold.txt.
+cold_done (:486) compares the exact name with `existing`, so the judged file is named as the
+output. CONFIRMED. "Predates CC-156": `git show db8715f:scripts/brief.py` counted() (:414-422)
+used path.name.startswith("gate2-cold"), case-sensitive, so before CC-156 the case variant was not
+judged but gate2-cold.txt was still named as output: the output half predates CC-156, the judging
+half is CC-156's. CORRECTED in detail; the finding stands.
+
+== F9 a UTF-16 transcript stops with the wrong reason ==
+repro.py: Path.write_text("Reviewed head <full sha>\n", encoding="utf-16") then bug_pass ->
+  (None, 'names no commit in base..HEAD (cut short, or the branch was rebased)')
+the same text in UTF-8 -> 7484397. read_text(encoding="utf-8", errors="replace") (:432) turns the
+BOM into U+FFFD and interleaves NULs, so no sha matches. Stops safely, wrong reason. CONFIRMED.
+Note for the fix: strict UTF-8 decoding catches a BOM'd UTF-16 file (0xFF 0xFE is invalid UTF-8)
+but not BOM-less UTF-16-LE of ASCII text, which is valid UTF-8 with NULs.
+
+== Scope, budgets, E2E ==
+scripts/brief.py (724 lines), api/tests/test_brief.py (1658), .claude/agents/gate2-cold.md (29)
+exist. None is in closure.E2E_PATHS (scripts/closure.py:50-72): no E2E owed.
+$ uv run python scripts/check_budgets.py --structural-only -> All budgets met; doc lines
+1831 <= 1832, api src LOC 5249 <= 5249 (no headroom; this ticket touches no api/src).
+$ grep -n "^import re|\bre\.[a-z]" scripts/brief.py -> no hit: brief.py uses no regex today.
+.claude/hooks/gate2.py:19 holds only the agent name; it reads no transcript.
+
+== Not already a ticket ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list -> CC-143..CC-157, CC-166, CC-167,
+CC-170, CC-173. Open: CC-157 (browser tools reaching Jira), CC-170, CC-173.
+JQL (scratchpad cc173/jql.py through jira_fetch._search, read only):
+  text ~ "reviewed head"  15 hits, all Done but CC-173
+  text ~ "gate2-cold"      8 hits, all Done but CC-173
+  text ~ "bug pass"       14 hits, Done but CC-42 (To Do, multi-turn eval cases, epic CC-3:
+                          unrelated) and none open on this topic
+  text ~ "surrogate"       CC-173 only;   text ~ "UTF-16"  CC-146/152/156 Done, CC-173
+  text ~ "case-variant"    CC-156 Done, CC-173
+  open and text ~ "brief.py"  CC-157, CC-170, CC-173
+CC-170 (In Progress): F4/F5/F7/F8, C2/C3/G5, AC4 (F6, R1-R3): closure.merged_e2e_paths, the
+final/--after-merge brief, brief.SHAPES, test_process.py and rule files. No gate2 item. It edits
+brief.py main() (not_landed called once, R3) and the module docstring (R2), so the two branches
+may conflict textually in brief.py; no scope overlap. CC-157 is about browser tools, not brief's
+gate2 path. NOT A DUPLICATE.
+
+== Draft closure record ==
+evidence/closure/CC-173.toml: required AC1-AC8, one NOT RUN row each naming its command;
+approved_ids = [] and no [[approval]] row (the owner has not approved).
+$ uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge -> exit 1
+  BLOCKED  AC1: NOT RUN blocks closure
+  ... (the same line for AC2-AC8)
+  CLOSURE BLOCKED: 8 problem(s)
+Expected: every row is NOT RUN. closure.py does not check approval (brief.py implement does), so
+no approval error appears. Form check (closure.problems(..., readiness=False), what make check
+reads) -> []. brief.py preflight CC-173 with the record present -> exit 0.
