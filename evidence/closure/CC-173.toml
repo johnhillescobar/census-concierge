@@ -106,8 +106,12 @@ reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2
 
 [[row]]
 id = "AC8"
-status = "NOT RUN"
+status = "PASS"
 command = "git diff --name-only origin/main...HEAD; git diff origin/main...HEAD -- scripts/brief.py | grep -nE '^\\+.*(import re\\b|\\bre\\.)'; uv run python scripts/check_budgets.py; uv run python scripts/check_invariants.py --base origin/main; make check; uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge"
 expected = "Scope: the branch changes only scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md and files under evidence/; no api/src change; the brief.py diff adds no regex; no budget is raised or weakened (check_budgets.py and check_invariants.py --base origin/main exit 0); make check exits 0; no E2E is owed (none of closure.E2E_PATHS is touched)."
 affects = ["scripts/brief.py", "api/tests/test_brief.py", ".claude/agents/gate2-cold.md"]
 new_tests = false
+observed = "At 55a7d83 (code = 4a821b6): diff names only the three scoped files and evidence/; regex grep exit 1 (none added); ruff check, ruff format --check, mypy api/src exit 0; pytest -m 'not integration' 2756 passed, 34 skipped, 5 xfailed, exit 0; check_invariants --base origin/main exit 0; check_budgets exit 0 (doc lines 1831 <= 1832); npm web ci/test/typecheck and generate_client --check exit 0 on retry after npm ci EBUSY on a locked node_modules file (both runs in the file); no E2E path touched."
+evidence = [{ path = "evidence/cc-173/gate1-ac8.txt", sha256 = "83c7239c7d0da47d6354372ac1d604361ba23569817498a7227b306fa82492f0" }]
+tested_head = "55a7d8334782300afb0e86b6bcbed489cc8f66ff"
+reviewer = "Coordinator ran every make check recipe line (no make on this machine) after Gate 1 was killed for low memory; Gate 2 not yet run."
