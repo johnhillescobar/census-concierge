@@ -1,0 +1,175 @@
+CC-173 Gate 2 round-2 review fixes - transcript
+Date: 2026-12-07. Fix commit: da753776a8cf9514941758b45b448be7f233f449 (fix/cc-173-gate2-reviewed-head-line).
+Decision (owner, Jira comment 2026-12-07): H1 fixes r2 F1, F3, F11 here, in scripts/brief.py with
+tests in api/tests/test_brief.py. Everything else from round 2 went to the follow-up story (H2).
+Scope: scripts/brief.py, api/tests/test_brief.py. No regex, no budget change, no test named after a
+ticket, no Jira write, no push, no review agent. Last fix round: no review follows (G7).
+
+================================================================================
+PART 1. FINDING -> FIX -> TEST
+================================================================================
+r2 F1  With gate2-cold.txt and a case variant (Gate2-Cold.txt) both in the folder (a case-sensitive
+     disk), the way past told the owner to rename the variant onto the valid transcript.
+     Fix: main(), when the exact name is held too, the way past is set_aside_past() for the
+     variant: "the owner renames <folder>/Gate2-Cold.txt to <folder>/Gate2-Cold.txt.orig (kept,
+     not counted against GATE2_CAP) ...", the first unused .orig name via the existing set_aside.
+     A variant alone still gets the rename to the exact name (unchanged).
+     Test (new): test_with_the_bug_pass_name_and_a_case_variant_both_held_the_variant_is_set_aside.
+     It writes both files on a case-sensitive disk (CI); on this case-insensitive disk it holds
+     the exact file and reports the variant through case_variants, as a case-sensitive listing
+     would. Existing test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+     still pins the variant-alone advice.
+r2 F3  A file that exists but cannot be read (locked, permission denied) got the .orig advice,
+     which discards a finished review.
+     Fix: bug_pass() no longer catches OSError from read_bytes (a directory still stops first
+     with its own reason); main() catches it: STOP "<file> cannot be read (<strerror>)", way past
+     "the owner closes what holds it open and prints this brief again", no .orig.
+     Test (new): test_a_bug_pass_file_that_cannot_be_read_says_close_it_and_is_not_set_aside
+     (read_bytes raises PermissionError(13) for the bug-pass file only).
+r2 F11 With <name>.orig and .2.orig through .99.orig all held, set_aside raised StopIteration.
+     Fix: set_aside() returns None then; set_aside_past() turns that into the way past "every
+     set-aside name from <name>.orig to <name>.99.orig is taken in <folder>; the owner moves
+     them elsewhere and prints this brief again". The brief exits 1, no traceback.
+     Test (new): test_when_every_set_aside_name_is_held_the_brief_stops_with_a_reason.
+Not changed: round_of() keeps the same next() shape (outside H1).
+
+================================================================================
+PART 2. MUTATIONS at da753776a8cf9514941758b45b448be7f233f449, one behaviour at a time, only its test run, restored with
+git checkout -- scripts/brief.py and git status checked clean after each.
+Expected for each: GOOD = the test fails with the mutation (caught).
+
+=== R2-F1  r2 F1: with both names held, the variant's way past is again the rename onto the exact name
+GOOD (mutation caught): 1 failed, 1 warning in 4.61s
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 --
+ 1 file changed, 2 deletions(-)
+$ uv run pytest -q test_with_the_bug_pass_name_and_a_case_variant_both_held_the_variant_is_set_aside
+FAILED api/tests/test_brief.py::test_with_the_bug_pass_name_and_a_case_variant_both_held_the_variant_is_set_aside
+1 failed, 1 warning in 4.61s
+exit 1
+$ git checkout -- scripts/brief.py; git status --short --untracked-files=no -> (clean)
+
+=== R2-F3  r2 F3: an unreadable file gets the .orig way past again (bug_pass catches OSError as before)
+GOOD (mutation caught): 1 failed, 1 warning in 10.96s
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+$ uv run pytest -q test_a_bug_pass_file_that_cannot_be_read_says_close_it_and_is_not_set_aside
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_cannot_be_read_says_close_it_and_is_not_set_aside
+1 failed, 1 warning in 10.96s
+exit 1
+$ git checkout -- scripts/brief.py; git status --short --untracked-files=no -> (clean)
+
+=== R2-F11  r2 F11: set_aside raises StopIteration again when every name is held (no default)
+GOOD (mutation caught): 1 failed, 1 warning in 7.62s
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_when_every_set_aside_name_is_held_the_brief_stops_with_a_reason
+FAILED api/tests/test_brief.py::test_when_every_set_aside_name_is_held_the_brief_stops_with_a_reason
+1 failed, 1 warning in 7.62s
+exit 1
+$ git checkout -- scripts/brief.py; git status --short --untracked-files=no -> (clean)
+
+mutations survived: 0 of 3
+
+================================================================================
+PART 3. MACHINE CHECKS at da753776a8cf9514941758b45b448be7f233f449 (the full pytest suite and npm steps are the
+coordinator's, not run here: the machine is low on memory)
+================================================================================
+GOOD (0 failed): test_brief.py + test_gate2_hook.py 308 passed, 0 failed
+GOOD (0 errors): ruff check exit 0; ruff format --check exit 0
+GOOD (0 errors): mypy api/src exit 0
+GOOD (0 exceeded): check_budgets exit 0 (p95 latency excepted by the owner, unchanged)
+GOOD (0 failed): check_invariants --base origin/main exit 0, new regex ok, api/src regex delta +0
+GOOD (0 added): regex grep over the brief.py diff (origin/main...HEAD), exit 1 = no match
+
+$ uv run pytest api/tests/test_brief.py api/tests/test_gate2_hook.py -q -p no:cacheprovider
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 70%]
+........................................................................ [ 93%]
+....................                                                     [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+308 passed, 1 warning in 229.50s (0:03:49)
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ git diff origin/main...HEAD -- scripts/brief.py | grep -nE '^\+.*(import re\b|\bre\.)'
+exit 1   (no line matched: no regex added)
