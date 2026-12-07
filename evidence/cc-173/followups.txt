@@ -1,18 +1,28 @@
-Follow-up story for the owner to file in epic CC-142 (decision G6, CC-173 Gate 2, 2026-12-07).
+Follow-up story for the owner to file in epic CC-142 (decisions G6 on 2026-12-07 after Gate 2 round 1, and H2 on 2026-12-07 after Gate 2 round 2).
 
-Title: The gate2 brief accepts a bug pass cut short after its head line, and three smaller gaps (CC-173 Gate 2 follow-ups)
+Title: The gate2 brief's reviewed-head hand-off: one statement across hook, playbook and brief, a transcript cut short after its head line, and smaller gaps (CC-173 Gate 2 follow-ups)
 
-Why. CC-173's Gate 2 (evidence/cc-173/gate2-cold.txt, gate2.txt on branch fix/cc-173-gate2-reviewed-head-line) found these and the owner moved them out of CC-173 on 2026-12-07 (G3, G5).
+Why. CC-173's Gate 2 (round 1: evidence/cc-173/gate2-cold.txt, gate2.txt; round 2: evidence/cc-173/gate2-cold-r2.txt, gate2-r2.txt, on branch fix/cc-173-gate2-reviewed-head-line) found these. The owner moved them out of CC-173 on 2026-12-07 (G3, G5, H2). Line numbers are at CC-173's round-2 head defa411.
 
-F3 (medium). A bug-pass transcript cut short after its first line counts as a finished bug pass: a file holding only "Reviewed-head: <sha>", or that line plus a command cut mid-word, makes the gate2 brief say "The bug pass is done ... do not run it again" (scripts/brief.py bug_pass). Before CC-173 a file cut before any sha was caught; with the head now mandated on line 1 that check cannot fire for a transcript written in order. Likely fix: a fixed last line (an end marker) the cold agent writes and brief.py requires.
+Hand-off
+r2 F7 (low). Four statements of the hand-off to the cold reviewer disagree: .claude/hooks/gate2.py:124-125 (deny text) and docs/playbooks/run-slice.md:165 still say "pass only" the repo path, base, head and evidence path, with no first line; scripts/brief.py:581-586 says the gate2-cold agent on every host while run-slice.md:79 gives other hosts a fresh cold session. A Codex or Cursor caller following the playbook writes a transcript the next brief refuses. run-slice.md is prescriptive and doc_lines is 1832 of 1832 on main after CC-157: the owner sizes any raise.
+r2 F6 (low). The Reviewed-head line records the head the brief saw when it printed; nothing compares it with the head the reviewer actually read (a commit landing after the brief, or a reviewer checkout behind it).
 
-F5 (low, pre-existing). A case variant of the invariants transcript (Gate2.txt) is still named as the output gate2.txt, which then exists on a case-insensitive disk; the brief.py docstring claim "never names an existing file as an output" is false for that sibling.
+Bug-pass judging
+r1 F3 / r2 F5 (medium). A transcript cut short after its first line counts as a finished bug pass: a file holding only "Reviewed-head: <sha>" makes the brief say "The bug pass is done ... do not run it again". Likely fix: a fixed last line (an end marker) the cold agent writes and brief.py requires. Three tests use the one-line file as their valid fixture (api/tests/test_brief.py:1505, 1527, 1549).
+r2 F9 (info). On a branch with no commit ahead of base the brief hands on HEAD's line, then refuses it as not in base..HEAD with the .orig remedy.
+r2 F10 (info). When git cannot name HEAD, the hand-off lines end in a placeholder that the agent file says to write as given.
+r2 F4 / r1 F9 (low). One NUL byte in otherwise valid UTF-8 is refused as "not UTF-8 text (UTF-16 or another encoding)", a false reason; decided as worded under D8 in CC-173.
 
-F12 (info, design). A finished review holding a HIGH finding, renamed to .orig through the STOP's way past, leaves no trace in the next brief and drops the GATE2_CAP count by one.
+Names and letter case
+r1 F5 / r2 F2 (low, pre-existing). A case variant of the invariants transcript (Gate2.txt, GATE2.TXT, Gate2-R2.txt) is still named as the output gate2.txt, which then exists on a case-insensitive disk; the brief.py docstring claim "never names an existing file as an output" is false for that sibling.
+r1 U1 / r2 I3 (low). No test drives main() with both gate2-cold.txt and Gate2-Cold.txt present on a case-sensitive disk; AC4's case-sensitive claim rests on a unit test of case_variants only.
+r1 F12 (info, design). A finished review holding a HIGH finding, set aside as .orig, leaves no trace in the next brief and drops the GATE2_CAP count by one.
 
-U1 (unreproduced). On a case-sensitive disk holding both gate2-cold.txt and Gate2-Cold.txt, main() stops on the variant and never judges the exact file; no test drives main() with both names.
+Escaping
+r2 F12 / r1 F11 (info). visible(): a backslash is not escaped, so a real CR and the two characters backslash-r print the same; NBSP, ideographic space and ZWJ in ordinary subjects print as escapes (D6 as worded); the echo is cut before widening, so 80 astral unprintables echo as ~729 characters.
 
-Scope. scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md. No api/src change.
+Scope. scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md, .claude/hooks/gate2.py, docs/playbooks/run-slice.md (doc budget: owner). No api/src change.
 
 Acceptance criteria: to be written and approved by the owner.
 
