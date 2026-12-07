@@ -1,0 +1,289 @@
+Fix phase after Gate 2 round 1 - CC-156
+=======================================
+
+Tested head: d1d8b993822a4cae634f8d23bfb920d0df57a48a  (d1d8b99, the fix commit)
+Branch       fix/cc-156-gate2-reviewed-head, worktree .worktrees/cc-156
+Base         d0df0ff (round 1 evidence); review base for the branch: origin/main
+Date         2026-12-06
+Procedure    docs/playbooks/run-slice.md section 5 (fixes are new code: a test that fails
+             without the fix, a mutation check per fix, committed before mutating)
+Decisions    Jira comment on CC-156, 2026-12-06 16:35: D1 (owner) F1, D4 (default) F2-F4.
+             Q1-Q6 from pre-flight unchanged (substring match, STOP form, first 5 then
+             "and N more", Q4 limit accepted).
+Scope        scripts/brief.py, api/tests/test_brief.py only. No budget, doc, closure or Jira edit.
+
+
+1. Fix per finding
+------------------
+F1 (D1, owner)  When the bug pass counts as done the gate2 brief prints, before the unread
+    list, one line "Reviewed head it names: <sha7> <subject>" - the commit it took as the
+    reviewed head. How that head is chosen is unchanged (newest commit in base..HEAD whose
+    7-char sha the file contains). bug_pass() now returns that commit (or None and why)
+    instead of the unread slice; brief() takes it as `reviewed`. .claude/agents/gate2-cold.md
+    not touched.
+    Test: test_the_brief_prints_the_commit_it_took_as_the_reviewed_head (a file naming both a
+    later HEAD and its review head; the brief names the later one, so a reader can compare).
+
+F2 (D4)  The unread list is `git rev-list <reviewed>..HEAD` (full sha of the reviewed head),
+    not a positional slice of the base..HEAD rev-list. If git cannot list that range the
+    brief stops the same way as the other "cannot be judged" case.
+    Test: test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch
+    (side-branch commit dated 10:00, work commits 10:01 and reviewed 10:05, --no-ff merge of
+    side at 10:10; the test asserts first that base..HEAD date order puts the side commit after
+    the reviewed head, then that the brief lists both the merge and the side commit).
+
+F3 (D4)  branch_commits() reads git's output as bytes, decodes UTF-8 (errors=replace) and
+    splits on "\n" only. No str.splitlines(), and no text=True, whose universal-newline
+    translation would also split a subject holding CR.
+    Test: test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit,
+    parametrized over U+2028, U+2029, U+0085, FF, VT, FS and CR: two real commits, two entries.
+
+F4 (D4)  brief.main() reconfigures sys.stdout to UTF-8 first thing (as scripts/jira_fetch.py
+    :470-471 does). stderr is not reconfigured: its STOP lines carry the evidence path, a fixed
+    reason, the --base ref and a 7-char sha, never a commit subject.
+    Test: test_a_subject_outside_the_ansi_code_page_prints_on_a_cp1252_stdout (sys.stdout
+    replaced by a cp1252 TextIOWrapper, as a piped Windows stdout is; an unread commit subject
+    holding U+2192 and U+2264 must print).
+
+Existing test changed to the new bug_pass() return: test_the_reviewed_head_is_the_newest_
+branch_commit_the_file_names now expects the reviewed commit, not the unread slice (same three
+cases, same choice).
+
+
+2. Mutation checks (fix commit d1d8b99 committed first; each mutation reverts one behaviour,
+   runs only its test, restores with git checkout)
+-------------------------------------------------------------------------------------------
+F3b note: the mutation emulates text=True's newline translation (CRLF and CR to LF) on the
+decoded output rather than re-adding text=True itself; same effect on the parsed lines.
+
+GOOD (killed)  F1 the reviewed head is not printed
+  tests: test_the_brief_prints_the_commit_it_took_as_the_reviewed_head
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 7.05s
+    FAILED api/tests/test_brief.py::test_the_brief_prints_the_commit_it_took_as_the_reviewed_head
+
+GOOD (killed)  F2 unread list is a positional slice of base..HEAD, not reviewed..HEAD
+  tests: test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 7.08s
+    FAILED api/tests/test_brief.py::test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch
+
+GOOD (killed)  F3a git output split with str.splitlines
+  tests: test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit
+  $ uv run pytest -q <tests>  ->  exit 1: 7 failed, 1 warning in 24.61s
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\u2028]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\u2029]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x85]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x0c]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x0b]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\x1c]
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\r]
+
+GOOD (killed)  F3b newline translation as text=True does it (CR and CRLF become LF)
+  tests: test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 6 passed, 1 warning in 22.69s
+    FAILED api/tests/test_brief.py::test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit[\r]
+
+GOOD (killed)  F4 stdout not reconfigured to UTF-8
+  tests: test_a_subject_outside_the_ansi_code_page_prints_on_a_cp1252_stdout
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 warning in 3.51s
+    FAILED api/tests/test_brief.py::test_a_subject_outside_the_ansi_code_page_prints_on_a_cp1252_stdout
+
+TALLY: GOOD 5 / BAD 0 of 5; scripts/brief.py restored: yes
+
+
+3. Test file at the tested head
+-------------------------------
+$ uv run pytest api/tests/test_brief.py -q   (at d1d8b99)
+211 passed, 1 warning in 176.03s (0:02:56)
+exit 0
+(before the fix: 201 passed at d76d01c, evidence/cc-156/gate1.txt; +10 = 1 F1 test, 1 F2 test,
+ 7 F3 cases, 1 F4 test)
+
+
+4. The Makefile check recipe, line by line (make is not installed), then AC4
+-----------------------------------------------------------------------------
+Each command's last 25 lines and its exit code. ANSI colour codes stripped.
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+....................sssssssssss..s.ss................................... [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+...................................                                      [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2732 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 547.88s (0:09:07)
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    sqlite
+  ok    contextvars
+  ok    ticket-named tests
+  ok    prompt assertions
+  ok    forbidden module names
+  ok    blocking clarification
+  ok    census key in artifacts
+  ok    empty secret defaults
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 17s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+   ✓ PlanStrip > preserves all held IDs for a year edit and applies a user-selected subset  772ms
+ ✓ src/App.plan.test.tsx (10 tests) 4955ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  1244ms
+   ✓ plan refinement > posts a geography pick from returned candidates  763ms
+   ✓ plan refinement > posts dataset, year list, and overlapping-ACS5 together  697ms
+   ✓ plan refinement > selecting an alternative overrides table_id without retyping  315ms
+   ✓ plan refinement > keeps the prior result when the override is rejected and shows the field error  382ms
+   ✓ plan refinement > uses the original question even if the chat input changed  437ms
+   ✓ plan refinement > clears a chat error after a successful plan apply  471ms
+ ✓ src/App.test.tsx (27 tests) 6675ms
+   ✓ App pane states > starts idle, with no Census URL  425ms
+   ✓ App pane states > shows a loading state distinct from idle while the request is in flight  355ms
+   ✓ App result > renders URL, estimate with MOE, GEOID, universe, and an alternative  578ms
+   ✓ App result > copies the visible Census URL without a key parameter  326ms
+   ✓ App result > labels every geography instead of presenting the first row as the answer  386ms
+   ✓ App result > replaces every previous table row when a new result arrives  560ms
+   ✓ App workspace > keeps the prior result visible while a later question is loading  395ms
+   ✓ App workspace > replaces the active result only after a successful response  485ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  393ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  16:57:59
+   Duration  19.34s (transform 4.57s, setup 20.50s, collect 10.23s, tests 17.12s, environment 52.50s, prepare 4.03s)
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp5dhg0jzo\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp5dhg0jzo\schema.d.ts [84.7ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+
+No wall-clock flake this run: the full pytest passed first time, so nothing was re-run.
+
+
+VERDICT: F1-F4 fixed, each with a test; 5/5 mutations killed (GOOD 5, BAD 0); test_brief.py 211 passed;
+every check recipe line exit 0; budgets met, none raised. Tested head d1d8b99.
+Not run (not this phase's): the Gate 2 re-run, make eval, make demo (no E2E path touched).

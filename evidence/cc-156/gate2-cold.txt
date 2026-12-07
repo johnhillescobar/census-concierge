@@ -1,0 +1,417 @@
+Gate 2, pass 1 - cold review, generic bugs - CC-156
+===================================================
+
+Reviewed head: d76d01cee6c0f8ff8652a609432f08a92545f903  (d76d01c)
+
+Reviewer   gate2-cold agent (model claude-fable-5-2). Inputs from the caller: the repository
+           path, the review base, the review head and this evidence path. Nothing else.
+Date       2026-12-06
+Procedure  CLAUDE.md; docs/playbooks/run-slice.md section 4; docs/process-evidence.md (matrix)
+
+VERDICT    FINDINGS: 0 high, 1 medium, 4 low, 2 informational, 2 nits. The tests and the
+           machines are green at the reviewed head. The medium (F1): the brief takes the newest
+           branch commit a bug-pass file names anywhere as the head that pass reviewed. The
+           repo's own transcripts record a later HEAD beside an older review head, so the
+           "did not read" list leaves out commits the pass says it did not read: 3 of the 18
+           earlier transcripts that can be replayed, and CC-147 round 2 end to end, where a
+           change to docs/playbooks/run-slice.md is one of the commits left out.
+
+
+1. What was reviewed
+--------------------
+repo          C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156   (a git worktree)
+branch        fix/cc-156-gate2-reviewed-head
+HEAD          d76d01cee6c0f8ff8652a609432f08a92545f903
+review base   db8715f712f4cfc5885fd3383aafd3e7b67fcb31   (= origin/main; git merge-base of base
+              and head is itself)
+review head   d76d01cee6c0f8ff8652a609432f08a92545f903   (= HEAD)
+git status --short    empty at the start; empty after every probe run; empty just before this
+                      file was written. This file is the only file this pass wrote in the repo.
+
+$ git log --oneline origin/main..HEAD
+d76d01c evidence(CC-156): Gate 1 - AC1-AC3 covered, 17/17 mutations killed, AC4 budgets met
+edfcb95 test(CC-156): pin the five-commit list boundary and that only gate2 judges a bug-pass file
+33e23dc fix(CC-156): gate2 brief judges a bug-pass file by its reviewed head in base..HEAD
+d9b744f evidence(CC-156): owner approval of the criteria (822d461a)
+357acca evidence(CC-156): pre-flight facts at db8715f and NOT RUN closure rows for AC1-AC4
+
+$ git diff --stat origin/main..HEAD
+ api/tests/test_brief.py       | 192 ++++++++++++++++++++++++++++++++++++---
+ evidence/cc-156/gate1.txt     | 204 ++++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-156/preflight.txt |  77 ++++++++++++++++
+ evidence/closure/CC-156.toml  |  36 ++++++++
+ scripts/brief.py              |  78 +++++++++++-----
+ 5 files changed, 552 insertions(+), 35 deletions(-)
+
+The code diff is two files: scripts/brief.py and api/tests/test_brief.py. The three files
+under evidence/ are this ticket's and were not opened.
+
+Read before the findings were written: the code diff; scripts/brief.py whole at the head;
+the parts of api/tests/test_brief.py the new tests use; .claude/agents/gate2-cold.md;
+.claude/hooks/gate2.py; scripts/closure.py lines 262-322; scripts/jira_fetch.py lines 455-475;
+the Makefile's check recipes; and, as data for the replay in F1, the bug-pass transcripts of
+OTHER tickets (evidence/**/gate2-cold*.txt outside cc-156). Not opened: the slice plan, the
+ticket, anything under evidence/ for CC-156, the caller's explanation. Seen without asking:
+the five commit subjects above (git log), which name the ticket's intent in one line each.
+The scratchpad directory this session was given already held files from another session
+(ac4.txt, brief_old.py, mutate.py, repro156.py and others): their names were listed by one
+`ls`, none was opened.
+
+
+2. The adversarial matrix (docs/process-evidence.md)
+----------------------------------------------------
+All four rows are about the retrieval index and its metrics. The diff touches neither, so no
+row applies as written. The nearest probe to each was tried:
+
+  identical inputs ranked by float noise   Inputs the new check cannot tell apart. Two branch
+                                           commits with one 7-character sha is a 28-bit
+                                           collision: not built. A commit the listing splits in
+                                           two is F3.
+  a family returned by one member          One member standing for the whole: the newest sha
+                                           named anywhere standing for "the reviewed head". F1.
+  a ranking change measured on the         The rule checked only on fixtures written with it.
+  tuning set alone                         Replayed on the repo's 30 earlier transcripts. F1.
+  "expect the largest jump" checked        The code diff makes no numeric claim. Nothing to check.
+  against the number
+CLAUDE.md trap, "a fake that returns the same thing for any input tests nothing": the new
+tests drive branch_commits against real scratch git repos and bug_pass with distinct shas, so
+they are not that fake. But no fixture separates "newest sha named" from "the head the file
+says it reviewed" (F1), and none has a merge (F2) or a non-ASCII subject (F3, F4).
+
+
+3. Findings, most severe first
+------------------------------
+Every finding below was reproduced. Scratch only: pytest tmp_path git repos, Jira faked with the
+project's own fixtures from api/tests/test_brief.py (jira_fetch._api, _issue and load_env
+replaced, no network), one --shared --no-checkout clone in the scratchpad, and read-only git
+plumbing on the repo. Probe files are in section 7.
+
+F1  MEDIUM  The reviewed head is taken to be the newest branch commit named anywhere in the
+            file; a transcript that also records a later HEAD hides the commits in between
+    scripts/brief.py:434-436 (bug_pass), shown by :528-531; pinned by
+    api/tests/test_brief.py:1382 and :1422
+
+    bug_pass walks base..HEAD newest first and stops at the first commit whose 7-character
+    sha is a substring of the file. That is "the newest commit the file mentions", not "the
+    head the file says it reviewed". .claude/agents/gate2-cold.md step 1 tells the reviewer to
+    record "HEAD, review base and head", and the repo's transcripts do record both, plus HEAD
+    at the end, reflog lines and `git log` output. Whenever the caller hands the pass a head
+    older than HEAD, or HEAD moves while the pass runs, the file names a commit it did not
+    read, and the brief then reports only the commits after THAT one as unread. The error is
+    always in the unsafe direction: commits are left off the "did not read" list.
+
+    Reproduced on a fake (probe C), calling brief.bug_pass:
+      commits = ["ccccccc evidence: gate 1", "bbbbbbb fix: late change", "aaaaaaa feat: the work"]
+      file    = "repo: /x\nbranch: work\nHEAD: ccccccc\nreview base: 0000000\n"
+                "review head: aaaaaaa\nFindings: nothing\n"
+      result  = ([], "")      -> the brief prints "none"; bbbbbbb and ccccccc were not read
+
+    Reproduced on the repo's own history (corpus.py). For each of the 30 gate2-cold*.txt of
+    other tickets: A = the commit that added the file, M = the first-parent commit of
+    origin/main that brought A in, list = `git rev-list M^1..A` formatted as branch_commits
+    formats it, then the real brief.bug_pass on the real file. "stated" is the sha on the
+    file's own review-head line.
+
+      ok    evidence/cc-118/gate2-cold-r3.txt          judged 7dd4ab7 = stated; unread 1
+      ok    evidence/cc-118/gate2-cold-r4.txt          judged b8872a7 = stated; unread 1
+      ok    evidence/cc-118/gate2-cold-r5.txt          judged 18be0ad = stated; unread 1
+      STOP  evidence/cc-118/gate2-cold-rerun.txt       names no commit; stated 6c0606b
+      STOP  evidence/cc-118/gate2-cold.txt             names no commit; stated 5b6df00
+      WRONG evidence/cc-147/gate2-cold-r2.txt          judged e4eb615, stated 1ef0479: 2 commits
+                                                       taken as read
+              not read, not listed: e4eb615 evidence(CC-147): AC4 PASS - every host's Jira ...
+              not read, not listed: 40d8e1e docs(CC-147): host table - Cursor's Atlassian ...
+      ok    evidence/cc-147/gate2-cold.txt             judged 3fcf438 = stated; unread 1
+      STOP  evidence/cc-150/gate2-cold-r2.txt          names no commit; stated ddbe8e7
+      ok    evidence/cc-150/gate2-cold-r3.txt          judged bf14150 = stated; unread 1
+      STOP  evidence/cc-150/gate2-cold.txt             names no commit; stated 6d630e7
+      ok    evidence/cc-151/gate2-cold-main.txt        judged bd296f1 = stated; unread 1
+      STOP  evidence/cc-151/gate2-cold.txt             names no commit; Head 3cc8f1a
+      ok*   evidence/cc-152/gate2-cold-r2.txt          judged 036b803; file: "Head 036b803"
+      ok    evidence/cc-152/gate2-cold.txt             judged 05dc414 = stated; unread 1
+      STOP  evidence/cc-153/gate2-cold-r2.txt          names no commit; stated 18b5c1a
+      STOP  evidence/cc-153/gate2-cold.txt             names no commit; stated 0d40fb7
+      ok    evidence/cc-155/gate2-cold-r2.txt          judged fe473b8 = stated; unread 1
+      ok    evidence/cc-155/gate2-cold.txt             judged 19e201b = stated; unread 1
+      STOP  evidence/cc-159/gate2-cold-r2.txt          names no commit; stated 2446c6b
+      STOP  evidence/cc-159/gate2-cold-r3.txt          names no commit; reviewed 8280bc4
+      ok*   evidence/cc-159/gate2-cold-r4.txt          judged 215fc3c; file: "Review head and
+                                                       checked-out HEAD 215fc3c"
+      STOP  evidence/cc-159/gate2-cold.txt             names no commit; HEAD d927832
+      ok    evidence/cc-166/gate2-cold.txt             judged 2cf735a = stated; unread 1
+      ok    evidence/cc-167/gate2-cold.txt             judged 7315eae = stated; unread 1
+      WRONG evidence/cc-169/gate2-cold-r2.txt          judged 40fa8fe, stated 2fb6baa: 1 commit
+              not read, not listed: 40fa8fe evidence(CC-169): fix phase at 2fb6baa - ...
+      WRONG evidence/cc-169/gate2-cold.txt             judged e44c341, stated bd44b6e: 1 commit
+              not read, not listed: e44c341 evidence(CC-169): Gate 1 at bd44b6e - ...
+      ok    evidence/slice-6/cc-145/gate2-cold-r2.txt  judged 7949261 = stated; unread 1
+      ok    evidence/slice-6/cc-145/gate2-cold.txt     judged 1f38280 = stated; unread 1
+      STOP  evidence/slice-6/cc-146/gate2-cold-r2.txt  names no commit; stated 6e34279
+      STOP  evidence/slice-6/cc-146/gate2-cold.txt     names no commit; stated 99e8cfe
+      (ok* = the probe's pattern did not match the line; compared by hand, they agree)
+
+    Of the 18 transcripts whose reviewed head is still on the branch as it merged, 15 are
+    judged right and 3 are judged by a later commit. The 12 STOP rows are F7, not this
+    finding: for 11 the reviewed head is not in the history that merged, and the 12th
+    (cc-159 r3) reviewed merged main itself, which this reconstruction does not fit.
+
+    What the three files say, in their own words:
+      evidence/cc-147/gate2-cold-r2.txt:17  "Review head   1ef0479a...   <- the reviewed head"
+                                       :56  "HEAD at end   e4eb615a..."
+                                       :60  "The review is of 3fcf438..1ef0479, as asked.
+                                             40d8e1e and e4eb615 are not reviewed."
+      evidence/cc-169/gate2-cold-r2.txt     "HEAD 40fa8fe..." / "review head 2fb6baa...
+                                             <- REVIEWED HEAD"
+      evidence/cc-169/gate2-cold.txt:27-28  "HEAD: e44c341..." / "Reviewed head: bd44b6e..."
+    40d8e1e changes docs/playbooks/run-slice.md (1 line); the other three are evidence only.
+
+    Reproduced end to end on that CC-147 state. A --shared --no-checkout clone in the
+    scratchpad, sparse checkout of evidence/cc-147 and evidence/closure, HEAD detached at
+    7440197 (the commit that added gate2-cold-r2.txt; gate2.txt and gate2-cold.txt exist,
+    gate2-r2.txt does not), branch main set to 5afc8ac (first parent of PR merge 181014c), then
+    the reviewed head's brief.main() with Jira faked: `gate2 CC-147 --base main`, exit 0:
+
+      The bug pass is done (evidence/cc-147/gate2-cold-r2.txt exists); do not run it again.
+      Commits after the head it reviewed, which it did not read:
+        7440197 evidence(CC-147): commit the round-2 Gate 2 cold transcript the second fix ...
+      Then a general-purpose agent described as
+      ...
+      This change touches a prescriptive rule file (CLAUDE.md, docs/playbooks/run-slice.md). ...
+
+    The truth, by the transcript's own stated head:
+      $ git rev-list --no-commit-header --format='%h %s' 1ef0479..HEAD
+      7440197 evidence(CC-147): commit the round-2 Gate 2 cold transcript the second fix ...
+      e4eb615 evidence(CC-147): AC4 PASS - every host's Jira connector is the agent account ...
+      40d8e1e docs(CC-147): host table - Cursor's Atlassian plugin disconnected (owner, ...)
+
+    Failure scenario: a round's bug pass is given the code head while HEAD is one or more
+    commits on (evidence, docs, or a fix made while the pass ran). The file records both, as
+    its agent file asks. The brief says the pass is done and lists as unread only what came
+    after the later of the two. A reader who trusts the list takes a commit the pass never
+    read - in the CC-147 case a rule-file change - as covered by the cold pass.
+
+    The new tests cannot catch it: every fixture in test_brief.py:1382-1427 has the reviewed
+    head as the newest sha in the file. The brief also never prints which commit it took as
+    the reviewed head, so the reader cannot compare it with the transcript from the brief.
+
+F2  LOW  The unread list is a slice of `git rev-list` output by position, not reviewed..HEAD;
+         a side branch merged after the review is left out
+    scripts/brief.py:412, :434-436
+
+    rev-list without --topo-order emits by commit date. On a straight line that is also
+    ancestry order (control A0: backwards commit dates, the list is exact; control A1: a merge
+    of the base branch into the work branch, the list is exact). With a merge of a branch that
+    is not the base, a commit older by date than the reviewed head sorts after it and falls
+    outside commits[:n].
+
+    Probe A: side branch commit S dated 10:00, work branch: first 10:01, reviewed R 10:05,
+    file names R, then `git merge --no-ff side` at 10:10.
+      branch_commits: [merge, R, first, S]
+      truth (git rev-list R..HEAD):  99361fe (merge)  03b7abd (S)
+      listed by the brief:           99361fe Merge branch 'side' into work
+    S, which the pass never saw, is not listed. How often here: of the 174 two-parent commits
+    on origin/main's first-parent line, 3 branches (PRs #19, #36, #112) held a merge of
+    something that is not main.
+
+F3  LOW  branch_commits splits git's output with str.splitlines, so a commit subject holding
+         a Unicode line break becomes a second, sha-less "commit"
+    scripts/brief.py:422
+
+    str.splitlines also breaks on U+2028, U+2029, U+0085, FF, VT and FS/GS/RS; git ends a
+    record only with LF. The tail of the subject becomes its own entry whose "sha" is its
+    first 7 characters of prose. .claude/hooks/gate2.py:64 already carries the note "split on
+    the newline only: a row may hold U+2028 or U+0085 unescaped"; changed_files (:351) uses -z.
+
+    Probe B, one commit with subject "docs: paste from a ticket<SEP>Gate 2 follow-up":
+      B '\u2028': git counts 1 commit; branch_commits -> ['e036962 docs: paste from a ticket', 'Gate 2 ']
+      B '\x0c':   git counts 1 commit; branch_commits -> ['9f991ca docs: paste from a ticket', 'Gate 2 ']
+      B '\x1c':   git counts 1 commit; branch_commits -> ['32b6411 docs: paste from a ticket', 'Gate 2 ']
+      B '\x85':   git counts 1 commit; branch_commits -> ['2b50dfb docs: paste from a ticket', 'Gate 2 ']
+    Probe B2, the project's own "truncated" fixture text ("Gate 2 cold pass, transcript\n"):
+    with an ordinary branch the brief stops, exit 1, "names no commit in main..HEAD"; after
+    one commit with that subject the same file counts as done, exit 0:
+      The bug pass is done (evidence/cc-9/gate2-cold.txt exists); do not run it again. Commits
+      after the head it reviewed, which it did not read: 860e476 fix: the newest change
+      5b8b4e5 docs: paste from a ticket Then ...
+    Probe B3: a tail shorter than 7 characters matches almost any file ("a" in text), so the
+    walk ends there and older unread commits are dropped from the list.
+    How often here: 0 of the 1269 subjects in this repo's history hold such a character today.
+
+F4  LOW  A commit subject outside cp1252 in the unread list ends the brief with a traceback
+         on Windows when stdout is a pipe
+    scripts/brief.py:531 (the subjects), :703 (print)
+
+    The gate2 brief now prints free text from git. When stdout is not a console, Python on
+    Windows encodes it with the ANSI code page (measured in this session's shell:
+    sys.stdout.encoding = cp1252, utf8_mode 0), which is how an agent host runs the script.
+    scripts/jira_fetch.py:470-471 reconfigures stdout to UTF-8 for this reason; brief.main()
+    does not. Before this change the brief printed no commit subject.
+
+    Probe E: real brief.main() in its own process, stdout piped, Jira faked, one unread commit:
+      E 'docs: plain ascii subject' PYTHONUTF8='':  exit 0; stdout 953 chars
+      E 'fix: rank 1 \u2192 rank 2' PYTHONUTF8='':  exit 1; stdout 0 chars
+        UnicodeEncodeError: 'charmap' codec can't encode character '\u2192' in position 625
+      E 'fix: p95 \u2264 30s'       PYTHONUTF8='':  exit 1; stdout 0 chars
+        UnicodeEncodeError: 'charmap' codec can't encode character '\u2264' in position 622
+      E 'fix: rank 1 \u2192 rank 2' PYTHONUTF8='1': exit 0; stdout 948 chars
+    Failure scenario: one of the five newest unread commits has an arrow, a <= sign, a check
+    mark or an emoji in its subject; `brief.py gate2 CC-N` prints no brief until that commit
+    leaves the top five or the caller sets PYTHONUTF8=1. Loud, not silent. How often here: 0 of
+    1269 subjects are outside cp1252 today (one holds a section sign, which cp1252 has).
+    CI (ubuntu-latest) is not affected.
+
+F5  LOW  A later round's bug-pass file that read none of that round's commits counts as done,
+         and "do not run it again" is said whatever the unread list holds
+    scripts/brief.py:434-436, :522, :528-531; pinned by api/tests/test_brief.py:1485-1487
+
+    New behaviour against the base. Probe H: round one complete (gate2-cold.txt, gate2.txt),
+    one fix commit, gate2-cold-r2.txt holding only "Review base <round one's head>":
+      base (origin/main scripts):  exit 0, "First the gate2-cold agent for the bug pass ..."
+      reviewed head:               exit 0,
+        The bug pass is done (evidence/cc-9/gate2-cold-r2.txt exists); do not run it again.
+        Commits after the head it reviewed, which it did not read: 562dba4 fix: a new function
+        for a round one finding Then a general-purpose agent described as 'Gate 2 invariants
+        pass' ...
+    The list is correct here and it is the only signal. The sentence before it tells the
+    reader not to run the pass again, and nothing says what a reader does when the list holds
+    a code commit: the transcript's own evidence commit and an unreviewed fix print the same
+    way. The base re-asked the bug pass whenever HEAD had moved; the head never re-asks inside
+    a round. This may be the intent (the docstring leaves the next step to the owner only for
+    the STOP case); recorded so that it is decided, not found.
+
+F6  INFO  A transcript cut after its header counts as a finished bug pass (same at the base)
+    scripts/brief.py:430-437
+
+    The stop reason reads "(cut short, or the branch was rebased)", but a cut is seen only
+    when it falls before the first branch sha. Probe D, a file holding "repo / branch / HEAD
+    <sha> / review base <sha>" and nothing else: exit 0, "The bug pass is done (...); do not
+    run it again. ... which it did not read: none". The base scripts give the same answer for
+    this file (it names HEAD), so this is not new. docs/playbooks/run-slice.md notes that an
+    idle subagent dies after 600s; a reviewer that writes its header first and dies leaves
+    exactly this file.
+
+F7  INFO  The STOP names no way out, and a rewritten branch will meet it
+    scripts/brief.py:685-689
+
+    Reproduced as designed (the project's own tests, and probe G below). Two facts for the
+    owner the message leaves out:
+    - Measured on this repo: 11 of the 30 earlier transcripts name a reviewed head that is not
+      in the history that merged. Each was checked directly (stops.py): a commit object git
+      still holds, not under origin/main, not an ancestor of the commit that added the
+      transcript (cc-118 x2, cc-146 x2, cc-150 x2, cc-151, cc-153 x2, cc-159 x2). So 6 of the
+      13 tickets with bug-pass transcripts had their branch rewritten after a bug pass. Merged
+      history cannot say whether a rewrite fell between a round's bug pass and its invariants
+      brief; when one does, this STOP is what the caller gets.
+    - What then works: renaming the file to gate2-cold.txt.orig or .bak. `*.txt` no longer
+      matches it and closure.is_gate2_name returns False for it, so the brief asks for a fresh
+      bug pass and the cap is not touched. Renaming it to another gate2*.txt name
+      (gate2-cold-stale.txt, gate2-cold-rebased.txt: is_gate2_name True) counts against
+      GATE2_CAP = 4.
+
+F8  NIT  On Windows a bug-pass file whose name differs in case is named as the output
+         (same at the base)
+    scripts/brief.py:23, :481, :680-683
+
+    The docstring now says the gate2 brief "never names an existing file as an output". Probe
+    F: evidence/cc-9/Gate2-Cold.txt naming the head. is_file("gate2-cold.txt") is true, the
+    file is judged and passes, but cold_done compares names exactly, so the brief prints
+    "First the gate2-cold agent for the bug pass: give it only the repo path, the review base
+    and head, and evidence/cc-9/gate2-cold.txt." The base scripts print the same.
+    closure.is_gate2_name lowercases names; brief.py does not.
+
+F9  NIT  A UTF-16 transcript that names HEAD is stopped as naming no commit
+    scripts/brief.py:429, :437
+
+    Probe G: the file written with encoding utf-16 (what `>` gives in Windows PowerShell
+    5.1): exit 1, "evidence/cc-9/gate2-cold.txt names no commit in main..HEAD (cut short, or
+    the branch was rebased)". The reason given is not the cause. At the base the same file
+    was asked for again (exit 0).
+
+
+4. Not reproduced
+-----------------
+U1  `git rev-list --no-commit-header` (scripts/brief.py:412) needs git 2.33 or later. On an
+    older git the call would fail and every gate2 brief with a bug-pass file would stop with
+    "cannot be judged: git cannot list <base>..HEAD". Not reproduced: this machine has git
+    2.52.0.windows.1 and CI runs ubuntu-latest. No older git was available to run.
+U2  A 7-character sha that occurs in the file by chance (inside a blob id of a quoted diff,
+    a longer hex string, a number). Not built: 28 bits per candidate.
+
+
+5. Checked, nothing found
+-------------------------
+- No caller of the removed counted() or git_head() is left (grep over the repo; the counted()
+  in api/tests/test_closure_gate.py is that file's own helper).
+- main() (:680-683) and brief() (:479-481) pick the same round and the same bug-pass file.
+- Only the gate2 phase judges the file; gate1 and final print their briefs beside an empty one.
+- An earlier round's bug-pass file is not judged once that round's gate2 file exists.
+- Straight-line history with commit dates running backwards: the list is exact (A0).
+- A merge of the base branch into the work branch: the list is exact (A1).
+- A branch whose tip was amended after the pass degrades the safe way: the newest surviving
+  commit the file names is taken, and the amended commit is listed as unread (control I:
+  exit 0, listed "b1cfe67 reviewed, then amended").
+- The five-commit cut and the "and N more" count (:529-530).
+- No doc outside scripts/brief.py describes the old "names the head" rule (grep over *.md,
+  *.mdc, *.py, *.toml outside evidence/).
+
+
+6. Machines run at the reviewed head
+------------------------------------
+uv run pytest api/tests/test_brief.py -q                               201 passed
+uv run pytest api/tests/test_gate2_hook.py api/tests/test_process.py   158 passed
+uv run ruff check scripts/brief.py api/tests/test_brief.py             All checks passed!
+uv run ruff format --check (same two files)                            2 files already formatted
+uv run python scripts/check_budgets.py                                 exit 0, All budgets met
+    (1 excepted by the owner: p95 latency; doc lines 1831 <= 1831, api src LOC 5249 <= 5249)
+uv run python scripts/check_invariants.py --base origin/main           exit 0, All invariants held
+Not run: mypy (the Makefile types only api/src, which the diff does not touch), the web
+tests, make check as a whole, make eval, make demo. Blockers: none. No credential was needed
+and none was used; no Jira call left this machine.
+
+
+7. Probe files (scratch, outside the repo; a cleanup may remove them)
+---------------------------------------------------------------------
+C:\Users\johnh\AppData\Local\Temp\claude\s\344217770466\scratchpad\gate2cold-probe\
+  test_probe.py    probes A0, A, B, B2, B3, C, D, E, F, G, H: 17 passed in 57.99s. A probe that
+                   passes reproduced what its name says. Run with CC_WORKTREE=<this worktree>
+                   and `uv run pytest <file> -p no:cacheprovider -q -s --rootdir <its folder>`.
+  test_probe2.py   control A1: 1 passed.
+  test_probe3.py   the order branch_commits gives in probe A, and control I: 2 passed.
+  runner.py        brief.main() in its own process, Jira faked (probe E).
+  runner2.py       the same for any key (the CC-147 replay).
+  corpus.py        the replay over the 30 earlier transcripts; corpus.log is its output.
+  stops.py         where each stated head of a STOP row sits in history.
+  merges.py        PR branches that merged something that is not main: 3 of 174.
+  clone147\        the --shared clone used for the CC-147 replay; replay147.out is the brief.
+  base\            `git archive origin/main scripts` plus the head's test_brief.py, for the
+                   base answers quoted in F5, F6, F8 and F9.
+probe.log holds the output quoted above.
+
+
+8. Addendum - written after sections 1-7, from files opened only then
+---------------------------------------------------------------------
+Opened once the findings above were on disk: evidence/closure/CC-156.toml and
+evidence/cc-156/preflight.txt. Not opened at any point: evidence/cc-156/gate1.txt, the Jira
+ticket, the slice plan. No finding, severity or number in sections 1-7 was changed after
+reading them. How the findings sit against what those two files record:
+
+F1  The code does what the closure rows describe (AC1: "lists the commits after the reviewed
+    head") and what the new test's name pins (the newest branch commit the file names). The
+    premise is pre-flight fact F9: "Only commits made after the transcript can shift the
+    reviewed head by accident (it cannot know their shas)", with the odds put at about 0.18%
+    per brief. The replay contradicts the premise. A transcript does know the shas of commits
+    that existed when it was written and that it did not review, and it names them (HEAD, HEAD
+    at end, a reflog). Measured: 3 of 18, on the corpus that pre-flight fact F7 surveyed for
+    its labels and did not replay for its result. All three files label their reviewed head in
+    words. So F1 is a fault in the approved definition, not a departure from it. That makes it
+    the owner's call (an amendment or a new ticket), not a fix an agent chooses.
+F5  AC1's row ends "a file naming only the review base or commits outside base..HEAD does not
+    count". In round two the pass's own review base is round one's head, a commit inside
+    base..HEAD (pre-flight fact F7 says so). api/tests/test_brief.py:1485-1487 pins that such
+    a file COUNTS ("the base it names is in main..HEAD"). If "the review base" in AC1 means
+    the brief's --base, the test and the row agree. If it means the base the pass was given,
+    the test pins the opposite of the row. The ticket text was not read, so which is meant is
+    not settled here.
+F6  Known: pre-flight fact F8, recorded there as decision Q4 and outside the ticket's scope.
+U2  Known: pre-flight fact F9, recorded there as decision Q1.
+F2, F3, F4, F7, F8, F9   Neither file mentions them.

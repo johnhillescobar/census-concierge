@@ -1,0 +1,555 @@
+CC-156 Gate 2 - invariants pass (docs/playbooks/review-pr.md)
+Review base db8715f (merge-base; origin/main now 061cf9a), review head 86df86ba6bdbaea9d0258181e5c2cca6e83c6bab (86df86b)
+Bug pass: evidence/cc-156/gate2-cold.txt (reviewed head d76d01c); not repeated here.
+
+== Status commands ==
+$ uv run python scripts/jira_fetch.py issue CC-156 --md
+## CC-156 — The gate2 brief asks for a fresh cold pass after any intervening commit and names the committed transcript as output
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-147's final Gate 2 invariants pass (evidence/cc-147/gate2-r2.txt, PR #160) found that c5461a0's fix for stale bug-pass files over-corrects. scripts/brief.py counted() ignores a gate2-cold*.txt that does not name HEAD's short sha, so when any commit lands between a round's cold pass and its invariants pass, `brief.py gate2 CC-N` asks for the cold pass again and names the existing, committed gate2-cold-rN.txt as the output path. A host that follows it runs a cold pass the playbook forbids (run-slice.md section 5: stop after one re-run) and overwrites committed evidence. Seen again on CC-153.
+
+Scope. scripts/brief.py and api/tests/test_brief.py. No api/src change. No change to .claude/agents/gate2-cold.md or to any prescriptive doc.
+
+Definitions. A bug-pass file's reviewed head is the newest commit in base..HEAD, base excluded, whose short sha the file contains, found with git rev-list and a plain substring check (no regex over the transcript). A bug-pass file counts as done when it is non-empty and has a reviewed head. Its unread commits are reviewed-head..HEAD.
+
+Acceptance criteria
+
+AC1. When a round's bug-pass file counts as done, the gate2 brief does not ask for the cold pass again; it names that round's invariants output and lists the round's unread commits ("none" when the reviewed head is HEAD). A file that names only the review base, or only commits outside base..HEAD, does not count as done. Command: uv run pytest api/tests/test_brief.py -q
+
+AC2. The gate2 brief never names an existing file as an output path. When a round's bug-pass file exists but does not count as done (empty, truncated, or naming no commit in base..HEAD, as after a rebase), the brief prescribes no run: it stops, names the file and the reason, and leaves the next step to the owner. Command: uv run pytest api/tests/test_brief.py -q
+
+AC3. An empty or truncated bug-pass file still does not count as done. Truncated means it names no commit in base..HEAD. Command: uv run pytest api/tests/test_brief.py -q
+
+AC4. Prescriptive docs end at or under their budget; no budget is raised. Command: uv run python scripts/check_budgets.py --structural-only
+
+Final run. Not required: scripts/brief.py and api/tests/test_brief.py are outside closure.E2E_PATHS.
+
+### Last 3 comment(s), oldest first
+
+#### 2026-12-06T14:25:40.210-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-06T14:32:36.757-0600 — Johndataanalytics
+
+Pre-flight decisions (2026-12-06, branch fix/cc-156-gate2-reviewed-head at origin/main db8715f). Facts and their commands: evidence/cc-156/preflight.txt (F1-F12, every ticket claim confirmed; the CC-153 recurrence is confirmed only as filed in CC-153's close card). Criteria fingerprint 822d461a979af098242d442e1eda4cc3832724ffbe269ce957a3674201c1c774, ids AC1-AC4; NOT RUN rows in evidence/closure/CC-156.toml.
+
+Q1 (owner) Matching: a plain substring check of each base..HEAD commit's 7-character short sha, as the approved Definitions say. A random hit is about 0.18% per brief at worst (preflight F9) and only shortens the unread list.
+Q2 (owner) AC2 stop: a "STOP" line on stderr naming the file and the reason, exit 1, no Jira comment, the same form as the brief's other stops.
+Q3 (owner) Unread commits: each as "sha subject", the first 5 then "and N more"; evidence-only commits are not filtered.
+Q4 (owner) Known limit: a transcript cut after its header still names the reviewed head and counts as done (preflight F8). Accepted; no follow-up ticket. The PR records it.
+Q5 (default) The range is git rev-list <--base>..HEAD, with the brief's existing --base (origin/main).
+Q6 (default) The existing test test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head (api/tests/test_brief.py:1354) is rewritten to the new rule; its "another-head" case becomes the AC2 stop.
+
+Next: implement, after the owner's [[approval]] row and an "Approved:" comment from the owner's account.
+
+#### 2026-12-06T14:35:09.940-0600 — John Hill Escobar
+
+Approved:
+[exit 0]
+
+$ uv run python scripts/closure.py check evidence/closure/CC-156.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+[exit 1]
+
+== The gate2 brief at HEAD ==
+$ uv run python scripts/brief.py gate2 CC-156
+CC-156 gate2 brief. Status comes from these two commands, never from chat or memory:
+  uv run python scripts/jira_fetch.py issue CC-156 --md
+  uv run python scripts/closure.py check evidence/closure/CC-156.toml --pre-merge
+From them state: the approved criteria and decisions, the commit tested, which evidence
+is stale or missing, and the next permitted step. Then read AGENTS.md and
+docs/playbooks/run-slice.md, and the catalogs matching the touched paths.
+
+The bug pass is done (evidence/cc-156/gate2-cold.txt exists); do not run it again.
+Commits after the head it reviewed, which it did not read:
+  86df86b evidence(CC-156): Gate 2 cold pass at d76d01c - 1 medium, 4 low, 2 info, 2 nits
+Then a general-purpose agent described as
+'Gate 2 invariants pass' runs docs/playbooks/review-pr.md; it names
+evidence/cc-156/gate2-cold.txt and does not repeat that pass. Other hosts: a fresh session, code only first.
+Capture raw output to evidence/cc-156/gate2.txt. Report the path, a verdict and the findings.
+[exit 0]
+
+== Base and scope ==
+$ git merge-base origin/main HEAD
+db8715f712f4cfc5885fd3383aafd3e7b67fcb31
+$ git log --oneline db8715f..origin/main
+061cf9a Merge pull request #182 from johnhillescobar:chore/cc-157-doc-lines-budget
+f777355 chore(budgets): doc_lines 1831 -> 1832 for CC-157 (owner decision)
+$ git diff --stat db8715f origin/main
+ budgets.toml | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+$ git merge-tree --write-tree origin/main HEAD >/dev/null && echo clean
+clean
+$ git log --oneline db8715f..HEAD
+86df86b evidence(CC-156): Gate 2 cold pass at d76d01c - 1 medium, 4 low, 2 info, 2 nits
+d76d01c evidence(CC-156): Gate 1 - AC1-AC3 covered, 17/17 mutations killed, AC4 budgets met
+edfcb95 test(CC-156): pin the five-commit list boundary and that only gate2 judges a bug-pass file
+33e23dc fix(CC-156): gate2 brief judges a bug-pass file by its reviewed head in base..HEAD
+d9b744f evidence(CC-156): owner approval of the criteria (822d461a)
+357acca evidence(CC-156): pre-flight facts at db8715f and NOT RUN closure rows for AC1-AC4
+$ git diff --stat db8715f..HEAD
+ api/tests/test_brief.py        | 192 +++++++++++++++++--
+ evidence/cc-156/gate1.txt      | 204 ++++++++++++++++++++
+ evidence/cc-156/gate2-cold.txt | 417 +++++++++++++++++++++++++++++++++++++++++
+ evidence/cc-156/preflight.txt  |  77 ++++++++
+ evidence/closure/CC-156.toml   |  36 ++++
+ scripts/brief.py               |  78 +++++---
+ 6 files changed, 969 insertions(+), 35 deletions(-)
+$ git diff --stat edfcb95..HEAD -- scripts api   (code since the Gate 1 head)
+(empty)
+$ git diff db8715f..HEAD -- scripts/brief.py | grep "^+.*\bre\."   (new regex calls)
+(none)
+$ grep -n "reconfigure" scripts/brief.py scripts/jira_fetch.py
+scripts/jira_fetch.py:470:    if hasattr(sys.stdout, "reconfigure"):  # a Windows console is cp1252; comments are not
+scripts/jira_fetch.py:471:        sys.stdout.reconfigure(encoding="utf-8")
+$ grep -n "splitlines\|commits\[:n\]" scripts/brief.py
+422:    return [line[:7] + line[40:] for line in done.stdout.splitlines() if line]
+436:            return commits[:n], ""
+
+== Machines (run 1) ==
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+[exit 0]
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+[exit 0]
+
+$ uv run python scripts/check_invariants.py --base db8715f
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+[exit 0]
+
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+323 files already formatted
+[exit 0]
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+...............................F........................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+.........................................................sssssssssssssss [ 31%]
+ss..sss................................................................. [ 33%]
+...................................................xxxx......x.......... [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+..........sssssssssss..s.ss............................................. [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.........................                                                [100%]
+================================== FAILURES ===================================
+__________________ test_a_hung_pair_stops_on_the_wall_clock ___________________
+
+    def test_a_hung_pair_stops_on_the_wall_clock() -> None:
+        hits: list[int] = []
+        release = threading.Event()
+    
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - stdlib handler name
+                hits.append(1)
+                release.wait(30)
+    
+            def log_message(self, format: str, *args: object) -> None:
+                _ = format, args
+    
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        started = time.perf_counter()
+        try:
+            with pytest.raises(httpx.HTTPError) as caught:
+                census_get(f"http://127.0.0.1:{port}/data?key=secret", hedge_after=0.2, total=2.0)
+            elapsed = time.perf_counter() - started
+        finally:
+            release.set()
+            server.shutdown()
+>       assert len(hits) == 2
+E       assert 1 == 2
+E        +  where 1 = len([1])
+
+api\tests\test_census_http.py:219: AssertionError
+---------------------------- Captured stderr call -----------------------------
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 54107)
+Traceback (most recent call last):
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\johnh\AppData\Local\Programs\Python\Python312\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+----------------------------------------
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_census_http.py::test_a_hung_pair_stops_on_the_wall_clock
+1 failed, 2721 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 644.92s (0:10:44)
+[exit 1]
+
+$ uv run pytest api/tests/test_brief.py -q
+........................................................................ [ 35%]
+........................................................................ [ 71%]
+.........................................................                [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-156\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+201 passed, 1 warning in 133.15s (0:02:13)
+[exit 0]
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+[exit 0]
+
+
+== Machines (re-run) ==
+$ uv run pytest api/tests/test_census_http.py -q -p no:cacheprovider   (x3, isolation)
+11 passed, 1 warning in 22.20s
+11 passed, 1 warning in 20.07s
+11 passed, 1 warning in 18.34s
+
+$ uv run pytest -q -m "not integration"   (re-run, nothing else running)
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2722 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 632.85s (0:10:32)
+[exit 0]
+
+==========================================================================================
+REVIEW - Gate 2 invariants pass (docs/playbooks/review-pr.md), CC-156
+==========================================================================================
+Reviewer   general-purpose agent, "Gate 2 invariants pass". Date 2026-12-06.
+Worktree   .worktrees/cc-156, branch fix/cc-156-gate2-reviewed-head, HEAD 86df86b (clean).
+Base       db8715f (approved base; = git merge-base origin/main HEAD). origin/main has since
+           moved to 061cf9a: one owner commit f777355 "chore(budgets): doc_lines 1831 -> 1832
+           for CC-157 (owner decision)", budgets.toml only. `git diff origin/main..HEAD` therefore
+           shows budgets.toml; the branch's own diff (db8715f..HEAD) does not touch it.
+           `git merge-tree --write-tree origin/main HEAD`: clean.
+Bug pass   evidence/cc-156/gate2-cold.txt (gate2-cold agent, reviewed head d76d01c, findings
+           F1-F9). Named here, not repeated. Its only unread commit is 86df86b, which adds that
+           transcript and nothing else (evidence only) - the brief printed exactly that above.
+
+------------------------------------------------------------------------------------------
+1. Status (from the two status commands above)
+------------------------------------------------------------------------------------------
+- Approved criteria: AC1-AC4 of the ticket description; fingerprint 822d461a (matches
+  approved_sha256 and the [[approval]] row, owner John Hill Escobar 2026-12-06); owner
+  "Approved:" comments at 14:25 and 14:35. Decisions Q1-Q4 (owner) and Q5-Q6 (defaults) in the
+  pre-flight comment of 14:32, facts in evidence/cc-156/preflight.txt.
+- Commit tested: Gate 1 at edfcb95 (brief.py identical to 33e23dc); cold pass at d76d01c;
+  this pass at 86df86b. 86df86b and d76d01c change evidence only, so the Gate 1 result applies
+  to the code at HEAD (git diff edfcb95..HEAD -- scripts api: empty).
+- Stale or missing: all four closure rows are NOT RUN; `closure.py check --pre-merge` exits 1
+  (4 problems). Expected at this stage (same as CC-155 Gate 2, G4): the rows are the
+  coordinator's to fill with commit-specific evidence after the fix phase.
+- E2E: none owed. The branch touches scripts/brief.py, api/tests/test_brief.py and evidence/
+  only; none is in closure.E2E_PATHS (preflight F6).
+- Next permitted step: fix phase (section 5 of run-slice.md) for the fix-now items below and
+  owner answers on the owner-decision items; then fill AC1-AC4 rows; then PR as draft until
+  every row is PASS.
+
+------------------------------------------------------------------------------------------
+2. Machines
+------------------------------------------------------------------------------------------
+check_budgets                       exit 0  All budgets met (1 excepted by the owner)
+check_invariants --base origin/main exit 0  All invariants held (base 061cf9a)
+check_invariants --base db8715f     exit 0  All invariants held
+ruff check + ruff format --check    exit 0
+mypy api/src                        exit 0  no issues in 30 files
+pytest -q -m "not integration"      run 1: exit 1, 1 failed / 2721 passed:
+                                    test_census_http.py::test_a_hung_pair_stops_on_the_wall_clock
+                                    (a wall-clock hedging test; the 2nd request did not land
+                                    within 0.2s under a 10m45s suite run, with a brief.py run
+                                    started beside it by this reviewer). Not in the diff:
+                                    git diff db8715f..HEAD -- api/src api/tests/test_census_http.py
+                                    is empty. In isolation 3/3 + 3/3 passed. Re-run of the full
+                                    suite with nothing beside it: see section 2b. The review
+                                    continued only on that re-run's result.
+pytest api/tests/test_brief.py -q   exit 0  201 passed (AC1-AC3 command)
+check_budgets --structural-only     exit 0  doc lines 1831 <= 1831 (AC4 command)
+
+2b. Re-run (raw output above, "re-run, nothing else running"):
+test_census_http.py in isolation    3/3 passed (11 passed each)
+pytest -q -m "not integration"      exit 0  2722 passed, 34 skipped, 5 xfailed (10m32s)
+All machines exit 0 at 86df86b. The single failure in run 1 was load-dependent timing in a
+file the branch does not touch; recorded, not a finding against CC-156.
+
+------------------------------------------------------------------------------------------
+3. Checks the machines cannot make
+------------------------------------------------------------------------------------------
+The claim. Before: after any commit landed between a round's cold pass and its invariants
+pass (normally the commit of the cold transcript itself), `brief.py gate2 CC-N` asked for the
+cold pass again and named the committed gate2-cold*.txt as its output. Now it says the pass is
+done, names the invariants output and lists the commits the pass did not read; a bug-pass
+file it cannot judge stops the brief instead of being overwritten. Process tooling, not a
+user-facing feature; stated plainly. Shown live on this ticket: the brief at 86df86b
+(above) does not re-ask, names gate2.txt, lists 86df86b.
+
+Evidence real? Gate 1 transcript: tests per AC, 17/17 mutations killed (M1-M9 quoted with
+failing test ids). No E2E owed, so no scoreboard. Nothing claimed at a retrieval metric.
+
+Scope. 6 files in the branch diff: scripts/brief.py, api/tests/test_brief.py, the closure file
+and three evidence files - exactly the ticket's Scope. No api/src, no .claude/agents, no
+prescriptive doc. Nothing "while we were in there": round_of() is extracted from brief() and
+now has its second caller (main()), so it is not a premature abstraction. The module docstring
+gains two lines (brief.py is not a prescriptive doc; AC4 doc lines unchanged at 1831).
+
+Silent-wrong-answer review. No response path, URL, MOE, GEOID, universe, key or model output
+is touched. No `re.` call added (grep of the diff: none); the sha match is the plain substring
+check Q1 approved. No guard became a blocking question (the AC2 STOP is a phase gate for the
+operator, the form Q2 approved).
+
+Shape. No tool, route, Pydantic model or graph node. docs/ARCHITECTURE.md does not describe the
+bug-pass rule (preflight F6), so no shape update is due.
+
+Tests. Behaviour, not wording: assertions are on exit codes, which output path is named,
+which shas appear in the unread list and the stop reason key ("is empty", "names no commit in
+main..HEAD") - script output, not LLM prose. No constant fake: real git repos with real
+commits; the bug_pass unit cases vary the input. Test names describe behaviour, none is named
+after the ticket. Q6 honoured: the old "names the head" test is gone, its another-head case is
+now the AC2 stop.
+
+------------------------------------------------------------------------------------------
+4. Closure rows against the approved criteria and Gate 1
+------------------------------------------------------------------------------------------
+AC1 row  matches the description's AC1 and the Definitions (non-empty + a commit of base..HEAD,
+         base excluded; no re-ask; names the invariants output; unread list, "none" at HEAD; a
+         file naming only the review base or commits outside base..HEAD does not count).
+         Covered at Gate 1 by 5 tests, mutations M3/M4/M6/M7/M8 killed. Wording point: F5
+         below ("review base").
+AC2 row  matches AC2 and Q2 (STOP on stderr, exit 1, file + reason, no run prescribed).
+         Covered by 5 tests; M2/M5/M9 killed. The STOP also prints a stdout line "this phase
+         may not start" - consistent with the brief's other stops (Q2 "same form").
+AC3 row  matches AC3 ("truncated means it names no commit in base..HEAD"); Q4's accepted
+         limit (cut after header still counts) is correctly not in the row. M1/M5 killed.
+AC4 row  "doc_lines (1831 at db8715f)". Still true at HEAD (1831 <= 1831). After the branch
+         meets main the ceiling is 1832 (owner commit f777355); the row's parenthesis stays
+         accurate as a statement about db8715f, and the evidence for the PASS should be run on
+         the head the PR merges (or say which). Not a defect.
+All four rows: NOT RUN -> blocking until filled with commit-specific evidence (expected now).
+
+------------------------------------------------------------------------------------------
+5. The cold findings (evidence/cc-156/gate2-cold.txt), judged against ACs and invariants
+------------------------------------------------------------------------------------------
+F1 MEDIUM - owner-decision. Not an AC/TC failure: the code is exactly the approved Definition
+   ("the newest commit in base..HEAD whose short sha the file contains"), and Q1 chose the plain
+   substring check. Not a project invariant break (no user answer path). But it is the one
+   finding with a wrong-in-the-unsafe-direction result: on 3 of the 18 replayable earlier
+   transcripts (CC-147 r2, CC-169 r1 and r2) the list omits commits the pass says it did not
+   read, and in CC-147 one of them changed docs/playbooks/run-slice.md. The premise in
+   preflight F9 ("only commits made after the transcript can shift the reviewed head") is
+   false: a transcript records HEAD-at-start/end beside an older review head. The 0.18% odds
+   Q1 was approved on are therefore not the real error rate (about 3/18 on this corpus). An
+   agent may not change the Definition. Options for the owner: (a) accept and record it in the
+   PR as a known limit, with a follow-up that gives gate2-cold.md a fixed reviewed-head line
+   (out of this ticket's scope: .claude/agents is excluded); (b) amend the Definition. A cheap
+   in-scope mitigation compatible with the current Definition: print the commit taken as the
+   reviewed head in the brief, so the invariants reader can compare it with the transcript -
+   but it adds output the criteria did not ask for, so it is also the owner's call.
+F2 LOW - fix-now (or owner accepts it). The Definitions say "Its unread commits are
+   reviewed-head..HEAD". The code slices rev-list output by position (brief.py:436), which
+   differs from reviewed-head..HEAD when a non-base branch is merged in after the review
+   (probe A). That is a departure from the approved Definition in that case, so AC1's "lists
+   the round's unread commits" is not met there. Rare here (3 of 174 PRs), small fix (list
+   `git rev-list <reviewed>..HEAD` once the head is found), needs a test + mutation.
+F3 LOW - fix-now. splitlines() (brief.py:422) splits on Unicode line breaks git does not;
+   a crafted subject turns a short prose tail into a pseudo-commit, and probe B2 shows the
+   project's own "truncated" fixture then counts as done - against AC3. 0 of 1269 subjects
+   today; the fix is split("\n"), the convention .claude/hooks/gate2.py:64 already states.
+F4 LOW - fix-now. New with this change: the brief now prints commit subjects, and brief.main()
+   does not reconfigure stdout as jira_fetch.py:470-471 does, so on Windows with a piped stdout
+   a subject outside cp1252 crashes the brief (loud, not silent). Agent hosts pipe stdout. One
+   line, same as jira_fetch.
+F5 LOW - owner-decision (wording only). AC1 "a file that names only the review base ... does not
+   count". Read with the Definitions and Q5 (range <--base>..HEAD), "review base" is the brief's
+   --base, and test_brief.py:1485-1487 (a round-2 file naming only round one's head counts)
+   agrees with the row. Read as "the base handed to the cold pass", the test pins the opposite.
+   My reading: the Definitions settle it for --base; no code change. The owner should confirm
+   and, if wanted, amend the row text to "names only the brief's --base". The second half of F5
+   (do-not-run-again is printed whatever the unread list holds, including an unreviewed fix
+   commit) is consistent with run-slice.md section 5 (one re-run, then stop) and with the
+   invariants pass reading the list; follow-up at most.
+F6 INFO - no action. Pre-flight F8, owner decision Q4 (accepted, no follow-up ticket). The PR
+   must record it, as Q4 says.
+F7 INFO - follow-up. The STOP form is Q2's, so AC2 is met; the missing "what then" (rename to a
+   non-*.txt name, which does not count against GATE2_CAP) is useful text for the owner, and
+   rewritten branches are common (6 of 13 tickets). Owner may want it in the PR body now.
+F8 NIT - follow-up. Case-differing file name on Windows: pre-existing at the base; strictly it
+   is an AC2 edge ("never names an existing file as an output") but only for a hand-misnamed
+   file; closure.is_gate2_name already lowercases, brief.py could too.
+F9 NIT - follow-up. UTF-16 transcript: the brief stops (safe, AC2 holds) with a misleading
+   reason. Cold transcripts are written by the agent's file tool (UTF-8).
+U1/U2 (not reproduced) - no action; git 2.33+ is present here and in CI; U2 is Q1's accepted
+   risk.
+
+Findings of this pass beyond the cold file: none in code. Process notes:
+N1 origin/main moved to 061cf9a (budget-only owner commit); merge is clean; re-run AC4 on the
+   merged head when filling the row.
+N2 The first full pytest run failed one unrelated wall-clock test under load; see 2/2b.
+
+------------------------------------------------------------------------------------------
+6. Verdict
+------------------------------------------------------------------------------------------
+NOT YET (review-pr.md wording) / Not ready. Single most important reason: F1 - the unread
+list the brief now prints can leave out commits the cold pass did not read (3 of 18 earlier
+transcripts, one a rule-file change), and the approval of the substring rule rested on
+pre-flight fact F9, which the replay shows is wrong. Code matches the approved Definitions, so
+this is the owner's decision (accept + record + follow-up, or amend), not a defect an agent may
+fix. Also blocking, as expected at this stage: AC1-AC4 rows NOT RUN (closure.py exits 1).
+Fix-now before the rows are filled: F3, F4 (one line each) and F2 (or owner accepts it), each
+with a test and a mutation check per run-slice.md section 5. None of the findings is a
+silent-wrong-answer finding in the product sense (no user answer path is touched).

@@ -1,0 +1,204 @@
+CC-156 Gate 1 - tests and the mutation check
+Tested head: edfcb957bf18329e52233de5f41a82e0dc1666ca (edfcb95: 33e23dc + the two Gate 1 tests; scripts/brief.py identical to 33e23dc)
+$ git diff --stat 33e23dc..HEAD -- scripts/brief.py budgets.toml
+(empty: implementation and budgets unchanged since 33e23dc)
+$ git diff --stat db8715f..HEAD -- budgets.toml
+(empty: no budget raised on the branch)
+
+== Status commands ==
+$ uv run python scripts/jira_fetch.py issue CC-156 --md   (summary)
+Status In Progress, epic CC-142. AC1-AC4 approved (owner 'Approved:' 2026-12-06 14:35), criteria fingerprint 822d461a.., decisions Q1-Q6 in the pre-flight comment.
+$ uv run python scripts/closure.py check evidence/closure/CC-156.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+  BLOCKED  AC4: NOT RUN blocks closure
+CLOSURE BLOCKED: 4 problem(s)
+exit 1
+(AC1-AC4 NOT RUN rows are expected at Gate 1; the closure file is the coordinator's to update.)
+
+== Coverage ==
+Adversarial matrix (docs/process-evidence.md): all four rows are retrieval/index probes (float-noise
+twins, family-by-one-member, tuning-set-only ranking, expected-jump). None applies to scripts/brief.py;
+no row is in scope.
+
+AC1 (done file ends the bug pass, names the invariants output, lists unread commits, "none" at HEAD;
+     a file naming only the base or commits outside base..HEAD does not count):
+  test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read [0,1,7]
+  test_the_reviewed_head_is_the_newest_branch_commit_the_file_names [3 cases]
+  test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+  test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output [base, outside]
+  test_unread_commits_past_five_are_counted_not_listed [5, 6]          (added at Gate 1, Q3 boundary)
+AC2 (never names an existing file as an output; not-done file -> STOP on stderr, exit 1, file + reason):
+  test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output [base,outside,empty,truncated]
+  test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+  test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+  test_with_no_bug_pass_file_the_brief_asks_for_the_bug_pass
+  test_only_the_gate2_brief_judges_a_bug_pass_file [gate1, final]     (added at Gate 1)
+AC3 (empty or truncated does not count):
+  test_an_empty_or_truncated_bug_pass_file_does_not_count [empty, blank, only-an-unknown-sha, cut-before-any-sha]
+  test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output [empty, truncated]
+AC4: check_budgets --structural-only, below.
+
+Gaps found and filled (commit edfcb95):
+  - the "and N more" cut at exactly five unread commits (a >= 5 mutant printed "and 0 more" and the
+    33e23dc tests, which use 0/1/7 later commits, could not see it);
+  - only the gate2 phase judges a bug-pass file (dropping the phase check would stop gate1/final briefs
+    on a stray gate2-cold file; nothing at 33e23dc covered it).
+Known accepted limit (Q4, owner): a transcript cut after its header still names the reviewed head and
+counts as done. Not tested as a failure by decision.
+
+== Mutation check ==
+Each mutation reverts one behaviour of scripts/brief.py, runs only the covering tests, then restores
+scripts/brief.py with git checkout (committed first). Script: one string replacement per mutation.
+
+GOOD (killed)  M1 empty file not special-cased (empty reads as 'names no commit')
+  tests: test_an_empty_or_truncated_bug_pass_file_does_not_count test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output
+  $ uv run pytest -q <tests>  ->  exit 1: 3 failed, 5 passed in 23.29s
+    FAILED api/tests/test_brief.py::test_an_empty_or_truncated_bug_pass_file_does_not_count[empty]
+    FAILED api/tests/test_brief.py::test_an_empty_or_truncated_bug_pass_file_does_not_count[blank]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[empty]
+
+GOOD (killed)  M2 a file git cannot judge is not stopped (commits None treated as no commits)
+  tests: test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed in 12.61s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+
+GOOD (killed)  M3 reviewed head is the OLDEST named commit, not the newest
+  tests: test_the_reviewed_head_is_the_newest_branch_commit_the_file_names
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed, 1 passed in 2.05s
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa then bbbbbbb-unread0]
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa ccccccc-unread1]
+
+GOOD (killed)  M4 the reviewed head itself listed as unread (commits[:n+1])
+  tests: test_the_reviewed_head_is_the_newest_branch_commit_the_file_names test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read
+  $ uv run pytest -q <tests>  ->  exit 1: 6 failed in 26.71s
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa then bbbbbbb-unread0]
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa ccccccc-unread1]
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa-unread2]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[0]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[1]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+
+GOOD (killed)  M5 a file naming no branch commit counts as done (truncated/rebased pass)
+  tests: test_an_empty_or_truncated_bug_pass_file_does_not_count test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output
+  $ uv run pytest -q <tests>  ->  exit 1: 5 failed, 3 passed in 18.40s
+    FAILED api/tests/test_brief.py::test_an_empty_or_truncated_bug_pass_file_does_not_count[only-an-unknown-sha]
+    FAILED api/tests/test_brief.py::test_an_empty_or_truncated_bug_pass_file_does_not_count[cut-before-any-sha]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[truncated]
+
+GOOD (killed)  M6 old rule restored: only HEAD's short sha counts (commits[0] only)
+  tests: test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read test_the_reviewed_head_is_the_newest_branch_commit_the_file_names
+  $ uv run pytest -q <tests>  ->  exit 1: 4 failed, 2 passed in 19.40s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[1]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa then bbbbbbb-unread0]
+    FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_newest_branch_commit_the_file_names[aaaaaaa-unread2]
+
+GOOD (killed)  M7 range is all of HEAD's history, not base..HEAD (base sha counts)
+  tests: test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed, 2 passed in 19.11s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+
+GOOD (killed)  M8 match on the full 40-char sha instead of the 7-char short sha
+  tests: test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed, 1 passed in 16.93s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[1]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+
+GOOD (killed)  M9 no stop: a file that does not count falls through to the brief
+  tests: test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+  $ uv run pytest -q <tests>  ->  exit 1: 5 failed in 21.92s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[empty]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[truncated]
+    FAILED api/tests/test_brief.py::test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+
+GOOD (killed)  M10 stop exits 0 instead of 1
+  tests: test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+  $ uv run pytest -q <tests>  ->  exit 1: 5 failed in 21.39s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[empty]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[truncated]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+
+GOOD (killed)  M11 STOP line goes to stdout, not stderr
+  tests: test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output
+  $ uv run pytest -q <tests>  ->  exit 1: 4 failed in 20.66s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[empty]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[truncated]
+
+GOOD (killed)  M12 judges the first gate2-cold round free, not the round of the first free gate2 file
+  tests: test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed in 6.44s
+    FAILED api/tests/test_brief.py::test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+
+GOOD (killed)  M13 every phase judges the bug-pass file, not only gate2
+  tests: test_only_the_gate2_brief_judges_a_bug_pass_file
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed in 16.55s
+    FAILED api/tests/test_brief.py::test_only_the_gate2_brief_judges_a_bug_pass_file[gate1]
+    FAILED api/tests/test_brief.py::test_only_the_gate2_brief_judges_a_bug_pass_file[final]
+
+GOOD (killed)  M14 unread list not capped at five
+  tests: test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read test_unread_commits_past_five_are_counted_not_listed
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed, 3 passed in 32.70s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+    FAILED api/tests/test_brief.py::test_unread_commits_past_five_are_counted_not_listed[6-and 1 more]
+
+GOOD (killed)  M15 'and N more' boundary off by one (>= 5)
+  tests: test_unread_commits_past_five_are_counted_not_listed
+  $ uv run pytest -q <tests>  ->  exit 1: 1 failed, 1 passed in 0.61s
+    FAILED api/tests/test_brief.py::test_unread_commits_past_five_are_counted_not_listed[5-None]
+
+GOOD (killed)  M16 no 'none' line when the reviewed head is HEAD
+  tests: test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+  $ uv run pytest -q <tests>  ->  exit 1: 2 failed, 2 passed in 21.52s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[0]
+    FAILED api/tests/test_brief.py::test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not
+
+GOOD (killed)  M17 an existing done bug-pass file is ignored: the brief asks for the cold pass again
+  tests: test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read
+  $ uv run pytest -q <tests>  ->  exit 1: 3 failed in 16.50s
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[0]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[1]
+    FAILED api/tests/test_brief.py::test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read[7]
+
+TALLY: GOOD 17 / BAD 0 of 17; scripts/brief.py restored: yes
+
+== Full test file ==
+$ uv run pytest api/tests/test_brief.py -q
+........................................................................ [ 71%]
+.........................................................                [100%]
+201 passed in 121.07s (0:02:01)
+exit 0
+
+== AC4 ==
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1831
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+VERDICT: PASS - AC1-AC3 covered, 17/17 mutations killed (GOOD 17, BAD 0), 201 passed, budgets met with none raised.

@@ -3,6 +3,8 @@ criteria that differ from the ones approved at pre-flight."""
 
 from __future__ import annotations
 
+import io
+import os
 import subprocess
 import sys
 import urllib.parse
@@ -1348,21 +1350,309 @@ def test_an_approval_the_comment_does_not_open_with_is_named_in_the_stop(
     assert len(stops) == 2  # no approval, and where the "Approved:" it holds is not read
 
 
-HEAD = "1ef0479a4c83a2346a7321d9da67ed0b822b1728"
+APPROVED_CRITERIA = (
+    'approved_ids = ["AC1", "AC2", "TC1"]\n'
+    f'approved_sha256 = "{closure.criteria_fingerprint(DESCRIPTION)}"\n'
+)
+
+
+def commit(repo: Path, subject: str) -> str:
+    """A commit on the current branch; its full sha."""
+    (repo / "work.txt").write_text(subject + "\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", subject)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def gate2_main(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str, str]:
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+    captured = capsys.readouterr()
+    return code, " ".join(captured.out.split()), captured.err
+
+
+def write_cold(repo: Path, text: str, name: str = "gate2-cold.txt") -> Path:
+    folder = repo / "evidence" / "cc-9"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(text, encoding="utf-8")
+    return folder / name
+
+
+@pytest.mark.parametrize("later", [0, 1, 7])
+def test_a_bug_pass_file_naming_a_branch_commit_ends_the_bug_pass_and_lists_what_it_did_not_read(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    later: int,
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "first")
+    reviewed = commit(repo, "reviewed")
+    write_cold(repo, f"Review base {base}\nreview head: {reviewed[:7]}\nNo findings.\n")
+    after = [commit(repo, f"later {n}") for n in range(later)]  # the transcript's own commit too
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0 and "STOP" not in err
+    assert f"the {brief.COLD} agent for the bug pass" not in out
+    assert "e/cc-9/gate2.txt" in out and "gate2-r2" not in out
+    listed = out.split("which it did not read:")[1].split(" Then ")[0]
+    if not later:
+        assert listed.strip() == "none"
+    shown = list(reversed(after))[:5]
+    assert all(f"{sha[:7]} later" in listed for sha in shown)
+    assert all(sha[:7] not in listed for sha in after if sha not in shown)
+    assert reviewed[:7] not in listed
+    assert ("and 2 more" in listed) is (later == 7)
+
+
+def bug_pass_of(folder: Path, text: str, commits: list[str]) -> tuple[str | None, str]:
+    path = folder / "gate2-cold.txt"
+    path.write_text(text, encoding="utf-8")
+    return brief.bug_pass(path, commits, "main")
 
 
 @pytest.mark.parametrize(
-    ("held", "done"),
-    [(b"", False), (b"Review head 0000000000\n", False), (f"Review head {HEAD}\n".encode(), True)],
-    ids=["empty", "another-head", "this-head"],
+    ("text", "reviewed"),
+    [
+        ("aaaaaaa then bbbbbbb", "bbbbbbb second"),
+        ("aaaaaaa ccccccc", "ccccccc third"),
+        ("aaaaaaa", "aaaaaaa first"),
+    ],
 )
-def test_a_bug_pass_file_ends_the_bug_pass_only_when_it_names_the_head(
-    tmp_path: Path, held: bytes, done: bool
+def test_the_reviewed_head_is_the_newest_branch_commit_the_file_names(
+    tmp_path: Path, text: str, reviewed: str
 ) -> None:
-    (tmp_path / "gate2.txt").write_bytes(b"round one\n")
-    (tmp_path / "gate2-cold.txt").write_bytes(f"Review head {HEAD}\n".encode())
-    (tmp_path / "gate2-cold-r2.txt").write_bytes(held)
-    taken = brief.counted(tmp_path, HEAD)
-    text = " ".join(brief.brief("gate2", "CC-9", [], "e", existing=taken).split())
-    assert "e/gate2-r2.txt" in text and "e/gate2-cold-r2.txt" in text
-    assert (f"the {brief.COLD} agent for the bug pass" not in text) is done
+    commits = ["ccccccc third", "bbbbbbb second", "aaaaaaa first"]
+    assert bug_pass_of(tmp_path, text, commits) == (reviewed, "")
+
+
+def test_the_brief_prints_the_commit_it_took_as_the_reviewed_head(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    reviewed = commit(repo, "the code head")
+    later = commit(repo, "evidence made while the pass ran")
+    write_cold(repo, f"HEAD {later}\nreview head {reviewed}\nNo findings.\n")  # names both
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    named = out.split("which it did not read:")[0]
+    label = "Reviewed head (the newest branch commit the file names):"  # an inference, not a quote
+    assert f"{label} {later[:7]} evidence made while the pass ran" in named  # the reader compares
+    assert f"{reviewed[:7]} the code head" not in named
+
+
+def dated_commit(repo: Path, subject: str, when: str) -> str:
+    """A commit dated `when`, author and committer; its full sha."""
+    (repo / f"{subject}.txt").write_text(subject + "\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    subprocess.run(["git", "commit", "-q", "-m", subject], cwd=repo, env=env, check=True)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def test_the_unread_list_is_every_commit_after_the_reviewed_head_including_a_merged_branch(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "side")
+    side = dated_commit(repo, "side", "2026-01-01T10:00:00")  # older than the reviewed head
+    git(repo, "checkout", "-q", "main")
+    git(repo, "checkout", "-q", "-b", "work")
+    dated_commit(repo, "first", "2026-01-01T10:01:00")
+    reviewed = dated_commit(repo, "reviewed", "2026-01-01T10:05:00")
+    write_cold(repo, f"review head {reviewed}\n")
+    when = "2026-01-01T10:10:00"
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    merge_side = ["git", "merge", "-q", "--no-ff", "-m", "merge side", "side"]
+    subprocess.run(merge_side, cwd=repo, env=env, check=True)
+    merge = git(repo, "rev-parse", "HEAD")
+    order = git(repo, "rev-list", "main..HEAD").split()
+    assert order.index(side) > order.index(reviewed)  # by date the side commit sorts after it
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    listed = out.split("which it did not read:")[1].split(" Then ")[0]
+    truth = git(repo, "rev-list", f"{reviewed}..HEAD").split()
+    assert sorted(truth) == sorted([merge, side])
+    assert all(sha[:7] in listed for sha in truth) and reviewed[:7] not in listed
+
+
+def test_a_base_merged_in_after_the_review_is_not_listed_as_unread(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    dated_commit(repo, "first", "2026-01-01T10:00:00")
+    reviewed = dated_commit(repo, "reviewed", "2026-01-01T10:01:00")
+    write_cold(repo, f"review head {reviewed}\n")
+    fix = dated_commit(repo, "branch fix after the review", "2026-01-01T10:02:00")
+    git(repo, "checkout", "-q", "main")
+    on_main = [dated_commit(repo, f"main {n}", f"2026-01-01T11:0{n}:00") for n in range(6)]
+    git(repo, "checkout", "-q", "work")
+    when = "2026-01-01T12:00:00"
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    merge_main = ["git", "merge", "-q", "-m", "merge main", "main"]
+    subprocess.run(merge_main, cwd=repo, env=env, check=True)
+    merge = git(repo, "rev-parse", "HEAD")
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0
+    listed = out.split("which it did not read:")[1].split(" Then ")[0]
+    assert f"{merge[:7]} merge main" in listed and f"{fix[:7]} branch fix" in listed
+    assert all(sha[:7] not in listed for sha in on_main) and "more" not in listed
+
+
+def test_when_git_cannot_list_the_unread_commits_the_brief_stops(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    reviewed = commit(repo, "reviewed")
+    write_cold(repo, f"review head {reviewed}\n")
+    listing = brief.branch_commits
+    asked: list[tuple[str, ...]] = []
+
+    def second_fails(*revs: str) -> list[str] | None:
+        asked.append(revs)
+        return None if len(asked) == 2 else listing(*revs)  # base..HEAD lists; the next fails
+
+    monkeypatch.setattr(brief, "branch_commits", second_fails)
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1 and len(asked) == 2
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert len(stops) == 1 and "evidence/cc-9/gate2-cold.txt" in stops[0]
+    assert f"cannot be judged: git cannot list HEAD ^{reviewed[:7]} ^main" in stops[0]
+    assert "which it did not read" not in out and "Capture raw output" not in out
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\x85", "\x0c", "\x0b", "\x1c", "\r"])
+def test_a_subject_holding_a_line_break_git_does_not_end_a_record_on_is_one_commit(
+    repo: Path, sep: str
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    older = commit(repo, "older")
+    newest = commit(repo, f"docs: paste{sep}Gate 2 follow-up")
+    commits = brief.branch_commits("main..HEAD")
+    assert commits is not None
+    assert [c.split(" ", 1)[0] for c in commits] == [newest, older]
+
+
+def test_a_subject_outside_the_ansi_code_page_prints_on_a_cp1252_stdout(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    write_cold(repo, f"review head {commit(repo, 'reviewed')}\n")
+    subject = "fix: rank 1 → rank 2, p95 ≤ 30s"
+    newest = commit(repo, subject)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # a Windows pipe
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+    sys.stdout.flush()
+    assert code == 0
+    assert f"{newest[:7]} {subject}" in raw.getvalue().decode("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("", "is empty"),
+        (" \n", "is empty"),
+        ("Review base 0000000\n", "names no commit"),
+        ("Gate 2 cold pass\n", "names no commit"),
+    ],
+    ids=["empty", "blank", "only-an-unknown-sha", "cut-before-any-sha"],
+)
+def test_an_empty_or_truncated_bug_pass_file_does_not_count(
+    tmp_path: Path, text: str, reason: str
+) -> None:
+    unread, why = bug_pass_of(tmp_path, text, ["bbbbbbb second", "aaaaaaa first"])
+    assert unread is None and reason in why
+
+
+@pytest.mark.parametrize("named", ["base", "outside", "empty", "truncated"])
+def test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output(
+    repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    named: str,
+) -> None:
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-b", "elsewhere")
+    outside = commit(repo, "rebased away")  # as a commit dropped by a rebase: not in main..HEAD
+    git(repo, "checkout", "-q", "main")
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    text = {
+        "base": f"Review base {base}\n",
+        "outside": f"Review base {base[:7]}\nReview head {outside}\n",
+        "empty": "",
+        "truncated": "Gate 2 cold pass, transcript\n",
+    }[named]
+    write_cold(repo, text)
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert len(stops) == 1 and "evidence/cc-9/gate2-cold.txt" in stops[0]
+    assert ("is empty" in stops[0]) is (named == "empty")
+    assert ("names no commit in main..HEAD" in stops[0]) is (named != "empty")
+    assert "CC-9 gate2 brief" not in out and "Capture raw output" not in out
+
+
+def test_a_later_rounds_bug_pass_file_is_judged_and_an_earlier_round_is_not(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    first = commit(repo, "round one")
+    write_cold(repo, f"Review head {first}\n")
+    write_cold(repo, "round one\n", "gate2.txt")
+    write_cold(repo, "", "gate2-cold-r2.txt")
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1 and "evidence/cc-9/gate2-cold-r2.txt is empty" in err
+    write_cold(repo, f"Review base {first}\n", "gate2-cold-r2.txt")  # round one's head
+    second = commit(repo, "round two")
+    assert gate2_main(repo, monkeypatch, capsys)[0] == 0  # the base it names is in main..HEAD
+    write_cold(repo, f"Review base {first}\nReview head {second}\n", "gate2-cold-r2.txt")
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0 and "e/cc-9/gate2-r2.txt" in out and "which it did not read: none" in out
+
+
+def test_a_bug_pass_file_git_cannot_judge_stops_the_brief(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    write_cold(repo, f"Review head {commit(repo, 'work')}\n")
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    argv = ("gate2", "CC-9", "--base", "no-such-ref")
+    assert run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, *argv) == 1
+    assert "git cannot list no-such-ref..HEAD" in capsys.readouterr().err
+
+
+def test_with_no_bug_pass_file_the_brief_asks_for_the_bug_pass(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    code, out, _ = gate2_main(repo, monkeypatch, capsys)
+    assert code == 0 and f"the {brief.COLD} agent for the bug pass" in out
+    assert "e/cc-9/gate2-cold.txt" in out and "did not read" not in out
+
+
+@pytest.mark.parametrize(("count", "more"), [(5, None), (6, "and 1 more")])
+def test_unread_commits_past_five_are_counted_not_listed(count: int, more: str | None) -> None:
+    unread = [f"{n:07d} subject {n}" for n in range(count)]
+    text = brief.brief("gate2", "CC-9", [], "e", existing={"gate2-cold.txt"}, unread=unread)
+    listed = " ".join(text.split()).split("which it did not read:")[1].split(" Then ")[0]
+    assert all(c in listed for c in unread[:5])
+    assert all(c not in listed for c in unread[5:])
+    assert ("more" in listed) is (more is not None)
+    assert more is None or more in listed
+
+
+@pytest.mark.parametrize("phase", ["gate1", "final"])
+def test_only_the_gate2_brief_judges_a_bug_pass_file(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], phase: str
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    write_cold(repo, "")  # would stop the gate2 brief
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, phase, "CC-9", "--base", "main")
+    assert code == 0 and "gate2-cold.txt is empty" not in capsys.readouterr().err
