@@ -1,0 +1,367 @@
+GATE 2, PASS 1 (generic bugs) - cold review - CC-157
+=====================================================
+
+Reviewer: the gate2-cold agent, fresh context, no caller history or intent.
+Date: 2026-12-06
+
+1. WHAT WAS REVIEWED
+--------------------
+
+repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget
+branch        docs/cc-157-browser-tools
+HEAD          8fec726a4516d95de4eb49c19783134beb06d38e
+review base   origin/main = 061cf9ad0329d271b3592da00ad6280f51bc84a0 (also the merge-base)
+review head   8fec726
+git status --short at the start: (empty, clean)
+
+$ git diff --name-status origin/main...8fec726
+M   api/tests/test_process.py        (+39)   reviewed
+M   docs/playbooks/run-slice.md      (+1)    reviewed
+A   evidence/cc-157/*.txt (7 files)          NOT read before section 5 was written
+A   evidence/closure/CC-157.toml             NOT read before section 5 was written
+
+The code diff is one new test, test_the_host_table_records_each_hosts_browser_tools_and_their_
+limit (api/tests/test_process.py:724-760), and one new host-table row, "browser tools (Jira is
+written only through the scripts)" (docs/playbooks/run-slice.md:161).
+
+Not read before the findings were written: the ticket, the slice plan, anything under
+evidence/cc-157/, evidence/closure/CC-157.toml, any caller explanation (none was given).
+Seen in passing, and nothing else: the nine commit subjects of `git log origin/main..HEAD`
+(printed when recording the head), and budgets.toml:133 on the base, the one-sentence reason for
+doc_lines 1831 -> 1832 (read while checking the doc-line budget).
+
+2. MACHINES AT 8fec726
+----------------------
+
+uv run pytest api/tests/test_process.py -q          102 passed
+uv run pytest -q (whole suite)                      see section 8
+uv run python scripts/check_budgets.py              exit 0; doc lines 1832 <= 1832 (at the ceiling)
+uv run python scripts/check_invariants.py --base origin/main
+                                                    exit 0; "budget increases" ok; regex delta +0
+uv run ruff check / ruff format --check api/tests/test_process.py     clean
+git diff --check origin/main...8fec726 -- api docs  clean
+
+The doc_lines ceiling 1832 is commit f777355 on origin/main (the owner's, 2026-12-06). It is on
+the base, not in this diff.
+
+3. ADVERSARIAL MATRIX (docs/process-evidence.md), row by row
+------------------------------------------------------------
+
+All four rows are retrieval probes from slice 0. The diff touches no retrieval, ranking,
+embedding or metric code, so none applies as written. The nearest probe each one suggests for a
+docs-and-test change was still tried:
+
+1. Identical inputs ranked by float noise - does not apply (nothing is ranked). Nothing.
+2. A family returned by one member - does not apply as written. Its analogue here: is each host's
+   set of browser tools represented by only some of its members? Tried -> F4 (Codex), F8.
+3. A ranking change measured on the tuning set alone - does not apply as written. Its analogue:
+   the new test judged only by mutations written from the same mental model. Tried with 19
+   mutations of my own, written before reading Gate 1 -> F1, F2, F5, F7.
+4. "Expect the largest jump" checked against the number, not the intuition - applies in spirit:
+   every factual claim in the new row was checked against the config and this machine, not taken
+   on its word -> section 6, F3, F4, F5.
+
+4. METHOD
+---------
+
+Scratch only. Nothing in the repo was changed except this file; no live system was touched; no
+browser tool was called; Jira was not read or written.
+
+- A clone of the worktree at 8fec726 in the scratchpad (git clone --no-hardlinks, detached).
+  Baseline there: test_process.py 102 passed.
+- scratchpad/tools/mutate.py: applies one mutation to the clone, runs
+  `python -m pytest api/tests/test_process.py -q` with the worktree's interpreter, restores the
+  file. The clone was clean after the run. Three controls (K1-K3) are killed, so the harness
+  does detect a kill; the unmutated control (K0) passes.
+- Which other tests read the mutated files: `git grep` finds test_e2e_setup.py:349 (section 6 of
+  the playbook only), test_gate2_hook.py:259,281,308 (the hooks block; the agent's name) and
+  test_brief.py:194 (a path string). Only C4 can reach one of them; it was run against it.
+- scratchpad/tools/permit.py: a FAKE of the permission lookup (not Claude Code itself) that
+  reports which deny rule, allow rule or PreToolUse matcher in the committed
+  .claude/settings.json names a given tool name.
+- Read-only observations of this machine, names and flags only: the argument list of the running
+  Playwright MCP server process; `--version`, `--help` and the README of the installed
+  @playwright/mcp; directory NAMES under %LOCALAPPDATA%\ms-playwright-mcp; plugin names and
+  `enabled` flags in ~/.codex/config.toml. Deliberately not opened: any browser profile's
+  contents (cookies, storage), ~/.claude.json, .env.
+
+Mutation results (whole test_process.py module, 102 tests, per mutation):
+
+  K0  passes     control: no change
+  K1  killed     control: "in the owner's Chrome: not allowed, ..."
+  K2  killed     control: "its own profile signed in to Atlassian"
+  K3  killed     control: deny list gains "mcp__playwright" (killed by the new test AND by
+                 test_the_permission_file_denies_every_jira_write_tool_of_the_connectors)
+  L1  SURVIVES   label -> "browser tools (Jira may also be written through them)"
+  L2  SURVIVES   label -> "browser tools"
+  U1  SURVIVES   "Cursor's own browser: unverified" ->
+                 "Cursor's own browser: allowed, signed in to Atlassian as the owner"
+  U2  SURVIVES   Claude Code cell gains "; the desktop app's browser pane: allowed, signed in to
+                 Atlassian as the owner"
+  U3  SURVIVES   Codex cell gains "; `atlas@openai-bundled`: allowed, signed in to Atlassian as
+                 the owner"
+  U4  SURVIVES   "; Cursor's own browser: unverified" deleted
+  W1  SURVIVES   "allowed, never opens anything but `atlassian.net`"
+  W2  SURVIVES   "allowed, never opens `atlassian.net` unless a script fails"
+  W3  SURVIVES   "Playwright MCP: allowed, its own profile never signed in to Atlassian before
+                 2026-12-06 and signed in as the owner since"
+  W4  SURVIVES   Codex: "allowed, open `atlassian.net` to read and never open it to write"
+  W5  SURVIVES   "allowed, signed in to Atlassian as the owner, never opens `atlassian.net`
+                 without being asked"
+  D1  SURVIVES   "Playwright MCP: not allowed since 2026-12-07, before that: allowed, its own
+                 profile never signed in to Atlassian"
+  A1  SURVIVES   all three "(owner, 2026-12-06)" removed
+  A2  SURVIVES   all three "(owner, 2026-12-06)" -> "(unverified)"
+  A3  SURVIVES   all three "(owner, 2026-12-06)" -> "(default, 2026-12-06)"
+  C1  SURVIVES   .cursor/mcp.json playwright args gain "--extension"
+  C2  SURVIVES   .cursor/mcp.json playwright args gain "--cdp-endpoint", "http://localhost:9222"
+  C3  SURVIVES   .cursor/mcp.json playwright args gain "--user-data-dir", "<a Chrome User Data
+                 directory>"
+  C4  survives the module; KILLED by test_gate2_hook.py::test_the_gate_is_the_only_hook_and_it_
+                 runs_before_agent_calls_only (a PreToolUse hook blocking both browser servers)
+
+18 of 19 non-control mutations survive every test that reads the mutated file.
+
+permit.py over the committed settings (deny rules 16, allow rules 60, ask rules 0, PreToolUse
+matchers ['Agent|Task']):
+
+  mcp__claude_ai_Atlassian_Rovo__editJiraIssue   deny=[itself]  allow=none  hook=none  (control)
+  mcp__claude-in-chrome__navigate                deny=none      allow=none  hook=none
+  mcp__claude-in-chrome__computer                deny=none      allow=none  hook=none
+  mcp__claude-in-chrome__form_input              deny=none      allow=none  hook=none
+  mcp__playwright__browser_navigate              deny=none      allow=none  hook=none
+  mcp__playwright__browser_fill_form             deny=none      allow=none  hook=none
+
+5. FINDINGS, most severe first
+------------------------------
+
+Scale: High = the shipped text is false or the harness is weakened; Medium = a claim nothing
+holds, or a test that passes on the reverse of what it is named for; Low = ambiguity or nit.
+No High finding. Every finding below was reproduced as stated unless marked UNREPRODUCED.
+
+F1  MEDIUM  The limit and the decision are matched as loose substrings, so a reversed or
+            weakened limit passes.
+    Where: api/tests/test_process.py:732-733 and :744-746.
+    What: the limit check is `all(part in naming[0] for part in limit)` over
+    ("never open", "`atlassian.net`") or ("own profile never signed in to Atlassian",): each
+    part anywhere in the clause, in any order, with anything between or after. The decision is
+    whatever follows the clause's LAST ": ", so a decision stated before a later colon is unread.
+    Reproduced: W1, W2, W3, W4, W5 and D1 all pass (102 passed each).
+    Failure scenario: the Playwright profile does get signed in (it is persistent, F5) and the
+    row is corrected honestly by appending the new state - W3, "...never signed in to Atlassian
+    before 2026-12-06 and signed in as the owner since". Or the owner later permits reading -
+    W4, "open `atlassian.net` to read and never open it to write". The test named for the tools'
+    limit stays green on a row that no longer keeps the tool off Jira. The subject of 8fec726
+    says no natural reversal survives; these six do.
+
+F2  MEDIUM  Only the five named tool clauses are bound; the label and every other clause in the
+            row are unread, and no cell is checked for "as the owner".
+    Where: api/tests/test_process.py:726 (label by `startswith("browser tools")`) and :734-743
+    (clauses are looked up by tool name; a clause naming none of the five is never examined).
+    Compare :714, where the sibling test refuses "as the owner" in every cell of its row.
+    Reproduced: L1, L2, U1, U2, U3 and U4 all pass.
+    Failure scenario: someone closes the cell's one open item, "Cursor's own browser:
+    unverified", by recording what they found. Whatever they write passes, including U1
+    "allowed, signed in to Atlassian as the owner" - the state :709 says a row may never record.
+    Or a host gains a browser tool and it is added with no limit (U2, U3). Or the label's claim
+    is reversed or dropped (L1, L2) while the test that carries the word "limit" stays green.
+
+F3  MEDIUM  "never opens `atlassian.net`" is written as a present-tense fact, and nothing in the
+            repo holds it for a tool that runs in the owner's own Chrome.
+    Where: docs/playbooks/run-slice.md:161 (label; Claude Code cell, claude-in-chrome; Codex
+    cell), and api/tests/test_process.py:751-758, which asserts the ABSENCE of a denial.
+    Reproduced with the fake (section 4): navigate, computer and form_input of claude-in-chrome
+    match no deny rule and no hook; the only hook matcher is Agent|Task. The same tools are in
+    this delegated agent's own tool list (none was called).
+    Why it matters: the row above gets its guarantee from two mechanisms - the connectors sign in
+    as the agent account, and the deny list refuses their write tools. A browser in the owner's
+    Chrome is outside both: whatever it writes on that site is written as the owner. The label
+    states "Jira is written only through the scripts" for every host, while the Cursor cell in
+    the same row says "Cursor's own browser: unverified".
+    Failure scenario: `jira_fetch.py` fails in a checkout with no credentials; an agent holding
+    the browser tools opens the ticket in the owner's Chrome to read it or to comment. No rule
+    file other than this one table cell says not to (`git grep` for the tool names outside
+    evidence/ finds only run-slice.md:161 and the test), no hook stops it, and no test can see it.
+    Not verified: the Chrome extension's own site permissions, which live outside the repo and
+    may refuse the site. The row does not say they do.
+
+F4  MEDIUM  The Codex cell names two of the four enabled plugins that can drive a browser.
+    Where: docs/playbooks/run-slice.md:161 (Codex cell); api/tests/test_process.py:737.
+    Reproduced on this machine: ~/.codex/config.toml has `enabled = true` for
+    `chrome@openai-bundled` and `browser@openai-bundled` (both in the cell - that claim holds)
+    and also for `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`
+    (neither in the cell). codex-cli 0.174.0.
+    Failure scenario: a Codex session drives the owner's signed-in Chrome through computer use.
+    The cell's "never open `atlassian.net`" is recorded for the two named plugins only, so the
+    tool with the widest reach has no decision and no limit, under a label that says Jira is
+    written only through the scripts. F2 is why the test cannot notice.
+    Inference, not run: that those two plugins can operate a browser on the desktop. I read
+    names and flags; I did not start Codex. If desktop control is deliberately outside "browser
+    tools", the label's claim needs the same scope.
+
+F5  MEDIUM  "its own profile never signed in to Atlassian" describes on-disk state that the
+            config does not make true, and the test checks only that a key exists.
+    Where: docs/playbooks/run-slice.md:161 (Claude Code and Cursor cells);
+    api/tests/test_process.py:759-760; .cursor/mcp.json:6-11.
+    Reproduced:
+    - Both hosts start the server with no profile argument: .cursor/mcp.json is
+      `npx -y @playwright/mcp@latest`, and the running Claude Code server's argument list is the
+      same. Installed version 0.0.86.
+    - That version's README, "User profile": the persistent profile is the default; "All the
+      logged in information will be stored in the persistent profile"; one profile per workspace
+      root ("different projects get separate profiles automatically"). `--help`: `--isolated`
+      "keep the browser profile in memory, do not save it to disk"; `--extension` "Connect to a
+      running browser instance (Edge/Chrome only)".
+    - %LOCALAPPDATA%\ms-playwright-mcp holds three `mcp-chrome-<hash>` directories today. So
+      "its own profile" is a set of persistent profiles that grows by one per workspace root
+      (each worktree is one), and any sign-in in one of them is kept.
+    - C1, C2 and C3 pass: the tracked config can attach Playwright to the owner's running
+      browser, or to the owner's Chrome profile directory, while the cell still says "its own
+      profile".
+    - Claude Code's Playwright server is in no tracked file (`git ls-files | grep -i mcp` is
+      .cursor/mcp.json alone), so the Claude Code cell's claim, and the server name `playwright`
+      the test hard-codes at :754, rest on one machine's user config. `@latest` floats.
+    Failure scenario: one sign-in in a Playwright window (by anyone, once) makes the cell false
+    from then on, in that workspace's profile only, and nothing shows it.
+    NOT VERIFIED by this pass, deliberately: whether any of the three profiles holds an Atlassian
+    sign-in. I did not open a browser profile's storage. That half of the claim stands on the
+    owner's word of 2026-12-06 and on nothing else.
+
+F6  LOW     "allowed" reads as the permission system's word, and the playbook says the opposite
+            twenty lines later.
+    Where: docs/playbooks/run-slice.md:161 against :181-182 ("`.claude/settings.json` allows
+    these ... Anything else, `git add` and `git commit` included, prompts the owner") and :157
+    ("owner prompts | none seen by a delegated agent").
+    Reproduced with the fake: allow=none for every browser tool name; the allow list is pinned to
+    the listed commands by test_the_permission_file_allows_exactly_the_listed_commands_in_both_
+    shells, so it cannot gain one.
+    Failure scenario: a delegated agent reads "allowed", calls a browser tool, and the call
+    prompts the owner (or stops, where nobody can answer). The cell's own "denies neither" is the
+    accurate statement; "allowed" is the owner's decision, not the settings' behaviour, and the
+    cell does not say which.
+
+F7  LOW     The attribution is unchecked, and in the Claude Code cell it is attached to the wrong
+            clause.
+    Where: docs/playbooks/run-slice.md:161; no assertion in api/tests/test_process.py:724-760.
+    Reproduced: A1, A2 and A3 pass. A3 retags all three as "(default, 2026-12-06)", which
+    run-slice.md:146-147 treats as a different thing from an owner decision.
+    Also: in the Claude Code cell "(owner, 2026-12-06)" closes the settings clause - the one
+    claim a machine checks - and not the two "allowed, never ..." clauses, which are the ones that
+    rest on the owner's word. The Cursor and Codex cells attach it to the decision.
+
+F8  LOW, UNREPRODUCED  The Claude Code cell may not list every browser-capable tool the host
+            offers.
+    Where: docs/playbooks/run-slice.md:161 (Claude Code cell).
+    Observed: this session's skill list advertises two more surfaces - the desktop app's built-in
+    browser pane (described as keeping persistent sign-ins) and computer use. Their tools are
+    not loaded in this session, so I could not confirm the host offers them to an agent here.
+    Reported, not dropped. F2 (U2) is why the test would not notice either way.
+
+6. NOTHING (checked, no finding)
+--------------------------------
+
+- The machine-checkable claims in the new row hold at 8fec726: `.claude/settings.json` denies
+  neither browser server (its 16 deny rules are the Jira write tools of three connectors);
+  `.cursor/mcp.json` is tracked and has a `playwright` server; the two Codex plugin names exist
+  and are enabled on this machine; the server names `claude-in-chrome` and `playwright` are the
+  ones this session's tool names carry.
+- The row parses as one row of four non-empty cells; no escaped pipe, no lookalike character in
+  a code span; the 100-column prose test and the code-span tests pass.
+- Deny-side drift: nothing. Any rule added to the deny list is killed twice (K3), and a hook that
+  blocks the servers is killed by the hook-count test (C4). The settings half of the new test
+  (:753-758) therefore adds no detection the suite lacked; that is redundancy, not a defect.
+- No change under api/src, no new `re.*` call, no test named after a ticket, no budget touched
+  in this diff, no secret or key in the diff.
+- A deleted or duplicated "browser tools" row, a missing cell, a dropped tool clause and a tool
+  named in two clauses all fail loudly (:727, :743).
+
+7. BLOCKERS AND LIMITS OF THIS PASS
+-----------------------------------
+
+No blocker stopped a check that this pass owed. Left unverified, and said so above:
+- the sign-in state of the Playwright profiles (F5) - not read, by choice;
+- the Chrome extension's site permissions (F3) - outside the repo;
+- anything about Cursor at run time, "Cursor's own browser" included - no Cursor session here;
+- whether Codex's computer-use plugins can reach a browser (F4) - inferred from their names;
+- Jira itself - not read or written by this pass.
+
+8. VERDICT
+----------
+
+Findings, none High: the row's machine-checkable claims hold at 8fec726 and every machine is
+green, but five Medium and three Low findings stand - chiefly that the new test passes on a
+reversed or weakened limit (18 of 19 scratch mutations survive), and that the two limits the row
+records are held by nothing but the row.
+
+Whole suite at 8fec726 (`uv run pytest -q -p no:cacheprovider`): 2705 passed, 35 skipped, 5 xfailed, exit 0 (466s)
+
+git status --short at the end, before this file was written: (empty, clean)
+This file is the only change: evidence/cc-157/gate2-cold.txt, untracked, not committed.
+
+9. AFTER THE FINDINGS WERE WRITTEN (no longer cold)
+---------------------------------------------------
+
+Sections 1 to 8 were written first and are unchanged, apart from the whole-suite result filled in
+above. Only then were these read: evidence/cc-157/preflight.txt, evidence/closure/CC-157.toml,
+lines 18-62 of evidence/cc-157/gate1-r3.txt, and greps of the Gate 1 and fix transcripts for my
+own mutation strings. Still not read: the ticket. This section checks the findings against what
+the earlier phases recorded; it adds no finding of its own.
+
+P1  Raises F5 to the first thing to settle. preflight.txt, "F3 the Playwright MCP profile", is
+    the check behind "its own profile never signed in to Atlassian":
+        $ ls -d ~/AppData/Local/ms-playwright/mcp-*  -> No such file or directory
+        "No persistent Playwright MCP profile exists on this machine, so no stored Atlassian
+        sign-in in one."
+    It looked in the wrong directory. On this machine the profiles are in the sibling
+    %LOCALAPPDATA%\ms-playwright-mcp\ (created 2026-10-24): three `mcp-chrome-<hash>` Chrome
+    user-data directories (each holds Default, Local State and the rest), last written
+    2026-10-24, 2026-11-24 and 2026-11-30 - all before the pre-flight of 2026-12-06.
+        $ ls -l --time-style=long-iso "$LOCALAPPDATA/ms-playwright-mcp"   (hashes masked)
+        2026-10-24 03:52 mcp-chrome-<hash>
+        2026-11-24 02:03 mcp-chrome-<hash>
+        2026-11-30 02:25 mcp-chrome-<hash>
+    So the fact the Playwright claim was built on does not hold, and nobody has looked inside
+    those three profiles: pre-flight checked an empty path, and this pass did not open them
+    (section 7; I was not given leave to read a browser profile's storage, so that one check is
+    a reported blocker, not a pass). The claim may well be true. It is unverified.
+    The installed README gives the path pre-flight used (ms-playwright\mcp-{channel}-
+    {workspace-hash}); the directories are not there. That is the case docs/process-evidence.md
+    calls "Verify library behaviour, never from memory".
+    Also: pre-flight's listing of ms-playwright\ leaves out the `b` directory that is there (33
+    `browser@<hash>` entries dated 2026-09-10 to 2026-11-30), so that line is not the command's
+    output as printed.
+
+P2  Confirms F4 is a miss and not a scoping decision. preflight.txt F5 read
+    `sed -n 30,50p ~/.codex/config.toml`. `unified-computer-use@openai-bundled` and
+    `computer-use@openai-bundled` are at lines 57 and 60 of that file, outside the window. Owner
+    decision D3 names the two plugins it was shown.
+
+P3  Sharpens F7. preflight.txt tags the limit itself as a default, not an owner decision: "D5
+    default: the limit recorded for a browser that acts in the owner's Chrome is 'never opens
+    atlassian.net'". The row writes "(owner, 2026-12-06)" straight after that limit in the Codex
+    cell and at the end of the Claude Code cell; run-slice.md:146-147 keeps the two tags apart.
+    The closure row for AC1 says the owner's "Approved:" comment follows the pre-flight comment.
+    Whether that approval makes D5 an owner decision is the owner's to say; the row as written
+    does not tell D1-D3 (owner) from D5 (default).
+
+P4  Overlap with the survivors Gate 1 recorded for Gate 2 (gate1-r3.txt:34-56; tally 45
+    mutations, 37 killed, 8 survived).
+    Already recorded there: W4 (their A1), D1 (their A2), U1 (their A6), A1-A3 (their R8, ruled
+    out of scope against AC2's wording).
+    New here: W1, W2, W3, W5, L1, L2, U2, U3, U4, C1, C2, C3.
+    gate1-r3.txt says "every natural reversal or weakening of what the row records is killed"
+    and keeps a trailing qualifier as a passing control (their C2, "..., ever"). W2, W3 and W5
+    are trailing qualifiers that weaken or reverse the limit; W1 does it mid-clause. gate1-r3
+    names two cheap closures itself: one tool per clause (their A5), and the Cursor cell never
+    saying "as the owner" (their A6).
+
+P5  Agreement. preflight.txt F2 (both Claude Code servers come from user-level config,
+    `npx -y @playwright/mcp@latest`) matches the process list I read. Its F4 matches
+    .cursor/mcp.json. The closure row for AC3 matches section 2: doc lines 1832 <= 1832, the
+    ceiling is the owner's commit f777355, budgets.toml is not in this diff.
+
+Order of the findings after this cross-check, for whoever fixes them: F5 (with P1), F4 (with
+P2), F1, F2, F3, F6, F7 (with P3), F8. No severity was changed.
+
+git status --short at the very end:
+?? evidence/cc-157/gate2-cold.txt

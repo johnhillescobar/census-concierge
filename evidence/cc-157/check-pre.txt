@@ -1,0 +1,163 @@
+CC-157 pre-PR check, 2026-12-07T02:59:32Z, HEAD 32b86e504e27e0c4c252eb1272a8f9ce31861f8b, branch docs/cc-157-browser-tools. make absent: Makefile check recipe lines run in order.
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run pytest -q -m "not integration"
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+.......................sssssssssss..s.ss................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+......................................                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2735 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 656.64s (0:10:56)
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 24s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+ [32m✓[39m src/App.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 10789[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mstarts idle, with no Census URL [33m 345[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows a loading state distinct from idle while the request is in flight [33m 847[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows an error state distinct from idle when the API is unreachable [33m 558[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 848[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mcopies the visible Census URL without a key parameter [33m 506[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps the copy control when clipboard write is denied [33m 466[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps URL and table metadata on Census fetch failure, with a visible notice [33m 316[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mlabels every geography instead of presenting the first row as the answer [33m 317[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders every estimate variable for every geography [33m 374[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mdoes not treat an empty URL as a successful Census URL [33m 374[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps a sent URL and a refused one apart, each copied by its own button [33m 466[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders a missing MOE as unavailable rather than zero or another row's margin [33m 414[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mreplaces every previous table row when a new result arrives [33m 699[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps the estimates table keyboard-reachable with semantic headers [33m 305[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result visible while a later question is loading [33m 641[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mreplaces the active result only after a successful response [33m 346[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result and shows a later failure separately [33m 473[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mmoves keyboard focus to canvas status after submit and to the alert after an error [33m 562[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 21:11:35
+[2m   Duration [22m 26.55s[2m (transform 6.13s, setup 17.35s, collect 13.85s, tests 25.93s, environment 59.78s, prepare 7.02s)[22m
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp60mqzac7\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp60mqzac7\schema.d.ts [180ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+MAKE CHECK EXIT 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-157.toml --pre-merge
+CLOSURE OK
+CLOSURE EXIT 0

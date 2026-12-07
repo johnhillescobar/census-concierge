@@ -1,0 +1,425 @@
+Gate 1 transcript - CC-157. Label lines: GOOD = unmutated run; BAD (killed) = the test failed
+against the mutation; BAD SURVIVED = the test passed against the mutation (not a check for that
+behaviour).
+
+Gate 1 - CC-157 (mutation check, AC commands, make check recipe lines)
+branch: docs/cc-157-browser-tools
+base (merge-base with origin/main): 061cf9ad0329d271b3592da00ad6280f51bc84a0 (origin/main)
+implementation under test: 60e73d2 (docs + api/tests/test_process.py), merged with origin/main
+  061cf9a (owner's f777355: doc_lines 1831 -> 1832) at b8d2648
+tested head: b8d2648804c5813cb36172a36b462ccd868bf062 (working tree clean; no pyrightconfig.json in
+  this worktree)
+Status at start: jira_fetch.py issue CC-157 --md -> In Progress, AC1-AC3, owner "Approved:"
+  14:50 after the AC3 rewording; closure.py check --pre-merge -> BLOCKED, AC1-AC3 NOT RUN.
+Driver: a scratch Python script (not committed) applied each mutation to the working tree, ran
+  only the new test, restored with `git checkout -- <file>` and printed git status after.
+
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval/index probes (float-
+noise twins, A-I families, tuning-set-only ranking, intuition vs number). This change is a
+playbook row and a process test; no row applies. The probes below are the ticket's own: each
+behaviour the new test claims (one row; four non-empty cells; each host names its tools, says
+"allowed", states each tool's limit; the repo-config facts the cells state hold), reverted one at
+a time.
+
+== Summary ==
+16 mutations: 13 killed, 3 SURVIVED (M2, M12, M16). GOOD before and after: 1 passed.
+  M2  a duplicated browser-tools row passes: `rows` is a dict keyed by the first cell, so two
+      identical rows collapse to one and `len(browser) == 1` cannot see the second.
+  M12 Claude Code's claude-in-chrome reversed to "denied" passes: "allowed" is checked once per
+      cell, and the Playwright clause in the same cell still says "allowed".
+  M16 Claude Code's limits moved off claude-in-chrome ("signed in to Atlassian") onto Playwright
+      passes: each tool name and each limit string is checked anywhere in the cell, not bound to
+      each other. The test's `stated` map (tool -> limit) promises a binding the assertions do
+      not make.
+  Fix direction (for the fix phase; Gate 1 changed no test, per its brief to commit evidence
+  only): build the browser row list from the raw rows, not the dict; split each cell on ";" and
+  assert "allowed" and the tool's limit in the clause naming the tool. The current run-slice.md
+  row already reads per clause (Codex: one clause naming both tools), so the stronger test passes
+  unchanged prose.
+
+Verdict: AC1 PASS, AC3 PASS; AC2's command passes (102 passed) and the row states every host's
+decision, but its new test fails the mutation check (3 survivors), so AC2 stays NOT RUN until the
+test is fixed and re-mutation-checked. make check recipe lines all exit 0 at the tested head.
+
+== Mutations (only the new test, one behaviour at a time) ==
+date: 2026-12-06T15:25:20-06:00
+tested head: b8d2648804c5813cb36172a36b462ccd868bf062
+git status --porcelain: (clean)
+
+== GOOD: the new test, unmutated ==
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+1 passed, 1 warning in 0.87s
+
+== M1 the browser-tools row deleted (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 1 -
+ 1 file changed, 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E       AssertionError: []
+E       assert (0 == 1)
+E        +  where 0 = len([])
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.18s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M2 the browser-tools row duplicated (two rows) (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 1 +
+ 1 file changed, 1 insertion(+)
+BAD SURVIVED exit=0 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+1 passed, 1 warning in 0.09s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M3 the Cursor cell emptied (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E       assert (1 == 1 and 4 == 4 and False)
+E        +  where 1 = len([['browser tools (Jira is written only through the scripts)', "claude-in-chrome, in the owner's Chrome: allowed, never...Codex: `chrome@openai-bundled` and `browser@openai-bundled`: allowed, never open `atlassian.net` (owner, 2026-12-06)']])
+E        +  and   4 = len(['browser tools (Jira is written only through the scripts)', "claude-in-chrome, in the owner's Chrome: allowed, never ...'Codex: `chrome@openai-bundled` and `browser@openai-bundled`: allowed, never open `atlassian.net` (owner, 2026-12-06)'])
+E        +  and   False = all(['browser tools (Jira is written only through the scripts)', "claude-in-chrome, in the owner's Chrome: allowed, never ...'Codex: `chrome@openai-bundled` and `browser@openai-bundled`: allowed, never open `atlassian.net` (owner, 2026-12-06)'])
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.28s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M4 Claude Code: claude-in-chrome's limit (never opens atlassian.net) dropped (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (1, 'claude-in-chrome', 'never open')
+E               assert ('claude-in-chrome' in "claude-in-chrome, in the owner's Chrome: allowed; Playwright MCP: allowed, its own profile never signed in to Atlassian; `.claude/settings.json` denies neither (owner, 2026-12-06)" and 'never open' in "claude-in-chrome, in the owner's Chrome: allowed; Playwright MCP: allowed, its own profile never signed in to Atlassian; `.claude/settings.json` denies neither (owner, 2026-12-06)")
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M5 Claude Code: Playwright's limit (own profile never signed in) dropped (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (1, 'Playwright MCP', 'own profile never signed in to Atlassian')
+E               assert ('Playwright MCP' in "claude-in-chrome, in the owner's Chrome: allowed, never opens `atlassian.net`; Playwright MCP: allowed; `.claude/settings.json` denies neither (owner, 2026-12-06)" and 'own profile never signed in to Atlassian' in "claude-in-chrome, in the owner's Chrome: allowed, never opens `atlassian.net`; Playwright MCP: allowed; `.claude/settings.json` denies neither (owner, 2026-12-06)")
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M6 Claude Code: claude-in-chrome not named (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (1, 'claude-in-chrome', 'never open')
+E               assert ('claude-in-chrome' in "the owner's Chrome: allowed, never opens `atlassian.net`; Playwright MCP: allowed, its own profile never signed in to Atlassian; `.claude/settings.json` denies neither (owner, 2026-12-06)")
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.23s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M7 Cursor: Playwright's limit dropped (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (2, 'Playwright MCP', 'own profile never signed in to Atlassian')
+E               assert ('Playwright MCP' in "Playwright MCP from `.cursor/mcp.json`: allowed (owner, 2026-12-06); Cursor's own browser: unverified" and 'own profile never signed in to Atlassian' in "Playwright MCP from `.cursor/mcp.json`: allowed (owner, 2026-12-06); Cursor's own browser: unverified")
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.18s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M8 Cursor: Playwright MCP not named (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (2, 'Playwright MCP', 'own profile never signed in to Atlassian')
+E               assert ('Playwright MCP' in "a browser from `.cursor/mcp.json`: allowed, its own profile never signed in to Atlassian (owner, 2026-12-06); Cursor's own browser: unverified")
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.23s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M9 Codex: the limit (never open atlassian.net) dropped (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (3, 'chrome@openai-bundled', 'never open')
+E               assert ('chrome@openai-bundled' in 'Codex: `chrome@openai-bundled` and `browser@openai-bundled`: allowed (owner, 2026-12-06)' and 'never open' in 'Codex: `chrome@openai-bundled` and `browser@openai-bundled`: allowed (owner, 2026-12-06)')
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M10 Codex: browser@openai-bundled not named (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E               AssertionError: (3, 'browser@openai-bundled', 'never open')
+E               assert ('browser@openai-bundled' in 'Codex: `chrome@openai-bundled`: allowed, never open `atlassian.net` (owner, 2026-12-06)')
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.21s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M11 Codex: decision reversed, allowed -> denied (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E           AssertionError: Codex: `chrome@openai-bundled` and `browser@openai-bundled`: denied, never open `atlassian.net` (owner, 2026-12-06)
+E           assert 'allowed' in 'Codex: `chrome@openai-bundled` and `browser@openai-bundled`: denied, never open `atlassian.net` (owner, 2026-12-06)'
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.22s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M12 Claude Code: decision reversed, both tools allowed -> denied (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD SURVIVED exit=0 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+1 passed, 1 warning in 0.06s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== M13 settings.json denies a claude-in-chrome tool (cell's 'denies neither' false) (.claude/settings.json) ==
+mutated: .claude/settings.json | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E           AssertionError: claude-in-chrome
+E           assert not True
+E            +  where True = any(<generator object test_the_host_table_records_each_hosts_browser_tools_and_their_limit.<locals>.<genexpr> at 0x00000204269F31F0>)
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.24s
+restored: git checkout -- .claude/settings.json; git status --porcelain: (clean)
+
+== M14 settings.json denies a playwright tool (.claude/settings.json) ==
+mutated: .claude/settings.json | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E           AssertionError: playwright
+E           assert not True
+E            +  where True = any(<generator object test_the_host_table_records_each_hosts_browser_tools_and_their_limit.<locals>.<genexpr> at 0x000002C3323F31F0>)
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.29s
+restored: git checkout -- .claude/settings.json; git status --porcelain: (clean)
+
+== M15 .cursor/mcp.json loses its playwright server (Cursor cell's source false) (.cursor/mcp.json) ==
+mutated: .cursor/mcp.json | 7 -------
+ 1 file changed, 7 deletions(-)
+BAD (killed) exit=1 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+E       AssertionError: assert 'playwright' in {'docs-langchain': {'url': 'https://docs.langchain.com/mcp'}}
+FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+1 failed, 1 warning in 0.20s
+restored: git checkout -- .cursor/mcp.json; git status --porcelain: (clean)
+
+== M16 probe: Claude Code limits moved off claude-in-chrome onto Playwright (per-tool binding) (docs/playbooks/run-slice.md) ==
+mutated: docs/playbooks/run-slice.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+BAD SURVIVED exit=0 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+1 passed, 1 warning in 0.06s
+restored: git checkout -- docs/playbooks/run-slice.md; git status --porcelain: (clean)
+
+== GOOD: re-run after every restore ==
+GOOD ok exit=0 $ uv run pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit -q
+1 passed, 1 warning in 0.06s
+
+== AC1: uv run python scripts/jira_fetch.py issue CC-157 --md (exit 0) ==
+## CC-157 — Browser tools can reach Jira as the owner: decide whether to deny them or record them in the host table
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-147's Gate 2 passes (evidence/cc-147/gate2-cold.txt, gate2-r2.txt, PR #160) noted that Claude Code sessions here offer browser tools (claude-in-chrome, playwright) that act in the owner's signed-in browser, so they could read or write Jira as the owner. They are not denied in .claude/settings.json and not in the playbook's host table. The owner ruled them out of scope for CC-147 (evidence/cc-147/fixes-r2.txt). Not reproduced.
+
+Scope. .claude/settings.json and the playbook host table, and the Cursor/Codex equivalents. No api/src change.
+
+Acceptance criteria
+
+AC1. The owner decides, per host, whether browser automation tools are denied, allowed with a recorded limit, or out of scope; the decision is recorded on this ticket. Command: uv run python scripts/jira_fetch.py issue CC-N --md
+
+AC2. The playbook host table records the decision for each host. Command: uv run pytest api/tests/test_process.py -q
+
+AC3. Prescriptive docs end at or under doc_lines as set by the owner's own commit; the agent edits no budget. Command: uv run python scripts/check_budgets.py --structural-only
+
+Final run. Not required: no api/src, evals/ or run-harness change.
+
+### Last 5 comment(s), oldest first
+
+#### 2026-12-06T14:42:05.094-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-06T14:42:49.878-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-06T14:47:59.627-0600 — Johndataanalytics
+
+Pre-flight 2026-12-06 at main db8715f, branch docs/cc-157-browser-tools. Facts and commands: evidence/cc-157/preflight.txt.
+
+Facts: Claude Code offers claude-in-chrome (owner's own Chrome and sign-ins) and Playwright MCP (own profile; none exists on this machine), both from user-level config, neither denied in .claude/settings.json. Cursor gets Playwright from the repo-tracked .cursor/mcp.json. Codex has chrome@openai-bundled and browser@openai-bundled enabled in user-level ~/.codex/config.toml. The host table has no browser row. doc_lines is 1831/1831.
+
+Decisions (AC1):
+D1 owner: Claude Code, claude-in-chrome: allowed with a recorded limit, not denied.
+D2 owner: Playwright MCP (Claude Code and Cursor): allowed with a recorded limit: own profile, never signed in to Atlassian.
+D3 owner: Codex chrome/browser plugins: allowed with a recorded limit.
+D4 owner: workflow quality over doc-line count; the owner raises doc_lines in their own PR once told the number needed; the agent edits no budget.
+D5 default: the recorded limit for a browser acting in the owner's Chrome is "never opens atlassian.net"; Jira is written only through the scripts (agent account).
+D6 default: one new host-table row "Browser tools"; .claude/settings.json unchanged; a test pins one non-empty cell per host.
+
+Open: AC3 says "no budget is raised", which conflicts with D4 (as CC-155 AC4 did). Owner to reword AC3, e.g. "at or under doc_lines as set by the owner's own commit; the agent edits no budget", then re-approve.
+
+#### 2026-12-06T14:50:17.405-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-06T14:50:37.414-0600 — Johndataanalytics
+
+Blocked: CC-157 implement brief, criteria 770029e4ddad, reason 5929e60f82ac. the criteria text changed with the same ids (770029e4ddad, approved 186e55c5f682); no [[amendment]] row has criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02" and approved_ids = ["AC1", "AC2", "AC3"]; only the owner amends a ticket; no [[approval]] row (date, owner, criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02") approves these criteria; only the owner approves. Posted by scripts/brief.py.
+
+== AC2, AC3 and the make check recipe lines, at the tested head ==
+$ uv run pytest api/tests/test_process.py -q -p no:cacheprovider
+........................................................................ [ 70%]
+..............................                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+102 passed, 1 warning in 8.52s
+exit=0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit=0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0
+
+$ uv run ruff check .
+All checks passed!
+exit=0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit=0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit=0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+
+$ uv run python scripts/generate_client.py --check
+openapi-typescript is not installed. Run: npm --prefix web ci
+exit=1
+
+$ git diff --name-only origin/main...HEAD -- budgets.toml
+exit=0
+
+$ git log --format='%h %an %s' origin/main -1 -- budgets.toml
+f777355 John Hill Escobar chore(budgets): doc_lines 1831 -> 1832 for CC-157 (owner decision)
+exit=0
+
+$ git diff --name-only origin/main...HEAD
+api/tests/test_process.py
+docs/playbooks/run-slice.md
+evidence/cc-157/implement.txt
+evidence/cc-157/preflight.txt
+evidence/closure/CC-157.toml
+exit=0
+
+$ npm --prefix web ci
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit=0
+
+$ npm --prefix web test
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  15:29:41
+   Duration  38.57s (transform 19.53s, setup 16.26s, collect 33.84s, tests 22.33s, environment 64.38s, prepare 7.24s)
+
+exit=0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit=0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpzf0fu8ct\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpzf0fu8ct\schema.d.ts [98.7ms]
+packages/client is up to date.
+exit=0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2705 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 545.47s (0:09:05)
+exit=0
