@@ -1725,7 +1725,9 @@ def test_after_the_merge_a_checkout_whose_record_only_adds_to_the_base_record_is
     assert runs_e2e(capsys.readouterr().out) is (changed == "api/src/ask.py")
 
 
-@pytest.mark.parametrize("on_base", ["pass-head", "row", "unreadable"])
+@pytest.mark.parametrize(
+    "on_base", ["pass-head", "row", "unreadable", "row-not-a-list", "array-id", "table-id"]
+)
 def test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], on_base: str
 ) -> None:
@@ -1733,20 +1735,39 @@ def test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits(
     tested = land(repo, "product", "api/src/ask.py")
     row = f'[[row]]\nid = "AC1"\nstatus = "PASS"\ntested_head = "{tested}"\n'
     later = '[[row]]\nid = "AC2"\nstatus = "NOT RUN"\n'
-    there = {"pass-head": row, "row": row + later}.get(on_base)
+    there = {
+        "pass-head": row,
+        "row": row + later,
+        "row-not-a-list": "row = 5\n",
+        "array-id": row + later.replace('"AC2"', '["AC2"]'),
+        "table-id": row + later.replace('"AC2"', "{ a = 1 }"),
+    }.get(on_base)
     land(repo, "pass", record, APPROVED_CRITERIA + there if there else "row = = 1\n")
     # "pass-head": the same row ids, but the checkout lacks the PASS head the base holds;
-    # "row": the same PASS heads, but the checkout lacks a row the base holds
+    # "row": the same PASS heads, but the checkout lacks a row the base holds;
+    # the rest: the base record is not a closure record (the checkout's is well formed)
     here = APPROVED_CRITERIA + (row.replace("PASS", "FAIL") if on_base == "pass-head" else row)
+    post = f'[post_merge]\nmain_head = "{git(repo, "rev-parse", "HEAD")}"\n'
     fields = {"status": OPEN, "description": doc(DESCRIPTION)}
     argv = ("final", "CC-9", "--after-merge", "--base", "main")
-    assert run_main(repo, monkeypatch, fields, here, *argv) == 0
+    assert run_main(repo, monkeypatch, fields, here + post, *argv) == 0  # its own later evidence
     said = " ".join(capsys.readouterr().out.split())
     assert "The E2E cannot be judged yet" in said and not runs_e2e(said)
     assert "No E2E is owed" not in said and "on main" in said
+    if on_base in ("pass-head", "row"):  # names what it lacks; never "behind", never overwrite
+        lacked = f"PASS tested head {tested[:7]}" if on_base == "pass-head" else "row AC2"
+        assert f"lacks {lacked}, which the one on main holds" in said
+        assert "row AC1" not in said and ("AC2" in said) is (on_base == "row")
+        assert "keeping this checkout's additions" in said and "behind" not in said
+        assert "bring it up to" not in said and "checkout main --" not in said
+    else:
+        assert "cannot be read as a closure record" in said
 
 
-@pytest.mark.parametrize("rows", ["row = 5", 'row = "AC1"', "row = [5]"])
+@pytest.mark.parametrize(
+    "rows",
+    ["row = 5", 'row = "AC1"', "row = [5]", '[[row]]\nid = ["AC1"]', "[[row]]\nid = { a = 1 }"],
+)
 def test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], rows: str
 ) -> None:
@@ -1775,9 +1796,37 @@ def test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so(repo:
     text = brief.brief("final", "CC-9", changed, "e")
     said = " ".join(text.split())
     assert "squash" in said and runs_e2e(text)
-    assert "--after-merge" not in said  # that brief cannot judge a squash merge either
-    assert "neither this brief nor the one after the merge can judge it" in said
+    assert "--after-merge" not in said  # that brief waits on a squash merge with a PASS row
     assert said.index("squash") < said.index("owner") < said.index("Run make eval")
+
+
+@pytest.mark.parametrize("status", ["PASS", "NOT RUN"])
+def test_after_a_squash_merge_only_a_pass_row_makes_the_after_merge_brief_wait(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    land(repo, "earlier", "docs/earlier.md")  # main's history holds a merge commit
+    git(repo, "checkout", "-q", "-b", "work")
+    (repo / "api" / "src").mkdir(parents=True)
+    (repo / "api" / "src" / "ask.py").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "work")
+    row = f'[[row]]\nid = "AC1"\nstatus = "{status}"\ntested_head = "{commit(repo, "work")}"\n'
+    record = repo / "evidence" / "closure" / "CC-9.toml"
+    record.write_text(APPROVED_CRITERIA + row, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "record")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--squash", "work")
+    git(repo, "commit", "-q", "-m", "work, squashed")
+    fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+    argv = ("final", "CC-9", "--after-merge", "--base", "main")
+    assert run_main(repo, monkeypatch, fields, None, *argv) == 0
+    out = capsys.readouterr().out
+    assert ("cannot be judged yet" in out) is (status == "PASS")
+    assert runs_e2e(out) is (status != "PASS")
+    # the pre-merge note says the after-merge brief waits on a PASS row, not that it always does
+    note = " ".join(brief.brief("final", "CC-9", ["api/src/ask.py"], "e").split())
+    assert "squash" in note and "PASS row" in note.split("owner")[0]
 
 
 def test_a_post_merge_brief_that_cannot_read_the_base_gives_one_instruction(repo: Path) -> None:

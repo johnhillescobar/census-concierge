@@ -159,6 +159,13 @@ def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
             out.append(f"{key} in the closure record must be {wanted}, not {type(value).__name__}")
         elif kind is list and key != "approved_ids" and not all(isinstance(r, dict) for r in value):
             out.append(f"every {key} entry in the closure record must be a [[{key}]] table")
+    rows = (manifest or {}).get("row")
+    ids = [r.get("id") for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    out += [
+        f"every row id in the closure record must be a string, not {type(i).__name__}"
+        for i in ids
+        if i is not None and not isinstance(i, str)
+    ][:1]
     return out
 
 
@@ -382,8 +389,8 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
     record = f"evidence/closure/{key}.toml"
     if not on_base:
         return f"{base} does not hold {record}; {again}", True
-    # the rows are read from this checkout, the history from base: a checkout behind base's record
-    # would judge less than merged; one that only adds to it (a [post_merge] block) is judged
+    # the rows are read from this checkout, the history from base: a checkout lacking a row or PASS
+    # head base's record holds would judge less than merged; one that only adds to it is judged
     shown = closure._git(ROOT, "show", f"{base}:{record}")
     try:
         theirs = None if shown.returncode else tomllib.loads(shown.stdout)
@@ -392,11 +399,16 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
     if theirs is None or wrong_shapes(theirs):
         return f"{record} on {base} cannot be read as a closure record; fix it on {base}", True
     rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
-    ids = {r.get("id") for r in rows}
-    lacks = {r.get("id") for r in theirs.get("row") or []} - ids
-    lacks |= set(passed_heads(theirs)) - set(passed_heads(manifest))
+    ids = {str(r.get("id")) for r in rows}
+    lacks = [f"row {i}" for i in sorted({str(r.get("id")) for r in theirs.get("row") or []} - ids)]
+    heads = sorted(set(passed_heads(theirs)) - set(passed_heads(manifest)))
+    lacks += [f"PASS tested head {h[:7]}" for h in heads]
     if lacks:
-        return f"this checkout's {record} is behind the one on {base}; bring it up to {base}", True
+        return (
+            f"this checkout's {record} lacks {', '.join(lacks)}, which the one on {base} holds; "
+            f"reconcile it with {base}'s, keeping this checkout's additions",
+            True,
+        )
     for row in (r for r in rows if r.get("status") == "PASS"):
         tested = row.get("tested_head")
         if not closure._is_commit_hash(tested):
@@ -629,8 +641,9 @@ def brief(
         if e2e and not after_merge:  # a squash merge leaves the branch's diff as it was
             lines += [
                 "A squash-merged branch still shows its change here. If its PR was squash-merged,",
-                "neither this brief nor the one after the merge can judge it (its tested heads are",
-                "not on the base): take it to the owner and run nothing.",
+                "this brief cannot tell, and the one after the merge waits while a PASS row's",
+                "tested head is not on the base (a squash leaves it off): take it to the owner and",
+                "run nothing.",
             ]
         lines += [
             "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",
