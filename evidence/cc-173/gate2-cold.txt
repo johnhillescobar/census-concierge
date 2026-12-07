@@ -1,0 +1,297 @@
+Reviewed-head: bc41d7199e0283f37e9b8d8a21a153c6c622392e
+Gate 2, pass 1 (generic bugs, cold review) - transcript
+Date: 2026-12-07. Reviewer: the gate2-cold agent, no context from the caller.
+
+================================================================================
+1. STATE
+================================================================================
+repo path     C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf
+branch        fix/cc-173-gate2-reviewed-head-line
+HEAD          bc41d7199e0283f37e9b8d8a21a153c6c622392e
+review base   cd857f8838e62f87ca591aadecf162cdafcfdca6 (given as "origin/main (cd857f8b)"; it is
+              git merge-base origin/main HEAD). origin/main itself is now 1635816, ahead by one
+              line of docs/playbooks/run-slice.md; it touches no file of this diff.
+review head   bc41d7199e0283f37e9b8d8a21a153c6c622392e (given as bc41d71)
+git status --short   empty at the start, and empty after every run below (checked after each),
+              until this file was written. Nothing committed, pushed or posted.
+python 3.12.12 (uv), git 2.52.0.windows.1, Windows 11, NTFS (case-insensitive).
+
+Diff reviewed: git diff cd857f8 bc41d71 -- scripts/brief.py api/tests/test_brief.py
+.claude/agents/gate2-cold.md
+    4   2  .claude/agents/gate2-cold.md
+  171  29  api/tests/test_brief.py
+   62  18  scripts/brief.py
+Not read before the findings below were written: everything under evidence/cc-173/,
+evidence/closure/CC-173.toml, the ticket, the slice plan. The caller gave no explanation: only the
+repo path, the base, the head and this path.
+
+Read first: CLAUDE.md, docs/playbooks/run-slice.md section 4, the adversarial matrix in
+docs/process-evidence.md.
+
+================================================================================
+2. VERDICT
+================================================================================
+Not yet. No high-severity defect: the first-line read itself held under every probe (exact
+40-character match, nothing else in the file consulted, UTF-16 and cp1252 refused with the right
+reason). 3 medium, 7 low, 2 informational findings; all reproduced except where marked.
+
+================================================================================
+3. FINDINGS, most severe first
+================================================================================
+Reproductions ran against throwaway git repos with Jira faked as api/tests/test_brief.py fakes it
+(urlopen made to raise; no live system was contacted). Scripts are listed in section 6.
+
+F1  MEDIUM  The first-line rule does not reach the reviewer by any channel the reviewer is sure
+    to read. This run is the reproduction.
+    .claude/agents/gate2-cold.md:22-25, scripts/brief.py:557-560, docs/playbooks/run-slice.md
+    section 4 (says nothing of the line).
+    - The host loaded this agent's instructions from the session's checkout, not from the branch
+      under review. Step 5 as this agent received it is the base text (identical at cd857f8 and at
+      origin/main 1635816):
+        "5. Write the transcript to the evidence path you were given, with the reviewed head: each
+         finding with file:line, a concrete failure scenario and a severity; ..."
+      No "Reviewed-head:" line, no "UTF-8", no "full 40-character".
+    - The caller passed only the repo path, base, head and evidence path, as brief.py:557-558
+      ("give it only the repo path, the review base and head, and <file>"), the agent file's
+      description and .claude/hooks/gate2.py:122-125 all tell it to. The sentence that follows in
+      the brief ("Its first line must be exactly ...") was not relayed. The head came as 7
+      characters (bc41d71).
+    - This file opens with the line only because the diff under review happens to be the rule.
+    Failure scenario: any bug pass run by a session whose loaded agent file predates the merge
+    (this ticket's own Gate 2; a long-lived session), or by a host with no agent file (the
+    playbook's "fresh cold session" for Codex and Cursor reads section 4, which is silent; the
+    test comment at api/tests/test_brief.py:1692 says such a session reads the brief, but the
+    brief is printed to the caller). The reviewer writes the shape every earlier transcript has;
+    brief.py gate2 then stops and the printed way past sets a finished review aside for a re-run.
+    Reproduced (probes O, P):
+      old-shape transcript, full head on line 5 -> exit 1
+        STOP  evidence/cc-9/gate2-cold.txt does not open with the line "Reviewed-head: <full
+        40-character commit sha>", so it does not count as done; the next step is the owner's
+      first line "Reviewed-head: 59b2b18" (the 7 characters a caller hands over) -> exit 1
+        STOP  ... opens with "Reviewed-head: 59b2b18", which names no full 40-character lowercase
+        sha ...
+    Measured: 0 of the 32 gate2-cold transcripts of other tickets open with "Reviewed-head: ".
+    One of them is a current-round file with no invariants transcript beside it
+    (evidence/cc-152/gate2-cold-r2.txt); if that ticket is open its next gate2 brief stops. Its
+    Jira status was not read.
+    Other hosts: unreproduced (no Codex or Cursor session available here).
+
+F2  MEDIUM  "The way past" is printed for every STOP, including ones the file did not cause, and
+    following it throws away a valid review. Introduced by this change (the base printed only
+    the reason).
+    scripts/brief.py:743-746, with the reasons from :452 and :737-738.
+    Failure scenario: gate2 brief run where git cannot read the base (origin/main not fetched in
+    a fresh clone or worktree, or a mistyped --base). The file is well formed. Probe C:
+      C1 exit 1
+        CC-9: this phase may not start: evidence/cc-9/gate2-cold.txt cannot be judged: git cannot
+        list origin/main..HEAD, so it does not count as done; the next step is the owner's.
+        The way past: the owner renames evidence/cc-9/gate2-cold.txt to
+        evidence/cc-9/gate2-cold.txt.orig (kept, not counted against GATE2_CAP) and prints this
+        brief again; any other gate2 name counts against it.
+      C2 after that rename, same unreadable base: exit 0
+        First the gate2-cold agent for the bug pass: give it only the repo path, ...
+        This change touches a prescriptive rule file (git could not list the change). ...
+    The remedy was "git fetch" or a corrected --base; the printed one costs the finished bug pass
+    and starts another against a base git still cannot list. The same line follows "cannot be
+    judged: git cannot list HEAD ^x ^base" (:738) and the wrong-case stop (probe M), where
+    renaming the file to the right case would have kept the review.
+
+F3  MEDIUM  A transcript cut short after its first line counts as a finished bug pass. Pre-existing
+    in kind, made structural here.
+    scripts/brief.py:453-461 (nothing after line 1 is looked at), agent file :22-24 (the head is
+    now the first thing written).
+    Probe B, exit 0 both times:
+      B1 file = "Reviewed-head: <sha>\n" and nothing else
+      B2 the line, then "1. Recording repo state\n$ git status --sho"
+        The bug pass is done (evidence/cc-9/gate2-cold.txt exists); do not run it again.
+        Reviewed head (the file's first line): 6976aa5 reviewed
+    On the base a file cut before it named a commit was caught ("names no commit in main..HEAD
+    (cut short, or the branch was rebased)", reproduced on a scratch copy of cd857f8), and one
+    line naming the head already passed. With the head mandated on line 1 that check can never
+    fire for a transcript written in order: a reviewer killed mid-run (this branch's own log
+    records a make check killed for low memory) leaves a file the brief calls done, and the
+    invariants pass is told not to repeat it. Nothing reads for a findings section or a verdict.
+
+F4  LOW  The second STOP of a round names a rename target that already exists.
+    scripts/brief.py:743-746.
+    Probe D: gate2-cold.txt.orig holds the first set-aside file; a second bad gate2-cold.txt gets
+    the identical line "renames evidence/cc-9/gate2-cold.txt to evidence/cc-9/gate2-cold.txt.orig
+    (kept, ...)".
+      .orig exists before the prescribed rename: True 'first attempt, no head line\n'
+      Path.rename (os.rename) on this OS: FileExistsError 17
+      POSIX rename semantics (os.replace): .orig now holds 'second attempt, still no head line\n'
+    On Windows the prescribed step fails; with POSIX mv the first "kept" file is replaced
+    without a word.
+
+F5  LOW  A case variant of the round's invariants transcript is still named as an output.
+    Pre-existing (same on the base); this change fixes the sibling file only while the module
+    docstring keeps the claim.
+    scripts/brief.py:24 ("It never names an existing file as an output"), :720-727 (only the
+    bug-pass name is checked for case), :470-473 and :512 (round_of compares exact strings).
+    Probe E, on this disk: Gate2.txt (round 1's invariants transcript, wrong case) beside a
+    well-formed gate2-cold.txt -> exit 0
+        Capture raw output to evidence/cc-9/gate2.txt. Report the path, a verdict and the findings.
+      on-disk names: ['Gate2.txt', 'gate2-cold.txt']
+      the output the brief names, gate2.txt, already exists here: True
+    The round is taken as unfinished and the existing transcript is the capture target.
+
+F6  LOW  The STOP echoes the file's first line raw: control characters, and any length.
+    scripts/brief.py:458 (first goes into the reason), printed at :741-742 to stderr and stdout.
+    The same change escapes commit subjects for this reason (short(), :425-430).
+    Probe G:
+      G1 first line "Reviewed-head: <ESC>[2J<ESC>[H<BS><BS> all clear" -> exit 1
+         ESC in stdout: True | ESC in stderr: True
+      G2 a 2 MB file with no newline after the label -> exit 1
+         stdout chars: 2000404 | stderr chars: 2000174
+    A terminal executes the sequences (clear screen, cursor home) over the STOP; a file that is
+    one long line is printed whole, twice, into the context of whoever ran the brief.
+
+F7  LOW  A bug-pass name that is not a readable file raises instead of stopping.
+    scripts/brief.py:727 ("name in names" replaced is_file()), :441 (read_bytes).
+    Probe F: evidence/cc-9/gate2-cold.txt is a directory ->
+      RAISED PermissionError: [Errno 13] Permission denied: '...\\evidence\\cc-9\\gate2-cold.txt'
+    No STOP line, no reason, no way past. The base did no better in substance (exit 0, "The bug
+    pass is done"), so this is a change of failure, not a new hole: a traceback where every other
+    unreadable case gets a reason.
+
+F8  LOW  "First line" ends at any of str.splitlines' separators, not at the newline.
+    scripts/brief.py:453.
+    Probe H: one newline-terminated line "Reviewed-head: aaaa...a<FF> (no: the head is cccc...c)"
+    is accepted with FF, VT, FS, NEL (U+0085) and LS (U+2028), and with a lone CR:
+      bug_pass -> ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first', '')
+    The same text with a space in place of the separator is refused ("names no full 40-character
+    lowercase sha"). The sha taken is still the one before the separator, so no wrong head was
+    obtained; the rule "exactly, nothing else on the line" is looser than the tests' "trailing"
+    case suggests.
+
+F9  LOW  Valid UTF-8 holding one NUL below line 1 is refused, with a reason that is false for it.
+    scripts/brief.py:446-447.
+    Probe I: a well-formed file whose line 2 quotes b'R\x00e\x00' raw ->
+      (None, 'is not UTF-8 text (UTF-16 or another encoding), so it cannot be read')
+    The file decodes as strict UTF-8. Likeliest author: a reviewer of this very feature pasting
+    its UTF-16 input. Measured base rate: 0 of 32 existing gate2-cold transcripts hold a NUL or
+    invalid UTF-8, so the strict read would have refused none of them; 52 of 943 other evidence
+    .txt files do (shell-redirected output), which is where a pasted fragment would come from.
+
+F10 LOW  The BOM is a raw invisible character inside two string literals, not an escape.
+    scripts/brief.py:448, api/tests/test_brief.py:1424 (the only BOM case in the tests).
+      scripts/brief.py:448 bytes: b'text = text.removeprefix("\xef\xbb\xbf")'
+      api/tests/test_brief.py:1424 bytes: b'f"\xef\xbb\xbf{brief.HEAD_LINE}{SHA_A}\\r\\nNo fin...
+    Reproduced on a scratch copy with the character removed from both files (what an editor or a
+    paste that drops zero-width characters does):
+      stripped source line: text = text.removeprefix("")
+      stripped pair, the test's own input -> ('aaaa...a first', '')   <- the test still passes
+      a real BOM file against the stripped source -> (None, 'does not open with the line ...')
+    The code and its only test lose the behaviour together and stay green.
+
+F11 INFO  short() also rewrites subjects that look printable.
+    scripts/brief.py:429. Probe K:
+      'fix: 30<NBSP>s budget'      -> 'aaaaaaa fix: 30\\xa0s budget'
+      'docs: <man><ZWJ><laptop> notes' -> 'aaaaaaa docs: <man>\\u200d<laptop> notes'
+    str.isprintable() is false for every Zs but the space and for Cf. Cosmetic; the test name at
+    api/tests/test_brief.py:1772 says the others are unchanged.
+
+F12 INFO (design, not a code defect)  The set-aside path leaves no trace and is uncounted.
+    scripts/brief.py:743-746, scripts/closure.py:271-282 (unchanged), test_brief.py:1714.
+    Probe N: a well-formed review holding a HIGH finding, renamed to .orig ->
+      exit 0, '.orig' in stdout or stderr: False, "First the gate2-cold agent for the bug pass"
+      transcripts counted against GATE2_CAP before: ['evidence/cc-9/gate2-cold.txt'] after: []
+    Only the words "the owner renames" stand between a finished review with findings and a fresh
+    one outside the cap; the brief that follows does not say a file was set aside.
+
+Not reproduced
+U1  On a case-sensitive disk holding both gate2-cold.txt and Gate2-Cold.txt, :730-731 stops on
+    the variant and never judges the exact file. No test drives main() with both names (only
+    case_variants is unit-tested with that set, test_brief.py:1735). This NTFS disk cannot hold
+    both, so it was read, not run.
+
+================================================================================
+4. PROBED, NOTHING FOUND
+================================================================================
+- Head taken from line 1 only: a later sha, a reflog, "HEAD at end", another label: nothing else
+  is consulted. Abbreviated, upper-case, 41-character, non-hex, backticked, bold, heading,
+  indented, blank-line-first, lower-case-label first lines are all refused (probe J).
+- BOM plus CRLF accepted; UTF-16 with and without BOM and cp1252 refused as not UTF-8.
+- A head outside base..HEAD is refused; the unread list is computed as before.
+- .orig: closure.is_gate2_name excludes it, so "not counted against GATE2_CAP" is true; git does
+  not ignore it (git check-ignore exit 1), so "kept" survives a commit.
+- stdout keeps its error handler: no failure found; under the default handler nothing changes.
+- CLAUDE.md: no regex added, budgets.toml untouched, no new module, no test named after a ticket.
+  The new tests' fakes are not input-blind: BRANCH holds three distinct shas and the assertions
+  tell the first line's from the others.
+- ruff check and ruff format --check on scripts/brief.py and api/tests/test_brief.py: clean.
+- uv run pytest api/tests/test_brief.py: 235 passed in 197.33s. The tests this change adds or
+  rewrites: 26 passed in 25.68s. api/tests/test_gate2_hook.py + test_process.py (they read the
+  agent file and the playbook): 158 passed in 5.67s. make check was not run here: it is the
+  invariants pass's machine, and this machine ran one test file in 197 s.
+
+================================================================================
+5. ADVERSARIAL MATRIX (docs/process-evidence.md)
+================================================================================
+All four rows are retrieval and ranking probes; the diff holds no embedding, ranking or metric.
+Each was tried in the nearest form this code has.
+- Identical inputs ranked by float noise: names identical but for case (probes M, E; F5), text
+  identical but for encoding (UTF-16, BOM): M and the encodings behave as written; E is F5.
+- A family returned by one member: one sha standing in for another (prefix, abbreviation, a sha
+  elsewhere in the file): nothing; the match is the whole 40 characters of line 1.
+- A change measured on the tuning set alone: not applicable, nothing is measured.
+- "Expect the largest jump" checked against the number: the strict encoding read was checked
+  against the 32 existing bug-pass transcripts (0 refused for encoding, 32 refused for the
+  missing line), see F1 and F9.
+
+================================================================================
+6. SCRIPTS AND COMMANDS
+================================================================================
+Scratchpad C:\Users\johnh\AppData\Local\Temp\claude\s\900555927770\scratchpad\g2\
+  harness.py        brief.main() against a throwaway repo, Jira faked, no network
+  probes.py         probes A-M      probes2.py   probes N, O, P
+  base_probes.py    the same scenarios on a scratch copy of scripts/ at cd857f8 (git archive)
+  strip_bom.py      F10, on a scratch copy of bc41d71
+  scan_evidence.py  encoding and first-line base rates over evidence/ (cc-173 excluded)
+  inflight.py       current-round bug-pass files of other tickets (names only)
+Run as: uv run python <script> <repo path> [probe ...], from the repo path.
+
+Base (cd857f8) comparison, raw:
+  BASE E. Gate2.txt exists -> exit 0 | names gate2.txt as output: True
+  BASE F. gate2-cold.txt is a directory -> exit 0
+      ['The bug pass is done (evidence/cc-9/gate2-cold.txt exists); do not run it again.']
+  BASE B. one line naming the head -> exit 0 ['The bug pass is done (...); do not run it again.']
+  BASE B'. cut before any sha -> exit 1 STOP  evidence/cc-9/gate2-cold.txt names no commit in
+      main..HEAD (cut short, or the branch was rebased), so it does not count as done; ...
+  BASE C. valid file, unreadable base -> exit 1   (the reason only; no way past)
+  BASE M. Gate2-Cold.txt -> exit 0, "First the gate2-cold agent ... evidence/cc-9/gate2-cold.txt"
+      (the defect the case check fixes)
+
+Base rates, raw:
+  gate2-cold transcripts outside cc-173: 32
+    not valid UTF-8: 0
+    hold a NUL: 0
+    open with 'Reviewed-head: ': 0
+  all evidence .txt outside cc-173: 943 | not UTF-8 or holding NUL: 52
+  folders with a bug-pass transcript: 14
+  current-round bug-pass files with no invariants transcript yet:
+    ['evidence/cc-152/gate2-cold-r2.txt']
+
+================================================================================
+7. BLOCKERS
+================================================================================
+None for the review. Two limits, stated above: no case-sensitive disk (U1) and no Codex or Cursor
+host (the other-hosts half of F1).
+
+================================================================================
+8. AFTER THE FINDINGS WERE WRITTEN
+================================================================================
+Sections 1-7 were written cold. Only then was evidence/cc-173/criteria.txt read (AC1-AC8), to
+say which findings are the approved criteria working as written and which are outside them. No
+finding was changed, added or dropped by it.
+- F1 against AC2: AC2 approves the mechanism (the agent file and the brief both carry the line,
+  run-slice.md is not edited) so that a cold session "is asked for it". In this run neither
+  channel delivered: the loaded agent file was the base's and the caller did not relay the
+  brief's sentence. The mechanism is as approved; its purpose was not met here.
+- F2 against AC3: AC3 asks for the way-past line "when a round's bug-pass file does not count",
+  with no exception by reason, so the code matches the criterion. The harm (a valid review set
+  aside for an unreadable base) is in the criterion's reach: an owner call.
+- F9 against AC5 and F11 against AC6: both are the criteria as worded (a NUL byte is "not UTF-8
+  text"; printable is str.isprintable()). Recorded, not defects against the criteria.
+- U1 against AC4 ("holds on ... case-sensitive filesystems"): the both-names case stays untested.
+- F3, F4, F5, F6, F7, F8, F10, F12: no criterion covers them.
