@@ -1,0 +1,157 @@
+CC-170 pre-flight facts. 2026-12-06 HEAD cd857f8838e62f87ca591aadecf162cdafcfdca6 (branch
+fix/cc-170-post-merge-e2e-edge-cases, created from origin/main cd857f8). Windows 11, Python 3.12.12,
+git 2.52.0.windows.1, core.quotepath unset (default true). Working tree: only the unrelated untracked
+pyrightconfig.json; no repo file was modified by any probe. Repro scripts ran from the session
+scratchpad (repro_cc170.py, repro_f8.py, throwaway git repos under scratchpad/repos), never in the repo.
+Line numbers in the ticket are at CC-155's Gate 2 heads (19e201b, 393c951); below they are re-located
+at cd857f8.
+
+== Status commands (brief) ==
+$ uv run python scripts/brief.py preflight CC-170
+  approved_ids = ["AC1", "AC2", "AC3"]
+  approved_sha256 = "1eb5f87e475e206cceebf634cb4885acb3ba4bdb7f7c1f9c9667f198d09c9811"
+$ uv run python scripts/jira_fetch.py issue CC-170 --md
+  Story, To Do, epic CC-142; sites F4 F5 F7 F8 C2 C3 G5; AC1-AC3 as drafted. Comments: 2026-12-05 22:08
+  (agent, addendum F6), 2026-12-05 22:49 (agent, addendum R1-R3), 2026-12-06T19:43:24 by John Hill
+  Escobar, text "Approved:" only.
+  NOTE: that owner "Approved:" comment exists and was written BEFORE this pre-flight's question batch.
+  Whether it covers the decisions below is the owner's call; no [[approval]] row was added here.
+$ uv run python scripts/closure.py check evidence/closure/CC-170.toml --pre-merge   (before this phase)
+  BLOCKED CC-170.toml: malformed manifest (FileNotFoundError) -> no manifest yet; created in this phase.
+
+== Duplicates ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list
+  Open children: CC-157 (In Progress, browser tools/Jira), CC-170 (this), CC-173 (To Do, gate2 brief
+  reviewed-head line; scripts/brief.py gate2 path, not the final/post-merge path). No overlap.
+$ jira_fetch._search (POST /search/jql, read-only) for project = CC AND text ~ "<topic>":
+  "conditional_on_owed" -> CC-170 only; "squash" -> CC-170 only; "regression minus sealed" -> CC-3,
+  CC-42, CC-77, ... (slice-6 metric tickets, none about the exemption wording) and CC-170;
+  "Quote the scoreboard" -> close-comment hits only, no ticket on the wording; "merged_e2e_paths" -> none;
+  statusCategory != Done AND text ~ "brief.py" -> CC-157, CC-170, CC-173.
+  VERIFIED: not already a ticket. CC-173 shares scripts/brief.py and api/tests/test_brief.py (gate2
+  phase only): the two branches may conflict in those files; not a duplicate.
+
+== F4 closure.merged_e2e_paths under-reads after the merge ==
+$ grep -n "def merged_e2e_paths\|def _landed_on" scripts/closure.py   -> 411, 396 (ticket: 431-449)
+  The diff at :445 is `git diff --name-only --no-renames since commit` (no -z), split on lines (:448),
+  filtered by is_e2e_path (:449). The tested-head walk is :422-435.
+F4a non-ASCII path (scratchpad repo: one PR adds data/Área.json and the record in one commit, the
+  PASS row's tested head is that commit = the PR tip, merged with --no-ff):
+  raw git diff --name-only main^1 main -> '"data/\\303\\201rea.json"\nevidence/closure/CC-9.toml\n'
+  closure.is_e2e_path("data/Área.json") -> True
+  closure.merged_e2e_paths(...) -> []          (should be ['data/Área.json'])
+  HOLDS. Extra fact for the fix: closure._git(...) with -z on a non-ASCII path raised
+  UnicodeDecodeError in subprocess's reader thread ('charmap' codec, byte 0x81) and returned stdout None:
+  _git decodes with the locale codec (cp1252) on Windows. brief.changed_files already passes
+  encoding="utf-8" with -z for this reason (brief.py:347-359). Adding -z alone would crash here.
+F4b product commit before a merge of main into the branch, tested head not at the tip (scratchpad
+  repo: PR1 = api/src/ask.py commit, merge of main into PR1, docs commit [tested head], one more
+  commit; merged --no-ff; PR2 holds the record with the PASS row):
+  git rev-list --first-parent --ancestry-path <tested>..main -> 0 commits
+  closure.merged_e2e_paths(...) -> []          (should be ['api/src/ask.py'])
+  Same repo with the tested head AT the PR tip: ancestry-path 2 commits, merged_e2e_paths ->
+  ['api/src/ask.py'] (seen).
+  Mechanism: with --first-parent, --ancestry-path finds no first-parent commit of main descending from
+  a non-tip commit, so :433 falls back to the tested head itself, and _landed_on(tested) diffs from
+  the last first-parent merge before it, the branch's own merge of main, which is after the product
+  commit. HOLDS.
+  Related, fail-safe: a non-tip tested head with no merge at all before it in its first-parent
+  history makes _landed_on return None (merged_e2e_paths -> None, "git cannot show"; observed in a
+  first F4a attempt whose tested head was not the tip). Not a miss; recorded so the fix keeps it.
+
+== F5 brief.py final --after-merge: rows from the working tree, history from --base ==
+$ sed -n 620-627p scripts/brief.py   main() loads the record from ROOT/evidence/closure/KEY.toml (the
+  checkout); merged_files (:398-405) passes passed_heads(manifest) (:362-365, the checkout's rows) to
+  closure.merged_e2e_paths with history read on `base`. Nothing compares the two. (ticket: :362-369)
+Repro (scratchpad repo; merge 1 = record with no rows, merge 2 = product PR api/src/ask.py with the
+  record untouched, merge 3 = PASS row with tested_head = the product commit; brief.ROOT pointed at it):
+  HEAD = main:                         brief.merged_files("CC-9", <record>, "main") -> ['api/src/ask.py']
+  HEAD = merge 1 (stale checkout):     brief.merged_files("CC-9", <record>, "main") -> []
+  -> the stale checkout's brief would print "No E2E is owed". HOLDS.
+
+== F7 a row key of the wrong type gives a TypeError traceback ==
+$ grep -n "^SHAPES" scripts/brief.py -> 138: {"approved_ids": list, "approved_sha256": str,
+  "approval": list, "amendment": list}; no "row". (ticket: SHAPES at :134)
+  brief.wrong_shapes({"row": 5}) -> []
+  brief.merged_files("CC-169", {"row": 5}, "origin/main") -> TypeError 'int' object is not iterable
+    (raised in not_landed :376, the rows comprehension; passed_heads :364 raises the same)
+  brief.passed_heads({"row": 5}) -> TypeError 'int' object is not iterable
+  HOLDS. Reached only when record_on is True (base holds the record); for a record not yet on base
+  not_landed returns at :375 before the rows. closure.check_file already turns the same TypeError
+  into "malformed manifest".
+
+== F8 conditional_on_owed checks the word, not the condition ==
+$ grep -n "def conditional_on_owed" api/tests/test_process.py -> 1019 (used at :1036; ticket :1018-1020, :1035)
+$ uv run python <scratchpad>/repro_f8.py   (imports test_process.conditional_on_owed)
+  True   The post-merge E2E is owed by every change.
+  True   `make demo` output is the evidence, owed or not.
+  True   Whether or not owed, the post-merge E2E precedes Done.
+  False  The post-merge E2E precedes Done.
+  HOLDS.
+
+== C2 "A story closes only if regression minus sealed is <= 10" read literally ==
+$ grep -rn "regression minus sealed" (prescriptive docs)
+  .claude/DESIGN.md:118-119 "A story closes only if regression minus sealed is <= 10 points." then
+    :119-120 the exemption sentence.
+  .cursor/rules/30-evals-and-tests.mdc:86 same demand ("at case level, where the unit is the
+    question"), then :87-88 the exemption sentence.
+  HOLDS: both sites carry the exemption (CC-155), but the demand before it is unconditional, so read
+  literally an exempt story still "closes only if" a gap it has no run to compute.
+
+== C3 PLAN.md:58 "one permitted sealed close look" without the exemption ==
+$ grep -n sealed .claude/PLAN.md -> 57 (release Final gate, CC-132), 58 "Retain leakage protection,
+  frozen dev/regression/sealed rules, one permitted sealed close look and gap <=10 points; ..."
+$ grep -n "owes no sealed-set run" over every DOC_PATTERNS file -> CLAUDE.md:140-141, DESIGN.md:119-120,
+  30-evals-and-tests.mdc:87-88, run-slice.md:105-106; not PLAN.md.
+  HOLDS (line 58 unchanged). DESIGN.md:125 and PLAN.md:57 name sealed RELEASE gates (CC-132), not
+  the story-close run; out of scope as the ticket says.
+  Note: test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e
+  (test_process.py:1043) lists CLAUDE.md, DESIGN.md, 30-evals and run-slice.md; PLAN.md is not a site.
+
+== G5 "Quote the scoreboard" with no "when owed" ==
+$ grep -rn "Quote the scoreboard\|Quote the printed scoreboard" CLAUDE.md .cursor/rules
+  CLAUDE.md:20 "... change done is a green `make check` and `scripts/closure.py check`. Quote the
+    scoreboard in the PR; never Read the transcript."
+  .cursor/rules/00-guardrails.mdc:49 "... Quote the printed scoreboard; do not Read the transcript."
+  HOLDS (line numbers unchanged).
+
+== Comment addenda ==
+F6 (info) brief.py:476-478: a pre-merge final with changed == [] is read as "merged already?".
+  Scratchpad repo: PR adds doc.md, main squash-merges it: git diff --name-only -z main...HEAD on the
+  PR branch -> "doc.md" (reads as unmerged); after a real --no-ff merge -> "" (empty). HOLDS; no
+  failure today (main merges with merge commits).
+R1 (low) brief.py:372 not_landed returns ("git cannot read {base}; run git fetch and print this brief
+  again", False); fix=False puts it in `unknown`, and brief() renders (rendered via brief.brief,
+  after_merge=True, changed=None):
+    "The E2E is owed: git cannot read origin/main; run git fetch and print this brief again.
+     Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree; ..."
+  HOLDS (fail-safe by design; the two instructions read as contradictory). ticket ~:370, ~:653-654.
+R2 (info) brief.py:18-21 docstring: "The final brief prescribes make eval and make demo only for a
+  change touching closure.E2E_PATHS, or one it cannot read: git cannot list it, or before the merge
+  the branch shows no change". brief.brief("final", "CC-9", [], ...) renders "The E2E cannot be judged
+  yet: the branch shows no change ... Run neither make eval nor make demo until a brief prescribes
+  them." HOLDS: the docstring is stale.
+R3 (info) brief.py:480-481: stem is "e2e" whenever e2e is None, so both wait cases render titled
+  "CC-9 e2e-pre brief" / "CC-9 e2e-post brief" while prescribing no run (rendered above). main()
+  :685-686 calls merged_files, which calls not_landed (:402), and on None calls not_landed again.
+  HOLDS (two git rounds; no behaviour difference).
+
+== E2E owed? ==
+$ closure.is_e2e_path over the likely-touched paths (scripts/closure.py, scripts/brief.py,
+  api/tests/test_brief.py, api/tests/test_closure_gate.py, api/tests/test_process.py, CLAUDE.md,
+  .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/30-evals-and-tests.mdc, .cursor/rules/00-guardrails.mdc,
+  evidence/closure/CC-170.toml) -> False for every one. No pre-PR or post-merge E2E owed; done is a
+  green make check and scripts/closure.py check. If the fix touches a closure.E2E_PATHS file, that changes.
+
+== Budget headroom ==
+$ uv run python scripts/check_budgets.py
+  api src LOC 5249 <= 5249; largest file LOC 411 <= 411 (api/src only); web src LOC 3348 <= 3350;
+  doc lines 1831 <= 1832  -> 1 line of headroom; every other budget met (p95 excepted by the owner).
+$ wc -l scripts/closure.py scripts/brief.py api/tests/test_process.py api/tests/test_brief.py
+  599, 724, 1078, 1658. check_budgets.collect counts api/src, web/src and DOC_PATTERNS only; no budget
+  or invariant caps scripts/ or api/tests/ (grep of check_invariants.py: no line limit).
+  doc_lines counts every file AC2 edits (CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/
+  00-guardrails.mdc, .cursor/rules/30-evals-and-tests.mdc). Estimate: G5 and C3 fit inside their
+  current lines (PLAN.md:58 is one long line); C2 rewords "A story closes only if ..." in place.
+  Net 0 to +3 doc lines; +2 or +3 exceeds the cap. budgets.toml is not edited (owner rule).
+  Code estimate (uncapped): closure.py +10-20, brief.py +10-25, tests +120-200.
