@@ -15,59 +15,94 @@ criteria_sha256 = "51e8f890f8133a449e1a627935d27c91e55856ae81fdd27073afb7ce22ec7
 
 [[row]]
 id = "AC1"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F1: the gate2 brief takes a bug-pass transcript's reviewed head only from its first line, which must be exactly \"Reviewed-head: \" followed by a full 40-character lowercase commit sha (a leading UTF-8 BOM is ignored), read with plain string operations and no regex. That commit must be in --base..HEAD. Commits named elsewhere in the file (HEAD, HEAD at end, a reflog: the cc-147 r2, cc-169 r1 and cc-169 r2 shapes) do not change it, and later commits are listed as unread. A transcript whose first line is not that line, or whose sha is short or not in --base..HEAD, does not count: the brief exits 1, names the file and the reason, prescribes no run and names no existing file as an output. There is no fallback to searching the file for a short sha."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: test_brief.py 235 passed unmutated (gate1.txt PART 1). Killed one at a time: M1 first Reviewed-head line anywhere (1 failed), M2 short-sha fallback when the line is missing (3 failed), M3 newest named commit wins as before (4 failed), M4 sha outside base..HEAD accepted (3 failed), M5 BOM not stripped (1 failed), M6 uppercase sha lowered (1 failed); restored clean each time, 30 passed after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F1, every host: .claude/agents/gate2-cold.md tells the cold agent to write that first line, and the gate2 brief's bug-pass instruction prints the same required line, so a Codex or Cursor cold session that never reads gate2-cold.md is asked for it. A test pins that both carry the prefix brief.py parses. run-slice.md is not edited."
 affects = ["scripts/brief.py", "api/tests/test_brief.py", ".claude/agents/gate2-cold.md"]
 new_tests = true
+observed = "At 4a821b6: M7 the gate2 brief stops printing the Reviewed-head line (1 failed) and M8 gate2-cold.md drops the Reviewed-head: prefix (1 failed), test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads; restored clean, passes after. run-slice.md not in the diff."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F7: when a round's bug-pass file does not count, the brief still exits 1, writes nothing to Jira and names no output, and adds one line naming the way past: the owner renames the file to its name plus .orig (kept, not counted against GATE2_CAP) and prints the brief again; any other gate2 name counts against the cap. A test shows that after that rename the next gate2 brief asks for a fresh bug pass and closure.is_gate2_name does not count the .orig file."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: M9 the STOP no longer names the .orig rename (1 failed, test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass, which also shows the next brief asks for a fresh bug pass, nothing posted, and closure.is_gate2_name false for the .orig); restored clean, passes after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC4"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F8: a file whose name matches the round's bug-pass name only when letter case is ignored (Gate2-Cold.txt for gate2-cold.txt) is not judged as the round's file: the brief exits 1, names the mis-cased file, and never names gate2-cold.txt as an output while it exists. Holds on case-insensitive and case-sensitive filesystems."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: M10 case_variants finds nothing (3 failed: the Gate2-Cold.txt main-path test on this case-insensitive disk and the case-sensitive unit cases) and M11 the STOP names the round's own name (1 failed); restored clean, passes after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC5"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F9: a bug-pass file that fails strict UTF-8 decoding or holds a NUL byte (UTF-16 with or without a BOM) stops the brief with a reason saying it is not UTF-8 text, never \"cut short, or the branch was rebased\" and never a missing reviewed-head line."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: new test test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8 (utf-16, utf-16-le, through main) added in 4a821b6. M12 NUL check dropped (2 failed: unit utf-16-le-no-bom and main utf-16-le) and M13 errors=replace decode (1 failed: cp1252); restored clean, passes after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC6"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F4: in the gate2 brief's reviewed-head and unread lines, each character of a commit subject that is not printable (str.isprintable() is false, such as a carriage return or ESC) is printed as its Python repr escape, so each listed commit is one visible line; printable subjects, non-ASCII included, are printed unchanged."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: M14 subject printed raw (1 failed) and M15 printable non-ASCII escaped too (1 failed), test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged; restored clean, passes after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC7"
-status = "NOT RUN"
+status = "PASS"
 command = "uv run pytest api/tests/test_brief.py -q"
 expected = "F5: brief.main() switches stdout to UTF-8 while keeping its existing error handler (errors=sys.stdout.errors), so a stdout that used surrogateescape keeps it and printing a lone surrogate through it does not raise."
 affects = ["scripts/brief.py", "api/tests/test_brief.py"]
 new_tests = true
+observed = "At 4a821b6: M16 reconfigure(encoding='utf-8') without errors= (1 failed, test_the_utf8_stdout_keeps_its_error_handler); restored clean, passes after."
+evidence = [{ path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }]
+tested_head = "4a821b61d352ad10506b6e88ce5518c00ed86345"
+mutation = { path = "evidence/cc-173/gate1.txt", sha256 = "50c90b9de7d6e4e30a511a5d4a662485752c011262a2531120c13014318586ac" }
+reviewer = "Gate 1 (gate1.txt) at 4a821b6, a fresh general-purpose agent; Gate 2 not yet run."
 
 [[row]]
 id = "AC8"
