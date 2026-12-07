@@ -1755,6 +1755,20 @@ def test_a_bug_pass_file_that_is_not_utf8_text_says_so(tmp_path: Path, raw: byte
     assert "rebased" not in why and brief.HEAD_LINE not in why
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le"])
+def test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], encoding: str
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    head = commit(repo, "reviewed")
+    cold = write_cold(repo, "")
+    cold.write_bytes(f"{brief.HEAD_LINE}{head}\nHEAD {head}\n".encode(encoding))
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert code == 1 and len(stops) == 1 and "gate2-cold.txt is not UTF-8 text" in stops[0]
+    assert "rebased" not in err and "Capture raw output" not in out
+
+
 def test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
