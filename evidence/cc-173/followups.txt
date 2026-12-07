@@ -1,0 +1,19 @@
+Follow-up story for the owner to file in epic CC-142 (decision G6, CC-173 Gate 2, 2026-12-07).
+
+Title: The gate2 brief accepts a bug pass cut short after its head line, and three smaller gaps (CC-173 Gate 2 follow-ups)
+
+Why. CC-173's Gate 2 (evidence/cc-173/gate2-cold.txt, gate2.txt on branch fix/cc-173-gate2-reviewed-head-line) found these and the owner moved them out of CC-173 on 2026-12-07 (G3, G5).
+
+F3 (medium). A bug-pass transcript cut short after its first line counts as a finished bug pass: a file holding only "Reviewed-head: <sha>", or that line plus a command cut mid-word, makes the gate2 brief say "The bug pass is done ... do not run it again" (scripts/brief.py bug_pass). Before CC-173 a file cut before any sha was caught; with the head now mandated on line 1 that check cannot fire for a transcript written in order. Likely fix: a fixed last line (an end marker) the cold agent writes and brief.py requires.
+
+F5 (low, pre-existing). A case variant of the invariants transcript (Gate2.txt) is still named as the output gate2.txt, which then exists on a case-insensitive disk; the brief.py docstring claim "never names an existing file as an output" is false for that sibling.
+
+F12 (info, design). A finished review holding a HIGH finding, renamed to .orig through the STOP's way past, leaves no trace in the next brief and drops the GATE2_CAP count by one.
+
+U1 (unreproduced). On a case-sensitive disk holding both gate2-cold.txt and Gate2-Cold.txt, main() stops on the variant and never judges the exact file; no test drives main() with both names.
+
+Scope. scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md. No api/src change.
+
+Acceptance criteria: to be written and approved by the owner.
+
+Final run. Not required: none of closure.E2E_PATHS is touched.
