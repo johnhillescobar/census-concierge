@@ -25,7 +25,8 @@ The gate2 brief reads a round's reviewed head from its bug-pass file's first lin
 HEAD's sha for the caller to hand on. It never names an existing file as an output: a bug-pass
 file that is not UTF-8, empty, a directory or without that line stops it, and the owner decides:
 rename it to an unused <name>.orig (not counted) and print it again. A name right but for letter
-case stops it until renamed; a base git cannot list stops it until fetched.
+case stops it until renamed, or set aside when the right name is there too; a file that cannot be
+read (held open) stops it until closed; a base git cannot list stops it until fetched.
 The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
@@ -447,13 +448,10 @@ def bug_pass(path: Path, commits: list[str], base: str) -> tuple[str | None, str
     """A bug-pass file's reviewed head, or None and why it does not count as done. The head is
     read from the file's first line only (it ends at LF, an optional CR before it), HEAD_LINE
     then a full lowercase sha in `commits`; a sha named anywhere else in the file changes
-    nothing."""
+    nothing. A file that cannot be read (held open, denied) raises OSError: it is not at fault."""
     if path.is_dir():
         return None, "is a directory, not a file, so it cannot be read"
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        return None, f"cannot be read ({exc.strerror})"
+    raw = path.read_bytes()
     try:
         text: str | None = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -481,12 +479,27 @@ def case_variants(names: set[str], name: str) -> list[str]:
     return sorted(n for n in names if n != name and n.lower() == name.lower())
 
 
-def set_aside(names: set[str], name: str) -> str:
-    """The first of `name`.orig, `name`.2.orig ... that no file in the folder holds, letter case
-    ignored: a second set-aside file never replaces the first."""
+def set_aside(names: set[str], name: str) -> str | None:
+    """The first of `name`.orig, `name`.2.orig ... `name`.99.orig that no file in the folder
+    holds, letter case ignored, so a second set-aside file never replaces the first; None when
+    every one is held."""
     held = {n.lower() for n in names}
     spares = (f"{name}{s}.orig" for s in ("", *(f".{n}" for n in range(2, 100))))
-    return next(spare for spare in spares if spare.lower() not in held)
+    return next((spare for spare in spares if spare.lower() not in held), None)
+
+
+def set_aside_past(folder: str, names: set[str], name: str) -> str:
+    """The way past a bug-pass file at fault: the owner renames it to an unused .orig name."""
+    spare = set_aside(names, name)
+    if spare is None:
+        return (
+            f"every set-aside name from {name}.orig to {name}.99.orig is taken in {folder}; the"
+            " owner moves them elsewhere and prints this brief again"
+        )
+    return (
+        f"the owner renames {folder}/{name} to {folder}/{spare} (kept, not counted against"
+        " GATE2_CAP) and prints this brief again; any other gate2 name counts against it"
+    )
 
 
 def round_of(name: str, taken: set[str]) -> str:
@@ -759,16 +772,18 @@ def main() -> int:
         if cased:  # never judged, and never named as an output while it exists
             why = "matches this round's bug-pass name only when letter case is ignored"
             past = f"the owner renames {folder}/{cased[0]} to {cold} and prints this brief again"
+            if name in names:  # a case-sensitive disk holds both: never rename onto the round's
+                past = set_aside_past(folder, names, cased[0])
             cold = f"{folder}/{cased[0]}"
         elif commits is None:
             why, past = f"cannot be judged: git cannot list {args.base}..HEAD", fetch
         else:
-            head, why = bug_pass(ROOT / cold, commits, args.base)
-            past = (
-                f"the owner renames {cold} to {folder}/{set_aside(names, name)} (kept, not"
-                " counted against GATE2_CAP) and prints this brief again; any other gate2 name"
-                " counts against it"
-            )
+            try:
+                head, why = bug_pass(ROOT / cold, commits, args.base)
+                past = set_aside_past(folder, names, name)
+            except OSError as exc:  # held open or denied: the file is not at fault, so kept
+                why = f"cannot be read ({exc.strerror})"
+                past = "the owner closes what holds it open and prints this brief again"
         # unread: in HEAD, in neither the reviewed head nor --base (a merged base is not unread)
         seen = "" if head is None else head.partition(" ")[0]
         after = None if head is None else branch_commits("HEAD", f"^{seen}", f"^{args.base}")

@@ -1774,6 +1774,42 @@ def test_the_set_aside_name_is_the_first_one_no_file_holds(names: set[str], spar
     assert brief.set_aside(names, "gate2-cold.txt") == spare
 
 
+def test_when_every_set_aside_name_is_held_the_brief_stops_with_a_reason(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "work")
+    write_cold(repo, "set aside\n", "gate2-cold.txt.orig")
+    for n in range(2, 100):
+        write_cold(repo, "set aside\n", f"gate2-cold.txt.{n}.orig")
+    write_cold(repo, "no head line\n")
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1 and "Traceback" not in err and "Capture raw output" not in out
+    assert "gate2-cold.txt.orig to gate2-cold.txt.99.orig is taken" in out
+    assert "renames evidence/cc-9/gate2-cold.txt to" not in out
+
+
+def test_a_bug_pass_file_that_cannot_be_read_says_close_it_and_is_not_set_aside(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    write_cold(repo, f"{brief.HEAD_LINE}{commit(repo, 'reviewed')}\n")
+    read_bytes = Path.read_bytes
+
+    def locked(path: Path) -> bytes:  # as when an editor or sync client holds the file
+        if path.name == "gate2-cold.txt":
+            raise PermissionError(13, "Permission denied")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", locked)
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    stops = [ln for ln in err.splitlines() if "STOP" in ln]
+    assert code == 1 and len(stops) == 1
+    assert "gate2-cold.txt cannot be read (Permission denied)" in stops[0]
+    assert "closes what holds it open and prints this brief again" in out
+    assert ".orig" not in out and "Capture raw output" not in out
+
+
 def test_a_bug_pass_name_that_is_a_directory_stops_with_a_reason(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1805,6 +1841,22 @@ def test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an
     way = "The way past: the owner renames evidence/cc-9/Gate2-Cold.txt to evidence/cc-9/"
     assert out.split(way)[1].startswith("gate2-cold.txt and prints this brief again")
     assert out.count("gate2-cold.txt") == 1  # only as the rename target, never as an output
+
+
+def test_with_the_bug_pass_name_and_a_case_variant_both_held_the_variant_is_set_aside(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "work")
+    good = write_cold(repo, f"{brief.HEAD_LINE}{commit(repo, 'reviewed')}\n")
+    if (good.parent / "GATE2-COLD.TXT").exists():  # a case-insensitive disk holds one of them
+        monkeypatch.setattr(brief, "case_variants", lambda names, name: ["Gate2-Cold.txt"])
+    else:
+        write_cold(repo, "stray copy\n", "Gate2-Cold.txt")
+    code, out, err = gate2_main(repo, monkeypatch, capsys)
+    assert code == 1 and "evidence/cc-9/Gate2-Cold.txt" in err and "Capture raw output" not in out
+    way = "The way past: the owner renames evidence/cc-9/Gate2-Cold.txt to evidence/cc-9/"
+    assert out.split(way)[1].startswith("Gate2-Cold.txt.orig (kept")
+    assert "to evidence/cc-9/gate2-cold.txt and" not in out  # never onto the valid transcript
 
 
 @pytest.mark.parametrize(
