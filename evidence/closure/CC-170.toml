@@ -33,11 +33,11 @@ status = "PASS"
 command = "mutation check, one at a time: rewrite one E2E_DEMANDS sentence in a rule file to an unconditional demand that keeps an owe-word ('The post-merge E2E is owed by every change.', 'Whether or not owed, ...', '... owed or not.'); run only uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k owed; restore with git checkout -- <file>; git status clean"
 expected = "the E2E-demand test fails on each unconditional-but-owed mutation and on deleting the condition, and passes after each restore"
 observed = "At 1977213 (gate1.txt PART 1): test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed fails (1 failed) on each of five one-at-a-time rewrites: DESIGN.md 'post-merge E2E is owed by every change', CLAUDE.md 'Whether or not owed, quote the scoreboard', 30-evals-and-tests.mdc 'the evidence, owed or not', review-pr.md '`make demo` output is owed.' (condition deleted), 00-guardrails.mdc 'Owed, quote the printed' (condition deleted); git status clean after each git checkout HEAD restore. Reverting conditional_on_owed to the bare owe-word check fails test_an_unconditional_demand_holding_an_owe_word_is_not_conditional 5 of 5. Unmutated: 1 passed and 5 passed; all 24 new or changed tests passed after every restore."
-evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "03162250b972243184a526759609de5f201dda990f5036f17893d636da7ebc28" }]
+evidence = [{ path = "evidence/cc-170/gate1.txt", sha256 = "04fd99abbc7055b6e31a828cfd943ee0a761dd953ba2287e450e831723918785" }]
 tested_head = "1977213025bd4c848575d226e4aff3ca572c5921"
 affects = ["api/tests/test_process.py", "CLAUDE.md", ".claude/DESIGN.md", ".cursor/rules/00-guardrails.mdc", ".cursor/rules/30-evals-and-tests.mdc", "docs/playbooks/review-pr.md"]
 new_tests = true
-mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "03162250b972243184a526759609de5f201dda990f5036f17893d636da7ebc28" }
+mutation = { path = "evidence/cc-170/gate1.txt", sha256 = "04fd99abbc7055b6e31a828cfd943ee0a761dd953ba2287e450e831723918785" }
 reviewer = "Gate 1 (gate1.txt) at 1977213; Gate 2 not yet run."
 
 [[row]]
