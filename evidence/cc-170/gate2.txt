@@ -1,0 +1,302 @@
+Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md) - CC-170
+========================================================================
+
+Reviewer   general-purpose agent "Gate 2 invariants pass" (claude-opus-5-5), fresh context
+Written    2026-12-07
+Repo       C:\Users\johnh\Dropbox\Python\census-concierge
+Branch     fix/cc-170-post-merge-e2e-edge-cases
+Base       cd857f8838e62f87ca591aadecf162cdafcfdca6 (merge-base with origin/main)
+Head       8afc5139731735149e86b5f3c04af70604c62bef (code identical to 1977213; later commits
+           are evidence only)
+Main moved origin/main is 163581605591f6b34908a2d3c6fbf6c84bb5d8ea, 21 commits past cd857f8
+           (PR #185 CC-157, PR #186 its evidence). Diffs below use cd857f8 as base;
+           check_invariants was run against both.
+Status     git status --short: ?? pyrightconfig.json (unrelated, untracked, left alone)
+Bug pass   evidence/cc-170/gate2-cold.txt (not repeated)
+
+$ git rev-parse HEAD origin/main; git merge-base HEAD origin/main; git status --short
+8afc5139731735149e86b5f3c04af70604c62bef
+163581605591f6b34908a2d3c6fbf6c84bb5d8ea
+cd857f8838e62f87ca591aadecf162cdafcfdca6
+?? evidence/cc-170/gate2.txt
+?? pyrightconfig.json
+$ git diff --quiet 1977213 8afc513 -- . ":!evidence" && echo "code identical outside evidence"
+code identical outside evidence
+$ git diff --stat cd857f8 8afc513
+ .claude/DESIGN.md                    |  14 +-
+ .claude/PLAN.md                      |   2 +-
+ .cursor/rules/00-guardrails.mdc      |   4 +-
+ .cursor/rules/30-evals-and-tests.mdc |  10 +-
+ CLAUDE.md                            |   4 +-
+ api/tests/test_brief.py              | 149 +++++-
+ api/tests/test_closure_gate.py       |  29 ++
+ api/tests/test_process.py            |  43 +-
+ evidence/cc-170/gate1.txt            | 929 +++++++++++++++++++++++++++++++++++
+ evidence/cc-170/gate2-cold.txt       | 303 ++++++++++++
+ evidence/cc-170/preflight.txt        | 157 ++++++
+ evidence/closure/CC-170.toml         |  66 +++
+ scripts/brief.py                     |  70 ++-
+ scripts/closure.py                   |  29 +-
+ 14 files changed, 1742 insertions(+), 67 deletions(-)
+
+$ uv run python scripts/closure.py check evidence/closure/CC-170.toml --pre-merge
+CLOSURE OK
+
+MACHINES (review-pr.md, First: run the machines)
+================================================
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run python scripts/check_invariants.py --base cd857f8
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+  NOT COMPLETED. Started in the background; Claude Code stopped it because the machine was
+  critically low on memory (host notice: "stopped because the system is running low on memory").
+  No result line was produced; it was not restarted (the host advises against it while memory is
+  short). Reported as a blocker, not a pass. Nearest evidence: gate1.txt PART 3 ran the same
+  selection at 9d6e16e, whose code is identical to this head, split over three disjoint file sets
+  (535 + 1026 + 1190 = the 2790 collected, every set exit 0); the cold pass ran the three changed
+  test files at cdd0514 (535 passed). Before the PR, the coordinator re-runs make check (also
+  owed after merging current main, N1).
+
+$ uv run python -c "...conditional_on_owed(...)"   (to judge AC3; F4 of the cold pass)
+True | When owed, quote the scoreboard in the PR.
+True | Even when not owed, quote the scoreboard in the PR.
+False | Whether or not owed, quote the scoreboard.
+
+REVIEW (docs/playbooks/review-pr.md, below the machines)
+=========================================================
+
+Bug pass: evidence/cc-170/gate2-cold.txt (gate2-cold agent, reviewed head cdd0514; 8afc513 adds
+only that file). Not repeated here. One check re-run to judge AC3 (below).
+
+Status commands (brief.py gate2 CC-170)
+  jira_fetch.py issue CC-170 --md   -> In Progress, epic CC-142; AC1-AC4 in the description; owner
+                                       "Approved:" comments 2026-12-06 19:43 and 20:10 (after AC4
+                                       was added); owner decisions F5 (a checkout whose record
+                                       differs from base's prescribes no run, "bring the checkout
+                                       up to base"), F6/R1/R2/R3 join as AC4, budgets never edited.
+  closure.py check ... --pre-merge  -> CLOSURE OK. AC1, AC2, AC4 tested_head 9d6e16e; AC3
+                                       tested_head 1977213. Code at 8afc513 == 1977213 == 9d6e16e
+                                       outside evidence/ (git diff --quiet 1977213 8afc513 -- .
+                                       ':!evidence' -> identical). No row is stale on code.
+
+The claim
+  No user-facing change. This is harness work: the post-merge E2E brief and closure reader handle
+  non-ASCII paths, back-merged branches, stale checkouts and malformed rows, and five rule files
+  make the scoreboard/sealed-gap demand conditional on the E2E being owed. Say so in the PR.
+  E2E: not owed. Changed paths (scripts/brief.py, scripts/closure.py, api/tests/*, CLAUDE.md,
+  .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00-guardrails.mdc, 30-evals-and-tests.mdc,
+  evidence/) touch none of closure.E2E_PATHS. Done = green make check + closure.py check
+  (gate1.txt PART 3: make check at 9d6e16e, every recipe line exit 0).
+
+Scope
+  9 non-evidence files (+5 evidence). Under ~15. Nothing found beyond F4/F5/F7/F8, C2/C3/G5 and the
+  AC4 addenda. No budget raised; doc_lines 1831 <= 1832 (one line of headroom).
+
+Silent-wrong-answer review
+  No response path touched (no api/src, web/, evals/, data/). URL/MOE/GEOID/universe, CensusURL
+  redaction, numbers through the model, blocking guards, silent repair: not applicable.
+
+Shape
+  No tool, route, Pydantic model or graph node added. docs/ARCHITECTURE.md unaffected.
+
+Tests
+  Behaviour tests over scripts against throwaway git repos; test_process.py asserts on rule-file
+  wording, an existing pattern for prescriptive docs (not prompt or LLM prose). No ticket-named
+  test (check_invariants ok). Every new test mutation-checked per gate1.txt.
+
+Catalogs for the touched paths
+  scripts/** and api/tests/**: .cursor/rules/30-evals-and-tests.mdc (read whole); the Gate 1
+  matrix lives in docs/process-evidence.md (Gate 1's). requirements.md, ask-path.md, retrieval.md
+  read as part of DOC_PATTERNS; none governs the touched paths.
+
+
+COLD-PASS FINDINGS: IN SCOPE FOR CC-170'S FIX CYCLE?
+====================================================
+
+F1  MEDIUM  IN SCOPE. The squash pointer is prose CC-170 added to meet AC4/F6, and it sends the
+    reader to the after-merge brief, which can never judge a squash-merged ticket (tested_head is
+    never an ancestor of base). AC4/F6 asks the brief not to read the diff as a reason to run
+    "without saying so"; the saying now makes a false factual claim (that the after-merge brief
+    resolves it). Fix is wording: say a squash-merged ticket cannot be judged by either brief and
+    goes to the owner. Fails closed; squash is not this repo's practice.
+
+F2  MEDIUM  IN SCOPE. A regression introduced by the F5 fix: the whole-file identity check turns
+    the after-merge brief into a "wait" as soon as the post-merge evidence branch writes the
+    [post_merge] block (the process's own next step, CC-167 precedent), and its remedy points the
+    wrong way (the checkout is ahead of base). The owner decision says "a checkout whose closure
+    record differs from base's"; its purpose (from F5: a stale checkout reads "not owed") is a
+    checkout BEHIND base. Fix in this cycle (e.g. flag only when the working record lacks a row
+    base's record holds, or when base's record blob is not reachable from HEAD). If the fix needs
+    the decision's wording changed, that is one owner question, default: narrow to "behind base".
+    Fails closed, but blocks every future E2E-owing ticket's post-merge brief.
+
+F3  LOW  OUT OF SCOPE, follow-up ticket. Predates the diff (base and head agree); the case is a
+    fast-forward landing of a branch that merged main in, which GitHub PR merges do not produce.
+    It is the same class as F4b but a different landing shape; AC1 names F4 as two specific cases,
+    both fixed. Note: when it fires the gate says "No E2E is owed" (wrong in the unsafe direction),
+    so the follow-up should carry that severity. Not a product silent-wrong-answer (no response
+    path), so it does not block under review-pr.md's follow-up rule.
+
+F4  LOW  IN SCOPE. AC3 reads "The docs check fails on a demand made unconditional while still
+    holding the word 'owed'". Re-run here at 8afc513:
+      conditional_on_owed("When owed, quote the scoreboard in the PR.")          -> True
+      conditional_on_owed("Even when not owed, quote the scoreboard in the PR.") -> True
+      conditional_on_owed("Whether or not owed, quote the scoreboard.")          -> False
+    The second is an unconditional demand holding "owed" and is accepted, so AC3 is met for the
+    mutations Gate 1 chose and not as written. A test-only fix (negation and universal "that
+    every ..." cases), mutation-checked. Do not grow it into a general parser: add the negation
+    and universal cases the cold pass reproduced.
+
+N1  NOTE  NOT A FIX ITEM. origin/main moved to 1635816 (21 commits past cd857f8: PR #185 CC-157,
+    PR #186 its evidence). cd857f8 is still the merge-base. check_invariants passes with both
+    --base origin/main and --base cd857f8 (above). The cold pass found the merge clean and
+    test_process.py green on it. Before the PR: merge or rebase onto current main and re-run make
+    check (main touches api/tests/test_process.py and run-slice.md, which this branch also edits
+    or reads).
+
+
+PRESCRIPTIVE RULE FILES: CONTRADICTIONS (every file in check_budgets.DOC_PATTERNS read whole)
+==============================================================================================
+Read: AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/00-guardrails.mdc,
+10-api-python.mdc, 20-web-typescript.mdc, 30-evals-and-tests.mdc, 40-census-domain.mdc,
+.cursor/commands/review-pr.md, run-slice.md, .claude/skills/{review-pr,run-slice}/SKILL.md,
+.agents/skills/{review-pr,run-slice}/SKILL.md, docs/playbooks/review-pr.md, run-slice.md,
+docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md (1831 lines).
+
+C-1  LOW  The sealed-gap demand has two forms after this change. DESIGN.md:118-120 and
+     30-evals-and-tests.mdc:85-88 now say "A story that owes the [sealed-set] run closes only if
+     regression minus sealed is <= 10". CLAUDE.md:139-141 still says "Report the
+     regression-minus-sealed gap at story close (CC-3 AC6-12)" unconditionally, then the
+     exemption sentence: the literal reading ticket item C2 removed elsewhere ("an exempt story
+     has no gap to report"). PLAN.md:58 ("gap <=10 points" + exemption, the C3 fix) and
+     run-slice.md:104-106 (inside the owed-E2E section, + exemption) are the same adjacent-
+     exemption form. Read with the next sentence they do not conflict, and test_process.py pins
+     the exemption after each; E2E_DEMANDS pins "minus sealed is <= 10" only in DESIGN.md and
+     30-evals. Not among AC2's named sites (C2/C3/G5): out of scope for CC-170 unless the owner
+     wants CLAUDE.md:140 reworded in place (zero added lines: "When owed, report the ..."); else
+     a follow-up.
+
+No other contradiction found. Checked and consistent: E2E-owed rule and its path list
+(CLAUDE.md:16-21, 00-guardrails.mdc:45-50, run-slice.md:9-11/111-113/121-126, DESIGN.md:110-111,
+PLAN.md:101/104-105, review-pr.md:38-41/90, 30-evals:57-58); Gate 2 two-pass ordering (CLAUDE.md,
+00-guardrails.mdc:15-17, run-slice.md:74-87, both review-pr adapters); budget-raise rule (CLAUDE.md,
+00-guardrails, PLAN rule 3, DESIGN 8.1, 10-api-python:151-152); incomplete-geography refusal
+(CLAUDE.md, 40-census-domain.mdc, requirements.md, DESIGN 4, 10-api-python:219-220).
+Noted, not a contradiction: ask-path.md:42-45/97-99/140-142 describes live keyword reading of the
+question (split_comparison, query-word scan) that CLAUDE.md's Do-not forbids; ask-path.md is the
+as-is record, requirements.md:3-5 and ask-path.md:142 name CC-104 as the work that removes it.
+
+
+VERDICT
+=======
+Not yet.
+
+Most important reason: F2. The F5 fix makes the after-merge brief stop judging the moment the
+post-merge evidence branch records its [post_merge] block, which is the step every E2E-owing
+ticket takes after this merges; it tells that reader to "bring it up to main" when the checkout is
+ahead of main.
+
+Also in this fix cycle: F4 (AC3 not met as written: "Even when not owed, quote the scoreboard"
+passes the check) and F1 (the squash pointer CC-170 added names a brief that cannot resolve the
+case). Follow-ups for the owner to file or decline: F3 (pre-existing fast-forward landing case),
+C-1 (CLAUDE.md:140 sealed-gap wording, unless reworded in place). N1: merge current main and
+re-run make check before the PR.
+
+The machines all exit 0; budgets untouched; no response path touched; no E2E owed. After the fixes
+(new code each, tests + mutation check), run-slice.md section 5 calls for one Gate 2 re-run on the
+fix commit: F2's fix changes an error path.
