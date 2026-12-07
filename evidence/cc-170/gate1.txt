@@ -927,3 +927,227 @@ All budgets met (1 excepted by the owner).
 (exit 0)
 
 VERDICT (PART 3): every make check recipe line exits 0 at 9d6e16e. With PART 1, AC1-AC4 PASS.
+
+FIX CYCLE - Gate 2 findings F1, F2, F4 (owner decisions 2026-12-07; F3 and C-1 out of scope)
+============================================================================================
+fix commit: 8efae395a9e59acc9b53db8824e04712fcffc851  (fix(CC-170): Gate 2 fix cycle - squash note, record-behind wait, negated owe
+demands); its parent d8d7a46 is the Gate 2 head. Files: scripts/brief.py, api/tests/test_brief.py,
+api/tests/test_process.py. No doc, budgets.toml or closure.E2E_PATHS change; no E2E path touched.
+date: 2026-12-07
+
+F1  scripts/brief.py brief(): the pre-merge final brief's squash note no longer prints the
+    after-merge command. It says that if the PR was squash-merged neither this brief nor the one
+    after the merge can judge it (its tested heads are not on the base): take it to the owner and
+    run nothing. Test: test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+    (changed: no "--after-merge" in the brief; "neither this brief nor the one after the merge can
+    judge it"; squash note before "owner" before "Run make eval").
+F2  scripts/brief.py not_landed(): the whole-file hash-object identity check is replaced. The base's
+    record is read with git show and parsed; the brief waits only when this checkout's record lacks
+    a row id or a PASS tested head the base's record holds ("is behind the one on <base>; bring it
+    up to <base>"). A record that only adds to the base's (a [post_merge] block, a later row) is
+    judged normally. A base record git cannot show, that is not TOML, or whose keys have the wrong
+    shape still waits ("cannot be read as a closure record"): fail closed.
+    Tests: test_after_the_merge_a_checkout_whose_record_only_adds_to_the_base_record_is_judged
+    [api/src/ask.py, docs/new.md] (new: [post_merge], a later row, both; uncommitted, then
+    committed on evidence/cc-9-e2e-post; owed run / "No E2E is owed" as the merge decides);
+    test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[pass-head, row,
+    unreadable] (new); test_after_the_merge_a_checkout_behind_the_base_record_waits_and_prescribes
+    _no_run (unchanged, still green). Fixture: merge_ticket's default record changed from "x\n"
+    (not TOML) to 'ticket = "CC-9"\n' (a table with no rows); with "x\n" ten not_landed /
+    merged_files tests read the new fail-closed reason (first full run at 171acec: 10 failed, 535
+    passed). A real record is TOML; the tests' rows are passed as before.
+F4  api/tests/test_process.py conditional_on_owed(): a condition counts only with no negation or
+    universal (not, no, never, every, all, each, any) between it and the owe-word; "unless" is no
+    longer a condition ("unless owed" means "if not owed"). Test:
+    test_an_unconditional_demand_holding_an_owe_word_is_not_conditional, five sentences added:
+    "Even when not owed, quote the scoreboard in the PR.", "If not owed, the post-merge E2E still
+    precedes Done.", "Unless owed elsewhere, the post-merge E2E precedes Done for all work.",
+    "Quote the scoreboard that every PR owes.", "The post-merge E2E, that all work owes, precedes
+    Done." Every real rule-file site still passes: test_every_site_that_asks_for_the_e2e_asks_for_
+    it_only_when_owed green, and a scratch listing of the 19 sentences it reads gave True for all.
+
+Mutations (scratchpad driver, not committed): each applies one behaviour revert at 8efae39,
+runs only the covering test, prints pytest's real summary, restores with git checkout HEAD --
+<file> and prints git status. GOOD = unmutated (must pass); BAD = mutated (must fail).
+
+MUTATION  F1 squash note points at the after-merge brief again
+  command  uv run pytest api/tests/test_brief.py::test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so -q -p no:cacheprovider
+  BAD (mutated) exit 1  1 failed, 1 warning in 6.29s
+    FAILED api/tests/test_brief.py::test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so
+  restored: git checkout HEAD -- scripts/brief.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F2 whole-file identity check restored
+  command  uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "only_adds_to_the_base_record"
+  BAD (mutated) exit 1  2 failed, 226 deselected, 1 warning in 15.30s
+    FAILED api/tests/test_brief.py::test_after_the_merge_a_checkout_whose_record_only_adds_to_the_base_record_is_judged[api/src/ask.py]
+    FAILED api/tests/test_brief.py::test_after_the_merge_a_checkout_whose_record_only_adds_to_the_base_record_is_judged[docs/new.md]
+  restored: git checkout HEAD -- scripts/brief.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F2 PASS-head comparison removed
+  command  uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "behind_or_unreadable"
+  BAD (mutated) exit 1  1 failed, 2 passed, 225 deselected, 1 warning in 21.02s
+    FAILED api/tests/test_brief.py::test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[pass-head]
+  restored: git checkout HEAD -- scripts/brief.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F2 row-id comparison removed
+  command  uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "behind_or_unreadable"
+  BAD (mutated) exit 1  1 failed, 2 passed, 225 deselected, 1 warning in 23.24s
+    FAILED api/tests/test_brief.py::test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[row]
+  restored: git checkout HEAD -- scripts/brief.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F2 unreadable base record judged as empty
+  command  uv run pytest api/tests/test_brief.py -q -p no:cacheprovider -k "behind_or_unreadable"
+  BAD (mutated) exit 1  1 failed, 2 passed, 225 deselected, 1 warning in 22.80s
+    FAILED api/tests/test_brief.py::test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[unreadable]
+  restored: git checkout HEAD -- scripts/brief.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F4 conditional_on_owed reverted to the window check
+  command  uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k "unconditional_demand_holding"
+  BAD (mutated) exit 1  4 failed, 6 passed, 101 deselected, 1 warning in 0.45s
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Even when not owed, quote the scoreboard in the 
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[If not owed, the post-merge E2E still precedes D
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Quote the scoreboard that every PR owes.]
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[The post-merge E2E, that all work owes, precedes
+  restored: git checkout HEAD -- api/tests/test_process.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F4 negation/universal guard removed
+  command  uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k "unconditional_demand_holding"
+  BAD (mutated) exit 1  4 failed, 6 passed, 101 deselected, 1 warning in 1.14s
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Even when not owed, quote the scoreboard in the 
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[If not owed, the post-merge E2E still precedes D
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Quote the scoreboard that every PR owes.]
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[The post-merge E2E, that all work owes, precedes
+  restored: git checkout HEAD -- api/tests/test_process.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F4 'unless' back among the conditions
+  command  uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k "unconditional_demand_holding"
+  BAD (mutated) exit 1  1 failed, 9 passed, 101 deselected, 1 warning in 0.65s
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Unless owed elsewhere, the post-merge E2E preced
+  restored: git checkout HEAD -- api/tests/test_process.py; git status --short -> '?? pyrightconfig.json'
+
+MUTATION  F4 conditional_on_owed fully reverted to d8d7a46's (CONDITIONS with 'unless', window check)
+  command  uv run pytest api/tests/test_process.py -q -p no:cacheprovider -k "unconditional_demand_holding"
+  BAD (mutated) exit 1   5 failed, 5 passed, 101 deselected, 1 warning in 0.50s
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Even when not owed, quote the scoreboard in the 
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[If not owed, the post-merge E2E still precedes D
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Unless owed elsewhere, the post-merge E2E preced
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[Quote the scoreboard that every PR owes.]
+    FAILED api/tests/test_process.py::test_an_unconditional_demand_holding_an_owe_word_is_not_conditional[The post-merge E2E, that all work owes, precedes
+  restored: git checkout HEAD -- api/tests/test_process.py; git status --short -> '?? pyrightconfig.json'
+
+GOOD (unmutated, after all restores) every new or changed test at 8efae39:
+$ uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider -k "squash_merged_branch or only_adds_to_the_base_record or behind_or_unreadable or behind_the_base_record or unconditional_demand_holding or asks_for_it_only_when_owed or word_holding_owe"
+GOOD 19 passed, 320 deselected, 1 warning in 75.85s (0:01:15)
+(exit 0)
+
+make check recipe at 8efae39 (make is not installed; every line run one at a time, never two
+pytest processes at once; the pytest line split over three disjoint file sets, the same sets as
+PART 3):
+HEAD 8efae395a9e59acc9b53db8824e04712fcffc851
+$ uv run ruff check .
+All checks passed!
+(exit 0)
+$ uv run ruff format --check .
+323 files already formatted
+(exit 0)
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+(exit 0)
+$ uv run pytest -q -m "not integration" [split A: api/tests/test_brief.py api/tests/test_closure_gate.py api/tests/test_process.py]
+GOOD 545 passed, 1 warning in 477.75s (0:07:57)
+(exit 0)
+$ uv run pytest -q -m "not integration" [split B: the 26 files listed in PART 3]
+GOOD 1026 passed, 20 skipped, 1 deselected, 5 xfailed, 1 warning in 52.02s
+(exit 0)
+$ uv run pytest -q -m "not integration" [split C: the 25 files listed in PART 3]
+NOT COMPLETED at 8efae39: Claude Code stopped the run at about 71% because the system was
+critically low on memory; the stop says nothing about the tests. Not restarted, per the harness
+instruction. Split C ran whole at 58b082b0bfe469d61a9b3cfb2caf58a3fb922be7, the fix commit's
+previous amend: 1190 passed, 14 skipped, 1 warning in 265.90s (exit 0). 58b082b and 8efae39
+differ in two lines only, the unreadable-record reason in scripts/brief.py and its assertion in
+api/tests/test_brief.py; no split C file imports or runs scripts/brief.py (test_jira_gate_line.py
+names it in a comment only). Splits A and B also passed at 58b082b (545 passed; 1026 passed, 20
+skipped, 5 xfailed).
+split total at the fix: 545 (A) + 1026 + 20 skipped + 5 xfailed (B) + 1190 + 14 skipped (C) =
+2800 = the 2800 that pytest -m "not integration" collects (1 deselected); 10 more than PART 3's
+2790, the ten new parametrised cases.
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+(exit 0)
+$ npm --prefix web ci
+added 258 packages, and audited 259 packages in 26s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+(exit 0)
+$ npm --prefix web test
+   ✓ App result > shows dataset and period on a series point  416ms
+   ✓ App result > renders a missing MOE as unavailable rather than zero or another row's margin  401ms
+   ✓ App result > replaces every previous table row when a new result arrives  710ms
+   ✓ App result > keeps the estimates table keyboard-reachable with semantic headers  331ms
+   ✓ App workspace > keeps the prior result visible while a later question is loading  672ms
+   ✓ App workspace > replaces the active result only after a successful response  400ms
+   ✓ App workspace > keeps the prior result and shows a later failure separately  515ms
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  364ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  07:04:04
+   Duration  25.59s (transform 11.83s, setup 27.92s, collect 17.66s, tests 17.60s, environment 61.12s, prepare 6.13s)
+
+(exit 0)
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+(exit 0)
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp6any2kla\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp6any2kla\schema.d.ts [71.9ms]
+packages/client is up to date.
+(exit 0)
+$ uv run python scripts/check_budgets.py
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+(exit 0)
+
+VERDICT (FIX CYCLE): F1, F2 and F4 fixed, each with a test; 9 mutations, 9 killed (BAD counts
+above), tree clean after each restore; every new or changed test passes unmutated. make check at
+8efae39: every recipe line exit 0 except pytest split C, stopped by low memory at 8efae39 and green
+at 58b082b, which differs from 8efae39 only outside split C's reach.
