@@ -1151,3 +1151,167 @@ VERDICT (FIX CYCLE): F1, F2 and F4 fixed, each with a test; 9 mutations, 9 kille
 above), tree clean after each restore; every new or changed test passes unmutated. make check at
 8efae39: every recipe line exit 0 except pytest split C, stopped by low memory at 8efae39 and green
 at 58b082b, which differs from 8efae39 only outside split C's reach.
+
+
+FINAL FIX ROUND - Gate 2 re-run findings (gate2-cold-r2.txt, gate2-r2.txt); owner decisions 2026-12-07
+=====================================================================================================
+fix commit:   aeb7c5b1c57afba14faaee79c7c0222384cee4c9  (fix(CC-170): final fix round - name what the
+              record lacks, non-scalar row ids, squash note, owe negations); parent 1c3ac2e.
+              Files: scripts/brief.py, api/tests/test_brief.py, api/tests/test_process.py. No doc,
+              budgets.toml or closure.E2E_PATHS change; no E2E path touched.
+merge commit: df575ede60d357e37f55157641d010176cdb57b8  (git fetch origin; git merge --no-ff
+              origin/main at 1635816; clean, no conflict. main brought api/tests/test_process.py,
+              docs/playbooks/run-slice.md, evidence/cc-157/*, evidence/closure/CC-157.toml.)
+Gate 2 transcript cap is full (4 of 4): this round has no Gate 2 transcript; it is test- and
+mutation-checked here. Gate 2 (cold + invariants) reviewed the code through 8efae39.
+date: 2026-12-07
+
+F1  (owner: keep the wait, fix the message) scripts/brief.py not_landed(): the wait now names
+    exactly what main's record holds that the checkout's lacks ("this checkout's
+    evidence/closure/CC-N.toml lacks row AC2, PASS tested head 1234567, which the one on main holds;
+    reconcile it with main's, keeping this checkout's additions"), then brief() adds "Do that first,
+    then print this brief again". It no longer says "behind" or "bring it up to main", and prescribes
+    no overwrite and no run. Test: test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits
+    [pass-head, row] (changed: the checkout's record now also carries its own [post_merge] block;
+    asserts "lacks <what>, which the one on main holds", only the lacked id/head named, "keeping this
+    checkout's additions", and no "behind", "bring it up to", "checkout main --").
+F2  scripts/brief.py wrong_shapes(): a row id that is present and not a string (TOML array or
+    inline table) is a shape fault ("every row id in the closure record must be a string, not
+    list"). Checkout side: main() stops the phase with that reason. Base side: not_landed's
+    wrong_shapes(theirs) answers "cannot be read as a closure record; fix it on main". Row ids are
+    compared as strings. Every committed evidence/closure/*.toml (22) still has no shape fault.
+    Tests: test_after_the_merge_a_row_key_of_the_wrong_type_stops_with_a_reason[[[row]] id =
+    ["AC1"], [[row]] id = { a = 1 }] (new params, checkout side);
+    test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[array-id, table-id] (new
+    params, base side, checkout well formed).
+F3b scripts/brief.py brief(): the squash note now reads "If its PR was squash-merged, this brief
+    cannot tell, and the one after the merge waits while a PASS row's tested head is not on the base
+    (a squash leaves it off): take it to the owner and run nothing." True with or without a PASS row.
+    Test: test_after_a_squash_merge_only_a_pass_row_makes_the_after_merge_brief_wait[PASS, NOT RUN]
+    (new: squash-merged main; with a PASS row the after-merge brief waits, with none it judges and
+    owes the run; the pre-merge note names the PASS row before "owner").
+    test_a_squash_merged_branch_still_shows_its_diff_and_the_brief_says_so: the assert on the old
+    sentence removed (order assert kept).
+F4  Test pins the wrong_shapes(theirs) half of the guard: ..._on_the_base_waits[row-not-a-list]
+    (main's record has row = 5, the checkout's is well formed; "cannot be read as a closure record").
+F5a (owner) api/tests/test_process.py conditional_on_owed(): "none", "nothing", "neither" join
+    NOT_ONLY_WHEN_OWED; a word ending in n't (or n’t) between condition and owe-word negates; a
+    negation (not, no, never, n't) within two words before the condition negates. New rejected
+    cases: "Even when none is owed, ...", "When nothing is owed, ...", "When neither is owed, ...",
+    "Even if it isn't owed, ...", "Not only when owed: ...", "Required, never just if owed: ...".
+F5b pinned, one case each: "When no change owes it, ..." (no), "If never owed, ..." (never),
+    "... that each PR owes." (each), "... that any PR owes." (any).
+    Test: test_an_unconditional_demand_holding_an_owe_word_is_not_conditional (20 cases);
+    test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed still passes on every real
+    rule-file site.
+Out of scope by owner decision (recorded here only): F3a (after a squash merge the after-merge
+    brief loops on "git fetch"; pre-existing, fails closed, squash is not this repo's merge mode) and
+    F5c (conditional_on_owed rejects "unless none is owed" and "If any is owed"; fails closed, no
+    site sentence hits it).
+
+Mutation check (raw; scratchpad final-round/mutate.py). Committed first (aeb7c5b); one behaviour
+reverted at a time; only the covering test run; restored with git checkout HEAD -- <file>; tree
+clean after each (git status shows only the unrelated untracked pyrightconfig.json).
+
+GOOD M1 F1 old 'behind' message: exit 0  2 passed, 1 warning in 14.19s
+BAD  M1 F1 old 'behind' message: exit 1  2 failed, 1 warning in 14.84s
+     restored; git status: '?? pyrightconfig.json'
+     (covering: ..._on_the_base_waits[pass-head], [row])
+GOOD M2 F2 no row-id check in wrong_shapes: exit 0  5 passed, 230 deselected, 1 warning in 18.52s
+BAD  M2 F2 no row-id check in wrong_shapes: exit 1  2 failed, 3 passed, 230 deselected, 1 warning in 22.66s
+     restored; git status: '?? pyrightconfig.json'
+     (covering: -k wrong_type, checkout side; the 2 failed are the array and table id params)
+GOOD M2b F2 no row-id check in wrong_shapes (base side): exit 0  2 passed, 1 warning in 20.64s
+BAD  M2b F2 no row-id check in wrong_shapes (base side): exit 1  2 failed, 1 warning in 14.35s
+     restored; git status: '?? pyrightconfig.json'
+     (covering: ..._on_the_base_waits[array-id], [table-id])
+GOOD M3 F3b old squash note: exit 0  2 passed, 1 warning in 17.29s
+BAD  M3 F3b old squash note: exit 1  2 failed, 1 warning in 17.21s
+     restored; git status: '?? pyrightconfig.json'
+     (covering: test_after_a_squash_merge_only_a_pass_row_makes_the_after_merge_brief_wait)
+GOOD M4 F4 guard reads theirs is None only: exit 0  1 passed, 1 warning in 7.74s
+BAD  M4 F4 guard reads theirs is None only: exit 1  1 failed, 1 warning in 8.95s
+     restored; git status: '?? pyrightconfig.json'
+     (covering: ..._on_the_base_waits[row-not-a-list])
+GOOD M5 F5a without none: exit 0  20 passed, 1 warning in 0.08s
+BAD  M5 F5a without none: exit 1  1 failed, 19 passed, 1 warning in 0.37s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M6 F5a without nothing: exit 0  20 passed, 1 warning in 0.20s
+BAD  M6 F5a without nothing: exit 1  1 failed, 19 passed, 1 warning in 0.40s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M7 F5a without neither: exit 0  20 passed, 1 warning in 0.17s
+BAD  M7 F5a without neither: exit 1  1 failed, 19 passed, 1 warning in 0.41s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M8 F5a without n't: exit 0  20 passed, 1 warning in 0.07s
+BAD  M8 F5a without n't: exit 1  1 failed, 19 passed, 1 warning in 0.40s
+     restored; git status: '?? pyrightconfig.json'
+     (two earlier attempts stopped before mutating: the script's match string missed the file's
+     literal ’ character; the assert refused, nothing was changed)
+GOOD M9 F5a without negation before condition: exit 0  20 passed, 1 warning in 0.21s
+BAD  M9 F5a without negation before condition: exit 1  2 failed, 18 passed, 1 warning in 0.43s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M10 F5b without no: exit 0  20 passed, 1 warning in 0.17s
+BAD  M10 F5b without no: exit 1  1 failed, 19 passed, 1 warning in 0.37s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M11 F5b without never: exit 0  20 passed, 1 warning in 0.16s
+BAD  M11 F5b without never: exit 1  1 failed, 19 passed, 1 warning in 0.34s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M12 F5b without each: exit 0  20 passed, 1 warning in 0.17s
+BAD  M12 F5b without each: exit 1  1 failed, 19 passed, 1 warning in 0.36s
+     restored; git status: '?? pyrightconfig.json'
+GOOD M13 F5b without any: exit 0  20 passed, 1 warning in 0.24s
+BAD  M13 F5b without any: exit 1  1 failed, 19 passed, 1 warning in 0.41s
+     restored; git status: '?? pyrightconfig.json'
+     (M5-M13 covering: test_an_unconditional_demand_holding_an_owe_word_is_not_conditional)
+
+Mutation table
+  M1   F1   'behind' message restored               2 failed   killed
+  M2   F2   row-id check removed (checkout side)    2 failed   killed
+  M2b  F2   row-id check removed (base side)        2 failed   killed
+  M3   F3b  old squash note restored                2 failed   killed
+  M4   F4   guard reads `theirs is None` only       1 failed   killed
+  M5   F5a  "none" removed                          1 failed   killed
+  M6   F5a  "nothing" removed                       1 failed   killed
+  M7   F5a  "neither" removed                       1 failed   killed
+  M8   F5a  n't check removed                       1 failed   killed
+  M9   F5a  negation-before-condition removed       2 failed   killed
+  M10  F5b  "no" removed                            1 failed   killed
+  M11  F5b  "never" removed                         1 failed   killed
+  M12  F5b  "each" removed                          1 failed   killed
+  M13  F5b  "any" removed                           1 failed   killed
+
+make check at the merged head df575ede60d357e37f55157641d010176cdb57b8 (make is not installed; each
+recipe line run alone, one process at a time; the harness moves a command past 180 s to its
+background, so each pytest set was waited on before the next started, never two at once)
+  uv run ruff check .                                   exit 0  All checks passed!
+  uv run ruff format --check .                          exit 0  323 files already formatted
+  uv run mypy api/src                                   exit 0  Success: no issues found in 30 source files
+  uv run pytest -q -m "not integration"  (split; --collect-only: 2818/2819 collected, 1 deselected)
+    set A  api/tests/test_brief.py api/tests/test_process.py
+                                                        exit 0  357 passed in 350.87s
+    set B  the first 26 of the other 52 api/tests/test_*.py, alphabetical (test_ask_loop.py ..
+           test_geography_completeness.py)                             exit 0  1167 passed, 20 skipped, 1 deselected, 5 xfailed in 303.66s
+    set C  the last 26 (test_geography_report.py .. test_vintages.py)
+           first run                                    exit 1  2 failed, 1253 passed, 14 skipped in 288.11s
+             FAILED test_rerank.py::test_a_stalled_call_is_abandoned_at_3_seconds_without_a_server_deadline
+               (worker thread still alive after join(6))
+             FAILED test_rerank.py::test_a_retriable_status_does_not_wait_out_a_backoff
+               (assert 3.1413513000588864 < 3.0)
+             wall-clock timing asserts on a loaded, memory-constrained machine; neither file is
+             touched by this branch or by the merge. test_rerank.py alone: exit 0, 6 passed in 9.25s.
+           re-run of the whole set C alone              exit 0  1255 passed, 14 skipped in 295.57s
+    total  357 + 1192 + 1269 = 2818 = the --collect-only count; 0 failed in the final runs
+  uv run python scripts/check_invariants.py --base origin/main
+                                                        exit 0  All invariants held. (regex delta +0)
+  npm --prefix web ci                                   exit 0
+  npm --prefix web test                                 exit 0  Test Files 9 passed (9); Tests 115 passed (115)
+  npm --prefix web run typecheck                        exit 0
+  uv run python scripts/generate_client.py --check      exit 0  packages/client is up to date.
+  uv run python scripts/check_budgets.py                exit 0  All budgets met (1 excepted by the owner);
+                                                                doc lines 1832 <= 1832
+
+VERDICT (FINAL FIX ROUND): F1 (message), F2, F3b, F4, F5a and F5b fixed, each with a test; 14
+mutations, 14 killed (BAD counts above), tree clean after each restore; every new or changed test
+passes unmutated. origin/main merged clean at df575ed. make check at df575ed: every recipe line
+exit 0 (pytest set C green on its re-run alone; its first run lost two wall-clock timing asserts in
+test_rerank.py, which passes alone). F3a and F5c out of scope by owner decision.
