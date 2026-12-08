@@ -33,12 +33,12 @@ Owner direction (2026-11-08): model-owned structured intent, no downstream prose
 
 | Story | Required owned outcome (in addition to inherited gates) | Prerequisites |
 |---|---|---|
-| CC-104 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |
-| CC-106 | >=95% new published level + entity selection | CC-104 |
+| CC-135, CC-154, CC-160–165 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |
+| CC-106 | >=95% new published level + entity selection | CC-154, CC-160–165 |
 | CC-119 | >=95% exact parent chains across vintages | CC-106 |
 | CC-105 | >=95% supported exact coverage; separate >=95% negative-control outcomes | CC-119 |
-| CC-129 | >=95% joint product/period/year interpretation; exact execution-year fixtures | CC-104 |
-| CC-130 | >=95% required cell-set/universe selection; no total fallback | CC-104 |
+| CC-129 | >=95% joint product/period/year interpretation; exact execution-year fixtures | CC-154, CC-160–165 |
+| CC-130 | >=95% required cell-set/universe selection; no total fallback | CC-154, CC-160–165 |
 | CC-118 | 100% limit/count fixtures and required live boundary cases | CC-133 |
 | CC-82 | >=95% supported complete-table outcomes; 100% chunk identity/completeness fixtures | CC-102, CC-118, CC-130 |
 | CC-115 | 100% valid override journeys/round-trips; no lost scope or unexpected 422 | CC-119 |

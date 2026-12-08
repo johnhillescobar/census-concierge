@@ -104,11 +104,15 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
 close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. A story whose
 changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
-`evidence/cc-N/e2e-pre.txt` (no tee; a re-run adds `-r2`), the brief's path, and link it in the PR.
+`evidence/cc-N/e2e-pre.txt`, the brief's path, the first command with `>` and each later one with
+`>>` (no tee); a re-run adds `-r2`, the next `-r3`, and so on. Link it in the PR. `make e2e`
+(`scripts/e2e_capture.py`) is a separate capture into `evidence/slice-<N>/` that skips `run_grid.py`
+and `verify_golden_places.py`, so it is not this transcript.
 Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
 `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
-report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt`
-and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
+report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt` the same way
+(the closure check's output stays out of it: closure pins it) and comment the numbers on the ticket
+and epic. E2E is owed by a change touching a path in
 `closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
 `make demo`) nor the post-merge E2E.
 
@@ -169,11 +173,10 @@ Preserve unrelated changes; run mutations one at a time, in an isolated worktree
 and never two gate phases on shared files or one evidence output. Keep earlier evidence and
 link both runs. The subagent writes `evidence/cc-N/<phase>.txt`; a long run the
 coordinator starts writes its own E2E transcript, read only through aggregates. The caller
-edits neither afterward; `.gitattributes` keeps them LF and byte-stable.
+edits neither afterward; git commits them LF (`.gitattributes`), and `closure.py` hashes that form.
 
 Without `make`, run and capture every command of the `eval` and `demo` recipes in order,
-`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`,
-`make e2e`, is a separate capture into `evidence/slice-<N>/` and runs no grid). A missing runtime,
+`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (section 6). A missing runtime,
 database, credential, network permission or fresh-context capability is a reported blocker, never a
 skipped check. Live E2E needs keys and credit.
 
