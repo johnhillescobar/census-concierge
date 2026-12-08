@@ -721,6 +721,121 @@ def test_the_host_table_records_each_hosts_jira_connector() -> None:
             assert f"mcp__{server}__{write}" in deny["deny"], (server, write)
 
 
+#: The limits the browser-tools row records, word for word: the decision ("not denied") and the
+#: limit that keeps each tool off Jira, with who set it.
+CHROME_LIMIT = "never opens `atlassian.net` or `atlassian.com` (default, unenforced)"
+CODEX_LIMIT = "never open `atlassian.net` or `atlassian.com` (default, unenforced)"
+PROFILE_LIMIT = (
+    "its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06)"
+)
+#: Per host cell: (subject named in exactly one clause, tokens that clause holds, its ending).
+#: Only these tokens are pinned; the rest of a clause may be reworded.
+BROWSER_CLAUSES: dict[int, list[tuple[str, tuple[str, ...], str]]] = {
+    1: [
+        ("claude-in-chrome", (), f": not denied, {CHROME_LIMIT}"),
+        ("Playwright MCP", (), f": not denied, {PROFILE_LIMIT}"),
+        ("`.claude/settings.json`", ("names neither", "no `defaultMode`"), ""),
+        (
+            "permission mode",
+            (
+                "`auto`",
+                "`~/.claude/settings.json` `defaultMode`",
+                "observed 2026-12-06",
+                "classifier",
+            ),
+            "no owner prompt",
+        ),
+        ("browser pane", ("computer use",), ": unverified"),
+    ],
+    2: [
+        ("Playwright MCP from `.cursor/mcp.json`", (), f": not denied, {PROFILE_LIMIT}"),
+        (
+            "approval mode",
+            ("`unrestricted`", "`~/.cursor/cli-config.json` `approvalMode`", "observed 2026-12-06"),
+            "no owner prompt",
+        ),
+        ("Cursor's own browser", (), ": unverified"),
+    ],
+    3: [
+        (
+            "`chrome@openai-bundled`",
+            (
+                "`browser@openai-bundled`",
+                "`computer-use@openai-bundled`",
+                "`unified-computer-use@openai-bundled`",
+            ),
+            f": not denied, {CODEX_LIMIT}",
+        ),
+        ("approval prompts", (), ": not recorded"),
+    ],
+}
+#: Every server the tracked MCP configs may hold, entry for entry; the host cell each file feeds.
+#: A new server, or Playwright pointed at another browser or profile (`--extension`,
+#: `--cdp-endpoint`, `--user-data-dir`), fails until the row and this map record it.
+MCP_SERVERS = {
+    "docs-langchain": {"url": "https://docs.langchain.com/mcp"},
+    "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]},
+}
+MCP_CONFIGS = {".cursor/mcp.json": 2, ".mcp.json": 1}
+
+
+def names_server(rule: str, server: str) -> bool:
+    """Whether a permission rule names an MCP server, whole, by tool or by a glob."""
+    if rule == f"mcp__{server}" or rule.startswith(f"mcp__{server}__"):
+        return True
+    return "*" in rule and f"mcp__{server}__tool".startswith(rule.split("*", 1)[0])
+
+
+def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> None:
+    rows = [cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
+    browser = [row for row in rows if row[0].startswith("browser tools")]
+    assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
+    label = browser[0][0]
+    assert "owner, 2026-12-06" in label and "this row and its test: default" in label, label
+    # each host's decision and limit tokens: every subject is named in exactly one clause (cells
+    # split on "; "), which holds its tokens and ends with its decision and limit
+    for host, wanted in BROWSER_CLAUSES.items():
+        clauses = browser[0][host].split("; ")
+        for subject, tokens, ending in wanted:
+            naming = [c for c in clauses if subject in c]
+            assert len(naming) == 1, (host, subject, clauses)
+            assert all(t in naming[0] for t in tokens), (host, subject, naming[0])
+            assert naming[0].endswith(ending), (host, subject, naming[0])
+            # nothing between the subject and its decision states another decision
+            between = naming[0][: len(naming[0]) - len(ending)].split(subject, 1)[1]
+            if ending.startswith(": "):
+                assert ": " not in between and "allowed" not in between, (host, naming[0])
+    # no tool is recorded denied, prompting the owner, or signed in as the owner: in auto mode
+    # (Claude Code) and unrestricted mode (Cursor) no prompt runs
+    for cell in browser[0]:
+        assert "denied" not in cell.replace("not denied", ""), cell
+        assert "prompts the owner" not in cell.lower(), cell
+        assert cell.count("owner prompt") == cell.count("no owner prompt"), cell
+        assert "as the owner" not in cell, cell
+    # what the Claude Code cell states about the repo's settings holds: no allow, ask or deny rule
+    # names either browser server, glob forms included, and no `defaultMode` overrides the user's
+    perms = permissions()
+    for server in ("claude-in-chrome", "playwright"):
+        named = [
+            r for k in ("allow", "ask", "deny") for r in perms.get(k, []) if names_server(r, server)
+        ]
+        assert not named, (server, named)
+    assert "defaultMode" not in perms, perms["defaultMode"]
+    # every server in an MCP config git sees is one the row names, in its plain form
+    listed = git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
+    configs = [p for p in listed if Path(p).name in ("mcp.json", ".mcp.json")]
+    assert ".cursor/mcp.json" in configs, configs
+    for path in configs:
+        assert path in MCP_CONFIGS, path
+        servers = json.loads((ROOT / path).read_text("utf-8"))["mcpServers"]
+        for name, entry in servers.items():
+            assert MCP_SERVERS.get(name) == entry, (path, name, entry)
+        if "playwright" in servers:
+            assert "Playwright MCP" in browser[0][MCP_CONFIGS[path]], path
+    cursor = json.loads((ROOT / ".cursor" / "mcp.json").read_text("utf-8"))["mcpServers"]
+    assert "playwright" in cursor, cursor
+
+
 def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
     rows = [cells(r)[0] for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
     first = rows[0].lower()
@@ -991,17 +1106,20 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
         assert "owes neither the pre-PR `make demo`" not in flat(text), rel
 
 
-# The other sites that ask for an E2E, and what each asks it with. Every sentence holding one of
-# these must make the demand conditional on the E2E being owed: "when owed", "owes E2E", ...
+# The other sites that ask for an E2E, its scoreboard or the sealed-set gap, and what each asks it
+# with. Every sentence holding one of these must make the demand conditional on the run being
+# owed: "when owed", "a PR that owes E2E", ...
 E2E_DEMANDS = {
+    "CLAUDE.md": ("quote the scoreboard",),
+    ".cursor/rules/00-guardrails.mdc": ("quote the printed scoreboard",),
     "docs/playbooks/review-pr.md": (
         "`make eval` and `make demo` scoreboard",
         "`make demo` output is",
         "post-merge E2E",
     ),
-    ".claude/DESIGN.md": ("`make demo` is done", "post-merge E2E"),
+    ".claude/DESIGN.md": ("`make demo` is done", "post-merge E2E", "minus sealed is <= 10"),
     ".claude/PLAN.md": ("did not regress", "post-merge E2E"),
-    ".cursor/rules/30-evals-and-tests.mdc": ("`make demo` output is",),
+    ".cursor/rules/30-evals-and-tests.mdc": ("`make demo` output is", "minus sealed is <= 10"),
     "docs/playbooks/run-slice.md": (
         "has not been demonstrated",
         "(gates, E2E",
@@ -1016,15 +1134,70 @@ SEALED_EXEMPTION = (
 )
 
 
+OWE_WORDS = {"owe", "owes", "owed"}
+CONDITIONS = {"when", "if", "that"}  # "when owed", "a PR that owes E2E"; "unless owed" negates
+EITHER_WAY = ("or not", "every change", "regardless", "either way")  # "owed or not"
+# between the condition and the owe-word, these turn it around: "if not owed", "that every PR owes"
+NOT_ONLY_WHEN_OWED = {"not", "no", "never", "none", "nothing", "neither"}
+NOT_ONLY_WHEN_OWED |= {"every", "all", "each", "any"}
+NEGATIONS = {"not", "no", "never"}  # within two words before the condition: "not only when owed"
+
+
+def negates(words: list[str], within: set[str]) -> bool:
+    return any(w in within or w.endswith(("n't", "n’t")) for w in words)  # "isn't"
+
+
 def conditional_on_owed(sentence: str) -> bool:
-    """Whether the sentence says "owe", "owes" or "owed" as a word: "however" does not count."""
-    return any(w.strip("*`,.;:()").lower() in {"owe", "owes", "owed"} for w in sentence.split())
+    """Whether the demand depends on the run being owed: "owe", "owes" or "owed" as a word
+    ("however" does not count) within three words after a condition, with no negation or
+    universal between the two nor a negation just before the condition, and nothing saying it
+    holds either way."""
+    if any(phrase in " ".join(sentence.lower().split()) for phrase in EITHER_WAY):
+        return False
+    words = [w.strip("*`,.;:()[]").lower() for w in sentence.split()]
+    return any(
+        words[j] in CONDITIONS
+        and not negates(words[j + 1 : i], NOT_ONLY_WHEN_OWED)
+        and not negates(words[max(0, j - 2) : j], NEGATIONS)
+        for i, word in enumerate(words)
+        if word in OWE_WORDS
+        for j in range(max(0, i - 3), i)
+    )
 
 
 def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
     assert conditional_on_owed("A PR that owes E2E (section 6) is not finished.")
     assert conditional_on_owed("Run the steps (gates, E2E when owed) without asking.")
     assert not conditional_on_owed("A PR not demonstrated is not finished, however good it looks.")
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The post-merge E2E is owed by every change.",
+        "`make demo` output is the evidence, owed or not.",
+        "Whether or not owed, the post-merge E2E precedes Done.",
+        "When owed or not, quote the scoreboard.",
+        "The E2E is owed; run it before Done.",
+        "Even when not owed, quote the scoreboard in the PR.",
+        "If not owed, the post-merge E2E still precedes Done.",
+        "Unless owed elsewhere, the post-merge E2E precedes Done for all work.",
+        "Quote the scoreboard that every PR owes.",
+        "The post-merge E2E, that all work owes, precedes Done.",
+        "Even when none is owed, quote the scoreboard in the PR.",
+        "When nothing is owed, the post-merge E2E still precedes Done.",
+        "When neither is owed, quote the scoreboard anyway.",
+        "Even if it isn't owed, quote the scoreboard.",
+        "Not only when owed: quote the scoreboard in the PR.",
+        "Required, never just if owed: the post-merge E2E precedes Done.",
+        "When no change owes it, the post-merge E2E still precedes Done.",
+        "If never owed, quote the scoreboard all the same.",
+        "Quote the scoreboard that each PR owes.",
+        "Quote the scoreboard that any PR owes.",
+    ],
+)
+def test_an_unconditional_demand_holding_an_owe_word_is_not_conditional(sentence: str) -> None:
+    assert not conditional_on_owed(sentence)
 
 
 def test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed() -> None:
@@ -1052,6 +1225,7 @@ def test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e() 
         "run-slice.md": section(
             RUN_SLICE_MD.read_text("utf-8"), "## 6. E2E, before the PR and after the merge"
         ),
+        ".claude/PLAN.md": (ROOT / ".claude" / "PLAN.md").read_text("utf-8"),
     }
     for site, text in sites.items():
         said = sentences(text)

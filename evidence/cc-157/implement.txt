@@ -1,0 +1,53 @@
+CC-157 implement. 2026-12-06, branch docs/cc-157-browser-tools, base 953784d (origin/main db8715f).
+Untracked pyrightconfig.json is not this ticket's; left alone, not committed.
+Status at start: `jira_fetch.py issue CC-157 --md` -> To Do, epic CC-142, AC1-AC3 with reworded AC3,
+owner "Approved:" 14:50; `closure.py check evidence/closure/CC-157.toml --pre-merge` -> BLOCKED,
+AC1-AC3 NOT RUN (row status is Gate 1's to change; unchanged here). `brief.py implement CC-157`
+printed the brief (approval row 770029e4 present).
+
+== What changed ==
+docs/playbooks/run-slice.md: one new host-table row "browser tools (Jira is written only through
+  the scripts)", per decisions D1-D3 (owner) and D5-D6 (default) in preflight.txt:
+  Claude Code: claude-in-chrome allowed, never opens `atlassian.net`; Playwright MCP allowed, its
+    own profile never signed in to Atlassian; `.claude/settings.json` denies neither.
+  Cursor: Playwright MCP from `.cursor/mcp.json` allowed, own profile never signed in to
+    Atlassian; Cursor's own browser unverified (preflight F4).
+  Codex: chrome@openai-bundled and browser@openai-bundled allowed, never open `atlassian.net`.
+api/tests/test_process.py: test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+  - exactly one "browser tools" row, four non-empty cells; each host cell names its tools, says
+    "allowed" and the limit for each tool; and the repo-config facts the cells state hold:
+    .claude/settings.json denies no mcp__claude-in-chrome__/mcp__playwright__ tool, and
+    .cursor/mcp.json carries a playwright server.
+.claude/settings.json: unchanged (D6: nothing denied). budgets.toml: unchanged.
+
+== Commands ==
+$ uv run pytest api/tests/test_process.py -q
+102 passed, 1 warning in 10.14s   (baseline at db8715f: 101 passed)
+
+Sanity check (Gate 1 owns the formal mutation check): with the browser-tools row deleted from
+run-slice.md, `uv run pytest api/tests/test_process.py -q -k browser_tools` ->
+1 failed, 101 deselected; row restored.
+
+make check recipe lines (no `make` on this machine), in order:
+$ uv run ruff check .                         -> All checks passed!                     exit 0
+$ uv run ruff format --check .                -> 323 files already formatted            exit 0
+$ uv run mypy api/src                         -> Success: no issues found in 30 source files  exit 0
+$ uv run pytest -q -m "not integration"       -> 2705 passed, 34 skipped, 1 deselected, 5 xfailed,
+                                                 1 warning in 695.72s                    exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+                                              -> api/src regex call sites: 50 (base 50, delta +0)
+                                                 All invariants held.                    exit 0
+$ npm --prefix web ci                         -> exit 0
+$ npm --prefix web test                       -> 115 passed (115)                        exit 0
+$ npm --prefix web run typecheck              -> tsc --noEmit                            exit 0
+$ uv run python scripts/generate_client.py --check -> packages/client is up to date.     exit 0
+$ uv run python scripts/check_budgets.py      -> FAIL doc lines 1832 <= 1831; 1 budget(s) exceeded
+                                                 (p95 latency shows "excpt", owner exception) exit 1
+
+$ uv run python scripts/check_budgets.py --structural-only
+  FAIL  doc lines                 1832 <= 1831   (every other structural budget ok)
+
+== Result ==
+make check is green except doc_lines: the change needs doc_lines = 1832 (ceiling 1831, +1, the one
+host-table row). Per D4/AC3 the owner raises doc_lines in their own commit; the agent edited no
+budget. AC3 cannot pass until that commit lands. No path in closure.E2E_PATHS is touched: no E2E owed.

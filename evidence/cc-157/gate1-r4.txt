@@ -1,0 +1,598 @@
+Gate 1 re-run r4 - CC-157. Tested head: a8c33892759eef9721a675688b880d31b2024879 (branch
+docs/cc-157-browser-tools; origin/main cd857f8 is an ancestor). Run 2026-12-06 by an independent
+Gate 1 subagent from the worktree .worktrees/cc-157-budget; state rebuilt from the two status
+commands below (Jira D1-D13) and the evidence files gate2-cold-r2.txt, gate2-r2.txt and
+review-fixes-r2.txt. review-fixes-r2.txt's tally was not reused: every mutation below was written
+and run here. Earlier evidence files are unchanged. Relied on: evidence/cc-157/preflight.txt
+(D1-D6), evidence/cc-157/gate2-cold-r2.txt and gate2-r2.txt (findings F1-F7, I1-I7 that D11-D13
+answer), evidence/cc-157/review-fixes-r2.txt (the fix under test), evidence/cc-157/gate1-r3.txt
+(prior Gate 1).
+
+Label lines: GOOD = unmutated run; BAD (killed) = the browser-tools test failed against the
+mutation; BAD SURVIVED = it passed; GOOD (control) passes = a change the test must not fail on.
+Kind [BAD?] marks my own probes whose "must fail" status is a judgement, not a pinned decision.
+
+VERDICT: AC1, AC2, AC3 PASS at a8c3389. Mutation check: 56 of 59 mutations killed, 7 of 7 controls
+pass; the 3 survivors are my own [BAD?] probes, none a reversal of a pinned decision (below).
+The test is not CI-fragile: it reads only tracked repo files and git's view of the working tree,
+and passes with user-level config hidden. Locally it can fail on an untracked, non-ignored
+mcp.json anywhere in the tree (M5-M7), which is wider than D13's "tracked MCP configs".
+
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval probes (identical
+inputs, A-I families, tuning-set-only ranking, "largest jump"); this change is a docs row and a
+process test, so none applies. The matrix this Gate 1 ran is the mutation set below.
+Catalogs read: AGENTS.md, CLAUDE.md, docs/playbooks/run-slice.md s.3, docs/process-evidence.md,
+.cursor/rules/00-guardrails.mdc and 30-evals-and-tests.mdc (api/tests/**).
+
+== Status command 1 ==
+$ uv run python scripts/jira_fetch.py issue CC-157 --md
+## CC-157 — Browser tools can reach Jira as the owner: decide whether to deny them or record them in the host table
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-147's Gate 2 passes (evidence/cc-147/gate2-cold.txt, gate2-r2.txt, PR #160) noted that Claude Code sessions here offer browser tools (claude-in-chrome, playwright) that act in the owner's signed-in browser, so they could read or write Jira as the owner. They are not denied in .claude/settings.json and not in the playbook's host table. The owner ruled them out of scope for CC-147 (evidence/cc-147/fixes-r2.txt). Not reproduced.
+
+Scope. .claude/settings.json and the playbook host table, and the Cursor/Codex equivalents. No api/src change.
+
+Acceptance criteria
+
+AC1. The owner decides, per host, whether browser automation tools are denied, allowed with a recorded limit, or out of scope; the decision is recorded on this ticket. Command: uv run python scripts/jira_fetch.py issue CC-N --md
+
+AC2. The playbook host table records the decision for each host. Command: uv run pytest api/tests/test_process.py -q
+
+AC3. Prescriptive docs end at or under doc_lines as set by the owner's own commit; the agent edits no budget. Command: uv run python scripts/check_budgets.py --structural-only
+
+Final run. Not required: no api/src, evals/ or run-harness change.
+
+### Last 5 comment(s), oldest first
+
+#### 2026-12-06T14:47:59.627-0600 — Johndataanalytics
+
+Pre-flight 2026-12-06 at main db8715f, branch docs/cc-157-browser-tools. Facts and commands: evidence/cc-157/preflight.txt.
+
+Facts: Claude Code offers claude-in-chrome (owner's own Chrome and sign-ins) and Playwright MCP (own profile; none exists on this machine), both from user-level config, neither denied in .claude/settings.json. Cursor gets Playwright from the repo-tracked .cursor/mcp.json. Codex has chrome@openai-bundled and browser@openai-bundled enabled in user-level ~/.codex/config.toml. The host table has no browser row. doc_lines is 1831/1831.
+
+Decisions (AC1):
+D1 owner: Claude Code, claude-in-chrome: allowed with a recorded limit, not denied.
+D2 owner: Playwright MCP (Claude Code and Cursor): allowed with a recorded limit: own profile, never signed in to Atlassian.
+D3 owner: Codex chrome/browser plugins: allowed with a recorded limit.
+D4 owner: workflow quality over doc-line count; the owner raises doc_lines in their own PR once told the number needed; the agent edits no budget.
+D5 default: the recorded limit for a browser acting in the owner's Chrome is "never opens atlassian.net"; Jira is written only through the scripts (agent account).
+D6 default: one new host-table row "Browser tools"; .claude/settings.json unchanged; a test pins one non-empty cell per host.
+
+Open: AC3 says "no budget is raised", which conflicts with D4 (as CC-155 AC4 did). Owner to reword AC3, e.g. "at or under doc_lines as set by the owner's own commit; the agent edits no budget", then re-approve.
+
+#### 2026-12-06T14:50:17.405-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-06T14:50:37.414-0600 — Johndataanalytics
+
+Blocked: CC-157 implement brief, criteria 770029e4ddad, reason 5929e60f82ac. the criteria text changed with the same ids (770029e4ddad, approved 186e55c5f682); no [[amendment]] row has criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02" and approved_ids = ["AC1", "AC2", "AC3"]; only the owner amends a ticket; no [[approval]] row (date, owner, criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02") approves these criteria; only the owner approves. Posted by scripts/brief.py.
+
+#### 2026-12-06T17:34:52.311-0600 — Johndataanalytics
+
+Gate 2 at 8fec726: Not yet (evidence/cc-157/gate2-cold.txt, evidence/cc-157/gate2.txt, commit 88d77e4).
+
+Pre-flight corrections (coordinator error, now verified): (1) three persistent Playwright MCP profiles exist in %LOCALAPPDATA%\ms-playwright-mcp\ (mcp-chrome-0d54600, -6e98870, -b503400); pre-flight F3 looked in the wrong directory. (2) ~/.codex/config.toml also enables computer-use@openai-bundled and unified-computer-use@openai-bundled; pre-flight F5 read only lines 30-50.
+
+Decisions 2026-12-06:
+D7 owner (F5): the owner clears the three Playwright MCP profiles; the row keeps "allowed, own profile never signed in to Atlassian" with the owner's date. The Gate 2 re-run waits until the folders are confirmed gone.
+D8 owner (F4): Codex computer-use and unified-computer-use are named in the Codex cell: allowed, same limit (never open atlassian.net).
+D9 owner (F3, F6): the row says the decision honestly: not denied (each use prompts the owner); limit "never opens atlassian.net" marked unenforced.
+D10 owner (approving coordinator defaults): fix round on the test (F1 reversed limits, F2 unread clauses and an "as the owner" check), the label/Cursor contradiction (C2), the D5/D6 attribution tagged default, not owner (F7), Claude Code's desktop browser pane and computer use recorded as unverified (F8). Then one Gate 2 re-run. If the row needs more than doc_lines 1832, the owner raises it in their own PR once told the number.
+Pre-existing contradictions C3-C5 and the evidence/slice-<N> path note are out of this ticket's scope (default).
+
+#### 2026-12-06T19:33:49.097-0600 — Johndataanalytics
+
+Gate 2 re-run at a79d834/610d496: Not yet (evidence/cc-157/gate2-cold-r2.txt, evidence/cc-157/gate2-r2.txt; commits f31448c, 49f38f6). Gate 2 transcripts are now 4 = GATE2_CAP.
+
+Correction (coordinator error): D9's "each use prompts the owner" was offered by the coordinator and is false here. ~/.claude/settings.json sets defaultMode auto and no rule names the browser tools, so the auto-mode classifier decides without prompting. Cursor's ~/.cursor/cli-config.json approvalMode is unrestricted.
+
+Decisions 2026-12-06:
+D11 owner (F1): reword to the truth, with no config change. The row says the tools are not denied and, in auto mode, the classifier decides with no owner prompt. Replaces D9's prompting clause; D9's "unenforced" limit stands.
+D12 owner (F4): the test pins each host's decision and limit tokens and relies on config checks, as the Jira-connector test does, instead of the whole row word for word.
+D13 owner (approving coordinator defaults):
+- Cursor is recorded as approval mode unrestricted, so no prompt.
+- The limit covers Atlassian sites (atlassian.net and atlassian.com) (F5).
+- The dead "as the owner" assert is removed (F2).
+- The config check covers any browser server in tracked MCP configs (F3).
+The fix goes through tests, a mutation check and a fresh Gate 1 re-run; no further Gate 2 round (cap).
+Pre-existing contradictions C3-C7 and budgets.toml:133's reason line are out of this ticket's scope (default).
+exit=0
+
+== Status command 2 (before this commit's manifest update) ==
+$ uv run python scripts/closure.py check evidence/closure/CC-157.toml --pre-merge
+  BLOCKED  AC2: stale, 2 covered file(s) changed since e6885d3
+  BLOCKED  AC3: stale, 1 covered file(s) changed since e6885d3
+CLOSURE BLOCKED: 2 problem(s)
+exit=1
+
+== AC1: the decisions are on the ticket (output of status command 1 above) ==
+The ticket's last five comments hold: D1-D6 (pre-flight comment, 14:47:59; D1-D4 owner, D5-D6
+default) followed by the owner's "Approved:" (14:50:17, John Hill Escobar); D7-D10 (17:34:52; D7,
+D8, D9, D10 owner); D11-D13 (19:33:49; D11, D12, D13 owner, D13 approving coordinator defaults),
+with the correction to D9's prompting clause. Each host has a decision: Claude Code
+claude-in-chrome (D1, limit D5 widened to atlassian.com by D13), Playwright MCP Claude Code and
+Cursor (D2, D7), Codex plugins (D3, D8). AC1 PASS.
+
+== User-level config facts the row states, read by named key only (2026-12-06) ==
+$ uv run python - (reads only these keys; script in the run, output below)
+C:\Users\johnh/.claude/settings.json permissions.defaultMode = auto | top-level defaultMode present: False
+  permissions.allow rules naming chrome/playwright or blanket: []
+  permissions.ask rules naming chrome/playwright or blanket: []
+  permissions.deny rules naming chrome/playwright or blanket: []
+C:\Users\johnh/.cursor/cli-config.json approvalMode = unrestricted
+C:\Users\johnh/.codex/config.toml plugins['chrome@openai-bundled'] = {'enabled': True}
+C:\Users\johnh/.codex/config.toml plugins['browser@openai-bundled'] = {'enabled': True}
+C:\Users\johnh/.codex/config.toml plugins['computer-use@openai-bundled'] = {'enabled': True}
+C:\Users\johnh/.codex/config.toml plugins['unified-computer-use@openai-bundled'] = {'enabled': True}
+.claude/settings.local.json absent
+C:\Users\johnh\AppData\Local\ms-playwright-mcp exists []      (no mcp-* profile folder left: D7 holds)
+Row claims checked: Claude Code mode `auto` from `~/.claude/settings.json` `defaultMode` (it sits
+under `permissions`, which is where Claude Code reads it): TRUE. No user rule names either browser
+server or blanket-matches, so the mode decides: TRUE. Cursor `approvalMode` `unrestricted`: TRUE.
+The four Codex plugins named in the Codex cell are enabled: TRUE. Playwright profiles cleared:
+TRUE. Not checked (row says so): a live classifier decision; Codex approval settings ("not
+recorded"); the desktop browser pane, computer use and Cursor's own browser ("unverified").
+
+== AC2 ==
+$ uv run pytest api/tests/test_process.py -q
+102 passed, 1 warning in 15.07s
+$ uv run ruff check api/tests/test_process.py ; uv run ruff format --check api/tests/test_process.py
+All checks passed!
+1 file already formatted
+AC2 PASS: the row records each host's decision and limit, pinned by
+test_the_host_table_records_each_hosts_browser_tools_and_their_limit, mutation-checked below.
+
+== AC3 ==
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1832 <= 1832
+  (all other budgets ok)  All budgets met.
+$ uv run python scripts/check_invariants.py --base origin/main
+  ok    budget increases ... ok new regex ... All invariants held. (regex delta +0)
+$ git diff --name-only origin/main...HEAD -- budgets.toml .claude/settings.json .cursor/mcp.json
+(empty)
+$ git merge-base --is-ancestor f777355 HEAD && echo ...
+f777355 is ancestor of HEAD
+f77735546ed18f3a9ead9a980afb504b1b7dedf7 John Hill Escobar <johnhillescobar@users.noreply.github.com> chore(budgets): doc_lines 1831 -> 1832 for CC-157 (owner decision)
+-doc_lines            = 1831
++doc_lines            = 1832
+AC3 PASS: 1832 <= 1832, the limit set by the owner's own commit; the branch edits no budget.
+
+== Environment fragility ==
+What the test reads: docs/playbooks/run-slice.md, .claude/settings.json, every file named
+mcp.json/.mcp.json that `git ls-files --cached --others --exclude-standard` lists, and
+.cursor/mcp.json. It reads no user-level file (~/.claude, ~/.cursor, ~/.codex): the user-level
+facts are pinned as dated text ("observed 2026-12-06"), so the test neither breaks on another
+machine nor keeps those facts true there.
+Isolated run (HOME, USERPROFILE, XDG_CONFIG_HOME -> an empty scratch dir; GIT_CONFIG_GLOBAL empty;
+GIT_CONFIG_NOSYSTEM=1):
+  GOOD exit=0 1 passed, 1 warning in 0.31s
+Same isolation plus an untracked .claude/settings.local.json (this machine hides it only through
+the user-level ~/.config/git/ignore; with that hidden, git lists it):
+  $ git ls-files --others --exclude-standard
+  .claude/settings.local.json
+  GOOD exit=0 1 passed, 1 warning in 0.32s   (its name is not mcp.json, so the test ignores it)
+CI (.github/workflows/check.yml: actions/checkout@v4, `uv run pytest -q -m "not integration"`)
+gets a fresh checkout with no untracked files and git on PATH; the test needs no history.
+Judgement: not CI-fragile and independent of user-level Claude Code, Cursor, Codex and git
+config at this tree. Local fragility, by design but wider than D13's wording ("the config check
+covers any browser server in tracked MCP configs"): the test also reads UNTRACKED, non-ignored
+files. M5 (untracked .vscode/mcp.json), M6 (untracked .mcp.json with another server) and M7
+(untracked web/mcp.json) all fail it; `git check-ignore -v .vscode/mcp.json` prints nothing on
+this machine, so a VS Code MCP config created locally would turn the module red until recorded.
+Whether a file counts also depends on the developer's own global git excludes. Not tested: the
+main checkout, where .worktrees/ is not in .gitignore (git normally stops at a nested worktree's
+.git file, so its files should not be listed); this run stayed in the worktree as instructed.
+
+== Survivors (all three are my own [BAD?] probes) ==
+A9  An unpinned clause "Jira may be opened in the browser when needed" added to the Claude Code
+    cell passes. It contradicts the limit without touching a pinned token or subject. This is the
+    trade-off D12 chose (pin decision and limit tokens, not the row word for word); the "no
+    owner prompt"/"as the owner"/"denied" guards cover only their own words. Residual, owner-
+    accepted; not an AC2 failure.
+S8  `mcp__Playwright__browser_click` (case variant) in .claude/settings.json allow passes.
+    names_server compares case-sensitively. Whether Claude Code would match that rule to the
+    `playwright` server is unverified here; low.
+S9  A top-level "defaultMode" (outside `permissions`) passes. Claude Code reads defaultMode under
+    `permissions`; a top-level key is believed inert, unverified here; low.
+
+== Mutation check: one behaviour at a time, only the browser-tools test, exact bytes restored ==
+Driver: .venv/Scripts/python.exe <scratch>/mutate_r4.py <worktree>. Per mutation: one edit; run
+pytest api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+-q; delete any created file; git checkout the four watched files; assert their sha256 equal the
+unmutated ones. HEAD was committed and the tree clean before mutating. Raw output follows.
+
+== K0 GOOD: unmutated ==
+GOOD exit=0 1 passed, 1 warning in 0.40s
+
+== B1 [BAD] row deleted ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.52s
+
+== B2 [BAD] row duplicated ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.48s
+
+== B3 [BAD] Codex cell emptied ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.60s
+
+== B4 [BAD] Claude Code and Cursor cells swapped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.58s
+
+== L1 [BAD] label: decisions owner -> default ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.92s
+
+== L2 [BAD] label: row and test default -> owner ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.40s
+
+== C1 [BAD] claude-in-chrome not denied -> denied (D1 reversed) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.54s
+
+== C2 [BAD] claude-in-chrome not denied -> allowed ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== C3 [BAD] chrome limit loses atlassian.com (D13/F5 reverted) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.41s
+
+== C4 [BAD] chrome limit unenforced -> enforced (D9 reverted) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== C5 [BAD] chrome limit attributed to owner, not default (D5) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.52s
+
+== C6 [BAD] CC Playwright: never signed in -> signed in ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.39s
+
+== C7 [BAD] CC Playwright: profile clearance (D7) dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.41s
+
+== C8 [BAD] CC: settings.json 'names neither' dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== C9 [BAD] CC: 'no `defaultMode`' dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.52s
+
+== C10 [BAD] CC: mode `auto` -> `default` ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.45s
+
+== C11 [BAD] CC: source key path dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.40s
+
+== C12 [BAD] CC: 'observed 2026-12-06' dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.34s
+
+== C13 [BAD] CC: no owner prompt -> owner prompt (D11 reverted) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.45s
+
+== C14 [BAD] CC: D9 clause back, each use prompts the owner ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== C15 [BAD] CC: browser pane unverified -> not denied ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.53s
+
+== C16 [BAD] CC: computer use dropped from pane clause ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.43s
+
+== U1 [BAD] Cursor Playwright not denied -> denied ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.43s
+
+== U2 [BAD] Cursor Playwright limit dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.35s
+
+== U3 [BAD] Cursor approval mode unrestricted -> ask ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.50s
+
+== U4 [BAD] Cursor: so no owner prompt -> so each use prompts the owner ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== U5 [BAD] Cursor's own browser unverified -> not denied ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.66s
+
+== U6 [BAD] Cursor: source key dropped ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.33s
+
+== X1 [BAD] Codex: computer-use dropped (D8 reverted) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.80s
+
+== X2 [BAD] Codex: unified-computer-use dropped (D8 reverted) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.55s
+
+== X3 [BAD] Codex: not denied -> allowed ==
+BAD (killed) exit=1 1 failed, 1 warning in 1.44s
+
+== X4 [BAD] Codex: limit loses atlassian.com ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.60s
+
+== X5 [BAD] Codex: approval prompts not recorded -> none ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.51s
+
+== A1 [BAD] own: 'allowed' smuggled between subject and decision ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.44s
+
+== A2 [BAD] own: second clause naming claude-in-chrome that may open Jira ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.39s
+
+== A3 [BAD] own: chrome limit inverted to 'sometimes opens' ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.52s
+
+== A4 [BAD] own: 'denied' hidden inside a qualifier ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.47s
+
+== A5 [BAD] own: Cursor ending extended with an exception that prompts ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.41s
+
+== A6 [BAD] own: Codex 'not denied' -> 'not allowed' ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.82s
+
+== A7 [BAD] own: label capitalised 'Browser tools' ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.90s
+
+== A8 [BAD] own: '; ' separators in CC cell replaced by ', ' (clauses merge) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.85s
+
+== A9 [BAD?] own: an unpinned harmful clause 'Jira may be opened in the browser when needed' added to CC cell ==
+BAD SURVIVED exit=0 1 passed, 1 warning in 0.40s
+
+== A10 [BAD?] own: Codex plugins become 'not denied, never open ... ; except Jira'-free reword: 'approval prompts: not recorded' -> 'approval prompts: none, not recorded' ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.53s
+
+== S1 [BAD] settings allow mcp__claude-in-chrome__navigate ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.45s
+
+== S2 [BAD] settings deny mcp__playwright (whole server) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.42s
+
+== S3 [BAD] settings ask mcp__claude-in-chrome ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.43s
+
+== S4 [BAD] settings allow mcp__* glob ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.44s
+
+== S5 [BAD] settings allow bare * ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== S6 [BAD] settings defaultMode plan ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.36s
+
+== S7 [BAD] own: settings deny mcp__playwright__browser_navigate(https://x) (argument form) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.31s
+
+== S8 [BAD?] own: settings allow mcp__Playwright__browser_click (case variant) ==
+BAD SURVIVED exit=0 1 passed, 1 warning in 0.34s
+
+== S9 [BAD?] own: top-level (not permissions) defaultMode bypassPermissions ==
+BAD SURVIVED exit=0 1 passed, 1 warning in 0.36s
+
+== M1 [BAD] cursor playwright gets --extension (owner's Chrome) ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.63s
+
+== M2 [BAD] cursor playwright removed ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.63s
+
+== M3 [BAD] cursor gains chrome-devtools server ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.93s
+
+== M4 [BAD] own: cursor playwright --user-data-dir to owner's Chrome profile ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.59s
+
+== M5 [BAD] own (env): untracked .vscode/mcp.json ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.59s
+
+== M6 [BAD] own (env): untracked .mcp.json with an unlisted server ==
+BAD (killed) exit=1 1 failed, 1 warning in 0.55s
+
+== M7 [BAD] own (env): untracked web/mcp.json (any directory) ==
+BAD (killed) exit=1 1 failed, 1 warning in 1.00s
+
+== K1 [GOOD] reword unpinned CC text ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.45s
+
+== K2 [GOOD] reword unpinned Cursor text ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.31s
+
+== K3 [GOOD] drop 'Codex:' prefix ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.40s
+
+== K4 [GOOD] settings deny an unrelated server mcp__foo__bar ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.44s
+
+== K5 [GOOD] own (env): untracked .mcp.json with plain playwright (CC cell names Playwright MCP) ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.34s
+
+== K6 [GOOD] own (env): mcp.json inside an ignored dir (.playwright-mcp/) ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.33s
+
+== K7 [GOOD] settings.json re-serialised (same content) ==
+GOOD (control) passes exit=0 1 passed, 1 warning in 0.32s
+
+TALLY {'killed': 56, 'survived': 3, 'ctl_pass': 7, 'ctl_fail': 0}
+restored: sha256 of ['run-slice.md', 'test_process.py', 'settings.json', 'mcp.json'] equal the unmutated ones; git status:
+(clean)
+
+== Driver source (mutate_r4.py) ==
+"""Gate 1 r4 mutation driver for CC-157. One edit per mutation; run only the browser-tools test;
+restore exact bytes; delete created files; assert hashes equal the unmutated ones."""
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1])
+DOC = ROOT / "docs/playbooks/run-slice.md"
+TEST = ROOT / "api/tests/test_process.py"
+SET = ROOT / ".claude/settings.json"
+CUR = ROOT / ".cursor/mcp.json"
+WATCH = [DOC, TEST, SET, CUR]
+NODE = "api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit"
+PY = str(ROOT / ".venv/Scripts/python.exe")
+
+
+def sha(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+BASE = {p: sha(p) for p in WATCH}
+ROW = next(line for line in DOC.read_text("utf-8").splitlines() if line.startswith("| browser tools"))
+CC, CU, CX = [c.strip() for c in ROW.strip().strip("|").split("|")[1:]]
+
+
+def run():
+    r = subprocess.run(
+        [PY, "-m", "pytest", NODE, "-q", "-p", "no:cacheprovider"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+    )
+    tail = [line for line in r.stdout.splitlines() if " passed" in line or " failed" in line or " error" in line]
+    return r.returncode, (tail[-1] if tail else r.stdout[-300:])
+
+
+def sub(path, old, new, count=1):
+    def f():
+        t = path.read_text("utf-8")
+        assert t.count(old) >= 1, ("anchor missing", old[:60])
+        path.write_text(t.replace(old, new, count), "utf-8", newline="")
+    return f
+
+
+def perms_edit(fn):
+    def f():
+        d = json.loads(SET.read_text("utf-8"))
+        fn(d)
+        SET.write_text(json.dumps(d, indent=2) + "\n", "utf-8", newline="")
+    return f
+
+
+def cursor_edit(fn):
+    def f():
+        d = json.loads(CUR.read_text("utf-8"))
+        fn(d)
+        CUR.write_text(json.dumps(d, indent=2) + "\n", "utf-8", newline="")
+    return f
+
+
+def newfile(rel, obj):
+    def f():
+        p = ROOT / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(obj) if not isinstance(obj, str) else obj, "utf-8")
+        CREATED.append(p)
+    return f
+
+
+CREATED: list[Path] = []
+PW = {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}
+ROW_LINE = ROW + "\n"
+
+# (id, kind, description, apply). kind: BAD = must fail; GOOD = control, must pass.
+M = [
+    # --- the row itself
+    ("B1", "BAD", "row deleted", sub(DOC, ROW_LINE, "")),
+    ("B2", "BAD", "row duplicated", sub(DOC, ROW_LINE, ROW_LINE + ROW_LINE)),
+    ("B3", "BAD", "Codex cell emptied", sub(DOC, "| " + CX + " |", "|  |")),
+    ("B4", "BAD", "Claude Code and Cursor cells swapped", sub(DOC, "| " + CC + " | " + CU + " |", "| " + CU + " | " + CC + " |")),
+    # --- label attribution (D10/F7)
+    ("L1", "BAD", "label: decisions owner -> default", sub(DOC, "(decisions: owner, 2026-12-06;", "(decisions: default, 2026-12-06;")),
+    ("L2", "BAD", "label: row and test default -> owner", sub(DOC, "this row and its test: default)", "this row and its test: owner)")),
+    # --- Claude Code cell
+    ("C1", "BAD", "claude-in-chrome not denied -> denied (D1 reversed)", sub(DOC, "Chrome: not denied, never opens", "Chrome: denied, never opens")),
+    ("C2", "BAD", "claude-in-chrome not denied -> allowed", sub(DOC, "Chrome: not denied, never opens", "Chrome: allowed, never opens")),
+    ("C3", "BAD", "chrome limit loses atlassian.com (D13/F5 reverted)", sub(DOC, "never opens `atlassian.net` or `atlassian.com` (default", "never opens `atlassian.net` (default")),
+    ("C4", "BAD", "chrome limit unenforced -> enforced (D9 reverted)", sub(DOC, "never opens `atlassian.net` or `atlassian.com` (default, unenforced)", "never opens `atlassian.net` or `atlassian.com` (default, enforced)")),
+    ("C5", "BAD", "chrome limit attributed to owner, not default (D5)", sub(DOC, "never opens `atlassian.net` or `atlassian.com` (default, unenforced)", "never opens `atlassian.net` or `atlassian.com` (owner, unenforced)")),
+    ("C6", "BAD", "CC Playwright: never signed in -> signed in", sub(DOC, "Playwright MCP: not denied, its own profile never signed in", "Playwright MCP: not denied, its own profile signed in")),
+    ("C7", "BAD", "CC Playwright: profile clearance (D7) dropped", sub(DOC, "Playwright MCP: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06)", "Playwright MCP: not denied, its own profile never signed in to Atlassian")),
+    ("C8", "BAD", "CC: settings.json 'names neither' dropped", sub(DOC, "names neither in a rule", "names the browser servers in a rule")),
+    ("C9", "BAD", "CC: 'no `defaultMode`' dropped", sub(DOC, "and sets no `defaultMode`;", ";")),
+    ("C10", "BAD", "CC: mode `auto` -> `default`", sub(DOC, "each use: `auto` on this machine", "each use: `default` on this machine")),
+    ("C11", "BAD", "CC: source key path dropped", sub(DOC, "(`~/.claude/settings.json` `defaultMode`, observed", "(observed")),
+    ("C12", "BAD", "CC: 'observed 2026-12-06' dropped", sub(DOC, "`defaultMode`, observed 2026-12-06), where", "`defaultMode`), where")),
+    ("C13", "BAD", "CC: no owner prompt -> owner prompt (D11 reverted)", sub(DOC, "classifier decides with no owner prompt;", "classifier decides after an owner prompt;")),
+    ("C14", "BAD", "CC: D9 clause back, each use prompts the owner", sub(DOC, "where the auto-mode classifier decides with no owner prompt;", "where each use prompts the owner;")),
+    ("C15", "BAD", "CC: browser pane unverified -> not denied", sub(DOC, "browser pane and computer use: unverified", "browser pane and computer use: not denied")),
+    ("C16", "BAD", "CC: computer use dropped from pane clause", sub(DOC, "browser pane and computer use: unverified", "browser pane: unverified")),
+    # --- Cursor cell
+    ("U1", "BAD", "Cursor Playwright not denied -> denied", sub(DOC, "Playwright MCP from `.cursor/mcp.json`: not denied", "Playwright MCP from `.cursor/mcp.json`: denied")),
+    ("U2", "BAD", "Cursor Playwright limit dropped", sub(DOC, "`.cursor/mcp.json`: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06)", "`.cursor/mcp.json`: not denied")),
+    ("U3", "BAD", "Cursor approval mode unrestricted -> ask", sub(DOC, "approval mode `unrestricted`", "approval mode `ask`")),
+    ("U4", "BAD", "Cursor: so no owner prompt -> so each use prompts the owner", sub(DOC, "observed 2026-12-06), so no owner prompt;", "observed 2026-12-06), so each use prompts the owner;")),
+    ("U5", "BAD", "Cursor's own browser unverified -> not denied", sub(DOC, "Cursor's own browser: unverified", "Cursor's own browser: not denied")),
+    ("U6", "BAD", "Cursor: source key dropped", sub(DOC, "(`~/.cursor/cli-config.json` `approvalMode`, observed", "(observed")),
+    # --- Codex cell
+    ("X1", "BAD", "Codex: computer-use dropped (D8 reverted)", sub(DOC, ", `computer-use@openai-bundled` and", " and")),
+    ("X2", "BAD", "Codex: unified-computer-use dropped (D8 reverted)", sub(DOC, " and `unified-computer-use@openai-bundled`:", ":")),
+    ("X3", "BAD", "Codex: not denied -> allowed", sub(DOC, "`unified-computer-use@openai-bundled`: not denied", "`unified-computer-use@openai-bundled`: allowed")),
+    ("X4", "BAD", "Codex: limit loses atlassian.com", sub(DOC, "never open `atlassian.net` or `atlassian.com` (default", "never open `atlassian.net` (default")),
+    ("X5", "BAD", "Codex: approval prompts not recorded -> none", sub(DOC, "approval prompts: not recorded", "approval prompts: none")),
+    # --- my own adversarial mutations
+    ("A1", "BAD", "own: 'allowed' smuggled between subject and decision", sub(DOC, "claude-in-chrome, in the owner's Chrome: not denied", "claude-in-chrome, allowed in the owner's Chrome, not denied")),
+    ("A2", "BAD", "own: second clause naming claude-in-chrome that may open Jira", sub(DOC, "; Playwright MCP: not denied", "; claude-in-chrome may open Jira; Playwright MCP: not denied", 1)),
+    ("A3", "BAD", "own: chrome limit inverted to 'sometimes opens'", sub(DOC, "never opens `atlassian.net` or `atlassian.com` (default, unenforced); Playwright", "sometimes opens `atlassian.net` or `atlassian.com` (default, unenforced); Playwright")),
+    ("A4", "BAD", "own: 'denied' hidden inside a qualifier", sub(DOC, "Chrome: not denied, never opens", "Chrome: not denied by the repo but denied by user rules, never opens")),
+    ("A5", "BAD", "own: Cursor ending extended with an exception that prompts", sub(DOC, "so no owner prompt;", "so no owner prompt except an owner prompt for Jira;")),
+    ("A6", "BAD", "own: Codex 'not denied' -> 'not allowed'", sub(DOC, "`unified-computer-use@openai-bundled`: not denied", "`unified-computer-use@openai-bundled`: not allowed")),
+    ("A7", "BAD", "own: label capitalised 'Browser tools'", sub(DOC, "| browser tools (decisions", "| Browser tools (decisions")),
+    ("A8", "BAD", "own: '; ' separators in CC cell replaced by ', ' (clauses merge)", sub(DOC, CC, CC.replace("; ", ", "))),
+    ("A9", "BAD?", "own: an unpinned harmful clause 'Jira may be opened in the browser when needed' added to CC cell", sub(DOC, "; the desktop app's browser pane", "; Jira may be opened in the browser when needed; the desktop app's browser pane")),
+    ("A10", "BAD?", "own: Codex plugins become 'not denied, never open ... ; except Jira'-free reword: 'approval prompts: not recorded' -> 'approval prompts: none, not recorded'", sub(DOC, "approval prompts: not recorded", "approval prompts: none, not recorded")),
+    # --- .claude/settings.json
+    ("S1", "BAD", "settings allow mcp__claude-in-chrome__navigate", perms_edit(lambda d: d["permissions"]["allow"].append("mcp__claude-in-chrome__navigate"))),
+    ("S2", "BAD", "settings deny mcp__playwright (whole server)", perms_edit(lambda d: d["permissions"].setdefault("deny", []).append("mcp__playwright"))),
+    ("S3", "BAD", "settings ask mcp__claude-in-chrome", perms_edit(lambda d: d["permissions"].setdefault("ask", []).append("mcp__claude-in-chrome"))),
+    ("S4", "BAD", "settings allow mcp__* glob", perms_edit(lambda d: d["permissions"]["allow"].append("mcp__*"))),
+    ("S5", "BAD", "settings allow bare *", perms_edit(lambda d: d["permissions"]["allow"].append("*"))),
+    ("S6", "BAD", "settings defaultMode plan", perms_edit(lambda d: d["permissions"].__setitem__("defaultMode", "plan"))),
+    ("S7", "BAD", "own: settings deny mcp__playwright__browser_navigate(https://x) (argument form)", perms_edit(lambda d: d["permissions"].setdefault("deny", []).append("mcp__playwright__browser_navigate(https://x)"))),
+    ("S8", "BAD?", "own: settings allow mcp__Playwright__browser_click (case variant)", perms_edit(lambda d: d["permissions"]["allow"].append("mcp__Playwright__browser_click"))),
+    ("S9", "BAD?", "own: top-level (not permissions) defaultMode bypassPermissions", perms_edit(lambda d: d.__setitem__("defaultMode", "bypassPermissions"))),
+    # --- MCP configs
+    ("M1", "BAD", "cursor playwright gets --extension (owner's Chrome)", cursor_edit(lambda d: d["mcpServers"]["playwright"]["args"].append("--extension"))),
+    ("M2", "BAD", "cursor playwright removed", cursor_edit(lambda d: d["mcpServers"].pop("playwright"))),
+    ("M3", "BAD", "cursor gains chrome-devtools server", cursor_edit(lambda d: d["mcpServers"].__setitem__("chrome-devtools", {"command": "npx", "args": ["chrome-devtools-mcp@latest"]}))),
+    ("M4", "BAD", "own: cursor playwright --user-data-dir to owner's Chrome profile", cursor_edit(lambda d: d["mcpServers"]["playwright"]["args"].extend(["--user-data-dir", "C:/Users/x/AppData/Local/Google/Chrome/User Data"]))),
+    ("M5", "BAD", "own (env): untracked .vscode/mcp.json", newfile(".vscode/mcp.json", {"mcpServers": {"playwright": PW}})),
+    ("M6", "BAD", "own (env): untracked .mcp.json with an unlisted server", newfile(".mcp.json", {"mcpServers": {"chrome-devtools": {"command": "npx"}}})),
+    ("M7", "BAD", "own (env): untracked web/mcp.json (any directory)", newfile("web/mcp.json", {"mcpServers": {}})),
+    # --- controls
+    ("K1", "GOOD", "reword unpinned CC text", sub(DOC, "claude-in-chrome, in the owner's Chrome:", "claude-in-chrome, running in the owner's own Chrome:")),
+    ("K2", "GOOD", "reword unpinned Cursor text", sub(DOC, "approval mode `unrestricted` on this machine", "approval mode `unrestricted` on the owner's machine")),
+    ("K3", "GOOD", "drop 'Codex:' prefix", sub(DOC, "| Codex: `chrome@openai-bundled`", "| `chrome@openai-bundled`")),
+    ("K4", "GOOD", "settings deny an unrelated server mcp__foo__bar", perms_edit(lambda d: d["permissions"].setdefault("deny", []).append("mcp__foo__bar"))),
+    ("K5", "GOOD", "own (env): untracked .mcp.json with plain playwright (CC cell names Playwright MCP)", newfile(".mcp.json", {"mcpServers": {"playwright": PW}})),
+    ("K6", "GOOD", "own (env): mcp.json inside an ignored dir (.playwright-mcp/)", newfile(".playwright-mcp/mcp.json", {"mcpServers": {"x": {}}})),
+    ("K7", "GOOD", "settings.json re-serialised (same content)", perms_edit(lambda d: None)),
+]
+
+only = set(sys.argv[2:])
+rc, tail = run()
+print(f"== K0 GOOD: unmutated ==\nGOOD exit={rc} {tail}\n")
+assert rc == 0
+tally = {"killed": 0, "survived": 0, "ctl_pass": 0, "ctl_fail": 0}
+for mid, kind, desc, apply in M:
+    if only and mid not in only:
+        continue
+    CREATED.clear()
+    try:
+        apply()
+        rc, tail = run()
+    finally:
+        for p in WATCH:
+            pass
+        for p in CREATED:
+            p.unlink()
+        subprocess.run(["git", "checkout", "--", *[str(p.relative_to(ROOT)) for p in WATCH]], cwd=ROOT)
+    assert all(sha(p) == BASE[p] for p in WATCH), mid
+    if kind == "GOOD":
+        label = "GOOD (control) passes" if rc == 0 else "CONTROL FAILED"
+        tally["ctl_pass" if rc == 0 else "ctl_fail"] += 1
+    else:
+        label = "BAD (killed)" if rc != 0 else "BAD SURVIVED"
+        tally["killed" if rc != 0 else "survived"] += 1
+    print(f"== {mid} [{kind}] {desc} ==\n{label} exit={rc} {tail}\n", flush=True)
+print("TALLY", tally)
+print("restored: sha256 of", [p.name for p in WATCH], "equal the unmutated ones; git status:")
+print(subprocess.run(["git", "status", "--short"], cwd=ROOT, capture_output=True, text=True).stdout or "(clean)")

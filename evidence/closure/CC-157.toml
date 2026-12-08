@@ -1,0 +1,51 @@
+ticket = "CC-157"
+required = ["AC1", "AC2", "AC3"]
+# Criteria printed by `scripts/brief.py preflight CC-157` on 2026-12-06 at main db8715f
+# (evidence/cc-157/preflight.txt). Docs and tests only; none of closure.E2E_PATHS is touched, so no
+# E2E is owed. Owner decisions D1-D4 are in preflight.txt and the ticket comment. The owner
+# reworded AC3 on 2026-12-06 (owner raises doc_lines in their own commit) before approving;
+# the fingerprint is that live text.
+approved_ids = ["AC1", "AC2", "AC3"]
+approved_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02"
+
+[[approval]]
+date = "2026-12-06"
+owner = "John Hill Escobar"
+criteria_sha256 = "770029e4ddad9891f0ea3ea382fbcc32a154c7fc57c185dceb93ac33bd457e02"
+
+[[row]]
+id = "AC1"
+status = "PASS"
+command = "uv run python scripts/jira_fetch.py issue CC-157 --md"
+expected = "the owner's per-host decision on browser automation tools (denied, allowed with a recorded limit, or out of scope) is recorded on the ticket"
+observed = "At a8c3389 (gate1-r4.txt; earlier at e6885d3, gate1-r3.txt; c62eb3f, gate1-r2.txt; b8d2648, gate1.txt): jira_fetch.py issue CC-157 --md exit 0. The ticket holds D1-D6 (pre-flight comment; D1 Claude Code claude-in-chrome, D2 Playwright MCP Claude Code and Cursor, D3 Codex plugins, each allowed with a recorded limit; D5 the limit, default) and the owner's 'Approved:' after it, D7-D10 (D7 Playwright profiles cleared, D8 Codex computer-use plugins, D9 unenforced limit) and D11-D13 (D11 no owner prompt in auto mode, replacing D9's prompting clause; D12 token-pinning test; D13 Cursor unrestricted, limit covers atlassian.net and atlassian.com)."
+evidence = [{ path = "evidence/cc-157/gate1-r4.txt", sha256 = "acf4e32d79024ba1aa63463dc1e484141f94264cc6833c1551139cd2474c800b" }, { path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }, { path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "a8c33892759eef9721a675688b880d31b2024879"
+affects = ["evidence/cc-157/preflight.txt"]
+new_tests = false
+reviewer = "Independent Gate 1 subagent re-run r4 (evidence/cc-157/gate1-r4.txt); earlier evidence/cc-157/gate1.txt, gate1-r2.txt, gate1-r3.txt; fix evidence/cc-157/review-fixes-r2.txt"
+
+[[row]]
+id = "AC2"
+status = "PASS"
+command = "uv run pytest api/tests/test_process.py -q"
+expected = "the run-slice.md host table records the browser-tools decision for Claude Code, Cursor and Codex, pinned by a test"
+observed = "At a8c3389 (gate1-r4.txt): the command exits 0, 102 passed; ruff check and format clean. The browser-tools row records each host's decision and limit per D1-D3, D7-D8, D11-D13, pinned by test_the_host_table_records_each_hosts_browser_tools_and_their_limit. Independent mutation check (not review-fixes-r2.txt's tally): 56 of 59 mutations killed, 7 of 7 controls pass; every reversal of a pinned decision, limit, attribution, settings rule, defaultMode or MCP config entry is killed. Survivors, all own [BAD?] probes: A9 an unpinned contradicting clause (the D12 trade-off), S8 a case-variant rule and S9 a top-level defaultMode (both believed inert in Claude Code, unverified). The row's user-level facts (permissions.defaultMode auto, Cursor approvalMode unrestricted, four Codex plugins enabled, no Playwright profile left) hold on 2026-12-06. The test reads no user-level config and passes with HOME and global git config hidden; locally an untracked, non-ignored mcp.json anywhere fails it (M5-M7), wider than D13's 'tracked'."
+evidence = [{ path = "evidence/cc-157/gate1-r4.txt", sha256 = "acf4e32d79024ba1aa63463dc1e484141f94264cc6833c1551139cd2474c800b" }, { path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }]
+tested_head = "a8c33892759eef9721a675688b880d31b2024879"
+affects = ["api/tests/test_process.py", "docs/playbooks/run-slice.md", ".claude/settings.json", ".cursor/mcp.json"]
+new_tests = true
+mutation = { path = "evidence/cc-157/gate1-r4.txt", sha256 = "acf4e32d79024ba1aa63463dc1e484141f94264cc6833c1551139cd2474c800b" }
+reviewer = "Independent Gate 1 subagent re-run r4 (evidence/cc-157/gate1-r4.txt); earlier evidence/cc-157/gate1.txt, gate1-r2.txt, gate1-r3.txt; fix evidence/cc-157/review-fixes-r2.txt"
+
+[[row]]
+id = "AC3"
+status = "PASS"
+command = "uv run python scripts/check_budgets.py --structural-only"
+expected = "prescriptive docs end at or under doc_lines as set by the owner's own commit; the branch does not edit budgets.toml"
+observed = "At a8c3389 (gate1-r4.txt; earlier at e6885d3, c62eb3f, b8d2648): check_budgets.py --structural-only exit 0, doc lines 1832 <= 1832, all budgets met. doc_lines 1832 is the owner's own commit f777355 (John Hill Escobar), an ancestor of HEAD; git diff --name-only origin/main...HEAD -- budgets.toml is empty; check_invariants.py --base origin/main 'budget increases' ok, all invariants held."
+evidence = [{ path = "evidence/cc-157/gate1-r4.txt", sha256 = "acf4e32d79024ba1aa63463dc1e484141f94264cc6833c1551139cd2474c800b" }, { path = "evidence/cc-157/gate1-r3.txt", sha256 = "ad1bda2b9cd1d5d84b2751007d622e1dae2a1e937813de4afc0fc74e5083a041" }, { path = "evidence/cc-157/gate1-r2.txt", sha256 = "096521afdb00290589aa458331179bf53f9cc7fb673383b28e74026ebd042436" }, { path = "evidence/cc-157/gate1.txt", sha256 = "7ce8485e53c196d40764d92f76e0dfee0a8a0cb64c253ac9ceb3be6dd2d4bb89" }]
+tested_head = "a8c33892759eef9721a675688b880d31b2024879"
+affects = ["docs/playbooks/run-slice.md", "budgets.toml"]
+new_tests = false
+reviewer = "Independent Gate 1 subagent re-run r4 (evidence/cc-157/gate1-r4.txt); earlier evidence/cc-157/gate1.txt, gate1-r2.txt, gate1-r3.txt; fix evidence/cc-157/review-fixes-r2.txt"

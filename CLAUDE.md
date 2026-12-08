@@ -17,8 +17,8 @@ Done means a user got an answer: `make demo` (real questions, real API, pass rat
 E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of them owes
 neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E. Those paths: `api/src`,
 `evals/`, `web/`, the Makefile, the dependency pins, `data/`, the run-harness scripts; for any other
-change done is a green `make check` and `scripts/closure.py check`. Quote the scoreboard in the PR;
-never Read the transcript. A passing pytest run, new test file, or closed ticket is not done.
+change done is a green `make check` and `scripts/closure.py check`. When owed, quote the scoreboard
+in the PR; never Read the transcript. A pytest pass, new test file or closed ticket is not done.
 
 **This pipeline is nondeterministic.** One run tells you nothing — compare rates
 at the same `--repeat`. The latest run is `evidence/latest.json`; a ticket's

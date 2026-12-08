@@ -1,0 +1,69 @@
+CC-157 pre-flight facts. 2026-12-06, branch docs/cc-157-browser-tools at origin/main
+db8715f712f4cfc5885fd3383aafd3e7b67fcb31 (clean apart from the untracked pyrightconfig.json, which is
+not this ticket's and is left alone). Python 3.12. No file outside evidence/ was modified.
+Criteria fingerprint printed by `brief.py preflight CC-157`:
+186e55c5f68261bb00ee099f53fd912fbc3389b7471803055646bc123337e851 (ids AC1-AC3).
+Status: `jira_fetch.py issue CC-157 --md` -> To Do, epic CC-142, two owner "Approved:" comments
+(2026-12-06 14:42). `closure.py check ... --pre-merge` -> BLOCKED: no manifest (written here).
+
+== F1 the CC-147 provenance the ticket cites ==
+$ grep -n -i -E "browser|chrome|playwright" evidence/cc-147/*.txt
+gate2-cold.txt:234-235 (UNREPRODUCED: claude-in-chrome acts in the owner's Chrome),
+gate2-r2.txt:169 and :214 (INFO, out of scope by owner), fixes-r2.txt:15 and :65-67 (owner: out of
+scope for CC-147). CONFIRMED.
+
+== F2 Claude Code offers both browser servers, neither denied ==
+$ python: json ~/.claude.json mcpServers -> ['playwright', 'GitKraken'];
+  playwright = {"type":"stdio","command":"npx","args":["-y","@playwright/mcp@latest"]}
+  claudeInChromeDefaultEnabled = True, cachedChromeExtensionInstalled = True
+  project entry for this repo: mcpServers [], disabledMcpjsonServers []
+This session's tool list carries mcp__claude-in-chrome__* and mcp__playwright__* (deferred tools).
+$ grep -c -E "claude-in-chrome|playwright" .claude/settings.json -> 0 (deny names only Atlassian
+Rovo, the atlassian plugin and GitKraken write tools). CONFIRMED: both offered, neither denied;
+both come from user-level config, not from the repo.
+
+== F3 the Playwright MCP profile ==
+$ ls -d ~/AppData/Local/ms-playwright/mcp-*  -> No such file or directory
+$ ls ~/AppData/Local/ms-playwright/ -> chromium-1217, chromium_headless_shell-1217, ffmpeg, winldd
+No persistent Playwright MCP profile exists on this machine, so no stored Atlassian sign-in in one.
+claude-in-chrome, by contrast, acts in the owner's own Chrome with its sign-ins (extension).
+.playwright-mcp/ in the repo is gitignored output (.gitignore:6).
+
+== F4 Cursor ==
+$ git ls-files .cursor/mcp.json -> tracked; servers: docs-langchain, playwright (no Atlassian)
+$ cat ~/.cursor/mcp.json -> No such file; $ ls .cursor/cli.json -> No such file
+CONFIRMED: Cursor gets playwright from the repo itself; no repo-level deny exists. Cursor's own
+built-in browser: not checked (no CLI surface found) -> unverified.
+
+== F5 Codex ==
+$ sed -n 30,50p ~/.codex/config.toml -> [plugins."chrome@openai-bundled"] enabled = true,
+  [plugins."browser@openai-bundled"] enabled = true; [mcp_servers.node_repl] env
+  BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
+CONFIRMED: Codex's chrome plugin can act in the owner's Chrome; set in user-level config, outside
+the repo, so the repo cannot deny it.
+
+== F6 the host table and its tests ==
+docs/playbooks/run-slice.md:153-160 HOST_TABLE, rows: every phase, isolated checkout, owner prompts,
+compaction, memory setting, Jira connector. No browser row. CONFIRMED.
+api/tests/test_process.py:692-727 pin the table (owner prompts/compaction/memory rows; Jira
+connector row and its .claude/settings.json deny).
+$ uv run pytest api/tests/test_process.py -q -> 101 passed (baseline at db8715f).
+
+== F7 doc budget ==
+$ uv run python scripts/check_budgets.py --structural-only -> doc lines 1831 <= 1831, all met.
+A new host-table row is +1 prescriptive line, so the change does not fit the current ceiling.
+AC3 says "no budget is raised". Owner (2026-12-06): workflow quality over doc-line count; the owner
+raises doc_lines in their own PR when told the number needed. AC3's wording conflicts with that,
+as CC-155's AC4 did (evidence/closure/CC-155.toml amendment); flagged to the owner.
+
+== Decisions (question batch, 2026-12-06) ==
+D1 owner: Claude Code claude-in-chrome -> allowed with a recorded limit (not denied).
+D2 owner: Playwright MCP (Claude Code user-level, Cursor .cursor/mcp.json) -> allowed with a
+   recorded limit: its own profile, never signed in to Atlassian.
+D3 owner: Codex chrome@openai-bundled / browser@openai-bundled -> allowed with a recorded limit.
+D4 owner: doc_lines may be raised by the owner's own PR; the agent edits no budget and reports the
+   number needed.
+D5 default: the limit recorded for a browser that acts in the owner's Chrome is "never opens
+   atlassian.net"; Jira is written only through the scripts (agent account).
+D6 default: one new host-table row "Browser tools"; .claude/settings.json unchanged (nothing denied);
+   a test pins one non-empty cell per host naming its browser tools and its limit.

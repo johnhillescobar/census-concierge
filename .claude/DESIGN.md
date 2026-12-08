@@ -113,13 +113,13 @@ nothing.
    fake that returns one table for every input.
 4. `CLAUDE.md` and `.cursor/rules/` stay short, mostly prohibitions.
 5. A PR over ~15 files is a redesign wearing a feature's clothes.
-6. **The instrument is not the target** (decided 2026-10-01, CC-3). Dev,
-   regression and sealed question sets; the sealed set is owner-held outside
-   the repo and blocked to agents in Claude Code and Cursor. A story closes
-   only if regression minus sealed is <= 10 points. A story whose changes touch none
-   of `closure.E2E_PATHS` owes no sealed-set run at story close. No eval phrasing or
-   place in prompts or code. Golden or scorer changes re-baseline and are reported
-   apart from code gains.
+6. **The instrument is not the target** (decided 2026-10-01, CC-3). Dev, regression
+   and sealed question sets; the sealed set is owner-held outside the repo and
+   blocked to agents in Claude Code and Cursor. A story that owes the sealed-set run
+   closes only if regression minus sealed is <= 10 points. A story whose changes
+   touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. No eval
+   phrasing or place in prompts or code. Golden or scorer changes re-baseline and are
+   reported apart from code gains.
 
 ### Understanding and completion gates (2026-11-08)
 Final regression AND sealed gates: repeat 3, joint interpretation >=98% overall and >=95% per category (case and trial rates), overall 95% confidence lower bound >=95%; >=200 independent families/suite and >=30/category. Categories: geography/coverage, time/product, measure/universe/cells, operations, follow-ups and ambiguous/incomplete/unavailable cases. All applicable fields must match independently reviewed expectations; cluster paraphrases/repeats by family.

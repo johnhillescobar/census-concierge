@@ -1,0 +1,279 @@
+Gate 2, pass 1 (generic bugs, cold) - re-run on the fix commit
+==============================================================
+
+date        2026-12-06 (local)
+reviewer    gate2-cold agent, model claude-fable-5-2, Claude Code 2.1.337, fresh context
+repo        C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget
+branch      docs/cc-157-browser-tools
+HEAD        a79d8344ab05003568d8d985a198c05c7d250daa
+review base 88d77e4c8ad1fe615aec58c57b33d42ec66a0284
+review head a79d8344ab05003568d8d985a198c05c7d250daa  (= HEAD)
+git status --short at start: (empty, clean)
+
+Given: repo path, base, head, this evidence path. Nothing else.
+Read before the findings were written: CLAUDE.md; docs/playbooks/run-slice.md (section 4 and
+the host table); docs/process-evidence.md; the diff of the two non-evidence files; the files the
+test reads (.claude/settings.json, .cursor/mcp.json, api/tests/docs_helpers.py);
+scripts/closure.py (is_gate2_name); evidence/slice-6/cc-146/ac7-hosts.txt (another ticket's,
+cited by the table). Not read until then: the slice plan, the ticket, anything under
+evidence/cc-157/ (evidence/cc-157/review-fixes.txt is in the diff and was not opened), the
+caller's explanation. What leaked: the commit subjects in `git log --oneline` and the CC-157
+line of budgets.toml:133 that `git grep` printed.
+
+$ git diff --stat 88d77e4 a79d834
+ api/tests/test_process.py        |  61 ++--
+ docs/playbooks/run-slice.md      |   2 +-
+ evidence/cc-157/review-fixes.txt | 756 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 791 insertions(+), 28 deletions(-)
+
+Reviewed: api/tests/test_process.py:724-767 (the browser-tools test, rewritten to an exact pin
+of every clause) and docs/playbooks/run-slice.md:161 (the browser-tools row, reworded).
+
+VERDICT: Not ready. 1 High (F1: the row's "each use prompts the owner" is false in the
+permission mode this machine starts Claude Code in), 4 Low, 2 Info. Machines are green.
+
+
+Machines at a79d834 (all exit 0)
+--------------------------------
+$ uv run pytest api/tests/test_process.py api/tests/test_invariants.py -q -p no:cacheprovider
+192 passed, 1 warning in 20.20s
+$ uv run ruff check api/tests/test_process.py          -> All checks passed!
+$ uv run ruff format --check api/tests/test_process.py -> 1 file already formatted
+$ uv run python scripts/check_budgets.py               -> All budgets met (1 excepted by the owner).
+$ uv run python scripts/check_invariants.py --base origin/main
+  info  api/src regex call sites: 50 (base 50, delta +0)   All invariants held.
+
+
+Method
+------
+No product or test file was changed. All probes ran on scratch copies under the session
+scratchpad (C:\Users\johnh\AppData\Local\Temp\claude\s\162202645116\scratchpad):
+  harness.py     calls the real test function from the worktree with ROOT / RUN_SLICE_MD pointed
+                 at a temp copy of run-slice.md, .claude/settings.json and .cursor/mcp.json, one
+                 mutation at a time
+  module_mut.py  runs the scratch copy of the whole module (`git archive a79d834 | tar -x`) on
+                 mutated scratch configs, to see whether a sibling test covers a gap
+  hostcfg.py     read-only, prints only permission-mode keys, rules naming a browser tool and
+                 the command/args of browser MCP servers from the host config the row describes
+No browser tool was called and no browser was started: that is a live system. Host behaviour is
+taken from the host's documentation, fetched 2026-12-06 as raw text:
+  https://code.claude.com/docs/en/permissions.md  https://code.claude.com/docs/en/permission-modes.md
+
+harness.py (KILLED = the test failed on the mutated copy, SURVIVED = it passed):
+  SURVIVED  control: unmutated copy
+  KILLED    row: 'not denied' -> 'denied' (claude-in-chrome)                       line 736
+  KILLED    row: drop '(default, unenforced)' from the Codex cell                  line 736
+  KILLED    row: 'never opens' -> 'opens' (claude-in-chrome)                       line 736
+  KILLED    row: add a clause to the Cursor cell                                   line 736
+  KILLED    row: 'unverified' -> 'not denied' (desktop browser pane)               line 736
+  KILLED    row: a second 'browser tools' row                                      line 727
+  KILLED    row: 'in the owner's Chrome' -> 'signed in as the owner'               line 736
+  KILLED    row: Claude Code and Cursor cells swapped                              line 736
+  SURVIVED  table: a NEW row '| browser exception | claude-in-chrome may open
+            `atlassian.net` as the owner | same | same |'
+  SURVIVED  prose: a sentence under the table reversing the limit
+  KILLED    settings deny: mcp__playwright                                         line 765
+  KILLED    settings deny: mcp__claude-in-chrome__navigate                         line 765
+  KILLED    settings deny: mcp__playwright__*                                      line 765
+  SURVIVED  settings deny: mcp__*
+  SURVIVED  settings deny: mcp__play*
+  SURVIVED  settings deny: *
+  SURVIVED  settings allow: mcp__claude-in-chrome
+  SURVIVED  settings allow: mcp__playwright__*
+  SURVIVED  settings allow: mcp__claude-in-chrome__navigate
+  SURVIVED  settings ask: mcp__playwright, mcp__claude-in-chrome
+  KILLED    cursor: playwright gains --extension                                   line 767
+  KILLED    cursor: playwright gains env PLAYWRIGHT_MCP_EXTENSION                  line 767
+  KILLED    cursor: playwright entry removed                                       line 767
+  SURVIVED  cursor: a SECOND server 'playwright-chrome' with --extension
+  SURVIVED  cursor: a second browser server 'chrome-devtools' on the owner's Chrome
+
+module_mut.py (which tests of the whole module fail; control: 44 passed, 58 deselected - the
+deselected ones need a git repository, the scratch tree has none):
+  settings allow += mcp__playwright__*      -> 1 failed: test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+  settings allow += mcp__claude-in-chrome   -> 1 failed: the same test
+  settings deny += mcp__*                   -> 1 failed: test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  settings deny += *                        -> 1 failed: the same test
+  settings ask = [mcp__playwright, mcp__claude-in-chrome]  -> 44 passed
+  cursor += playwright-chrome (--extension) -> 44 passed
+  new tracked .mcp.json: playwright --extension            -> 44 passed
+
+hostcfg.py (only the lines that matter; nothing else was printed or kept):
+  ~/.claude/settings.json      permissions.defaultMode: 'auto'
+                               allow / deny / ask rules naming a browser or computer tool: none
+  <main checkout>/.claude/settings.local.json   no defaultMode; no such rule
+  <worktree>/.claude/settings.local.json, .mcp.json (both checkouts)   absent
+  ~/.claude.json  user scope   playwright: command='npx' args=['-y', '@playwright/mcp@latest'], no env
+  ~/.cursor/cli-config.json    approvalMode: 'unrestricted', sandbox mode 'disabled'
+  ~/.cursor/mcp.json           absent
+  ~/.codex/config.toml         chrome@, browser@, computer-use@ and unified-computer-use@openai-bundled
+                               all present, enabled = true; approval_policy unset
+  %LOCALAPPDATA%\ms-playwright-mcp   empty, modified 2026-12-06 (names and dates only)
+
+
+Findings, most severe first
+---------------------------
+
+F1  HIGH  docs/playbooks/run-slice.md:161 (label), pinned at api/tests/test_process.py:738
+    "browser tools (not denied, each use prompts the owner: owner, 2026-12-06; ...)" states a
+    control that this machine does not have in its default mode. Reproduced from configuration
+    and the host's documentation; the prompt itself was not observed (it would need a live
+    browser call).
+    - ~/.claude/settings.json sets permissions.defaultMode 'auto'; Claude Code is 2.1.337; this
+      review session itself was started with "auto mode is active" in its context.
+    - permissions.md: `auto` = "Runs without routine prompts; before actions such as shell
+      commands and network requests run, a background classifier checks that they align with
+      your request".
+    - permission-modes.md, decision order: "1. Actions matching your allow, ask, or deny rules
+      resolve immediately ..."; "3. Everything else goes to the classifier ...". No settings
+      file read has an allow, ask or deny rule for mcp__claude-in-chrome or mcp__playwright, so
+      every use lands in step 3: a classifier decides, the owner is not asked. A block is "a
+      notification" and a "Recently blocked" entry, not a prompt.
+    - The same page lists as allowed by default: "Claude in Chrome navigation to a trusted
+      internal domain, localhost, or a URL you named".
+    - Subagents: "each of its actions goes through the same decision order as in the parent
+      session", so a delegated phase agent is in the same position.
+    - Cursor: ~/.cursor/cli-config.json has approvalMode 'unrestricted'; the cited
+      evidence/slice-6/cc-146/ac7-hosts.txt:134-136 already says "a Cursor run may not prompt at
+      all". Codex: nothing recorded either way.
+    - The table contradicts itself: run-slice.md:157 "owner prompts | none seen by a delegated
+      agent (CC-146, `ac7-hosts.txt`)" (ac7-hosts.txt:61-63: "no command was refused and none
+      waited on an approval"), four rows above a label that says each use prompts.
+    Not checked: the Chrome extension's own site permissions (outside the repo, per site rather
+    than per use); Playwright MCP has no such layer. A session switched to Manual mode does
+    prompt; the sentence is false for the default, not for every session.
+    Failure scenario: an agent in the default auto session uses claude-in-chrome, which runs in
+    the owner's Chrome, on a URL the task named. The owner sees no prompt. The only limit left is
+    the one the row itself tags "default, unenforced". The owner, who was told each use prompts,
+    is relying on a check that does not run.
+    The test does not see any of this: it pins the sentence, not the behaviour (F4). By the
+    documentation an `ask` rule for the two servers would resolve in step 1 in every mode
+    (permissions.md, said of a Bash ask rule: it "still prompts you ... even in auto mode"); not
+    tried here. No test pins `permissions.ask` (module_mut: 44 passed).
+    Not in this diff, same claim: run-slice.md:181-182 "Anything else, `git add` and
+    `git commit` included, prompts the owner" (pinned by wording at test_process.py:668).
+
+F2  LOW  api/tests/test_process.py:754-755
+    `assert not any("as the owner" in cell for cell in browser[0])` cannot fail. Line 736 has
+    already required the cells to equal constants that do not contain the phrase. Reproduced:
+    the mutation that inserts "signed in as the owner" dies at line 736, and with line 755
+    deleted from a scratch copy all 26 harness outcomes are identical (an equivalent mutant).
+    Its comment ("no cell may record a tool signed in as the owner") also says more than the row
+    does: the Claude Code cell records "claude-in-chrome, in the owner's Chrome", and the row
+    gives the sign-in state for Playwright ("never signed in to Atlassian") but not for the
+    owner's Chrome, the one tool where it decides whether the limit matters.
+    Failure scenario: a reader takes line 755 as a guard on the sign-in state; it guards nothing.
+
+F3  LOW  api/tests/test_process.py:756-767 (and the Claude Code cell of run-slice.md:161)
+    The config check covers one member of the family the row describes. Reproduced, whole
+    module green in each case:
+    - a second server in .cursor/mcp.json ('playwright-chrome' with --extension, or
+      'chrome-devtools' attached to the owner's Chrome): only the key "playwright" is pinned,
+      so the Cursor cell can become incomplete with every test passing;
+    - a tracked .mcp.json giving Claude Code a project-scope `playwright` with --extension: the
+      Claude Code cell's "its own profile" is checked against no file at all. Today it holds:
+      the user-scope entry is `npx -y @playwright/mcp@latest` with no flag and no env.
+    Failure scenario: the hazard the comment names (--extension, --cdp-endpoint,
+    --user-data-dir) arrives under another server name or in another host's config, the row
+    still says "its own profile never signed in to Atlassian", and `make check` is green.
+
+F4  LOW  api/tests/test_process.py:728-753
+    The exact pin makes the test a second copy of the row (16 lines). It passes for a sentence
+    that is false (F1) and fails for a true correction of it, so the row cannot be fixed without
+    editing the test's copy in the same commit. It also says nothing about text outside the row:
+    a new row or a sentence under the table that reverses the limit survives (harness). The
+    module's own charter, test_process.py:9-12, is "it does not grade the prose, it re-runs what
+    the documents say they ran and compares"; CLAUDE.md "Do not ... assert on prompt wording or
+    LLM prose" is for the invariants pass to rule on.
+    Failure scenario: the fix for F1 lands as a doc edit, the test fails, the author updates
+    the pinned copy to match, and the test is green again without having checked anything.
+
+F5  LOW  docs/playbooks/run-slice.md:161 - UNREPRODUCED (reasoned from the text; no live system)
+    The Chrome limit is one domain, "never opens `atlassian.net`", where the Playwright limit is
+    stated by purpose ("never signed in to Atlassian"). Atlassian surfaces on other domains
+    (atlassian.com: Home, Rovo, admin, id) are outside the literal limit, and the label no longer
+    says what the limit is for (base: "(Jira is written only through the scripts)").
+    Failure scenario: an agent in the owner's Chrome acts on Jira through an Atlassian page that
+    is not on atlassian.net and has kept to the row as written.
+
+F6  INFO  api/tests/test_process.py:756-765
+    This test's own deny check misses glob deny rules, and its comment says "`*` included".
+    permissions.md: "Deny and ask rules also accept glob patterns in the tool-name position ...
+    `"*"` matches every tool, and `"mcp__*"` matches every MCP tool across all servers".
+    Reproduced: deny `mcp__*`, `mcp__play*` and `*` each survive this test while
+    "`.claude/settings.json` denies neither" would be false. No escape at module level today:
+    test_the_permission_file_denies_every_jira_write_tool_of_the_connectors requires the deny
+    list to equal the Jira write tools exactly and kills all three. Likewise an allow rule for
+    either server survives here and is killed by the exact allow-list test.
+    Failure scenario: only if that sibling test is loosened; then a blanket deny passes here.
+
+F7  INFO  budgets.toml:133 (not in this diff; made stale by it)
+    The recorded reason for the doc_lines raise describes the row as "(claude-in-chrome,
+    Playwright MCP, Codex chrome/browser plugins) and their Jira limit, per owner decisions
+    D1-D3". At head the row tags the atlassian.net limits "default, unenforced" and "this row
+    and its test: default", and names two more Codex plugins. Read cold, the two files disagree
+    on whether the limit is the owner's. Not judged cold: see the cross-check below.
+
+
+Nothing found
+-------------
+- Reversed, weakened, added, dropped and swapped clauses inside the row: all killed.
+- .cursor/mcp.json playwright entry: an added flag, an added env block and removal all killed.
+- Deny rules naming either server, whole or by tool: killed.
+- Lint, format, budgets, invariants, the two test modules: green. No new `re.*` call, no test
+  named after a ticket, no api/src change.
+- The row's checkable facts hold today: the four Codex plugins exist and are enabled; Claude
+  Code's Playwright has no flag or env; no allow, deny or ask rule names a browser tool in the
+  user or local settings; "the owner cleared its profiles, 2026-12-06" is consistent with an
+  empty ms-playwright-mcp folder modified that day. "default" and "owner" are defined at
+  run-slice.md:146-147.
+
+
+Adversarial matrix (docs/process-evidence.md), each row
+-------------------------------------------------------
+1. Identical inputs ranked by float noise: not applicable, the diff ranks and embeds nothing.
+   Nearest probe: the identical Playwright clause in two cells, cells swapped -> killed. Nothing.
+2. A family returned by one member: applies by analogy. One pinned server stands for "browser
+   tools" in Cursor and for Playwright in both hosts -> F3.
+3. A ranking change measured on the tuning set alone: not applicable, nothing is measured.
+4. "Expect the largest jump" checked against the number, not the intuition: applies by analogy.
+   The claimed behaviour ("each use prompts the owner") checked against the host's configured
+   mode and its documentation -> F1.
+
+
+Blockers
+--------
+None for the review. One check not run by rule: a real browser-tool call to watch for a prompt.
+
+
+Cross-check after the findings (read only once F1-F7 were in this file)
+-----------------------------------------------------------------------
+Read then: the file names under evidence/cc-157/, evidence/closure/CC-157.toml, the finding
+heads and F3/F6/F7 of evidence/cc-157/gate2-cold.txt, the decisions in preflight.txt:58-68, and
+the summary plus mutation names of review-fixes.txt. No finding was added or dropped afterwards.
+Changed after first writing, on this pass's own results: F1 gained the "Not checked" caveat and
+the exact attribution of the ask-rule quote; F6 went LOW -> INFO (module_mut already showed the
+sibling test closes it).
+
+- F1: the sentence came in as D9 (review-fixes.txt:16, "the label says each use prompts the
+  owner"), answering the first pass's F6 (gate2-cold.txt:230-241), which itself assumed "the
+  call prompts the owner (or stops, where nobody can answer)". Neither ran it against the mode.
+  review-fixes.txt X5 pins the words; no mutation there tests the behaviour. F1 stands.
+- F2: review-fixes.txt:63 and T1/T2 (520-525) reach the "as the owner" check only with the
+  exact-clause assertion removed. That agrees: as committed it is a backstop for a later
+  loosening of line 736, not a live check.
+- F4: review-fixes.txt:56-57 accepts it in so many words ("a legitimate rewording of the row
+  now needs the test edited with it. That is the price of exact equality").
+- F6: review-fixes.txt A9 records the same sibling-test coverage.
+- F7: preflight.txt:59-67 has D1-D3 as owner decisions ("allowed with a recorded limit") and
+  the atlassian.net limit as D5, a default. So budgets.toml:133 attributed the limit to D1-D3
+  before this diff too; at head the row words D1-D3 as "not denied" (D9). Whether AC1's
+  "(denied, allowed with a recorded limit, or out of scope)" is still what the row records is
+  for the invariants pass.
+- Gate 2 transcripts in evidence/cc-157 with this one: gate2.txt, gate2-cold.txt,
+  gate2-cold-r2.txt = 3 of closure.GATE2_CAP 4.
+- The rows of evidence/closure/CC-157.toml cite tested_head e6885d3; the head reviewed here is
+  a79d834.
+  `closure.py check evidence/closure/CC-157.toml --pre-merge` at this head prints "BLOCKED  AC2: stale,
+  2 covered file(s) changed since e6885d3", the same for AC3 (1 file), "CLOSURE BLOCKED: 2
+  problem(s)". Expected until Gate 1 is re-run on a79d834; not a code finding.

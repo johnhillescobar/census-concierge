@@ -1,0 +1,242 @@
+Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md) - re-run
+=========================================================================
+
+date        2026-12-06 (local)
+reviewer    general-purpose subagent "Gate 2 invariants pass", model claude-opus-5-5, fresh context
+repo        C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget
+branch      docs/cc-157-browser-tools
+HEAD        610d496 (merge of origin/main d4c0ae5 into the branch; fix commit a79d834)
+review base origin/main d4c0ae52f93208c49f6152d303c527bd7c0e378e (= merge-base)
+git status at start: clean
+
+Cold bug pass for this round: evidence/cc-157/gate2-cold-r2.txt (at a79d834). Named, not repeated.
+Earlier rounds: evidence/cc-157/gate2-cold.txt, evidence/cc-157/gate2.txt, evidence/cc-157/review-fixes.txt.
+
+Brief printed first: uv run python scripts/brief.py gate2 CC-157 (reviewed head a79d834;
+610d496 and f31448c after it - the merge brought only main's CC-156 change and the cold-r2
+evidence; git diff origin/main...HEAD touches no file outside api/tests/test_process.py,
+docs/playbooks/run-slice.md, evidence/cc-157/*, evidence/closure/CC-157.toml).
+
+Status commands:
+  jira_fetch.py issue CC-157 --md  -> In Progress; AC1-AC3 as approved; decisions D1-D10 in comments
+  closure.py check evidence/closure/CC-157.toml --pre-merge -> exit 1, AC2 and AC3 stale since
+  e6885d3 (see machines below)
+
+Diff under review (non-evidence): api/tests/test_process.py +46 (one test,
+test_the_host_table_records_each_hosts_browser_tools_and_their_limit), docs/playbooks/run-slice.md
++1 (host-table row "browser tools", line 161). 14 files in all, 12 of them evidence.
+
+
+Machines (raw output below the findings). All five review-pr.md machines exit 0:
+  check_budgets 0 (doc lines 1832 <= 1832), check_invariants --base origin/main 0 (regex delta +0,
+  budget increases ok), ruff check + format 0, mypy 0, pytest -m "not integration" 0
+  (2735 passed, 34 skipped, 5 xfailed). closure.py check --pre-merge: exit 1 (stale AC2, AC3).
+
+
+VERDICT: Not yet. The single most important reason: run-slice.md:161 states, as an owner fact,
+that each use of a browser tool "prompts the owner", and that is false in the permission mode this
+machine starts Claude Code in (cold-r2 F1, confirmed here) and contradicts the same table's
+line 157. Second, closure.py check --pre-merge exits 1: AC2 and AC3 rows are stale at e6885d3.
+
+
+Findings, most severe first
+---------------------------
+
+I1  HIGH  docs/playbooks/run-slice.md:161 (label cell), pinned at api/tests/test_process.py:738
+    Confirms cold-r2 F1. "browser tools (not denied, each use prompts the owner: owner, 2026-12-06"
+    - ~/.claude/settings.json:10 "defaultMode": "auto" (read only that key).
+    - This review session itself runs with "auto mode is active" in its system context.
+    - .claude/settings.json has no allow, ask or deny rule naming claude-in-chrome or playwright
+      (grep: no match), so a browser call is decided by the auto-mode classifier, not the owner.
+    - The same table, run-slice.md:157: "owner prompts | none seen by a delegated agent (CC-146,
+      `ac7-hosts.txt`)". The row contradicts the table it sits in (see C1).
+    The row is the prescriptive record AC2 requires; a false control in it is the
+    silent-wrong-answer of this ticket: the owner relies on a prompt that does not run, and the
+    only limit left on the owner's Chrome is tagged "(default, unenforced)".
+    Fix belongs to the owner (the clause is attributed "owner"): either make it true (an `ask`
+    rule for mcp__claude-in-chrome / mcp__playwright in .claude/settings.json, in the ticket's
+    scope, with a test reading the rule, not the sentence) or reword the label to what holds
+    (e.g. "not denied; in auto mode the classifier, not the owner, decides each use"). Either is
+    a new D-number on the ticket before the fix.
+
+I2  HIGH (process)  evidence/closure/CC-157.toml:33-48 (AC2), :50-58 (AC3)
+    closure.py check --pre-merge exits 1: "AC2: stale, 2 covered file(s) changed since e6885d3",
+    "AC3: stale, 1 covered file(s) changed since e6885d3". a79d834 changed test_process.py and
+    run-slice.md after the rows' tested_head. review-pr.md (The verdict): closure.py check must
+    exit 0. Gate 1 must re-run (mutation check included) on the fix commit that resolves I1,
+    then the rows are refreshed. Expected at this stage, but it blocks readiness.
+
+I3  LOW  api/tests/test_process.py:728-753 - ruling on cold-r2 F4 (exact-row pin)
+    Ruling: it does NOT break CLAUDE.md "Do not ... Assert on prompt wording or LLM prose" as
+    written. The pinned text is neither the product's prompt (api/src/prompts.py, which that rule
+    and 10-api-python.mdc:248-251 address) nor model output (LLM prose): it is a recorded owner
+    decision that AC2 makes the deliverable ("the playbook host table records the decision for
+    each host"), and check_invariants "prompt assertions" is ok. The module already pins playbook
+    wording (test_process.py:664-670, 678-681, 684-690), so it is not a new kind of test here.
+    It DOES cut against the rule's stated reason and the module's own charter
+    (test_process.py:9-10: "it does not grade the prose, it re-runs what the documents say they
+    ran"): cold-r2 shows the pin passed a false sentence (I1) and fails a true correction of it, so
+    every fix to the row edits the test's copy in the same commit ("break on edits and survive
+    regressions"). The live checks in the test are the config ones (lines 756-767). Not a
+    blocker; recommendation, owner's choice: when I1 is fixed, keep the exact pin only on the
+    decision tokens per host (not denied / limit / attribution) and move the weight to what can
+    be read from config (the ask/deny rules, .cursor/mcp.json), as the Jira connector test at
+    :703-721 does.
+
+I4  LOW  api/tests/test_process.py:754-755 - cold-r2 F2 stands: `assert not any("as the owner" ...)`
+    is unreachable after the exact-equality assert at :736 (an equivalent mutant). Harmless; a
+    backstop if :736 is loosened per I3. Keep only if I3's loosening happens; otherwise delete.
+
+I5  LOW  api/tests/test_process.py:756-767 - cold-r2 F3 and F6 stand (config check covers one
+    server key in .cursor/mcp.json, no tracked .mcp.json, glob deny forms). Not re-derived here;
+    the sibling exact deny/allow tests close F6 today.
+
+I6  INFO  budgets.toml:133 (owner's commit f777355, not in this diff) describes the row as
+    "(claude-in-chrome, Playwright MCP, Codex chrome/browser plugins) and their Jira limit, per
+    owner decisions D1-D3"; the row now names four Codex plugins and tags the limits default.
+    The reason line is the owner's; an agent edits no budget line. Cold-r2 F7 asked whether
+    AC1's "(denied, allowed with a recorded limit, or out of scope)" still matches: it does.
+    D1-D3 (owner) chose "allowed with a recorded limit" per host; D9 (owner) reworded "allowed"
+    to "not denied"; the limits are recorded per host; their content is D5 (default) carried
+    through the owner's "Approved:" after the pre-flight comment that tagged it default.
+
+I7  INFO  Gate 2 cap. With this file, evidence/cc-157 holds gate2.txt, gate2-cold.txt,
+    gate2-cold-r2.txt, gate2-r2.txt = 4 = closure.GATE2_CAP. run-slice.md:94 "Stop after one
+    re-run; still fix what it finds": I1's fix goes through Gate 1 (tests + mutation check), not
+    a third Gate 2 round, unless the owner adds an [[amendment]] setting gate2_cap.
+
+review-pr.md checklist
+  Claim: no user-facing capability; a process record (one host-table row + its test). Stated
+    plainly: process/scaffolding, not a feature.
+  Evidence: no E2E owed (no path in closure.E2E_PATHS touched: api/tests and docs only).
+  Scope: CC-157 scope is .claude/settings.json, the host table and Cursor/Codex equivalents;
+    the diff stays inside it. 14 files (<15), 12 evidence. Nothing "while we were in there".
+  Silent-wrong-answer review: no response path touched (no api/src, web, evals). N/A, except
+    the process analogue in I1.
+  Shape: no tool, route, model or node. ARCHITECTURE.md unaffected.
+  Tests: no ticket-named test; no prompt/LLM-prose assertion (I3); no same-table fake.
+    Mutation evidence for the a79d834 test is review-fixes.txt and cold-r2's harness; the
+    closure rows still cite gate1-r3.txt at e6885d3 (I2).
+  Budgets: budgets.toml not in the diff; doc_lines 1832 is owner commit f777355 (ancestor);
+    check_invariants "budget increases" ok.
+
+
+Contradictions among check_budgets.DOC_PATTERNS files
+----------------------------------------------------
+Read whole at 610d496 (21 files, 1832 lines): AGENTS.md, CLAUDE.md, .claude/DESIGN.md,
+.claude/PLAN.md, .cursor/rules/00-guardrails.mdc, 10-api-python.mdc, 20-web-typescript.mdc,
+30-evals-and-tests.mdc, 40-census-domain.mdc, .cursor/commands/review-pr.md, run-slice.md,
+.claude/skills/{review-pr,run-slice}/SKILL.md, .agents/skills/{review-pr,run-slice}/SKILL.md,
+docs/playbooks/review-pr.md, docs/playbooks/run-slice.md, docs/requirements.md,
+docs/ask-path.md, docs/retrieval.md, docs/slices.md.
+
+Introduced by this diff:
+C1  run-slice.md:161 "each use prompts the owner" vs run-slice.md:157 "owner prompts | none
+    seen by a delegated agent (CC-146, `ac7-hosts.txt`)". Same table, opposite claims about
+    prompting. (I1.)
+C2  run-slice.md:161 label asserts "each use prompts the owner" for every tool in the row, while
+    the row's own cells mark "the desktop app's browser pane and computer use: unverified" and
+    "Cursor's own browser: unverified": the label states a property of tools the row says nobody
+    checked. (The base's earlier C2, "Jira is written only through the scripts" in the label, is
+    gone from the label; that guarantee now sits only at run-slice.md:181 and CLAUDE.md Jira
+    section, consistently.)
+
+Pre-existing (not in this diff; out of this ticket's scope per the 2026-12-06 default):
+C3  run-slice.md:157 "none seen by a delegated agent" vs run-slice.md:181-182 "Anything else,
+    `git add` and `git commit` included, prompts the owner".
+C4  .cursor/rules/10-api-python.mdc:255-258 "Known violation: prompts.py and tools.py carry eval
+    phrasings ... CC-103 removes them" vs .claude/PLAN.md:26 CC-103 finished and
+    check_invariants "eval phrasing in api/src" ok. Stale rule text.
+C5  docs/ask-path.md:42-45, 93-100, 125-126, 139-142 (keyword split, query-word scan, the
+    level check "fails open") vs CLAUDE.md "Never interpret question wording with regex,
+    keyword..." and "Geography is level-complete" ("cannot be answered"). Acknowledged as-is vs
+    target (requirements.md:3-5, DESIGN.md:72-74 "target, not yet shipped", ask-path.md:142).
+C6  .cursor/rules/10-api-python.mdc:161-162 "See .claude/PLAN.md for which slice owns which
+    route"; PLAN.md holds no route map.
+C7  .cursor/rules/00-guardrails.mdc:81-83 "When unsure: Stop and ask" vs run-slice.md:10-11
+    "Run the steps it prescribes ... without asking; ask only the owner's decisions" and
+    run-slice.md:148 "One question batch per phase ... Otherwise proceed". Minor; reconcilable
+    as "ask in the phase's one batch".
+Doc-vs-script, not doc-vs-doc: CLAUDE.md (Slice workflow) and run-slice.md:72, :87, :107, :170
+put transcripts under evidence/slice-<N>/...; brief.py and this ticket use evidence/cc-N/.
+
+
+Raw machine output
+------------------
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+$ uv run ruff check . && uv run ruff format --check .
+All checks passed!
+323 files already formatted
+exit 0
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+$ uv run pytest -q -m "not integration"
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2735 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 522.85s (0:08:42)
+exit 0
+$ uv run python scripts/closure.py check evidence/closure/CC-157.toml --pre-merge
+  BLOCKED  AC2: stale, 2 covered file(s) changed since e6885d3
+  BLOCKED  AC3: stale, 1 covered file(s) changed since e6885d3
+CLOSURE BLOCKED: 2 problem(s)
+exit 1

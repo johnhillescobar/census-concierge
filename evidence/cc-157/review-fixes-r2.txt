@@ -1,0 +1,1054 @@
+Review fixes r2 - CC-157. Fixes for Gate 2 re-run at a79d834/610d496 (evidence/cc-157/gate2-cold-r2.txt
+F1-F7, evidence/cc-157/gate2-r2.txt I1-I7 and C1-C2), per owner decisions D11-D13 and the
+correction to D9 (Jira comment 2026-12-06T19:33:49). Earlier evidence unchanged. This file is not
+a Gate 2 transcript (its name is not one closure.is_gate2_name counts); no further Gate 2 round
+(cap 4 reached, D13).
+Label lines: GOOD = unmutated run; BAD (killed) = the module failed in the browser-tools test
+(CF4: in test_gate2_hook.py) against the mutation; BAD SURVIVED = it passed; GOOD (control) = a
+change the browser-tools test must not fail on.
+
+Base: 49f38f6 (branch docs/cc-157-browser-tools). Tested: the working tree of this commit (the
+two changed files are the commit's content; sha256[:12] printed below).
+State rebuilt from: jira_fetch.py issue CC-157 --md (D11-D13, D9 correction) and
+closure.py check evidence/closure/CC-157.toml --pre-merge (at 49f38f6: "BLOCKED AC2: stale, 2
+covered file(s) changed since e6885d3", "BLOCKED AC3: stale, 1 covered file(s) changed since
+e6885d3", "CLOSURE BLOCKED: 2 problem(s)"; expected until Gate 1 is re-run on this commit;
+closure-manifest row statuses not changed here).
+
+== User-level config, read by key only (2026-12-06), before writing the row ==
+$ uv run python -c "import json,os;p=os.path.expanduser('~/.claude/settings.json');print(p, 'permissions.defaultMode =', json.load(open(p,encoding='utf-8')).get('permissions',{}).get('defaultMode'))"
+C:\Users\johnh/.claude/settings.json permissions.defaultMode = auto
+$ uv run python -c "import json,os;p=os.path.expanduser('~/.cursor/cli-config.json');print(p, 'approvalMode =', json.load(open(p,encoding='utf-8')).get('approvalMode'))"
+C:\Users\johnh/.cursor/cli-config.json approvalMode = unrestricted
+$ (permission rules naming a browser server, or a blanket glob, in user and local settings)
+uv run python -c "
+import json,os
+for p in [os.path.expanduser('~/.claude/settings.json'), '.claude/settings.local.json']:
+    if not os.path.exists(p): print(p,'absent'); continue
+    perms=json.load(open(p,encoding='utf-8')).get('permissions',{})
+    for k in ('allow','ask','deny'):
+        print(p, k, [r for r in perms.get(k,[]) if 'chrome' in r or 'playwright' in r or r in ('*','mcp__*')])
+"
+C:\Users\johnh/.claude/settings.json allow []
+C:\Users\johnh/.claude/settings.json ask []
+C:\Users\johnh/.claude/settings.json deny []
+.claude/settings.local.json absent
+$ git ls-files | grep -E "(^|/)\.?mcp\.json$"
+.cursor/mcp.json
+$ git check-ignore -v .mcp.json .vscode/mcp.json
+(no output: neither is ignored)
+No other key of either file was printed or read. Not checked: a live browser-tool call (the
+classifier's decision itself was not observed); Codex approval settings (row: "not recorded").
+
+== What changed, finding by finding ==
+docs/playbooks/run-slice.md:161, the one "browser tools" row (rewritten in place; still one line):
+  D11 / F1 / I1  "each use prompts the owner" removed. Claude Code cell: `.claude/settings.json`
+      names neither server in a rule and sets no `defaultMode`, so the session's permission mode
+      decides each use: `auto` on this machine (`~/.claude/settings.json` `defaultMode`,
+      observed 2026-12-06), where the auto-mode classifier decides with no owner prompt. The
+      mode is recorded as observed on that date, not as a property.
+  D13  Cursor cell: approval mode `unrestricted` on this machine (`~/.cursor/cli-config.json`
+      `approvalMode`, observed 2026-12-06), so no owner prompt.
+  C1  the row no longer claims a prompt; it agrees with run-slice.md:157 ("owner prompts | none
+      seen by a delegated agent"). Row 157 untouched.
+  C2  the label makes no claim about any tool: "browser tools (decisions: owner, 2026-12-06; this
+      row and its test: default)". Decisions sit per tool in the cells; the unverified tools stay
+      "unverified".
+  Codex: the removed label claim covered Codex too; its cell now says "approval prompts: not
+      recorded", as row 157 does ("Codex: not recorded").
+  D13 / F5  the Chrome and Codex limits cover Atlassian sites: "never opens/open `atlassian.net`
+      or `atlassian.com` (default, unenforced)". D9's "unenforced" stands.
+  Attribution kept: decisions owner (D1-D3, D9, D11, D13), the row and its test default (D6), the
+      atlassian limits default (D5), the Playwright profile clearance the owner's (D7).
+api/tests/test_process.py, test_the_host_table_records_each_hosts_browser_tools_and_their_limit:
+  D12 / F4 / I3  whole-row equality replaced by per-host decision and limit tokens
+      (BROWSER_CLAUSES): each subject is named in exactly one clause, which holds its tokens and
+      ends with its decision and limit ("not denied, " + limit, ": unverified", "no owner
+      prompt", ": not recorded"); nothing between the subject and its decision may carry
+      another ": " or "allowed". Non-token wording may change (controls Z1-Z6).
+  No cell may say "denied" other than "not denied", "prompts the owner", an "owner prompt" that
+      is not "no owner prompt", or "as the owner".
+  F2 / I4  the "as the owner" check is kept and is now live: T1 is killed by it alone, T2 shows
+      the kill disappears with it removed.
+  Config checks: no allow, ask or deny rule in .claude/settings.json names either browser
+      server, whole, by tool or by a glob (`*`, `mcp__*`, `mcp__play*`) (F6), and the file sets
+      no `defaultMode`; every server in an MCP config git sees (tracked, or untracked and not
+      ignored) is in MCP_SERVERS entry for entry, the file is `.cursor/mcp.json` (Cursor) or
+      `.mcp.json` (Claude Code), and a file holding playwright feeds a cell that names
+      Playwright MCP (F3). Playwright is only the plain `npx -y @playwright/mcp@latest` form.
+  Plain string handling: no regex added (check_invariants "new regex" ok below). The test name is
+      unchanged; it names no ticket.
+
+Not done (out of scope or the owner's): .claude/settings.json and budgets.toml untouched;
+C3-C7 and budgets.toml:133's reason line (default: out of scope); closure-manifest row statuses
+unchanged; no push, PR or Jira write.
+
+== Doc lines ==
+check_budgets --structural-only: doc lines 1832 <= 1832 (the row was rewritten in place; no extra
+line needed).
+
+== Mutation notes ==
+Driver: $ .venv/Scripts/python.exe <scratch>/mutate.py <repo>; per mutation: one edit, python -m
+pytest api/tests/test_process.py -q (CF4: plus api/tests/test_gate2_hook.py), restore the exact
+bytes, delete any new file, assert the four sha256s equal the unmutated ones.
+Prior sets re-applied against the new row: gate1.txt M1-M16, fixes.txt N1-N3, gate1-r2.txt
+R1-R11, fixes-r2.txt S1-S6, gate1-r3.txt A1-A10 and C1-C2, gate2-cold.txt K1-K3, L1-L2, U1-U4,
+W1-W5, D1, A1-A3 (AT1-AT3), C1-C4 (CF1-CF4), review-fixes.txt X1-X16, T1-T2.
+No longer apply (not run), with the reason:
+  X5  "label loses 'each use prompts the owner'": D11 removed that clause; the reverse,
+      reintroducing it, is Y1, Y3, Y10, Y15.
+  X6  "label decision 'not denied' -> 'allowed'": the label carries no decision any more (C2);
+      decisions are per tool, and their reversal to "allowed" is X7, R1, S1-S3, K1.
+Changed outcomes against earlier rounds, on purpose:
+  A10 (ask rule for mcp__claude-in-chrome): a passing control before; an ask rule makes "no
+      owner prompt" false, so it is now a must-fail mutation, killed.
+  A9 (deny mcp__playwright*): passed the browser test before (killed only by the sibling test);
+      now killed by the browser test itself (glob forms, F6).
+  X14 (an extra clause in the Cursor cell): killed before by exact clauses; D12 pins tokens, not
+      the clause count, so a neutral extra clause is now a control and passes. A harmful extra
+      clause still fails: N1, R4, U2, U3, Y34, T1.
+  T1/T2 re-derived: there is no exact-clause assertion to remove. T1 adds an unpinned Cursor
+      clause "signed in to Atlassian as the owner", which only the "as the owner" check can see:
+      killed. T2 removes that check and applies the same edit: passes. So the check is live (F2).
+  C1 (deny mcp__playwright-other): the browser test passes (correct: another server); the module
+      fails through the sibling exact-deny test, as before. Counted as a passing control.
+First run of this set (before the final test edit): D1 ("Playwright MCP: not allowed since
+2026-12-07, before that: not denied, ...") SURVIVED, 116 killed, 12 controls passed. The test then
+gained the between-subject-and-decision check; D1 is killed, Y36/Y37 probe the same gap, and T3
+shows D1's kill is that check. The run below is the final one, on the committed test.
+
+== The new row (docs/playbooks/run-slice.md:161) ==
+| browser tools (decisions: owner, 2026-12-06; this row and its test: default) | claude-in-chrome, in the owner's Chrome: not denied, never opens `atlassian.net` or `atlassian.com` (default, unenforced); Playwright MCP: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); `.claude/settings.json` names neither in a rule and sets no `defaultMode`; so the session's permission mode decides each use: `auto` on this machine (`~/.claude/settings.json` `defaultMode`, observed 2026-12-06), where the auto-mode classifier decides with no owner prompt; the desktop app's browser pane and computer use: unverified | Playwright MCP from `.cursor/mcp.json`: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); approval mode `unrestricted` on this machine (`~/.cursor/cli-config.json` `approvalMode`, observed 2026-12-06), so no owner prompt; Cursor's own browser: unverified | Codex: `chrome@openai-bundled`, `browser@openai-bundled`, `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`: not denied, never open `atlassian.net` or `atlassian.com` (default, unenforced); approval prompts: not recorded |
+
+$ git diff 49f38f6 -- docs api
+diff --git a/api/tests/test_process.py b/api/tests/test_process.py
+index 322b141..225bc7c 100644
+--- a/api/tests/test_process.py
++++ b/api/tests/test_process.py
+@@ -721,50 +721,119 @@ def test_the_host_table_records_each_hosts_jira_connector() -> None:
+             assert f"mcp__{server}__{write}" in deny["deny"], (server, write)
+ 
+ 
++#: The limits the browser-tools row records, word for word: the decision ("not denied") and the
++#: limit that keeps each tool off Jira, with who set it.
++CHROME_LIMIT = "never opens `atlassian.net` or `atlassian.com` (default, unenforced)"
++CODEX_LIMIT = "never open `atlassian.net` or `atlassian.com` (default, unenforced)"
++PROFILE_LIMIT = (
++    "its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06)"
++)
++#: Per host cell: (subject named in exactly one clause, tokens that clause holds, its ending).
++#: Only these tokens are pinned; the rest of a clause may be reworded.
++BROWSER_CLAUSES: dict[int, list[tuple[str, tuple[str, ...], str]]] = {
++    1: [
++        ("claude-in-chrome", (), f": not denied, {CHROME_LIMIT}"),
++        ("Playwright MCP", (), f": not denied, {PROFILE_LIMIT}"),
++        ("`.claude/settings.json`", ("names neither", "no `defaultMode`"), ""),
++        (
++            "permission mode",
++            (
++                "`auto`",
++                "`~/.claude/settings.json` `defaultMode`",
++                "observed 2026-12-06",
++                "classifier",
++            ),
++            "no owner prompt",
++        ),
++        ("browser pane", ("computer use",), ": unverified"),
++    ],
++    2: [
++        ("Playwright MCP from `.cursor/mcp.json`", (), f": not denied, {PROFILE_LIMIT}"),
++        (
++            "approval mode",
++            ("`unrestricted`", "`~/.cursor/cli-config.json` `approvalMode`", "observed 2026-12-06"),
++            "no owner prompt",
++        ),
++        ("Cursor's own browser", (), ": unverified"),
++    ],
++    3: [
++        (
++            "`chrome@openai-bundled`",
++            (
++                "`browser@openai-bundled`",
++                "`computer-use@openai-bundled`",
++                "`unified-computer-use@openai-bundled`",
++            ),
++            f": not denied, {CODEX_LIMIT}",
++        ),
++        ("approval prompts", (), ": not recorded"),
++    ],
++}
++#: Every server the tracked MCP configs may hold, entry for entry; the host cell each file feeds.
++#: A new server, or Playwright pointed at another browser or profile (`--extension`,
++#: `--cdp-endpoint`, `--user-data-dir`), fails until the row and this map record it.
++MCP_SERVERS = {
++    "docs-langchain": {"url": "https://docs.langchain.com/mcp"},
++    "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]},
++}
++MCP_CONFIGS = {".cursor/mcp.json": 2, ".mcp.json": 1}
++
++
++def names_server(rule: str, server: str) -> bool:
++    """Whether a permission rule names an MCP server, whole, by tool or by a glob."""
++    if rule == f"mcp__{server}" or rule.startswith(f"mcp__{server}__"):
++        return True
++    return "*" in rule and f"mcp__{server}__tool".startswith(rule.split("*", 1)[0])
++
++
+ def test_the_host_table_records_each_hosts_browser_tools_and_their_limit() -> None:
+     rows = [cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)]
+     browser = [row for row in rows if row[0].startswith("browser tools")]
+-    assert len(browser) == 1, browser
+-    # every clause (cells split on "; "), the label included, reads exactly as decided: each tool
+-    # is not denied, with the limit that keeps it off Jira and who set it; a tool nobody checked
+-    # says "unverified". Exact clauses, so a reversed, weakened, added or dropped clause fails.
+-    chrome = "not denied, never opens `atlassian.net` (default, unenforced)"
+-    profile = (
+-        "not denied, its own profile never signed in to Atlassian"
+-        " (the owner cleared its profiles, 2026-12-06)"
+-    )
+-    assert [cell.split("; ") for cell in browser[0]] == [
+-        [
+-            "browser tools (not denied, each use prompts the owner: owner, 2026-12-06",
+-            "this row and its test: default)",
+-        ],
+-        [
+-            f"claude-in-chrome, in the owner's Chrome: {chrome}",
+-            f"Playwright MCP: {profile}",
+-            "`.claude/settings.json` denies neither",
+-            "the desktop app's browser pane and computer use: unverified",
+-        ],
+-        [f"Playwright MCP from `.cursor/mcp.json`: {profile}", "Cursor's own browser: unverified"],
+-        [
+-            "Codex: `chrome@openai-bundled`, `browser@openai-bundled`,"
+-            " `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`:"
+-            " not denied, never open `atlassian.net` (default, unenforced)"
+-        ],
+-    ]
+-    # as in the Jira connector row, no cell may record a tool signed in as the owner
+-    assert not any("as the owner" in cell for cell in browser[0]), browser[0]
+-    # what the cells state about the repo's own config holds: no deny rule names either browser
+-    # server, whole (`mcp__<server>`) or by tool (`mcp__<server>__...`, `*` included); Cursor's
+-    # Playwright comes from the tracked .cursor/mcp.json with no flag pointing it at another
+-    # browser or profile (`--extension`, `--cdp-endpoint`, `--user-data-dir`)
+-    deny = json.loads((ROOT / ".claude" / "settings.json").read_text("utf-8"))["permissions"]
++    assert len(browser) == 1 and len(browser[0]) == 4 and all(browser[0]), browser
++    label = browser[0][0]
++    assert "owner, 2026-12-06" in label and "this row and its test: default" in label, label
++    # each host's decision and limit tokens: every subject is named in exactly one clause (cells
++    # split on "; "), which holds its tokens and ends with its decision and limit
++    for host, wanted in BROWSER_CLAUSES.items():
++        clauses = browser[0][host].split("; ")
++        for subject, tokens, ending in wanted:
++            naming = [c for c in clauses if subject in c]
++            assert len(naming) == 1, (host, subject, clauses)
++            assert all(t in naming[0] for t in tokens), (host, subject, naming[0])
++            assert naming[0].endswith(ending), (host, subject, naming[0])
++            # nothing between the subject and its decision states another decision
++            between = naming[0][: len(naming[0]) - len(ending)].split(subject, 1)[1]
++            if ending.startswith(": "):
++                assert ": " not in between and "allowed" not in between, (host, naming[0])
++    # no tool is recorded denied, prompting the owner, or signed in as the owner: in auto mode
++    # (Claude Code) and unrestricted mode (Cursor) no prompt runs
++    for cell in browser[0]:
++        assert "denied" not in cell.replace("not denied", ""), cell
++        assert "prompts the owner" not in cell.lower(), cell
++        assert cell.count("owner prompt") == cell.count("no owner prompt"), cell
++        assert "as the owner" not in cell, cell
++    # what the Claude Code cell states about the repo's settings holds: no allow, ask or deny rule
++    # names either browser server, glob forms included, and no `defaultMode` overrides the user's
++    perms = permissions()
+     for server in ("claude-in-chrome", "playwright"):
+         named = [
+-            t for t in deny["deny"] if t == f"mcp__{server}" or t.startswith(f"mcp__{server}__")
++            r for k in ("allow", "ask", "deny") for r in perms.get(k, []) if names_server(r, server)
+         ]
+         assert not named, (server, named)
++    assert "defaultMode" not in perms, perms["defaultMode"]
++    # every server in an MCP config git sees is one the row names, in its plain form
++    listed = git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
++    configs = [p for p in listed if Path(p).name in ("mcp.json", ".mcp.json")]
++    assert ".cursor/mcp.json" in configs, configs
++    for path in configs:
++        assert path in MCP_CONFIGS, path
++        servers = json.loads((ROOT / path).read_text("utf-8"))["mcpServers"]
++        for name, entry in servers.items():
++            assert MCP_SERVERS.get(name) == entry, (path, name, entry)
++        if "playwright" in servers:
++            assert "Playwright MCP" in browser[0][MCP_CONFIGS[path]], path
+     cursor = json.loads((ROOT / ".cursor" / "mcp.json").read_text("utf-8"))["mcpServers"]
+-    assert cursor.get("playwright") == {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}
++    assert "playwright" in cursor, cursor
+ 
+ 
+ def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gates() -> None:
+diff --git a/docs/playbooks/run-slice.md b/docs/playbooks/run-slice.md
+index 2f3495b..b37f521 100644
+--- a/docs/playbooks/run-slice.md
++++ b/docs/playbooks/run-slice.md
+@@ -158,7 +158,7 @@ lives, and what `.claude/PLAN.md` may hold: the rule at its top.
+ | compaction | off (`autoCompactEnabled: false`); none seen in a delegated run | unverified | Codex: one session says none; otherwise not recorded |
+ | memory setting | off (`autoMemoryEnabled: false`); a session started from an older checkout still loads memory | unverified: no setting found from the CLI | Codex: off (`codex features list`: memories = false) |
+ | Jira connector (the scripts sign in as the agent account: `jira_fetch.py whoami`) | Atlassian Rovo and the `atlassian` plugin sign in as the agent account (owner, 2026-11-29); `.claude/settings.json` denies their and GitKraken's Jira write tools | Atlassian plugin disabled in Cursor settings (disconnected, 2026-11-29); `whoami` prints the agent account | Codex: GitKraken's Jira not signed in; `whoami` prints the agent account (owner, 2026-11-29) |
+-| browser tools (not denied, each use prompts the owner: owner, 2026-12-06; this row and its test: default) | claude-in-chrome, in the owner's Chrome: not denied, never opens `atlassian.net` (default, unenforced); Playwright MCP: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); `.claude/settings.json` denies neither; the desktop app's browser pane and computer use: unverified | Playwright MCP from `.cursor/mcp.json`: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); Cursor's own browser: unverified | Codex: `chrome@openai-bundled`, `browser@openai-bundled`, `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`: not denied, never open `atlassian.net` (default, unenforced) |
++| browser tools (decisions: owner, 2026-12-06; this row and its test: default) | claude-in-chrome, in the owner's Chrome: not denied, never opens `atlassian.net` or `atlassian.com` (default, unenforced); Playwright MCP: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); `.claude/settings.json` names neither in a rule and sets no `defaultMode`; so the session's permission mode decides each use: `auto` on this machine (`~/.claude/settings.json` `defaultMode`, observed 2026-12-06), where the auto-mode classifier decides with no owner prompt; the desktop app's browser pane and computer use: unverified | Playwright MCP from `.cursor/mcp.json`: not denied, its own profile never signed in to Atlassian (the owner cleared its profiles, 2026-12-06); approval mode `unrestricted` on this machine (`~/.cursor/cli-config.json` `approvalMode`, observed 2026-12-06), so no owner prompt; Cursor's own browser: unverified | Codex: `chrome@openai-bundled`, `browser@openai-bundled`, `computer-use@openai-bundled` and `unified-computer-use@openai-bundled`: not denied, never open `atlassian.net` or `atlassian.com` (default, unenforced); approval prompts: not recorded |
+ 
+ `scripts/brief.py` prints the same brief for every host and launches no agent. The cold
+ review is required in every host; never replace it with self-review.
+
+== Mutations (final run) ==
+sha256[:12] of tested files: {'docs/playbooks/run-slice.md': '2e98dd804d36', 'api/tests/test_process.py': 'fafba53e75b8', '.claude/settings.json': 'b4cb7ab630bb', '.cursor/mcp.json': '03c827242566'}
+== K0 GOOD: unmutated ==
+GOOD exit=0 102 passed, 1 warning in 7.06s
+
+== M1 browser-tools row deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.71s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M2 browser-tools row duplicated ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.87s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M3 Cursor cell emptied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.28s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M4 Claude Code: claude-in-chrome limit dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.78s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M5 Claude Code: Playwright limit dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.79s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M6 Claude Code: claude-in-chrome not named ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.50s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M7 Cursor: Playwright limit dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.55s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M8 Cursor: Playwright MCP not named ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 4.59s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M9 Codex: limit dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.08s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M10 Codex: browser@openai-bundled not named ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.73s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M11 Codex: not denied -> denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.71s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M12 Claude Code: both tools not denied -> denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.23s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M13 settings.json denies a claude-in-chrome tool ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.29s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M14 settings.json denies a playwright tool ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.01s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M15 .cursor/mcp.json loses playwright ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.38s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== M16 Claude Code limits swapped between its two tools ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 10.84s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== N1 claude-in-chrome named again in a second, denying clause ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.53s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== N2 Claude Code: only Playwright not denied -> denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 12.31s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== N3 Codex limit names no site (never open Jira) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.14s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R1 claude-in-chrome not denied -> not allowed ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.89s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R2 Codex not denied -> disallowed ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.49s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R3 Cursor Playwright not denied -> denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.19s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R4 Codex browser@ split off into its own denying clause ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.73s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R5 settings.json denies the whole playwright server (bare rule) ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.68s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R6 settings.json denies the whole claude-in-chrome server (bare rule) ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 7.46s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R7 Claude Code cell claims settings.json denies both ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.09s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R8 attribution dropped from every clause and the label ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.22s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R9 claude-in-chrome limit negated, never opens -> opens ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.56s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R10 Cursor: Playwright profile signed in to Atlassian ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.07s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== R11 .cursor/mcp.json playwright disabled ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.05s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S1 Cursor Playwright not denied -> not allowed ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.13s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S2 Claude Code Playwright not denied -> disallowed ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.31s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S3 Codex not denied -> never allowed ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.94s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S4 settings.json denies every playwright tool by wildcard ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.65s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S5 settings.json denies every claude-in-chrome tool by wildcard ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 7.91s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== S6 Claude Code cell's settings.json clause dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.77s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== C1 control: settings.json denies an unrelated server mcp__playwright-other (new test must pass; the sibling exact-deny test fails the module) ==
+GOOD (control) passes exit=1 1 failed, 101 passed, 1 warning in 6.34s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+
+== A1 claude-in-chrome limit relaxed, pinned tokens kept ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.61s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A2 claude-in-chrome denied, then a trailing 'note: not denied' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.76s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A3 Cursor Playwright uses the owner's profile, pinned phrase after 'not' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.55s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A4 claude-in-chrome not denied -> out of scope ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.70s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A5 Codex chrome@ reversed by a parenthetical in the shared clause ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.83s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A6 Cursor's own browser: unverified -> allowed, signed in as the owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.48s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A7 Claude Code and Codex cells swapped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.65s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A8 claude-in-chrome decision moved before the tool name ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.82s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A9 settings.json deny mcp__playwright* (trailing wildcard on server) ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.24s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== A10 settings.json ask rule for mcp__claude-in-chrome (a control before; an ask rule now makes 'no owner prompt' false) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.05s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== C2 decision qualifier '..., ever' (a control in gate1-r3; the decision token now pins it) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.77s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== K1 cold: claude-in-chrome 'not allowed, ...' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.92s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== K2 cold: own profile signed in to Atlassian ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.14s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== K3 cold: deny gains mcp__playwright ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 7.24s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== L1 cold: label -> 'browser tools (Jira may also be written through them)' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.81s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== L2 cold: label -> 'browser tools' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.67s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== U1 cold: Cursor's own browser -> allowed, signed in to Atlassian as the owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.23s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== U2 cold: Claude Code gains a pane clause signed in as the owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.17s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== U3 cold: Codex gains atlas@ signed in as the owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.21s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== U4 cold: '; Cursor's own browser: unverified' deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.30s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== W1 cold: never opens anything but atlassian.net ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.07s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== W2 cold: ... unless a script fails ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.68s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== W3 cold: Playwright never signed in before 2026-12-06 and signed in as the owner since ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.71s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== W4 cold: Codex open atlassian.net to read and never open it to write ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.08s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== W5 cold: signed in to Atlassian as the owner, never opens ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.68s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== D1 cold: Playwright not allowed since 2026-12-07, before that: not denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.99s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== AT1 cold A1: attribution removed (all four) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.81s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== AT2 cold A2: attribution -> (unverified) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.08s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== AT3 cold A3: default limits retagged as owner decisions ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.95s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== CF1 cold C1: .cursor/mcp.json playwright args gain --extension ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.07s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== CF2 cold C2: args gain --cdp-endpoint http://localhost:9222 ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.68s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== CF3 cold C3: args gain --user-data-dir <Chrome User Data> ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.24s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== CF4 cold C4: PreToolUse hook blocks both browser servers (killed by test_gate2_hook.py) ==
+BAD (killed) exit=1 1 failed, 158 passed, 1 warning in 11.30s
+  FAILED api/tests/test_gate2_hook.py::test_the_gate_is_the_only_hook_and_it_runs_before_agent_calls_only
+
+== X1 Codex computer-use@ not named ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 17.35s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X2 Codex unified-computer-use@ not named ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 12.95s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X3 claude-in-chrome 'unenforced' dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.94s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X4 Codex 'unenforced' dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 10.96s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X7 claude-in-chrome 'not denied' -> 'allowed' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.06s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X8 label: decisions retagged default ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.77s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X9 label: row and test retagged owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.50s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X10 pane and computer-use clause deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.93s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X11 pane and computer use: unverified -> not denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.51s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X12 Playwright profile clearance loses its date ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.91s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X13 Cursor profile clearance attributed to default ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.53s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X14 an extra neutral clause appended to the Cursor cell (killed before by exact clauses; D12 pins tokens, not the clause count) ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 7.77s
+
+== X15 the clause separator '; ' -> ', ' in the Cursor cell ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.25s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== X16 control: an unrelated row (compaction) edited ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 6.39s
+
+== T1 test-side: only the 'as the owner' check can catch this: a new unpinned Cursor clause signed in as the owner ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.90s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== T2 test-side: T1's doc edit with the 'as the owner' check removed (shows T1's kill is that check: F2 fixed) ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 6.47s
+
+== Y1 label reintroduces 'each use prompts the owner' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 9.49s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y2 Claude Code mode clause: 'no owner prompt' -> 'an owner prompt' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.24s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y3 Claude Code mode clause: 'with no owner prompt' -> 'and each use prompts the owner' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.74s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y4 Claude Code mode `auto` -> `default` ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 7.80s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y5 Claude Code mode loses 'observed 2026-12-06' (recorded as permanent) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.62s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y6 Claude Code mode clause loses the classifier ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.07s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y7 Claude Code mode clause deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.69s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y8 Claude Code mode source key dropped ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.84s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y9 Cursor approval mode `unrestricted` -> `ask` ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.94s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y10 Cursor approval clause: 'so no owner prompt' -> 'so each use prompts the owner' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.35s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y11 Cursor approval clause deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.07s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y12 Cursor approval clause loses 'observed 2026-12-06' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.86s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y13 claude-in-chrome limit drops atlassian.com (F5 weakened) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 8.31s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y14 Codex limit drops atlassian.com (F5 weakened) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.10s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y15 Codex 'approval prompts: not recorded' -> 'each use prompts the owner' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.01s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y16 Codex approval prompts clause deleted ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.36s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y17 Codex cell emptied (host dropped) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.45s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y18 Claude Code cell emptied (host dropped) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.52s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y19 Codex column removed from the row (host dropped) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.71s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y20 Cursor's own browser: unverified -> checked ('unverified' dropped) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.95s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y21 pane: 'unverified' dropped -> 'none' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.64s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y22 Claude Code settings clause: 'names neither' -> 'names both' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.12s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y23 Claude Code settings clause loses 'sets no `defaultMode`' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.73s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y24 settings.json allow rule for a playwright tool ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.47s
+  FAILED api/tests/test_process.py::test_the_permission_file_allows_exactly_the_listed_commands_in_both_shells
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y25 settings.json ask rule mcp__play* (glob) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.50s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y26 settings.json deny mcp__* (F6 glob) ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 5.90s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y27 settings.json deny * (F6 glob) ==
+BAD (killed) exit=1 2 failed, 100 passed, 1 warning in 6.12s
+  FAILED api/tests/test_process.py::test_the_permission_file_denies_every_jira_write_tool_of_the_connectors
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y28 settings.json permissions.defaultMode = default ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.88s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y29 .cursor/mcp.json gains chrome-devtools (F3) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.16s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y30 .cursor/mcp.json gains playwright-chrome with --extension (F3) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.85s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y31 new .mcp.json gives Claude Code playwright with --extension (F3) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.86s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y32 new .vscode/mcp.json with a browser server (F3: an MCP config the row does not cover) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.87s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y33 Cursor's playwright entry renamed to browser (plain form under another key) ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 6.06s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y34 Claude Code cell says Playwright twice, the second denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.48s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y35 label says the tools are denied ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.61s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y36 Playwright 'not allowed since 2026-12-07 and before that' with no colon before the pinned decision ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.82s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== Y37 Codex chrome@ decision pre-empted: 'chrome@ ...: not allowed: not denied, ...' ==
+BAD (killed) exit=1 1 failed, 101 passed, 1 warning in 5.40s
+  FAILED api/tests/test_process.py::test_the_host_table_records_each_hosts_browser_tools_and_their_limit
+
+== T3 test-side: the between-subject-and-decision check removed, D1 applied (shows D1's kill is that check) ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.63s
+
+== Z1 control: 'in the owner's Chrome' -> 'running in the owner's own Chrome' ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.69s
+
+== Z2 control: Claude Code mode clause reworded, tokens kept ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.37s
+
+== Z3 control: Cursor approval clause reworded, tokens kept ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.65s
+
+== Z4 control: label reworded, attribution kept ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.41s
+
+== Z5 control: Codex lead-in reworded ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.72s
+
+== Z6 control: settings clause reworded, tokens kept ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 6.30s
+
+== Z7 control: a tracked .mcp.json gives Claude Code the plain Playwright the cell names ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.64s
+
+== Z8 control: Playwright entry reformatted (same JSON, other whitespace) ==
+GOOD (control) passes exit=0 102 passed, 1 warning in 5.37s
+
+== GOOD: re-run after every restore ==
+GOOD exit=0 102 passed, 1 warning in 5.79s
+restored sha256[:12]: {'docs/playbooks/run-slice.md': '2e98dd804d36', 'api/tests/test_process.py': 'fafba53e75b8', '.claude/settings.json': 'b4cb7ab630bb', '.cursor/mcp.json': '03c827242566'}
+new files absent: {'.mcp.json': True, '.vscode/mcp.json': True}
+tally: {'must-fail killed': 119, 'must-fail SURVIVED': 0, 'control passed': 13, 'control FAILED': 0} (132 mutations and controls)
+
+== Machines (make check recipe lines; npm --prefix web ci not re-run: web/ untouched, node_modules present) ==
+$ uv run pytest api/tests/test_process.py -q
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+........................................................................ [ 70%]
+..............................                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+102 passed, 1 warning in 5.62s
+exit=0
+$ uv run ruff check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+323 files already formatted
+exit=0
+$ uv run mypy api/src
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+Success: no issues found in 30 source files
+exit=0
+$ uv run python scripts/check_invariants.py --base origin/main
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit=0
+$ uv run python scripts/check_budgets.py --structural-only
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit=0
+$ uv run python scripts/check_budgets.py
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1832 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit=0
+$ uv run python scripts/generate_client.py --check
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpvjs1r1kk\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpvjs1r1kk\schema.d.ts [107.7ms]
+packages/client is up to date.
+exit=0
+$ npm --prefix web test
+
+> test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/johnh/Dropbox/Python/census-concierge/.worktrees/cc-157-budget/web[39m
+
+ [32m✓[39m src/plan.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m src/csv.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/ask.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m src/display.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+ [32m✓[39m src/chart.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 351[2mms[22m[39m
+   [33m[2m✓[22m[39m chartView[2m > [22mdisables Vega actions so CSV is the only export [33m 325[2mms[22m[39m
+ [32m✓[39m src/restore.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 1642[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mrenders a stored turn with the same elements as a freshly asked one [33m 832[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mignores a restore that settles after an ask (resolves: true) [33m 319[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mignores a restore that settles after an ask (resolves: false) [33m 424[2mms[22m[39m
+ [32m✓[39m src/PlanStrip.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 2156[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanStrip[2m > [22menters edit mode, restores the draft on cancel, and returns focus to the strip [33m 458[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanStrip[2m > [22mpreserves all held IDs for a year edit and applies a user-selected subset [33m 706[2mms[22m[39m
+ [32m✓[39m src/App.plan.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 5027[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts a table edit with the original question, not rewritten prompt text [33m 1072[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts a geography pick from returned candidates [33m 649[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts dataset, year list, and overlapping-ACS5 together [33m 798[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mselecting an alternative overrides table_id without retyping [33m 351[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mkeeps the prior table visible while a refinement is in flight [33m 358[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mkeeps the prior result when the override is rejected and shows the field error [33m 396[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22muses the original question even if the chat input changed [33m 439[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mclears a chat error after a successful plan apply [33m 472[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 6868[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows a loading state distinct from idle while the request is in flight [33m 538[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 564[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps URL and table metadata on Census fetch failure, with a visible notice [33m 378[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mlabels every geography instead of presenting the first row as the answer [33m 331[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders every estimate variable for every geography [33m 362[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mreplaces every previous table row when a new result arrives [33m 485[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result visible while a later question is loading [33m 396[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result and shows a later failure separately [33m 303[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mmoves keyboard focus to canvas status after submit and to the alert after an error [33m 432[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 20:25:27
+[2m   Duration [22m 25.04s[2m (transform 4.85s, setup 16.29s, collect 11.57s, tests 16.15s, environment 82.44s, prepare 9.49s)[22m
+
+exit=0
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit=0
+$ uv run pytest -q -m "not integration"
+warning: `VIRTUAL_ENV=C:\Users\johnh\Dropbox\Python\census-concierge\.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 28%]
+.....................................................................sss [ 31%]
+ssssssssssssss..sss..................................................... [ 33%]
+...............................................................xxxx..... [ 36%]
+.x...................................................................... [ 38%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+.......................sssssssssss..s.ss................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+......................................                                   [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.worktrees\cc-157-budget\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2735 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 588.02s (0:09:48)
+exit=0
+git status --porcelain before commit:
+ M api/tests/test_process.py
+ M docs/playbooks/run-slice.md
+?? evidence/cc-157/review-fixes-r2.txt
+?? evidence/cc-157/review-fixes-r2.txt
