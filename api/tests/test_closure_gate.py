@@ -1540,6 +1540,7 @@ COMMITTED_FORMS = {
         b"\x1b[32mPASS\x1b[0m suite\r\n" * 5,
         b"\x1b[32mPASS\x1b[0m suite\n" * 5,
     ),
+    "evidence/cc-0/ctrl-z-text.txt": (b"a" * 128 + b"\r\n\x01\x1a", b"a" * 128 + b"\n\x01\x1a"),
     # text=auto, what git reads as binary: committed as written
     "evidence/cc-0/zero.txt": (b"a\0b\r\n", b"a\0b\r\n"),
     "evidence/cc-0/progress.txt": (b"10%\r20%\r\ndone\r\n", b"10%\r20%\r\ndone\r\n"),
