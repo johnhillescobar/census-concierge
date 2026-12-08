@@ -681,8 +681,9 @@ def brief(
             ]
         )
         lines += [
-            f"Redirect both commands' output to {out_file} (no tee). Report only the path,",
-            "the two exit codes and a verdict; a non-zero exit blocks Done.",
+            f"Redirect both commands' output to {out_file} (no tee),",
+            "the first with > and the second with >>, so neither overwrites the other. Report",
+            "only the path, the two exit codes and a verdict; a non-zero exit blocks Done.",
         ]
     elif wait and e2e is None:
         # a remedy comes first: a run now would be spent on a base that cannot judge the ticket
@@ -721,13 +722,20 @@ def brief(
         ]
         if after_merge:
             lines += [
-                "Against merged main. Then metric_compare.py compare evidence/latest.json --record",
-                "and the closure check above without --pre-merge; a non-zero exit blocks Done.",
+                "Against merged main. Then, as one more command into the same transcript,",
+                "metric_compare.py compare evidence/latest.json --record.",
             ]
         lines += [
-            f"Redirect every command's output to {out_file} (no tee). Report only the path, a",
-            "verdict and the gated keys plus demo.misses from evidence/latest.json.",
+            f"Redirect every command's output to {out_file} (no tee),",
+            "the first with > and each later one with >>, so none overwrites another. Report only",
+            "the path, a verdict and the gated keys plus demo.misses from evidence/latest.json.",
         ]
+        if after_merge:  # closure pins the transcript (post_merge.e2e): its output would move it
+            lines += [
+                "Last, run the closure check above without --pre-merge, its output to the",
+                "terminal, never into the transcript, which closure pins. Report its exit code;",
+                "a non-zero exit blocks Done.",
+            ]
     return "\n".join(lines) + "\n"
 
 

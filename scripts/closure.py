@@ -8,11 +8,11 @@
 A manifest is evidence/closure/<KEY>.toml: one [[row]] per AC and TC, an optional [[amendment]]
 per row the owner removed from scope, and one [post_merge] block. This checks that the record is
 whole: every required ID has a row, every row is PASS (or AMENDED by a dated owner amendment), its
-evidence exists and still hashes the same, it names the head it was tested at, a new test names its
-mutation check, evidence is not stale against the files the row says it covers, and, to close, the
-post-merge E2E ran on a commit that is on the base ref. Reviewers still verify the substance of a
-row. It also holds the ticket's Gate 2 transcripts to GATE2_CAP. This cannot stop a human from
-closing a ticket in Jira directly.
+evidence exists and still hashes the same as committed (`committed_bytes`), it names the head it
+was tested at, a new test names its mutation check, evidence is not stale against the files the row
+says it covers, and, to close, the post-merge E2E ran on a commit that is on the base ref.
+Reviewers still verify the substance of a row. It also holds the ticket's Gate 2 transcripts to
+GATE2_CAP. This cannot stop a human from closing a ticket in Jira directly.
 
     required = ["AC1", "TC1"]      the ids this manifest claims to cover; each needs a row
     approved_ids, approved_sha256  the criteria approved at pre-flight (scripts/brief.py); each
@@ -326,7 +326,40 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = False) -> list[str]:
+def _git_binary(data: bytes) -> bool:
+    """Whether git's `text=auto` reads `data` as binary (convert.c): a NUL, a lone CR, or more than
+    one control byte in 128 printable ones (a trailing ^Z is not counted)."""
+    lone_cr = data.count(b"\r") - data.count(b"\r\n")
+    control = sum(data.count(c) for c in (*range(32), 127) if c not in b"\b\t\n\x0c\r\x1b")
+    control -= data.endswith(b"\x1a")
+    printable = len(data) - control - data.count(b"\r") - data.count(b"\n")
+    return b"\0" in data or lone_cr > 0 or (printable >> 7) < control
+
+
+def committed_bytes(root: Path, rel: str, git: GitFn = _git) -> bytes:
+    """`rel`'s bytes as a fresh checkout holds them: CRLF made LF where git commits the file as
+    text with LF line ends (`.gitattributes` text, or text=auto on a file git reads as text whose
+    index copy has no CR), so a shell redirect on Windows hashes as CI's checkout does. A file
+    git keeps as written (-text, eol=crlf, no attribute) or cannot judge is read as it is."""
+    data = (root / rel).read_bytes()
+    if b"\r\n" not in data:
+        return data
+    attrs = git(root, "check-attr", "-z", "text", "eol", "--", rel)
+    fields = attrs.stdout.split("\0") if attrs.returncode == 0 else []
+    found = dict(zip(fields[1::3], fields[2::3], strict=False))
+    text, eol = found.get("text"), found.get("eol")
+    if eol == "crlf" or text not in ("set", "auto"):
+        return data
+    if text == "auto":
+        index = git(root, "ls-files", "--eol", "-z", "--", rel)
+        if _git_binary(data) or index.stdout.startswith(("i/crlf", "i/mixed")):
+            return data
+    return data.replace(b"\r\n", b"\n")
+
+
+def _evidence_problems(
+    item: Any, where: str, root: Path, *, pinned: bool = False, git: GitFn = _git
+) -> list[str]:
     spec = {"path": item} if isinstance(item, str) else item
     if not isinstance(spec, dict) or not spec.get("path"):
         return [f"{where}: evidence entry needs a path"]
@@ -338,7 +371,8 @@ def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = Fals
     want = spec.get("sha256")
     if pinned and not want:  # a PASS must not rest on a file anyone can still rewrite
         return [f"{where}: evidence {spec['path']} must be pinned with a sha256"]
-    if want and hashlib.sha256(path.read_bytes()).hexdigest() != want:
+    rel = path.relative_to(root.resolve()).as_posix()  # hashed as committed: LF, as CI reads it
+    if want and hashlib.sha256(committed_bytes(root, rel, git)).hexdigest() != want:
         return [f"{where}: evidence {spec['path']} changed since it was recorded"]
     return []
 
@@ -367,11 +401,11 @@ def _row_problems(
     if not isinstance(evidence, list) or not evidence:
         out.append(f"{name}: evidence must be a non-empty list")
     for item in evidence if isinstance(evidence, list) else []:
-        out += _evidence_problems(item, name, root, pinned=True)
+        out += _evidence_problems(item, name, root, pinned=True, git=git)
     if row.get("new_tests"):
         mutation = row.get("mutation")
         out += (
-            _evidence_problems(mutation, name, root, pinned=True)
+            _evidence_problems(mutation, name, root, pinned=True, git=git)
             if mutation
             else [f"{name}: new tests with no mutation check"]
         )
@@ -547,7 +581,7 @@ def problems(
         else:
             if not (isinstance(e2e, dict) and e2e.get("sha256")):
                 out.append("post_merge: the E2E evidence must be pinned with a sha256")
-            out += _evidence_problems(e2e, "post_merge", root)
+            out += _evidence_problems(e2e, "post_merge", root, git=git)
             if git(root, "merge-base", "--is-ancestor", main_head, base).returncode:
                 out.append(f"post_merge: {main_head[:7]} is not on {base}")
             for tested in passed:
