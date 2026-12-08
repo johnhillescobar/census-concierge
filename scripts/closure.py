@@ -32,8 +32,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -326,40 +329,35 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _git_binary(data: bytes) -> bool:
-    """Whether git's `text=auto` reads `data` as binary (convert.c): a NUL, a lone CR, or more than
-    one control byte in 128 printable ones (a trailing ^Z is not counted)."""
-    lone_cr = data.count(b"\r") - data.count(b"\r\n")
-    control = sum(data.count(c) for c in (*range(32), 127) if c not in b"\b\t\n\x0c\r\x1b")
-    control -= data.endswith(b"\x1a")
-    printable = len(data) - control - data.count(b"\r") - data.count(b"\n")
-    return b"\0" in data or lone_cr > 0 or (printable >> 7) < control
-
-
-def committed_bytes(root: Path, rel: str, git: GitFn = _git) -> bytes:
-    """`rel`'s bytes as a fresh checkout holds them: CRLF made LF where git commits the file as
-    text with LF line ends (`.gitattributes` text, or text=auto on a file git reads as text whose
-    index copy has no CR), so a shell redirect on Windows hashes as CI's checkout does. A file
-    git keeps as written (-text, eol=crlf, no attribute) or cannot judge is read as it is."""
+def committed_bytes(root: Path, rel: str) -> bytes:
+    """`rel`'s bytes in the form git commits them, which `git show HEAD:<rel>` prints once it is
+    committed, so a pin is the same on Windows and in CI. git answers: `git add` into a copy of
+    the index (its rules read `.gitattributes` and the index copy; the real index is untouched),
+    then the staged blob. A file with no CR is read as it is: the one conversion `.gitattributes`
+    asks for here only removes CR. If git cannot answer, the working copy is read as it is."""
     data = (root / rel).read_bytes()
-    if b"\r\n" not in data:
+    if b"\r" not in data:
         return data
-    attrs = git(root, "check-attr", "-z", "text", "eol", "--", rel)
-    fields = attrs.stdout.split("\0") if attrs.returncode == 0 else []
-    found = dict(zip(fields[1::3], fields[2::3], strict=False))
-    text, eol = found.get("text"), found.get("eol")
-    if eol == "crlf" or text not in ("set", "auto"):
-        return data
-    if text == "auto":
-        index = git(root, "ls-files", "--eol", "-z", "--", rel)
-        if _git_binary(data) or index.stdout.startswith(("i/crlf", "i/mixed")):
+    index = root / _git(root, "rev-parse", "--git-path", "index").stdout.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+        def ask(*args: str) -> bytes:
+            done = subprocess.run(["git", *args], cwd=root, capture_output=True, env=env)
+            if done.returncode:
+                raise OSError(done.stderr.decode(errors="replace"))
+            return done.stdout
+
+        try:
+            if index.is_file():
+                shutil.copyfile(index, env["GIT_INDEX_FILE"])
+            ask("-c", "core.safecrlf=false", "add", "-f", "--", rel)
+            return ask("cat-file", "blob", f":{rel}")
+        except OSError:
             return data
-    return data.replace(b"\r\n", b"\n")
 
 
-def _evidence_problems(
-    item: Any, where: str, root: Path, *, pinned: bool = False, git: GitFn = _git
-) -> list[str]:
+def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = False) -> list[str]:
     spec = {"path": item} if isinstance(item, str) else item
     if not isinstance(spec, dict) or not spec.get("path"):
         return [f"{where}: evidence entry needs a path"]
@@ -371,8 +369,8 @@ def _evidence_problems(
     want = spec.get("sha256")
     if pinned and not want:  # a PASS must not rest on a file anyone can still rewrite
         return [f"{where}: evidence {spec['path']} must be pinned with a sha256"]
-    rel = path.relative_to(root.resolve()).as_posix()  # hashed as committed: LF, as CI reads it
-    if want and hashlib.sha256(committed_bytes(root, rel, git)).hexdigest() != want:
+    rel = path.relative_to(root.resolve()).as_posix()  # hashed as git commits it, as CI reads it
+    if want and hashlib.sha256(committed_bytes(root, rel)).hexdigest() != want:
         return [f"{where}: evidence {spec['path']} changed since it was recorded"]
     return []
 
@@ -401,11 +399,11 @@ def _row_problems(
     if not isinstance(evidence, list) or not evidence:
         out.append(f"{name}: evidence must be a non-empty list")
     for item in evidence if isinstance(evidence, list) else []:
-        out += _evidence_problems(item, name, root, pinned=True, git=git)
+        out += _evidence_problems(item, name, root, pinned=True)
     if row.get("new_tests"):
         mutation = row.get("mutation")
         out += (
-            _evidence_problems(mutation, name, root, pinned=True, git=git)
+            _evidence_problems(mutation, name, root, pinned=True)
             if mutation
             else [f"{name}: new tests with no mutation check"]
         )
@@ -581,7 +579,7 @@ def problems(
         else:
             if not (isinstance(e2e, dict) and e2e.get("sha256")):
                 out.append("post_merge: the E2E evidence must be pinned with a sha256")
-            out += _evidence_problems(e2e, "post_merge", root, git=git)
+            out += _evidence_problems(e2e, "post_merge", root)
             if git(root, "merge-base", "--is-ancestor", main_head, base).returncode:
                 out.append(f"post_merge: {main_head[:7]} is not on {base}")
             for tested in passed:

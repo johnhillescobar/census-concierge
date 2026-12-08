@@ -727,7 +727,7 @@ def brief(
             ]
         lines += [
             f"Redirect every command's output to {out_file} (no tee),",
-            "the first with > and each later one with >>, so none overwrites another. Report only",
+            "the first with > and each later one with >>, so none overwrites another. Report",
             "the path, a verdict and the gated keys plus demo.misses from evidence/latest.json.",
         ]
         if after_merge:  # closure pins the transcript (post_merge.e2e): its output would move it
