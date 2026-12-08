@@ -1,0 +1,422 @@
+Reviewed-head: 5fcb04cc15a87299a1fad3356b01d9074c94ebf5
+Gate 2, pass 1 (generic bugs, cold context) - CC-174, round 4
+Reviewer: the gate2-cold agent, 2026-12-08. Code diff only. Every finding below was written before
+any slice plan, ticket, evidence file or caller explanation was read, and none was read afterwards.
+
+VERDICT: no blocker. 0 high, 1 medium, 6 low, 4 notes.
+The medium is a test gap, not a wrong result: five mutants of the new git line-end emulation in
+closure.py, and a sixth that hashes a row's evidence raw, pass the whole of
+api/tests/test_closure_gate.py, the one test file that builds a CRLF pin. The code itself agrees
+with real git 2.52 for everything this repository's .gitattributes produces except two narrow
+cases (F3 a, b). The brief and the doc edits hold up against the code they describe.
+
+======================================================================================
+1. RECORD
+======================================================================================
+repo         C:\Users\johnh\Dropbox\Python\census-concierge
+branch       docs/cc-174-prescriptive-doc-contradictions
+HEAD         5fcb04cc15a87299a1fad3356b01d9074c94ebf5
+review base  92139109c92ed1d43beda6ae33c20583bbdcc9b3  (round 3's last commit)
+review head  5fcb04cc15a87299a1fad3356b01d9074c94ebf5
+merge        66fd792 merges origin/main 3afa8bd; `git diff --stat 9213910 66fd792` is
+             budgets.toml | 12 only, so it is the owner's and not reviewed as this branch's
+status       $ git status --short
+             ?? evidence/ticket-drafts/
+             ?? pyrightconfig.json
+             (both there before this pass; the same two lines after every probe)
+commits      9aeef70 evidence   a811dce fix   4e0e35e docs   3a759e3 test   5fcb04c evidence
+
+Reviewed: `git diff 9213910 5fcb04c`, less budgets.toml (the merge's) and less evidence/:
+  scripts/closure.py (+44 -10)   scripts/brief.py (+14 -6)
+  api/tests/test_closure_gate.py (+80)   api/tests/test_brief.py (+34 -3)
+  api/tests/test_process.py (+300 -20)
+  docs/playbooks/run-slice.md   docs/ARCHITECTURE.md   README.md   CLAUDE.md
+  .claude/PLAN.md   .claude/DESIGN.md
+
+Not read at any point: the slice plan, evidence/cc-174/*, evidence/closure/CC-174.toml, the
+CC-174 ticket, the caller's explanation. Two things short of reading, stated so nobody has to
+guess: scan_pins.py (section 5) parsed every closure manifest, CC-174's among them, to compare
+hashes; it prints paths and booleans only and printed nothing. The scratchpad this session shares
+holds earlier agents' files, ticket copies among them; I listed their names and opened none.
+
+Read outside the diff, to check claims the diff makes: scripts/e2e_capture.py, Makefile,
+.gitattributes, scripts/metric_compare.py:1224-1247, check_budgets.DOC_PATTERNS, budgets.toml's
+log, evals/leakage_baseline.txt, api/tests/test_execution_isolation.py:45-59, .claude/PLAN.md.
+Jira, read-only through scripts/jira_fetch.py: CC-104 (header and the lines naming its
+successors), CC-135 (header), and the status line of CC-106, 114, 129, 130, 154, 160-165.
+Nothing was written to Jira or to any system outside the repository.
+
+======================================================================================
+2. ADVERSARIAL MATRIX (docs/process-evidence.md)
+======================================================================================
+Row 1, identical inputs ranked by float noise      not applicable: no index, embedding or
+                                                   ranking code in the diff
+Row 2, a family returned by one member             not applicable: no table families touched
+Row 3, a ranking change measured on the tuning set not applicable: no ranking or metric change;
+                                                   the branch touches none of closure.E2E_PATHS
+                                                   (29 files against 3afa8bd, none an E2E path)
+Row 4, "expect X" checked against the number       applied. Each stated fact in the diff was run:
+   - closure.py's account of git's text detection  against real git: probe and fuzz, section 5
+   - "git commits them LF" (run-slice.md:176)      against real git: note N1
+   - "make e2e skips run_grid.py and
+      verify_golden_places.py"                     against scripts/e2e_capture.py: true
+   - "CC-104 is closed (superseded, 2026-11-30)"   against Jira: true
+   - the doc_lines count                           against git objects: F6
+"Verify library behaviour, never from memory" (same file): applied to git, as above.
+
+======================================================================================
+3. FINDINGS, MOST SEVERE FIRST
+======================================================================================
+
+F1  MEDIUM  scripts/closure.py:329-357, :404 with api/tests/test_closure_gate.py:1558-1608
+    Five decision points of the new line-end emulation have no test, and no test runs a row's
+    evidence through it.
+
+    a to e were each made alone in a scratch copy of scripts/closure.py and the nine new tests
+    run. Then, in a scratch clone at the reviewed head, a alone, b to e together, and f alone
+    were run against the whole of api/tests/test_closure_gate.py (215 tests; baseline 215
+    passed; section 5 says why b to e could share a run):
+      a  :336  the control-byte ratio term `(printable >> 7) < control` dropped       SURVIVED
+      b  :333  ESC (0x1b) counted as a control byte (git counts it printable)          SURVIVED
+      c  :334  the trailing ^Z allowance dropped                                        SURVIVED
+      d  :351  a `text`-set path left as written (only text=auto converted)             SURVIVED
+      e  :355  an `i/mixed` index copy no longer keeps its CRLF                         SURVIVED
+      f  :404  a row's evidence hashed as raw bytes (its git always fails)              SURVIVED
+    Control: the fix reverted at :375 (raw bytes again) is killed, by one test only,
+    test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails,
+    which calls the private _evidence_problems directly. No test runs closure.problems,
+    check_file or the CLI over a CRLF file under this repository's .gitattributes, which is
+    why f survives: the row path, the one every PASS row takes, is covered only by construction.
+
+    Failure scenario. With b, a coloured build or test log redirected on Windows
+    (`\x1b[32mPASS\x1b[0m suite\r\n` x5): git commits it LF, the mutant keeps CRLF, and the pin
+    recorded on Windows fails in CI's checkout again - the defect a811dce fixes. With a,
+    `\x01\x02\x03 abc\r\n`: git keeps it as written, the mutant converts it. Both run in
+    mutant_effect.py against real git; both mutants pass the whole closure test file today.
+
+    Why they survive: the parameters at :1558-1569 reach binary detection through a NUL
+    (blob.txt) and a lone CR (lone.txt) only. None holds a control byte other than NUL, an ESC,
+    a ^Z, a `text`-set path or an i/mixed index copy.
+
+    Medium because nothing is wrong today, and because a regression in most of the code that
+    decides whether a pin holds would be invisible. d is also unreachable with today's
+    .gitattributes: its only `text`-set rule is `text eol=crlf`, which :351 returns on first.
+
+F2  LOW  scripts/closure.py:374-376, docs/playbooks/run-slice.md:176, scripts/brief.py:733-738
+    A pin taken from the file on disk is now refused as "changed", and nothing says how to take
+    the right one.
+
+    Scenario: Windows. The post-merge brief's commands are redirected into
+    evidence/cc-N/e2e-post.txt, which arrives CRLF (three tracked transcripts under text=auto
+    are w/mixed here right now: evidence/cc-174/gate2.txt, evidence/cc-174/gate2-r3.txt,
+    evidence/slice-4/cc-49-e2e-post.txt). The agent records post_merge.e2e.sha256 from
+    sha256sum or Get-FileHash, then runs "the closure check above without --pre-merge" as the
+    brief's last step. Exit 1:
+        post_merge: evidence evidence/cc-N/e2e-post.txt changed since it was recorded
+    and the brief says a non-zero exit blocks Done. Nothing changed. The transcript may not be
+    read (run-slice.md:111) nor edited (:175-176), so the likely next move is another paid E2E
+    run into -r2, which fails the same way.
+    closure.py has two subcommands, `check` and `ticket`; none prints a file's pin in the
+    committed form, and no rule file gives a recipe (run-slice.md:176 says only that closure
+    hashes "that form"). Before a811dce the same pin passed here and failed in CI, so this is
+    the better failure; the message and the missing recipe are what is left.
+    Reproduced: probe_pin.py.
+
+F3  LOW  scripts/closure.py:329-357
+    committed_bytes is not "as a fresh checkout holds them" (its docstring, :340) in these cases.
+
+    a  :334-335, reachable with this repository's attributes. `control` is reduced for a
+       trailing ^Z before `printable` is derived from it, so printable comes out one too high;
+       git's gather_stats leaves printable alone. A file that ends in ^Z with 128k-1 printable
+       bytes and k other control bytes is binary to git (CRLF kept) and text here (CRLF made
+       LF). Probe: b"a"*127 + b"\r\n\x01\x1a" -> MISMATCH. Fuzz: 3 of 160 files differ from the
+       blob git committed, and all three end in ^Z.
+    b  :351 with .gitattributes:14 (evidence/metrics/runs/cc118-b[12].json text eol=crlf). The
+       docstring lists eol=crlf among files "git keeps as written". It does not: git commits LF
+       and checks out CRLF. With LF or mixed line ends on disk the function returns the disk
+       bytes while a fresh checkout holds CRLF, so a pin made here fails in CI. Probe: MISMATCH
+       twice. The raw-bytes code before a811dce did the same, so this is no regression; the
+       docstring promises more than the code does.
+    c  Attribute shapes this repository does not hold today, every path getting
+       `* text=auto eol=lf`: `eol=lf` with no text attribute, no attribute under
+       core.autocrlf=input, `text=auto eol=crlf` with LF on disk. Probe: MISMATCH three times.
+       A later .gitattributes line of one of those shapes brings the Windows/CI split back with
+       no failing test.
+    d  scripts/metric_compare.py:1224 checkout_bytes already answers the same question by
+       asking git (hash-object -w, then cat-file --filters) and is right in a to c. closure.py
+       now carries a second, hand-written copy of convert.c's rule. checkout_bytes writes an
+       object per call, which a check over 699 pins may not want; noted, not prescribed.
+
+F4  LOW  api/tests/test_process.py:873-888, :939-964, :1015-1026, :1147-1157
+    The four new prose checks accept statements that say the opposite, and refuse true ones.
+
+    Each reads rule-file prose with word lists and a six-word window. Run on sentences they
+    were not written with (probe_doc_checks.py; 17 wrongly accepted, 9 wrongly refused):
+      capture_problems (make e2e)
+        accepts  "...that runs not only `run_grid.py` but also `verify_golden_places.py`."
+        accepts  "...that no longer skips `run_grid.py` and `verify_golden_places.py`."
+        accepts  "`make e2e` is not a separate capture: it writes ... and skips ..."
+        refuses  "...so it is not the brief's pre-PR E2E transcript."  (true; the "not" is seven
+                 words back. README.md:55 says "not the pre-PR E2E transcript" and
+                 ARCHITECTURE.md:29-30 "not the brief's E2E transcript": joining the two
+                 fails.)
+        refuses  "...: `run_grid.py` and `verify_golden_places.py` are both skipped."  (true)
+      transcript_folder_problems (CLAUDE.md, Slice workflow)
+        accepts  "transcripts, with the exception of the E2E's, go to `evidence/cc-N/`"
+                 ("except" is matched as a whole word, so "exception" is not it)
+        accepts  "...go to `evidence/cc-N/` unless the phase is the E2E"
+        accepts  "...go to `evidence/cc-N/`, though not the E2E's"
+        accepts  "only the gates' transcripts go to `evidence/cc-N/`"
+        accepts  a second folder written without backticks
+        refuses  "...; Gate 2 checks the matrix but not the E2E;"  (true, and not about folders)
+        refuses  "each phase writes `evidence/cc-N/<phase>.txt`"  (true)
+      leak_note_problems (few-shot rule against evals/leakage_baseline.txt)
+        accepts  with nothing baselined: "CC-116 removed one from `tools.py` and another
+                 remains in `prompts.py`"  (a clause holding a removal word is skipped whole)
+        refuses  the true one-clause "CC-103 removed the examples from `prompts.py`, but 'all
+                 counties in Oregon' remains in `tools.py`, baselined in
+                 `evals/leakage_baseline.txt`"  (the rule file says this today in two sentences)
+      cc104_problems
+        accepts  "| CC-106 | ... | CC-104, CC-154 |" and "CC-162 waits on CC-104."
+                 (any successor in the same clause clears it)
+        accepts  "Per the plan, remove/revert the prior CC-114 workaround."  (in DESIGN.md; only
+                 the upper-case word PLAN is read)
+        refuses  "CC-104 is closed; nothing depends on it."  (true)
+    Scenario: the contradiction a check exists to stop comes back in one of the accepted
+    wordings and `make check` stays green; or an honest edit of a rule sentence fails with
+    "calls it a transcript". The parametrized self-tests (:914-931, :985-1008, :1099-1133,
+    :1163-1180) hold only wordings the checks were built from.
+    Low: this is that file's standing way of reading rule prose, and the checks do catch the
+    sentences this branch corrected. For the invariants pass: CLAUDE.md's "Do not ... assert on
+    prompt wording or LLM prose. Those tests break on edits and survive regressions" describes
+    both halves of this probe.
+
+F5  LOW  statements the diff leaves behind that now contradict it; none is in a file the new
+    tests read
+    a  api/tests/test_execution_isolation.py:55-59. The comment says each reason names "the
+       PLAN story that removes it" and that "unplaced" means "no story in PLAN's table owns it
+       yet". CC104 (:57) names CC-104, which 4e0e35e took out of PLAN's table (.claude/PLAN.md:36)
+       and which Jira shows Done, superseded. UNPLACED (:59) says "no PLAN story owns it
+       (geography: CC-104/106)" while PLAN.md:36 now lists CC-135, the ticket Jira holds for
+       exactly that ZIP case. These are the strict-xfail reasons (finding(), :96-97) used at
+       :110, :115, :119, :159.
+    b  evals/leakage_baseline.txt:25-31. "CC-104 removes it with the word scan, and deletes
+       these three lines in the same change"; two entries are tagged "# CC-104" (:27, :30)
+       and three more say "same" (:28, :29, :31). That hands
+       open work to CC-104; test_no_rule_file_hands_open_work_to_cc_104 reads
+       check_budgets.DOC_PATTERNS only. evals/ is in closure.E2E_PATHS and the file says a line
+       is a human commit, so leaving it may be deliberate; then it is a follow-up to name.
+    c  Makefile:49 "Capture eval + demo into evidence/slice-<N>/<ticket>-e2e-<pre|post>.txt";
+       scripts/e2e_capture.py:2 and :241 "Capture make eval + make demo into
+       evidence/slice-<N>/"; scripts/e2e_capture.py:291 writes "# recipe: make eval then make
+       demo --repeat 3" at the top of every capture. README.md:54-55, docs/ARCHITECTURE.md:28-30
+       and run-slice.md:108-110 now say the capture skips run_grid.py and
+       verify_golden_places.py and is not the E2E transcript. The Makefile is an E2E path.
+    Scenario: someone reading a `make e2e` capture, or the Makefile, takes it for the full
+    recipe - the reading 4e0e35e removes from three other files.
+
+F6  LOW, owner to confirm  docs/playbooks/run-slice.md (4e0e35e, net +3) with budgets.toml:16
+    doc_lines is 1839; the allowance written for CC-174 is 1837.
+
+    Counted from git objects with check_budgets.DOC_PATTERNS (doc_lines_at.py):
+        3afa8bd  1832   cap in that commit 1860
+        9213910  1836   cap in that commit 1837   (round 3's head)
+        66fd792  1836   cap 1860                  (the merge)
+        4e0e35e  1839   cap 1860
+        5fcb04c  1839   cap 1860
+    budgets.toml:134 "2026-12-07 doc_lines 1832 -> 1837 CC-174" is this ticket's raise.
+    budgets.toml:138 "2026-12-08 doc_lines 1837 -> 1860" came in with the merge; its written
+    reason is the CC-3 validation amendment's rewrites and the Phase 2 clarification exception.
+    check_budgets is green (1839 <= 1860) and this branch raised nothing. It spends 2 lines of
+    room granted for another change. CLAUDE.md: "If a change does not fit, say so and ask."
+
+F7  LOW  api/tests/test_closure_gate.py:1532-1608
+    Nine new tests, each building its own git repository: about 30 s here.
+    Measured three times for the nine: 31.3 s, 32.5 s, 28.2 s (2.3 to 3.6 s each). The module's
+    shared fixture says why it exists (:47, "git is slow to start here, so they share one
+    repository"), and the Makefile says check "must stay under 60 seconds or it stops getting
+    run". The three touched test files took 590 s here (654 passed), so the suite is far past
+    that already; this adds half a minute on Windows. Not measured on CI.
+
+NOTES (no severity)
+N1  docs/playbooks/run-slice.md:176 "git commits them LF (.gitattributes)" holds for a file git
+    reads as text. A transcript with a lone CR or a NUL is committed as written (probe 'lone CR
+    progress bar': the blob keeps CRLF; closure.py:330 says the same). closure hashes that form
+    either way, so nothing breaks; the sentence is wider than the fact.
+N2  api/tests/test_process.py:1136-1160. Two test names carry a ticket key
+    (test_no_rule_file_hands_open_work_to_cc_104, test_the_cc_104_check_...), CC104_SUCCESSORS
+    is a literal set, and a comment records a Jira status and date. The ticket is the subject
+    of the test, not its origin, and check_invariants' "ticket-named tests" passes; left to the
+    invariants pass. The Jira facts are right today (section 4).
+N3  api/tests/test_brief.py:326 and :338 assert on the brief's wording ("first with >",
+    "terminal"), as other tests in that file do. They do kill the regression they are for
+    (mutation g, section 5).
+N4  scripts/brief.py:729-737. The after-merge brief says "Report only the path, a verdict and
+    the gated keys ..." and two lines later "Report its exit code". Wording only.
+
+======================================================================================
+4. CHECKED, NOTHING FOUND
+======================================================================================
+- scripts/brief.py: the six final briefs printed and read (owed / not owed / unknown, before
+  and after the merge), and a re-run. Every one says the first command with > and each later
+  one with >>. After the merge the closure check comes last, to the terminal, outside the
+  transcript. A taken e2e-post.txt gives e2e-post-r2.txt. Nothing.
+- Redirect wording across rule files (AGENTS.md, CLAUDE.md, README.md, docs/, .cursor/,
+  .claude/skills, .github/pull_request_template.md): run-slice.md section 6 is the only place
+  that states it, and it agrees with the brief. Nothing.
+- "make e2e skips run_grid.py and verify_golden_places.py; writes evidence/slice-<N>/":
+  scripts/e2e_capture.py runs eval_retrieval (twice), score_synthetic, npm ci, npm build,
+  run_demo --repeat 3, e2e_conversation, after e2e_setup.check. True. (F5 c is what else says
+  otherwise.)
+- CC-104's successors, against Jira: CC-104 "SUPERSEEDED - ...", Status Done; its text says
+  "CC-154 and CC-160 through CC-165 carry the smaller geography changes" and "The existing ZIP
+  warning wording case already belongs to CC-135". CC-154 and CC-160 to CC-165: To Do, epic
+  CC-3. CC-135: To Do, epic CC-124. CC-106, 129, 130: To Do. CC-114: Done. The PLAN, CLAUDE.md
+  and DESIGN.md edits match. Nothing.
+- Existing pins: 699 pinned evidence entries across every manifest in evidence/closure/; the
+  old check (raw bytes) and the new one (committed_bytes) give the same answer for all 699 on
+  this machine, and all 699 match their pin. They are 206 distinct files and none holds CRLF
+  on disk, so each returns at closure.py:345 before git is asked. No regression, and no pin
+  in the repository exercises the new path.
+- committed_bytes against real git for this repository's attribute shapes with CRLF on disk:
+  text=auto (with core.autocrlf false and true), mixed line ends, -text, eol=crlf with CRLF on
+  disk, a NUL, a lone CR, CR CR LF, UTF-16, control bytes, ESC colour codes: all match the
+  blob and a fresh checkout. 157 of 160 fuzzed files match (F3 a is the other 3).
+- E2E owed: no. `git diff --name-only 3afa8bd...5fcb04c` is 29 files, none under
+  closure.E2E_PATHS.
+- Machines, run here at the reviewed head:
+    uv run pytest api/tests/test_closure_gate.py api/tests/test_brief.py
+        api/tests/test_process.py -m "not integration"      654 passed in 590.05s
+    scripts/check_budgets.py                                All budgets met (1 excepted by owner)
+    scripts/check_invariants.py --base origin/main          All invariants held; regex +0
+    ruff check / ruff format --check on the five .py files  clean
+  `make check` as a whole (web tests, client drift) is the invariants pass's; not run here.
+
+======================================================================================
+5. PROBES AND THEIR OUTPUT
+======================================================================================
+Helper scripts are in the scratchpad, outside the repository:
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\gate2-cold-r4\
+Every git probe ran in a scratch repository holding a copy of this repository's
+.gitattributes; every mutation ran in a scratch copy or a scratch clone. Git 2.52.0.windows.1.
+
+--- probe_committed.py: committed_bytes before the commit, after it, the blob, a fresh checkout
+(condensed: each verdict and case name is the script's; the byte strings are shortened)
+MATCH    windows-redirect                      (b'a\r\nb\r\n' -> b'a\nb\n' everywhere)
+MATCH    windows-redirect autocrlf=true
+MATCH    lf autocrlf=true
+MISMATCH trailing ^Z at the 128 boundary       before==checkout False; before==blob False
+MATCH    no ^Z, same counts (control)
+MISMATCH text eol=crlf, LF on disk             committed_bytes b'{"a": 1}\n'
+                                               fresh checkout  b'{"a": 1}\r\n'
+MISMATCH text eol=crlf, mixed on disk          committed_bytes b'{"a": 1}\r\n{"b": 2}\n'
+                                               fresh checkout  b'{"a": 1}\r\n{"b": 2}\r\n'
+MISMATCH eol=lf alone                          committed_bytes CRLF, blob and checkout LF
+MATCH    no attribute, autocrlf=true           (blob LF, this machine's checkout CRLF)
+MISMATCH no attribute, autocrlf=input          committed_bytes CRLF, blob and checkout LF
+MISMATCH text=auto eol=crlf, LF on disk        committed_bytes LF, checkout CRLF
+MATCH    lone CR progress bar                  blob b'10%\r20%\r\ndone\r\n' (kept as written)
+MATCH    CR CR LF
+MATCH    utf-16 redirect
+MATCH    many control bytes
+MATCH    ESC colour codes
+
+--- fuzz_committed.py 160 (seed 174; lengths around 128, 256, 384 printable; 0-3 control bytes)
+DIFFERS evidence/cc-0/f058.txt: len=136 ends_ctrl_z=True lone_cr=0 git kept CRLF=True committed_bytes kept CRLF=False
+DIFFERS evidence/cc-0/f111.txt: len=264 ends_ctrl_z=True lone_cr=0 git kept CRLF=True committed_bytes kept CRLF=False
+DIFFERS evidence/cc-0/f131.txt: len=260 ends_ctrl_z=True lone_cr=0 git kept CRLF=True committed_bytes kept CRLF=False
+160 files, 3 differ from what git committed
+
+--- scan_pins.py (the repository, read only)
+pins read: 699; differing or failing: 0
+--- scan_crlf_pins.py (the repository, read only)
+206 distinct pinned paths
+   206  no CRLF on disk (or missing)
+
+--- mutations of scripts/closure.py and scripts/brief.py
+In the scratch copy, each alone, the nine committed-bytes tests
+(-k "fresh_checkout or index_copy_holds_crlf or pinned_by_its_committed_bytes"):
+SURVIVED a  the control-byte ratio term dropped            9 passed, 206 deselected in 31.78s
+SURVIVED b  ESC counted as a control byte                  9 passed, 206 deselected in 28.36s
+SURVIVED c  the trailing ^Z allowance dropped              9 passed, 206 deselected in 28.00s
+SURVIVED d  text=set left as written                       9 passed, 206 deselected in 27.36s
+SURVIVED e  i/mixed no longer keeps CRLF                   9 passed, 206 deselected in 28.38s
+In the scratch clone at 5fcb04c, the whole of api/tests/test_closure_gate.py:
+baseline                                                   215 passed in 240.31s
+SURVIVED a alone                                           215 passed in 241.87s
+SURVIVED b + c + d + e together                            215 passed in 240.28s
+SURVIVED f  a row's evidence hashed raw                    215 passed in 231.62s
+SURVIVED    post_merge hashed with the default git         215 passed in 257.96s
+            (plumbing: the same result in production; listed for completeness)
+killed      the fix reverted at closure.py:375             1 failed, 8 passed, 206 deselected
+            FAILED ...::test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails
+killed   g  the not-owed final brief back to one redirect  2 failed, 277 passed (test_brief.py)
+            FAILED ...::test_every_command_after_the_first_appends_to_the_final_transcript[changed1-False]
+            FAILED ...::test_every_command_after_the_first_appends_to_the_final_transcript[changed1-True]
+b, c, d, e were run together for the whole file because they cannot cancel: b and c both raise
+the control count, d and e sit in separate conditions. a was run alone because it hides b and c.
+The other 206 tests build repositories with no .gitattributes, so they return at :351.
+api/tests/test_invariants.py also reaches the check, through check_invariants.main() over the
+repository's own manifests; it was not run under the mutants. It cannot reach the mutated
+lines: scan_crlf_pins.py finds 206 distinct pinned paths and CRLF on disk in none of them.
+
+--- mutant_effect.py: what mutants b and a do, against the blob real git commits
+ANSI-coloured output, CRLF (a build or test log): git committed LF
+    real  committed_bytes == the committed blob
+    esc   committed_bytes != the committed blob
+    ratio committed_bytes == the committed blob
+control bytes among few printable ones, CRLF: git committed CRLF as written
+    real  committed_bytes == the committed blob
+    esc   committed_bytes == the committed blob
+    ratio committed_bytes != the committed blob
+
+--- probe_pin.py: a CRLF transcript pinned by the hash a shell tool prints
+sha256sum prints: 9169a2aaeeddb4f176a739a3ceb453a76a215835fe1a977bd6952b2c8acf92ac
+sha256 of the bytes on disk: 9169a2aaeeddb4f176a739a3ceb453a76a215835fe1a977bd6952b2c8acf92ac
+closure, pin = the hash of the file on disk -> ['post_merge: evidence evidence/cc-0/e2e-post.txt changed since it was recorded']
+closure, pin = sha256(committed_bytes) -> []
+closure.py subcommands: ['check', 'ticket']
+
+--- probe_doc_checks.py (WRONG = a false statement accepted, or a true one refused)
+capture_problems              4 false accepted, 3 true refused, 1 right
+transcript_folder_problems    6 false accepted, 3 true refused
+leak_note_problems            2 false accepted, 2 true refused
+cc104_problems                5 false accepted, 1 true refused, 1 right
+The sentences are quoted under F4; the script holds all 28.
+
+--- timing of the nine new closure tests (pytest --durations)
+3.63s 3.60s 3.38s 3.34s 3.22s 3.05s 2.97s 2.30s 2.28s      9 passed, 206 deselected in 31.33s
+
+--- tracked files whose working copy is not LF (git ls-files --eol), this machine
+i/lf    w/mixed attr/text=auto eol=lf   evidence/cc-174/gate2-r3.txt
+i/lf    w/mixed attr/text=auto eol=lf   evidence/cc-174/gate2.txt
+i/lf    w/mixed attr/text=auto eol=lf   evidence/slice-4/cc-49-e2e-post.txt
+i/lf    w/crlf  attr/text eol=crlf      evidence/metrics/runs/cc118-b1.json, cc118-b2.json
+i/mixed w/mixed attr/-text              evidence/cc-159/e2e-post.txt, e2e-post-confirmation.txt
+i/crlf  w/crlf  attr/-text              evidence/metrics/runs/cc159-post.json, -confirmation.json
+(none of the three text=auto ones is pinned by a manifest, which is why the scan shows 0)
+
+======================================================================================
+6. BLOCKERS, UNREPRODUCED, LIMITS
+======================================================================================
+Blockers: none. Runtime, git, uv, the virtual environment and read access to Jira were all there.
+Unreproduced findings: none. Every finding above was run or read at the line cited.
+Limits, so the numbers are not read as more than they are:
+- F7's seconds are this Windows machine's; CI was not measured.
+- F2's "likely next move" is a judgement about what an agent does with that message; the
+  message, the exit code and the absence of a recipe are measured.
+- F6 states counts and log lines. Whether the owner already agreed to the extra lines is in
+  records this pass did not read.
+- The whole-file mutation runs used a clone of this repository at the reviewed head with
+  refs/remotes/origin/main set to 3afa8bd; its baseline is 215 passed, as here.
+
+Two slips of my own, neither touching the repository:
+- I wrote a helper named mutate.py at the top of the shared scratchpad before seeing that a
+  file of that name was already there from an earlier agent. It was overwritten and cannot be
+  restored. My files have been in the gate2-cold-r4 subfolder since.
+- My first scratch copy was a partial export without evals/, so two early "killed" results
+  were the missing file and not the mutation. I discarded them and reran both in the full
+  clone; the table in section 5 holds only the reruns.
+
+No product or test file was changed, nothing was committed or pushed, no approval file was
+created. This transcript is the only file this pass added to the repository.
