@@ -33,11 +33,12 @@ def make_repo(path: Path) -> Path:
     git(path, "config", "user.name", "t")
     git(path, "config", "core.autocrlf", "false")  # commits the bytes written, as CI does
     (path / "src").mkdir()
-    (path / "src" / "code.py").write_text("one\n")
-    (path / "gate1.txt").write_text("42 of 42 mutations caught\n")
-    (path / "e2e-post.txt").write_text("demo\n")
+    lf = {"newline": "\n"}  # LF on Windows too: a file with no CR is hashed without git
+    (path / "src" / "code.py").write_text("one\n", **lf)
+    (path / "gate1.txt").write_text("42 of 42 mutations caught\n", **lf)
+    (path / "e2e-post.txt").write_text("demo\n", **lf)
     for name in ("s", "r", "c", "-p"):  # real paths, so only the type and option checks stop them
-        (path / name).write_text("x")
+        (path / name).write_text("x", **lf)
     git(path, "add", "-A")
     git(path, "commit", "-q", "-m", "first")
     return path
@@ -103,7 +104,9 @@ class _Quiet:
 
 def quiet(root: Path, *args: str) -> _Quiet:
     """git answering 'nothing changed, on the base': git starts slowly here, and only the tests
-    that are about git itself (staleness, the base, a bad head) run it for real."""
+    that are about git itself (staleness, the base, a bad head) run it for real. Evidence hashing
+    does not take this git: a pinned file holding a CR asks real git, so the fixtures write LF
+    and only the committed-form tests' CRLF files reach it."""
     return _Quiet()
 
 
@@ -948,7 +951,7 @@ def merge(
 def commit(repo: Path, message: str, files: dict[str, str]) -> str:
     for rel, text in files.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text(text)
+        (repo / rel).write_text(text, newline="\n")  # LF: hashed without asking git
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", message)
     return sha(repo)
@@ -1294,7 +1297,7 @@ def test_a_closed_record_still_needs_its_evidence_intact(tmp_path: Path) -> None
     tested = git(repo, "rev-parse", "HEAD")
     manifest = {"required": ["AC1"], "row": [pass_row(repo, tested, ["src/code.py"])]}
     assert closure.problems(manifest, repo, done=False, closed=True) == []
-    (repo / "gate1.txt").write_text("rewritten\n")
+    (repo / "gate1.txt").write_text("rewritten\n", newline="\n")
     assert any(
         "changed since" in p for p in closure.problems(manifest, repo, done=False, closed=True)
     )
@@ -1375,7 +1378,7 @@ def transcripts(
     """Write each transcript and, unless `authored` is None, commit it with that author date."""
     for name in names:
         (repo / folder / name).parent.mkdir(parents=True, exist_ok=True)
-        (repo / folder / name).write_text(f"{name}\n")
+        (repo / folder / name).write_text(f"{name}\n", newline="\n")
     if authored is None:
         return
     git(repo, "add", "evidence")
