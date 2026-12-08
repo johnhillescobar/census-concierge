@@ -868,7 +868,7 @@ def test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it()
     sentences = [s for s in re.split(r"(?<=[.;]) ", workflow) if "`evidence/" in s]
     assert sentences, workflow
     for sentence in sentences:
-        assert "transcript" in sentence, sentence
+        assert "transcript" in sentence and "e2e" in sentence.lower(), sentence
         for path in [p for p in backticked(sentence) if p.startswith("evidence/")]:
             assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
     capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
