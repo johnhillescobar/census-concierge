@@ -23,6 +23,24 @@ destination = "CC-174 (this ticket)"
 criteria_sha256 = "9b1136f4d36fa2a4bc1ac1012ba99779adfed6beb7671a0b0cc22eec18e477be"
 approved_ids = ["AC1", "AC2", "AC3", "AC4"]
 
+# Rewords AC4 and removes no row from scope (it carries criteria_sha256): AC4 needs new evidence.
+[[amendment]]
+id = "AC4"
+date = "2026-12-08"
+owner = "John Hill Escobar"
+reason = "Owner decision H1 2026-12-08 in the coordinating session, after the round-2 cold review (gate2-cold-r2.txt F1-F5, F8-F11): routing the final brief through make e2e skipped the grid, needed a slice number no current ticket has, and broke pinned transcripts. AC4 is reworded: the final brief and run-slice.md name the same E2E transcript path (evidence/cc-N/e2e-<pre|post>.txt with round suffixes, the base brief's behaviour); brief.py's df6c7e7 change is reverted. Owner reworded the description and posted 'Approved:' 2026-12-08T05:52."
+destination = "CC-174 (this ticket)"
+criteria_sha256 = "dfc94a613707a3835e574089a8bae4cfc1e085bddc81df6ca5ddf9331d0aa8b8"
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
+
+[[amendment]]
+id = "gate2-cap-6"
+date = "2026-12-08"
+owner = "John Hill Escobar"
+gate2_cap = 6
+reason = "Owner decision H3 2026-12-08 in the coordinating session: the playbook's one Gate 2 re-run (gate2-cold-r2.txt) found the AC4 approach wrong; after the H1 rework and the F6/F7 test fixes (H2), one more round: a cold review plus the invariants pass on the final head. The cap counts transcripts (default 4 = two rounds); 6 allows the third round."
+destination = "evidence/cc-174/gate2-cold-r3.txt (or the round name brief.py gate2 prints) and its invariants-pass transcript"
+
 [[row]]
 id = "AC1"
 status = "PASS"
@@ -62,13 +80,8 @@ new_tests = false
 
 [[row]]
 id = "AC4"
-status = "PASS"
-observed = "At 8821578 (gate1-ac4.txt): df6c7e7 changes scripts/brief.py's owed E2E brief (pre-merge and --after-merge) from 'Redirect every command's output to evidence/cc-N/e2e-pre.txt' to 'make e2e SLICE=<N> TICKET=CC-N PHASE=pre|post, which writes evidence/slice-<N>/cc-n-e2e-<pre|post>.txt' (run-slice.md:106-110's path), the other commands appended to that file; the slice is read from a ticket folder under evidence/slice-<N>/, else printed as <N> to fill (docs/slices.md); the check/wait/gate files and round suffixes are unchanged. 8821578 adds test_the_owed_final_brief_names_the_transcript_make_e2e_writes (pre and post): it runs scripts/e2e_capture.main() in-process with its steps faked and asserts the brief names the file it wrote, not a literal. GOOD 2 passed; 6 one-at-a-time mutations of brief.py (M1 the old evidence/cc-N/e2e path: 2 failed; M2 post uses the pre filename: 1 failed; M3 the whole pre-fix brief.py: 2 failed; M4 slice never read: 2 failed; M5 key not lower-cased: 2 failed; M6 slice folder dropped: 2 failed), 0 survived, tree clean after each restore. test_brief.py 275 passed; test_process.py 126 passed; full pytest -m 'not integration' 2823 passed; ruff check, ruff format --check, mypy api/src, generate_client --check, check_budgets (full and --structural-only, doc lines 1835 <= 1837), check_invariants --base origin/main (regex delta +0): all exit 0. closure.is_e2e_path is false for every file in git diff --name-only origin/main...HEAD."
-evidence = [{ path = "evidence/cc-174/gate1-ac4.txt", sha256 = "36c85aafa8db373c3d037a3020c25a5173e15c18f86696d0a783fb3e57839a1c" }]
-tested_head = "88215783b9299ec3faa0bda7e4cd8d1510fed997"
-mutation = { path = "evidence/cc-174/gate1-ac4.txt", sha256 = "36c85aafa8db373c3d037a3020c25a5173e15c18f86696d0a783fb3e57839a1c" }
-reviewer = "Gate 1 on AC4 at 8821578 (gate1-ac4.txt); cold review re-run pending"
-command = "uv run pytest api/tests/test_brief.py -q -p no:cacheprovider; the new test mutation-checked (restore brief.py's evidence/cc-N/e2e path, run only that test, confirm it fails, restore, git status clean); git diff --name-only origin/main...HEAD checked against closure.E2E_PATHS (closure.is_e2e_path false for every file); then make check"
-expected = "The final-phase brief (scripts/brief.py, pre-merge and --after-merge) names the E2E transcript path scripts/e2e_capture.py writes, evidence/slice-<N>/cc-N-e2e-<pre|post>.txt, as run-slice.md documents; a test in api/tests/test_brief.py derives the expected path from e2e_capture.py rather than a literal and fails when brief.py names evidence/cc-N/e2e-pre.txt; no changed file is in closure.E2E_PATHS; make check exits 0."
-affects = ["scripts/brief.py", "api/tests/test_brief.py"]
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider; the new or changed test mutation-checked one at a time (change run-slice.md's E2E path, then brief.py's, run only that test, confirm it fails, restore, git status clean); git diff --name-only origin/main...HEAD through closure.is_e2e_path (false for every file); then make check"
+expected = "The final-phase brief (pre-merge and --after-merge, including a re-run's round suffix) and docs/playbooks/run-slice.md section 6 name the same E2E transcript path, evidence/cc-N/e2e-<pre|post>.txt; a test derives one from the other (brief.py's printed path vs the playbook's) and fails when either changes alone; brief.py's final brief otherwise matches origin/main's behaviour (each eval and demo recipe line, grid included); no changed file is in closure.E2E_PATHS; make check exits 0."
+affects = ["scripts/brief.py", "api/tests/test_brief.py", "api/tests/test_process.py", "docs/playbooks/run-slice.md"]
 new_tests = true
