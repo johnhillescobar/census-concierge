@@ -1,0 +1,282 @@
+CC-170 Gate 2, pass 1 (generic bugs) - cold review, round 2: the re-run on the fix commits
+==========================================================================================
+Reviewer   gate2-cold agent, model claude-fable-5-2, 2026-12-07
+Procedure  CLAUDE.md; docs/playbooks/run-slice.md section 4; docs/process-evidence.md (matrix)
+
+Repo path     C:\Users\johnh\Dropbox\Python\census-concierge
+Branch        fix/cc-170-post-merge-e2e-edge-cases
+HEAD          83326a8efb936c97d582667fb052f0c59879e1c8
+Review base   d8d7a46653ad2799cb8dffb83d3c45b74dbe9ff3
+Review head   83326a8efb936c97d582667fb052f0c59879e1c8   (83326a8)
+
+$ git status --short            (at the start; at the end the same plus this file, untracked)
+?? pyrightconfig.json
+
+$ git log --oneline d8d7a46..83326a8
+83326a8 evidence(CC-170): fix cycle Gate 1 at 8efae39 - F1, F2, F4 mutation-checked, make check
+8efae39 fix(CC-170): Gate 2 fix cycle - squash note, record-behind wait, negated owe demands
+
+$ git diff --stat d8d7a46 83326a8
+ api/tests/test_brief.py      |  57 ++++++++++-
+ api/tests/test_process.py    |  17 +++-
+ evidence/cc-170/gate1.txt    | 224 +++++++++++++++++++++++++++++++++++++++++++
+ evidence/closure/CC-170.toml |  40 ++++----
+ scripts/brief.py             |  26 +++--
+ 5 files changed, 328 insertions(+), 36 deletions(-)
+
+VERDICT: no wrong "No E2E is owed" found in d8d7a46..83326a8; one medium finding (the relaxed
+record check still turns away a post-merge evidence checkout that re-pins a PASS row, and names a
+remedy that discards it) and four low, one of them a regression (a traceback).
+
+
+Coldness
+--------
+Read: the code diff of scripts/brief.py, api/tests/test_brief.py and api/tests/test_process.py,
+and the code around it (scripts/closure.py, the rest of those three files). Not read, before or
+after these findings: the slice plan, the ticket, Jira, the caller's explanation, and anything
+under evidence/ for this ticket, which includes the two evidence files in this diff
+(evidence/cc-170/gate1.txt, evidence/closure/CC-170.toml). They are not reviewed by this pass.
+Seen and not sought: the commit subjects above and in the session's git snapshot (they name the
+earlier round's finding numbers and severities, no text), and the file names in the scratchpad,
+which this session shares with the caller's (listed once by `ls`, none of the caller's opened).
+The history replay under F1 parsed other tickets' closure records on main; CC-170's is skipped.
+
+Environment: Windows 11, git 2.52.0.windows.1, uv 0.9.28, .venv Python 3.12.12. No blocker: no
+runtime, credential or permission was missing. Nothing ran against a live system: Jira is faked
+at jira_fetch._api and jira_fetch._issue, urllib.request.urlopen raises, every git call of a
+probe ran in a throwaway repository under the scratchpad. No product or test file was changed;
+mutants were made in scratch copies taken with `git archive` (blob hashes checked against
+83326a8 and d8d7a46). Nothing was committed or pushed.
+
+Baseline at the reviewed head, in the repository (no cache written):
+$ .venv/Scripts/python.exe -m pytest api/tests/test_brief.py api/tests/test_process.py -q \
+    -p no:cacheprovider -m "not integration"
+339 passed, 1 warning in 305.86s (0:05:05)
+$ ruff check --no-cache <the three files>      -> All checks passed!
+$ ruff format --check --no-cache <the same>    -> 3 files already formatted
+
+Not run by this pass, because they are the invariants pass's machines: make check,
+scripts/closure.py check, scripts/check_invariants.py, scripts/check_budgets.py.
+
+
+Adversarial matrix (docs/process-evidence.md)
+---------------------------------------------
+Row 1, identical inputs ranked by float noise: does not apply. No retrieval, embedding or index
+  code is in the diff.
+Row 2, a family returned by one member: does not apply, the same reason.
+Row 3, a ranking change measured on the tuning set alone: does not apply. No ranking or eval
+  change, and no metric is claimed.
+Row 4, "expect the largest jump" checked against the number, not the intuition: no metric is
+  claimed, so the row does not apply as written. Its method was applied to the two factual
+  claims the diff makes, each checked by running it:
+  - brief.py:385-386 "one that only adds to it (a [post_merge] block) is judged": true for a
+    pure addition (S0 below). Measured on main's own history, 7 of 11 evidence-branch records
+    only add; the other 4 change a PASS row's tested head and are still turned away (F1).
+  - brief.py:631-633 "neither this brief nor the one after the merge can judge it (its tested
+    heads are not on the base)": true when the record holds a PASS row (S3b), false when it
+    holds none (S3d) (F3).
+CLAUDE.md trap, "a fake that returns the same answer for any input tests nothing": tried on the
+  new tests. They discriminate: the review base's brief.py fails three of them, and each half of
+  the new comparison is pinned by one (mutants M2, M3 below). One guard is pinned by none (F4).
+
+
+Findings, most severe first
+===========================
+
+F1  MEDIUM  scripts/brief.py:394-399 (and the comment at :385-386)
+    A checkout whose record is ahead of the base record is called "behind", and the remedy
+    printed discards it.
+    The new test is "the base holds a row id or a PASS tested head this checkout lacks". A
+    post-merge evidence branch that re-pins a PASS row at the merged head (the old head leaves
+    the record), or marks a PASS row FAIL, lacks that head, so the brief prints "this checkout's
+    evidence/closure/CC-N.toml is behind the one on <base>; bring it up to <base>" and
+    prescribes no run. The record is newer, not behind, and `lacks` is computed and then thrown
+    away, so the reader is not told which head or row is meant. A reader who does what it says
+    (git checkout <base> -- the record) loses the [post_merge] block and the re-pinned rows, and
+    the next print prescribes the live repeat-3 E2E again.
+    Not a regression: d8d7a46 turned the same checkout away ("is not the one on main"), in words
+    that were true. The fix removes the wait for pure additions only.
+
+    Reproduced with fakes (S4b, S4c; S4 is the FAIL variant, same first message):
+      main: merge of api/src/ask.py (tip T), then a merge of the record with AC1 PASS at T.
+      branch evidence/cc-9-e2e-post: record = AC1 PASS at main's head + [post_merge] main_head.
+      $ brief.py final CC-9 --after-merge --base main
+      The E2E cannot be judged yet: this checkout's evidence/closure/CC-9.toml is behind the one on main;
+      bring it up to main.
+      Do that first, then print this brief again:
+        uv run python scripts/brief.py final CC-9 --after-merge --base main
+      Run neither make eval nor make demo until a brief prescribes them.
+      $ git checkout main -- evidence/closure/CC-9.toml     (the remedy; [post_merge] is gone)
+      $ brief.py final CC-9 --after-merge --base main
+      The E2E is owed: the change touches closure.E2E_PATHS (api/src/ask.py).
+      Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;
+
+    How often: replayed on main's first-parent merges whose branch is post-merge evidence and
+    which changed a closure record (tip = merge^2, base = merge^1 and the fork point, same
+    answer for both):
+      26a9b2d CC-167 (#176 evidence/cc-167-e2e-post)        judged (only adds)
+      775a511 CC-150 (#174 evidence/cc-150-e2e-post)        judged (only adds)
+      0cc286c CC-159 (#171 evidence/cc-159-confirmation)    judged (only adds)
+      a87c424 CC-159 (#170 evidence/cc-159-closeout)        WAITS: 12 rows PASS 1444e22 -> PASS 8280bc4
+      0a3573b CC-118 (#164 evidence/cc-118-post)            judged (only adds)
+      5afc8ac CC-144 (#158 evidence/cc-144-review-transcripts) WAITS: AC4 PASS 5931fb4 -> PASS 4c77ccc
+      8a12c8f CC-145 (#154 evidence/cc-145-post-merge)      judged (only adds)
+      0b69842 CC-143 (#150 evidence/cc-143-e2e-post)        WAITS: 17 rows PASS 999d3cb -> PASS f0c1e6b,
+                                                            4 rows NOT RUN -> PASS, [post_merge] added
+      0412baa CC-141 (#146 cc-141/post-merge)               WAITS: TC3 PASS ccd6df3 -> PASS c29f22c,
+                                                            AC3 NOT RUN -> PASS, [post_merge] added
+      7239f32 CC-138 (#137 cc-138/post-merge-evidence)      judged (only adds)
+      1b50b3b CC-133 (#128 cc-133/post-merge)               judged (only adds)
+      7 of 11 would be judged; 4 of 11 would be told they are behind. (CC-126 #143 and CC-125
+      #139 had no readable record on one side and are not counted. The new head was on the main
+      it merged into for CC-159, CC-143 and CC-141, not for CC-144.)
+    The comparison cannot simply go: mutant M2 (the PASS-head line removed) prints "No E2E is
+    owed" for a merged api/src change in the test's [pass-head] case. Both records' PASS heads
+    are on hand at :397 (passed_heads(theirs), passed_heads(manifest)).
+
+F2  LOW  scripts/brief.py:395-396  (regression)
+    A row whose `id` is not a scalar (a TOML array or inline table) ends
+    `final --after-merge` in a traceback. The two new set comprehensions are the first place
+    brief.py hashes a row field; wrong_shapes checks the five top-level keys only, so nothing
+    stops it first. d8d7a46 printed the brief for the same record; other phases still do, and
+    the closure check reads the record without failing.
+
+    Reproduced with fakes (S1a, S1b, S1c):
+      record on main and in the checkout, byte-identical (S1c):
+        [[row]] id = "AC1" status = "PASS" tested_head = <T>
+        [[row]] id = ["AC2"] status = "NOT RUN"
+      $ brief.py final CC-9 --after-merge --base main
+      HEAD 83326a8:  File "...scripts\brief.py", line 395, in not_landed
+                       ids = {r.get("id") for r in rows}
+                     TypeError: unhashable type: 'list'
+      BASE d8d7a46:  exit 0, "The E2E is owed: the change touches closure.E2E_PATHS (api/src/ask.py)."
+      The array id in the checkout only (S1a): line 395, the same error. On the base only (S1b):
+        File "...scripts\brief.py", line 396, in not_landed
+          lacks = {r.get("id") for r in theirs.get("row") or []} - ids
+        TypeError: unhashable type: 'list'
+      Same record, phase gate1 and pre-merge final at 83326a8: exit 0, the brief prints.
+      closure.check_file on it: no exception; "['AC2']: missing command", "AC2: absent from the
+      manifest".
+    It fails loudly and prescribes nothing, so no wrong answer follows; the reader gets a Python
+    traceback where every other slip in the record gets a reason.
+
+F3  LOW  scripts/brief.py:629-634 (new prose), with :411 (unchanged)
+    After a squash merge the brief the pipeline prescribes still loops, and the new sentence is
+    broader than the code.
+    (a) The note that says "take it to the owner and run nothing" is printed only by the
+        pre-merge brief. After a merge the reader prints `final CC-N --after-merge`, which for a
+        squash merge says to git fetch and print again, every time, and never names the owner or
+        a squash merge. Output identical at d8d7a46 and 83326a8.
+        Reproduced (S3b, S3c): branch `work` = api/src/ask.py (commit T), then the record with
+        AC1 PASS at T; `git merge --squash work` on main; from a checkout of main:
+          $ brief.py final CC-9 --after-merge --base main        (printed twice, the same)
+          The E2E cannot be judged yet: main does not hold 55a5052, a PASS row's tested head; if its PR
+          merged, bring main up to date (git fetch).
+          Do that first, then print this brief again:
+            uv run python scripts/brief.py final CC-9 --after-merge --base main
+          Run neither make eval nor make demo until a brief prescribes them.
+    (b) "neither this brief nor the one after the merge can judge it (its tested heads are not on
+        the base)" holds only when the record has a PASS row. With none, the after-merge brief
+        judges a squash merge, correctly (S3d), so the pre-merge note sends a case to the owner
+        that the next brief would have answered:
+          record = AC1 NOT RUN; squash-merged; main has an earlier merge commit:
+          The E2E is owed: the change touches closure.E2E_PATHS (api/src/ask.py).
+          (main with no merge commit at all: "git could not list the change", then the fail-safe
+          run.)
+    main's last eight first-parent commits are all "Merge pull request" merge commits, so a
+    squash merge is the exception here; hence low. No wrong verdict follows either way.
+
+F4  LOW  scripts/brief.py:392; api/tests/test_brief.py:1728-1746
+    The `or wrong_shapes(theirs)` half of the new guard is pinned by no test. The new test's
+    "unreadable" case is text that is not TOML, which the `theirs is None` half answers. The
+    wrong-type test at test_brief.py:1749 gives the checkout the same bad record, so main()
+    stops on the checkout's shapes before not_landed runs.
+    Mutant M1 (`if theirs is None:`), head's tests in a scratch copy:
+      -k "after_the_merge or squash or why_main_cannot or pass_row"   25 passed, 203 deselected
+      the whole of api/tests/test_brief.py                            2 failed, 226 passed
+        the two: test_the_change_is_read_from_git_and_an_unknown_base_is_not_an_empty_change and
+        test_the_contradiction_trigger_covers_exactly_the_files_the_doc_budget_counts. Both fail
+        identically with the unmutated head in the same bare copy (no .git, no .claude/.cursor
+        files there): the copy's layout, not the mutant. Neither calls not_landed.
+    What the guard holds back, with M1 applied (S2: base record `row = 5`, checkout well formed):
+        File "...mut1\scripts\brief.py", line 396, in not_landed
+      TypeError: 'int' object is not iterable
+    At 83326a8 the same input prints "evidence/closure/CC-9.toml on main cannot be read as a
+    closure record; fix it on main", as intended. The behaviour is right; nothing keeps it.
+
+F5  LOW  api/tests/test_process.py:1023-1041, :1050-1066
+    conditional_on_owed still reads several unconditional demands as conditional, four of the
+    seven new words are pinned by no test, and two conditional phrasings now fail the docs gate.
+    The change is strictly stricter than d8d7a46 (every sentence the head reads as conditional
+    the base did too), so it opens no new hole; these are the ones it leaves.
+    (a) Unconditional, read as conditional at 83326a8 (so
+        test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed would pass them):
+          True  Not only when owed: quote the scoreboard in the PR.
+          True  Even when none is owed, quote the scoreboard in the PR.
+          True  When nothing is owed, the post-merge E2E still precedes Done.
+          True  When neither is owed, quote the scoreboard anyway.
+          True  Even if it isn't owed, quote the scoreboard.
+          True  Quote the scoreboard, when owed and when unowed alike.
+        The negation is looked for only between the condition and the owe-word, and only as one
+        of seven words: "none", "nothing", "neither" and "n't" are not among them, and a "not"
+        before the condition is not looked at.
+    (b) One word removed from NOT_ONLY_WHEN_OWED at a time, the three tests that use the
+        function, in a scratch copy of the head with its docs:
+          GOOD (head, unmutated)             exit 0  12 passed
+          BAD  (without "not")               exit 1  2 failed
+          BAD  (without "no")                exit 0  12 passed      <- not pinned
+          BAD  (without "never")             exit 0  12 passed      <- not pinned
+          BAD  (without "every")             exit 1  1 failed
+          BAD  (without "all")               exit 1  1 failed
+          BAD  (without "each")              exit 0  12 passed      <- not pinned
+          BAD  (without "any")               exit 0  12 passed      <- not pinned
+          BAD  ("unless" back in CONDITIONS) exit 1  1 failed
+    (c) Conditional, read as unconditional at 83326a8 and as conditional at d8d7a46 (the gate
+        would now fail a correct sentence; fail closed):
+          False Run the post-merge E2E unless none is owed.     ("unless" left CONDITIONS)
+          False If any is owed, quote the scoreboard in the PR. ("any" is in the new set)
+    No site sentence hits (a) or (c) today: the docs test passes at the head.
+
+
+Checked, nothing found
+======================
+- The direction that matters: no input found for which 83326a8 prints "No E2E is owed" where
+  the merged change touches closure.E2E_PATHS. A judged checkout holds every row id and every
+  PASS head of the base record, the merges are read from the base's history, and every PASS head
+  must be an ancestor of the base (:400-417), so a judged checkout answers for at least what a
+  checkout of the base answers for. Mutants: M2 (PASS-head line removed) fails
+  test_after_the_merge_a_record_behind_or_unreadable_on_the_base_waits[pass-head] with the wrong
+  "No E2E is owed" brief; M3 (`lacks = set()` for ids) fails [row].
+- The new tests against the review base's brief.py (scripts/ from d8d7a46, tests from 83326a8):
+  3 failed, 22 passed: both parameters of ..._only_adds_to_the_base_record_is_judged and the
+  squash test. They test the change.
+- S0 control, the case the fix is for (the checkout adds [post_merge] to the base record):
+  d8d7a46 "is not the one on main; bring it up to main"; 83326a8 "The E2E is owed: the change
+  touches closure.E2E_PATHS (api/src/ask.py)." Judged, and judged right.
+- A base record that is empty (S6), not TOML, or absent: read, waited on, or reported by the earlier
+  branch (:383). `theirs is None` is tested rather than truthiness, so an empty record is a
+  record.
+- not_landed with no checkout manifest (None) now returns ("", False) where d8d7a46 waited;
+  main() cannot reach it (compare() stops a phase with nothing approved; S5b exit 1).
+- Windows: `git show <base>:<record>` through closure._git (UTF-8, text mode) parsed in every
+  probe; no path or newline fault.
+- brief(): `again` is still used by the three other branches; the squash note keeps every line
+  under 100 columns; the conditional "If its PR was squash-merged ... run nothing" precedes
+  "Run make eval and make demo", which the test pins by order.
+- conditional_on_owed: `not A & B` parses as `not (A & B)`; the window is still three words.
+- The diff adds no `re.` call, touches no api/src, budgets.toml, CI or prescriptive doc.
+
+
+How the probes were run (scratchpad; it is not durable, so the steps are above)
+==============================================================================
+  probe_brief.py <copy> <label>     S0-S5 through brief.main() with Jira faked, at 83326a8 and at
+                                    d8d7a46 (scripts/ of each from `git archive`)
+  probe_brief_repin.py              S4b, S4c;  probe_brief_empty.py  S6
+  probe_brief_scope.py              the S1c record in other phases and through closure.check_file
+  make_mutants.py                   M1, M2, M3 and "base code, head tests", each beside the head's
+                                    test_brief.py; pytest run from the copy with --rootdir there
+  probe_owed.py, mutate_owed.py     conditional_on_owed lifted with ast from each version; the
+                                    word mutants run the real three tests in a copy of the head
+  replay_history.py, replay_detail.py   read-only git plumbing on main's evidence merges
+Directory: C:\Users\johnh\AppData\Local\Temp\claude\s\604814378219\scratchpad
+Unreproduced findings: none. Every finding above was run before it was written.

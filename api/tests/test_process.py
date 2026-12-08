@@ -1106,17 +1106,20 @@ def test_every_host_owes_e2e_only_for_a_change_touching_a_path_closure_names() -
         assert "owes neither the pre-PR `make demo`" not in flat(text), rel
 
 
-# The other sites that ask for an E2E, and what each asks it with. Every sentence holding one of
-# these must make the demand conditional on the E2E being owed: "when owed", "owes E2E", ...
+# The other sites that ask for an E2E, its scoreboard or the sealed-set gap, and what each asks it
+# with. Every sentence holding one of these must make the demand conditional on the run being
+# owed: "when owed", "a PR that owes E2E", ...
 E2E_DEMANDS = {
+    "CLAUDE.md": ("quote the scoreboard",),
+    ".cursor/rules/00-guardrails.mdc": ("quote the printed scoreboard",),
     "docs/playbooks/review-pr.md": (
         "`make eval` and `make demo` scoreboard",
         "`make demo` output is",
         "post-merge E2E",
     ),
-    ".claude/DESIGN.md": ("`make demo` is done", "post-merge E2E"),
+    ".claude/DESIGN.md": ("`make demo` is done", "post-merge E2E", "minus sealed is <= 10"),
     ".claude/PLAN.md": ("did not regress", "post-merge E2E"),
-    ".cursor/rules/30-evals-and-tests.mdc": ("`make demo` output is",),
+    ".cursor/rules/30-evals-and-tests.mdc": ("`make demo` output is", "minus sealed is <= 10"),
     "docs/playbooks/run-slice.md": (
         "has not been demonstrated",
         "(gates, E2E",
@@ -1131,15 +1134,70 @@ SEALED_EXEMPTION = (
 )
 
 
+OWE_WORDS = {"owe", "owes", "owed"}
+CONDITIONS = {"when", "if", "that"}  # "when owed", "a PR that owes E2E"; "unless owed" negates
+EITHER_WAY = ("or not", "every change", "regardless", "either way")  # "owed or not"
+# between the condition and the owe-word, these turn it around: "if not owed", "that every PR owes"
+NOT_ONLY_WHEN_OWED = {"not", "no", "never", "none", "nothing", "neither"}
+NOT_ONLY_WHEN_OWED |= {"every", "all", "each", "any"}
+NEGATIONS = {"not", "no", "never"}  # within two words before the condition: "not only when owed"
+
+
+def negates(words: list[str], within: set[str]) -> bool:
+    return any(w in within or w.endswith(("n't", "n’t")) for w in words)  # "isn't"
+
+
 def conditional_on_owed(sentence: str) -> bool:
-    """Whether the sentence says "owe", "owes" or "owed" as a word: "however" does not count."""
-    return any(w.strip("*`,.;:()").lower() in {"owe", "owes", "owed"} for w in sentence.split())
+    """Whether the demand depends on the run being owed: "owe", "owes" or "owed" as a word
+    ("however" does not count) within three words after a condition, with no negation or
+    universal between the two nor a negation just before the condition, and nothing saying it
+    holds either way."""
+    if any(phrase in " ".join(sentence.lower().split()) for phrase in EITHER_WAY):
+        return False
+    words = [w.strip("*`,.;:()[]").lower() for w in sentence.split()]
+    return any(
+        words[j] in CONDITIONS
+        and not negates(words[j + 1 : i], NOT_ONLY_WHEN_OWED)
+        and not negates(words[max(0, j - 2) : j], NEGATIONS)
+        for i, word in enumerate(words)
+        if word in OWE_WORDS
+        for j in range(max(0, i - 3), i)
+    )
 
 
 def test_a_word_holding_owe_does_not_make_a_demand_conditional() -> None:
     assert conditional_on_owed("A PR that owes E2E (section 6) is not finished.")
     assert conditional_on_owed("Run the steps (gates, E2E when owed) without asking.")
     assert not conditional_on_owed("A PR not demonstrated is not finished, however good it looks.")
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The post-merge E2E is owed by every change.",
+        "`make demo` output is the evidence, owed or not.",
+        "Whether or not owed, the post-merge E2E precedes Done.",
+        "When owed or not, quote the scoreboard.",
+        "The E2E is owed; run it before Done.",
+        "Even when not owed, quote the scoreboard in the PR.",
+        "If not owed, the post-merge E2E still precedes Done.",
+        "Unless owed elsewhere, the post-merge E2E precedes Done for all work.",
+        "Quote the scoreboard that every PR owes.",
+        "The post-merge E2E, that all work owes, precedes Done.",
+        "Even when none is owed, quote the scoreboard in the PR.",
+        "When nothing is owed, the post-merge E2E still precedes Done.",
+        "When neither is owed, quote the scoreboard anyway.",
+        "Even if it isn't owed, quote the scoreboard.",
+        "Not only when owed: quote the scoreboard in the PR.",
+        "Required, never just if owed: the post-merge E2E precedes Done.",
+        "When no change owes it, the post-merge E2E still precedes Done.",
+        "If never owed, quote the scoreboard all the same.",
+        "Quote the scoreboard that each PR owes.",
+        "Quote the scoreboard that any PR owes.",
+    ],
+)
+def test_an_unconditional_demand_holding_an_owe_word_is_not_conditional(sentence: str) -> None:
+    assert not conditional_on_owed(sentence)
 
 
 def test_every_site_that_asks_for_the_e2e_asks_for_it_only_when_owed() -> None:
@@ -1167,6 +1225,7 @@ def test_every_site_that_sets_the_sealed_set_run_exempts_a_story_owing_no_e2e() 
         "run-slice.md": section(
             RUN_SLICE_MD.read_text("utf-8"), "## 6. E2E, before the PR and after the merge"
         ),
+        ".claude/PLAN.md": (ROOT / ".claude" / "PLAN.md").read_text("utf-8"),
     }
     for site, text in sites.items():
         said = sentences(text)

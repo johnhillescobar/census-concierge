@@ -17,9 +17,10 @@ criteria_sha256) and a comment beginning "Approved:" by the owner's account, wri
 last description edit and edited by nobody else. When it may not start it posts one Blocked
 comment on the ticket per criteria text and reason, so a different block posts its own. A record
 key of the wrong type stops the phase with a reason. The final brief prescribes make eval and make
-demo only for a change touching closure.E2E_PATHS, or one it cannot read: git cannot list it, or
-before the merge the branch shows no change (CLAUDE.md, Definition of done). It prints a prompt;
-it launches nothing.
+demo only for a change touching closure.E2E_PATHS, or one git cannot list; after the merge that
+run is the fallback should git fetch not help (CLAUDE.md, Definition of done). An empty branch
+diff before the merge, and a base or checkout that cannot yet show the merge after it, prescribe a
+fix and no run. It prints a prompt; it launches nothing.
 The gate2 brief never names an existing file as an output: a round's bug-pass file that is empty
 or names no commit in base..HEAD stops it, and the owner decides the next step.
 The phase's evidence is written by the agent that runs it, never by the caller.
@@ -32,6 +33,7 @@ import hashlib
 import subprocess
 import sys
 import textwrap
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -135,7 +137,13 @@ def compare(manifest: dict[str, Any] | None, description: object, phase: str) ->
     return out
 
 
-SHAPES = {"approved_ids": list, "approved_sha256": str, "approval": list, "amendment": list}
+SHAPES = {
+    "approved_ids": list,
+    "approved_sha256": str,
+    "approval": list,
+    "amendment": list,
+    "row": list,
+}
 
 
 def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
@@ -149,8 +157,15 @@ def wrong_shapes(manifest: dict[str, Any] | None) -> list[str]:
         if not isinstance(value, kind):
             wanted = "a list" if kind is list else "a string"
             out.append(f"{key} in the closure record must be {wanted}, not {type(value).__name__}")
-        elif key in ("approval", "amendment") and not all(isinstance(r, dict) for r in value):
+        elif kind is list and key != "approved_ids" and not all(isinstance(r, dict) for r in value):
             out.append(f"every {key} entry in the closure record must be a [[{key}]] table")
+    rows = (manifest or {}).get("row")
+    ids = [r.get("id") for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    out += [
+        f"every row id in the closure record must be a string, not {type(i).__name__}"
+        for i in ids
+        if i is not None and not isinstance(i, str)
+    ][:1]
     return out
 
 
@@ -369,11 +384,31 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
     """Why `base` cannot yet show what the ticket merged ("" when it can), and whether that is a
     fix the reader makes first (True) rather than git failing, which leaves the run owed."""
     if (on_base := record_on(key, base)) is None:
-        return f"git cannot read {base}; run git fetch and print this brief again", False
+        return f"git cannot read {base}", False  # brief() says to fetch, the run the fallback
     again = f"if its PR merged, bring {base} up to date (git fetch)"
+    record = f"evidence/closure/{key}.toml"
     if not on_base:
-        return f"{base} does not hold evidence/closure/{key}.toml; {again}", True
+        return f"{base} does not hold {record}; {again}", True
+    # the rows are read from this checkout, the history from base: a checkout lacking a row or PASS
+    # head base's record holds would judge less than merged; one that only adds to it is judged
+    shown = closure._git(ROOT, "show", f"{base}:{record}")
+    try:
+        theirs = None if shown.returncode else tomllib.loads(shown.stdout)
+    except ValueError:  # tomllib.TOMLDecodeError
+        theirs = None
+    if theirs is None or wrong_shapes(theirs):
+        return f"{record} on {base} cannot be read as a closure record; fix it on {base}", True
     rows = [r for r in (manifest or {}).get("row") or [] if isinstance(r, dict)]
+    ids = {str(r.get("id")) for r in rows}
+    lacks = [f"row {i}" for i in sorted({str(r.get("id")) for r in theirs.get("row") or []} - ids)]
+    heads = sorted(set(passed_heads(theirs)) - set(passed_heads(manifest)))
+    lacks += [f"PASS tested head {h[:7]}" for h in heads]
+    if lacks:
+        return (
+            f"this checkout's {record} lacks {', '.join(lacks)}, which the one on {base} holds; "
+            f"reconcile it with {base}'s, keeping this checkout's additions",
+            True,
+        )
     for row in (r for r in rows if r.get("status") == "PASS"):
         tested = row.get("tested_head")
         if not closure._is_commit_hash(tested):
@@ -395,14 +430,19 @@ def not_landed(key: str, manifest: dict[str, Any] | None, base: str) -> tuple[st
     return "", False
 
 
-def merged_files(key: str, manifest: dict[str, Any] | None, base: str) -> list[str] | None:
+def merged_files(
+    key: str, manifest: dict[str, Any] | None, base: str
+) -> tuple[list[str] | None, str, bool]:
     """The paths under closure.E2E_PATHS that the ticket's merges changed on `base`, read as the
-    closure check reads them; None when they cannot be read (not_landed says why, when it can).
-    Once merged, the branch's diff against `base` is empty, so it cannot answer."""
-    if not_landed(key, manifest, base)[0]:
-        return None
+    closure check reads them, or None when they cannot be read; then not_landed's reason and
+    whether it is a fix to make first. Once merged, the branch's diff against `base` is empty,
+    so it cannot answer."""
+    why, fix = not_landed(key, manifest, base)
+    if why:
+        return None, why, fix
     record = f"evidence/closure/{key}.toml"
-    return closure.merged_e2e_paths(ROOT, record, passed_heads(manifest), base, closure._git)
+    heads = passed_heads(manifest)
+    return closure.merged_e2e_paths(ROOT, record, heads, base, closure._git), "", False
 
 
 def branch_commits(*revs: str) -> list[str] | None:
@@ -474,10 +514,13 @@ def brief(
     reviewed (git rev-list reviewed..HEAD)."""
     first, second = status_commands(key)
     empty = phase == "final" and not after_merge and changed == []
+    again = f"uv run python scripts/brief.py final {key} --after-merge"
+    again += "" if base == "origin/main" else f" --base {base}"
     if empty:  # a merged branch shows the same empty diff as one that changed nothing: unknown
         changed, wait = None, "the branch shows no change against its base (merged already?)"
     e2e = None if changed is None else [p for p in changed if closure.is_e2e_path(p)]
-    stem = "check" if e2e == [] else "e2e"  # the not-owed final runs the checks, not the E2E
+    # the not-owed final runs the checks, and the one with a fix to make first runs nothing
+    stem = "check" if e2e == [] else "wait" if wait and e2e is None else "e2e"
     name = f"{stem}-{'post' if after_merge else 'pre'}" if phase == "final" else phase
     taken = existing or set()
     # a gate2 round ends with its invariants transcript: a bug-pass file alone is that round's
@@ -573,8 +616,6 @@ def brief(
         ]
     elif wait and e2e is None:
         # a remedy comes first: a run now would be spent on a base that cannot judge the ticket
-        again = f"uv run python scripts/brief.py final {key} --after-merge"
-        again += "" if base == "origin/main" else f" --base {base}"
         lines += textwrap.wrap(f"The E2E cannot be judged yet: {wait}.", 99)
         lines += (
             ["If its PR merged, print the brief after the merge:", f"  {again}"]
@@ -588,7 +629,22 @@ def brief(
         if e2e is not None:  # bounded as the closure check bounds it: a data regen is thousands
             more = f" and {len(e2e) - 1} more" if len(e2e) > 1 else ""
             reason = f"the change touches closure.E2E_PATHS ({e2e[0]}{more})"
-        lines += textwrap.wrap(f"The E2E is owed: {reason}.", 99)
+        if after_merge and e2e is None:  # one instruction; the fail-safe run is its fallback
+            judged = f"The E2E cannot be judged yet: {reason}. Run git fetch, then:"
+            lines += textwrap.wrap(judged, 99)
+            lines += [
+                f"  {again}",
+                "Only if it still cannot be judged is the E2E owed (fail safe):",
+            ]
+        else:
+            lines += textwrap.wrap(f"The E2E is owed: {reason}.", 99)
+        if e2e and not after_merge:  # a squash merge leaves the branch's diff as it was
+            lines += [
+                "A squash-merged branch still shows its change here. If its PR was squash-merged,",
+                "this brief cannot tell, and the one after the merge waits while a PASS row's",
+                "tested head is not on the base (a squash leaves it off): take it to the owner and",
+                "run nothing.",
+            ]
         lines += [
             "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",
             "record HEAD at start and end. Never Read the transcript.",
@@ -682,8 +738,7 @@ def main() -> int:
     if args.phase == "gate2" or (args.phase == "final" and not args.after_merge):
         changed = changed_files(args.base)
     elif args.phase == "final":
-        changed = merged_files(key, manifest, args.base)
-        why, fix = not_landed(key, manifest, args.base) if changed is None else ("", False)
+        changed, why, fix = merged_files(key, manifest, args.base)
         wait, unknown = (why, unknown) if fix else ("", why or unknown)
     folder = evidence_dir(key)
     existing = {p.name for p in (ROOT / folder).glob("*.txt")}

@@ -81,11 +81,11 @@ The held-out long-tail questions run at **slice boundaries only**, recorded as
 `retrieval_at_1_holdout`. Divergence from the tuning set means you tuned to the
 set rather than the problem. They sit in the repo, so they are not sealed.
 
-**From slice 6, the sealed set is the generalization check** (DESIGN §8.6).
-It is owner-held and blocked to agents; its runner prints aggregates only.
-A story closes only if regression minus sealed is <= 10 points at case level,
-where the unit is the question, not the trial. A story whose changes touch none
-of `closure.E2E_PATHS` owes no sealed-set run at story close. Never read it, never
+**From slice 6, the sealed set is the generalization check** (DESIGN §8.6). It is
+owner-held and blocked to agents; its runner prints aggregates only. A story that
+owes the run closes only if regression minus sealed is <= 10 points at case level,
+where the unit is the question, not the trial. A story whose changes touch none of
+`closure.E2E_PATHS` owes no sealed-set run at story close. Never read it, never
 tune to its misses, and never copy eval phrasing or places into prompts or code.
 
 **answered_rate is comparable only under the same scorer.** CC-38 added the

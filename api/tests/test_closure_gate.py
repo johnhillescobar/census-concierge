@@ -1051,6 +1051,35 @@ def test_a_branch_that_landed_as_a_fast_forward_is_read_whole(landed: dict[str, 
     assert len(found) == 1 and "api/src/series.py" in found[0]
 
 
+def test_a_merged_path_git_would_quote_is_read_as_the_path_it_is(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    git(repo, "config", "core.quotepath", "true")  # git's default, whatever this machine sets
+    git(repo, "checkout", "-q", "-b", "accented")
+    (repo / "data").mkdir()
+    (repo / "data" / "Área.json").write_text("{}\n", encoding="utf-8")
+    tested = commit(repo, "a data file with a non-ASCII name", {})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge accented", "accented")
+    found = closure.merged_e2e_paths(repo, None, [tested], "main", closure._git)
+    assert found == ["data/Área.json"]
+
+
+def test_a_product_commit_made_before_its_branch_merged_main_in_is_seen(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    git(repo, "checkout", "-q", "-b", "work")
+    commit(repo, "the product change", {"api/src/ask.py": "code\n"})
+    git(repo, "checkout", "-q", "main")
+    commit(repo, "main moves on", {"docs/other.md": "x\n"})
+    git(repo, "checkout", "-q", "work")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge main into work", "main")
+    tested = commit(repo, "docs, where the row was tested", {"docs/a.md": "x\n"})
+    commit(repo, "one more commit, so the tested head is not the tip", {"docs/b.md": "x\n"})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge work", "work")
+    found = closure.merged_e2e_paths(repo, None, [tested], "main", closure._git)
+    assert found == ["api/src/ask.py"]
+
+
 def test_a_tested_head_spelled_short_or_in_capitals_is_the_same_commit(
     landed: dict[str, Any],
 ) -> None:
