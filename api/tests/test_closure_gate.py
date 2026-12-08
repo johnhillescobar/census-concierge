@@ -31,6 +31,7 @@ def make_repo(path: Path) -> Path:
     git(path, "init", "-q", "-b", "main")
     git(path, "config", "user.email", "t@example.com")
     git(path, "config", "user.name", "t")
+    git(path, "config", "core.autocrlf", "false")  # commits the bytes written, as CI does
     (path / "src").mkdir()
     (path / "src" / "code.py").write_text("one\n")
     (path / "gate1.txt").write_text("42 of 42 mutations caught\n")
