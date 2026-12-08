@@ -9,11 +9,11 @@
 # "what's the population of New York City?" in under 75 seconds.
 
 [size]
-api_src_loc          = 5249   # non-blank, non-comment lines under api/src
+api_src_loc          = 5800   # non-blank, non-comment lines under api/src
 api_src_files        = 40
-max_file_loc         = 411    # any single file
-web_src_loc          = 3350
-doc_lines            = 1837   # PRESCRIPTIVE docs only: CLAUDE.md, DESIGN,
+max_file_loc         = 450    # any single file
+web_src_loc          = 3500
+doc_lines            = 1860   # PRESCRIPTIVE docs only: CLAUDE.md, DESIGN,
                               # PLAN, .cursor/rules, .cursor/commands,
                               # .claude/skills, docs/playbooks, and the four
                               # agent catalogs (requirements, ask-path,
@@ -132,3 +132,7 @@ ticket   = "CC-140"
 # 2026-12-05  [size] doc_lines  1825 -> 1831  CC-155: the AC3 sealed-set exemption at its four required sites (run-slice.md section 6, DESIGN.md, 30-evals-and-tests.mdc, CLAUDE.md), DESIGN section 8 item 2 saying what done is when no E2E is owed, and the Gate 2 fix that gives the close card only to a story that owed E2E (+1). The branch measured 1831 after trimming 3 redundant lines; cutting more would drop required wording. Owner approved in chat 2026-12-05 (quality over line count; AC4 amended) and merges this PR.
 # 2026-12-06  [size] doc_lines  1831 -> 1832  CC-157: one host-table row in run-slice.md recording each host's browser automation tools (claude-in-chrome, Playwright MCP, Codex chrome/browser plugins) and their Jira limit, per owner decisions D1-D3. The branch measured 1832 with that single row; no other prescriptive line changed. Owner approved in chat 2026-12-06 (workflow quality over line count; AC3 reworded) and merges this PR.
 # 2026-12-07  [size] doc_lines  1832 -> 1837  CC-174: correcting the prescriptive-doc contradictions C3-C7 and P1 (owner decisions D1-D6) with full wording rather than cramped rewrites: C3 run-slice.md permission-mode sentence (+1), C7 guardrails 'When unsure' pointing at the one question batch (+1), C5/P1 accurate ticket and evidence-path pointers (+0-1 each), C4 shorter stale note (-1), C6 pointer removed (0); about +3 net at 0 headroom (1832/1832 on main 1c4ce30), plus 2 lines for Gate 2 fixes. Pre-implementation estimate. Owner approved in chat 2026-12-07 (workflow quality over line count) and merges this PR.
+# 2026-12-08  [size] api_src_loc  5249 -> 5800  Slice 6 (CC-3) envelope for epics E1-E4 under the blast-radius validation amendment: geography listings and structured-intent execution (CC-154, CC-160..165, CC-115a, CC-135), time/cells/operands (CC-129, CC-130, CC-122a), understanding (CC-131a/b). Estimated +500-850 gross less regex removal; main measured 5249/5249. One raise for the slice; a mid-slice request means re-scope. Owner approved in chat 2026-12-08 and merges this PR.
+# 2026-12-08  [size] max_file_loc  411 -> 450  Same envelope: ask.py 411, contract.py 409, geo.py 406, guards.py 403 and fetch.py 398 are the files E1-E4 change; ask.py is not split yet (owner decision 2026-12-08). Owner approved in chat 2026-12-08 and merges this PR.
+# 2026-12-08  [size] web_src_loc  3350 -> 3500  Same envelope: CC-115 plan-strip override and the CC-131 interpretation report, with mutation-checked web tests (the cap counts tests); main measured 3348/3350. Owner approved in chat 2026-12-08 and merges this PR.
+# 2026-12-08  [size] doc_lines  1837 -> 1860  The CC-3 validation amendment's rule rewrites (Definition of done, run-slice, PLAN slice 6, DESIGN 8/9) and the Phase 2 in-chat clarification exception in CLAUDE.md (owner decision 2026-12-08). Owner approved in chat 2026-12-08 and merges this PR.
