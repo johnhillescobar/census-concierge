@@ -715,23 +715,9 @@ def brief(
                 "tested head is not on the base (a squash leaves it off): take it to the owner and",
                 "run nothing.",
             ]
-        # the transcript is the file make e2e (scripts/e2e_capture.py) writes, in the slice folder;
-        # a ticket folder under evidence/slice-<N>/ names the slice, any other leaves <N> to fill
-        parent = folder.rpartition("/")[0]
-        n = parent.removeprefix("evidence/slice-")
-        n = n if n != parent and n.isdigit() else "<N>"
-        stage = "post" if after_merge else "pre"
-        out_file = f"evidence/slice-{n}/{key.lower()}-e2e-{stage}.txt"
         lines += [
-            "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree with",
-            f"  make e2e SLICE={n} TICKET={key} PHASE={stage}",
-            f"which writes {out_file} and records HEAD at the start;",
-            "record HEAD at the end. Never Read the transcript.",
-        ]
-        if n == "<N>":
-            lines += ["<N> is the slice the ticket belongs to (docs/slices.md)."]
-        lines += [
-            "make e2e overwrites an earlier run's file there: commit that file before a re-run."
+            "Run make eval and make demo (repeat 3 is in the recipe) in an isolated worktree;",
+            "record HEAD at start and end. Never Read the transcript.",
         ]
         if after_merge:
             lines += [
@@ -739,8 +725,8 @@ def brief(
                 "and the closure check above without --pre-merge; a non-zero exit blocks Done.",
             ]
         lines += [
-            f"Append every other command's output to {out_file} (>>, no tee). Report only the",
-            "path, a verdict and the gated keys plus demo.misses from evidence/latest.json.",
+            f"Redirect every command's output to {out_file} (no tee). Report only the path, a",
+            "verdict and the gated keys plus demo.misses from evidence/latest.json.",
         ]
     return "\n".join(lines) + "\n"
 

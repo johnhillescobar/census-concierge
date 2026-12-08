@@ -104,10 +104,10 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
 close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. A story whose
 changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
-`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+`evidence/cc-N/e2e-pre.txt` (no tee; a re-run adds `-r2`), the brief's path, and link it in the PR.
 Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
 `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
-report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
+report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt`
 and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
 `closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
 `make demo`) nor the post-merge E2E.
@@ -172,9 +172,10 @@ coordinator starts writes its own E2E transcript, read only through aggregates. 
 edits neither afterward; `.gitattributes` keeps them LF and byte-stable.
 
 Without `make`, run and capture every command of the `eval` and `demo` recipes in order,
-`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`
-runs no grid). A missing runtime, database, credential, network permission or fresh-context
-capability is a reported blocker, never a skipped check. Live E2E needs keys and credit.
+`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`,
+`make e2e`, is a separate capture into `evidence/slice-<N>/` and runs no grid). A missing runtime,
+database, credential, network permission or fresh-context capability is a reported blocker, never a
+skipped check. Live E2E needs keys and credit.
 
 ### Commands a delegated agent needs
 
