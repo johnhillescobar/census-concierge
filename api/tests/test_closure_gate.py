@@ -1527,3 +1527,83 @@ def test_a_record_only_checked_for_form_is_not_held_to_the_cap(fresh: Path) -> N
     transcripts(fresh, [*FOUR, "gate2-r3.txt"])
     body = manifest(fresh, row(fresh, status="NOT RUN"), ticket="CC-9")
     assert closure.problems(body, fresh, readiness=False) == []
+
+
+def attributes_repo(path: Path) -> Path:
+    """A repository holding this repository's .gitattributes, so its line-end rules are the ones
+    a transcript here is committed under; core.autocrlf off, so only the attributes decide."""
+    git(path, "init", "-q", "-b", "main")
+    for key, value in (
+        ("user.email", "t@example.com"),
+        ("user.name", "t"),
+        ("core.autocrlf", "false"),
+    ):
+        git(path, "config", key, value)
+    (path / ".gitattributes").write_bytes((ROOT / ".gitattributes").read_bytes())
+    git(path, "add", ".gitattributes")
+    git(path, "commit", "-q", "-m", "attributes")
+    return path
+
+
+def checked_out(repo: Path, rel: str) -> bytes:
+    """`rel` as a fresh checkout of the commit writes it."""
+    (repo / rel).unlink()
+    git(repo, "checkout", "--", rel)
+    return (repo / rel).read_bytes()
+
+
+TRANSCRIPT = b"RETRIEVAL scoreboard line\r\nDEMO scoreboard line\r\n"
+
+
+@pytest.mark.parametrize(
+    ("rel", "data"),
+    [
+        ("evidence/cc-0/e2e-pre.txt", TRANSCRIPT),  # a Windows redirect: text, committed LF
+        ("evidence/cc-0/e2e-post.txt", b"one\r\ntwo\nthree\r\n"),  # mixed line ends
+        ("evidence/cc-159/e2e-post.txt", TRANSCRIPT),  # -text: committed as written
+        ("evidence/metrics/runs/cc118-b1.json", b'{"a": 1}\r\n'),  # eol=crlf: checked out CRLF
+        ("evidence/cc-0/blob.txt", b"a\0b\r\n"),  # a NUL: git reads it as binary
+        ("evidence/cc-0/lone.txt", b"a\rb\r\n"),  # a lone CR: binary too
+        ("evidence/cc-0/lf.txt", b"already LF\n"),
+    ],
+)
+def test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it(
+    tmp_path: Path, rel: str, data: bytes
+) -> None:
+    repo = attributes_repo(tmp_path)
+    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+    (repo / rel).write_bytes(data)
+    before = closure.committed_bytes(repo, rel)  # recorded before git has seen it
+    git(repo, "add", rel)
+    git(repo, "commit", "-q", "-m", "transcript")
+    assert closure.committed_bytes(repo, rel) == before  # the CRLF working copy, after the commit
+    assert checked_out(repo, rel) == before  # what CI's checkout, and any fresh one, hashes
+
+
+def test_a_file_whose_index_copy_holds_crlf_keeps_it_under_text_auto(tmp_path: Path) -> None:
+    # git's text=auto leaves a file alone whose committed copy already has CR in it
+    repo = attributes_repo(tmp_path)
+    rel = "evidence/cc-0/legacy.txt"
+    (repo / rel).parent.mkdir(parents=True)
+    (repo / rel).write_bytes(TRANSCRIPT)
+    rules = (repo / ".gitattributes").read_bytes()
+    (repo / ".gitattributes").write_bytes(rules + f"{rel} -text\n".encode())
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "committed with CRLF")
+    (repo / ".gitattributes").write_bytes(rules)  # now text=auto eol=lf again
+    git(repo, "commit", "-q", "-am", "attribute dropped")
+    assert closure.committed_bytes(repo, rel) == TRANSCRIPT == checked_out(repo, rel)
+
+
+def test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails(
+    tmp_path: Path,
+) -> None:
+    repo = attributes_repo(tmp_path)
+    rel = "evidence/cc-0/e2e-post.txt"
+    (repo / rel).parent.mkdir(parents=True)
+    (repo / rel).write_bytes(TRANSCRIPT)
+    lf = hashlib.sha256(TRANSCRIPT.replace(b"\r\n", b"\n")).hexdigest()
+    disk = hashlib.sha256(TRANSCRIPT).hexdigest()
+    for want, ok in ((lf, True), (disk, False)):
+        found = closure._evidence_problems({"path": rel, "sha256": want}, "post_merge", repo)
+        assert (found == []) is ok, (want, found)
