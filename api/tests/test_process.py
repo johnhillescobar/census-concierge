@@ -662,13 +662,16 @@ def test_the_guard_refuses_a_command_that_could_discard_or_run_anything(command:
 
 
 def test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated() -> None:
-    # the host table's owner prompts and browser tools rows record no owner prompt in auto mode,
-    # so the commands section may not say an unlisted command prompts the owner
+    # the mode named is the one the browser tools row observed on this machine; no host table
+    # row recorded a git write, so the section may not say one prompts the owner or does not
     body = flat(commands_section()).lower()
     assert "`git add` and `git commit` included, the session's permission mode decides" in body
-    assert "prompts the owner" not in body and "no owner prompt was seen" in body
+    assert "prompts the owner" not in body and "no owner prompt" not in body
     rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
     browser = [row for name, row in rows.items() if name.startswith("browser tools")]
+    observed = re.findall(r"`(\w+)` on this machine", browser[0][1])
+    assert observed and re.findall(r"`(\w+)` on this machine", body) == observed[:1], body
+    assert "git write" in body and "not recorded" in body, body
     assert "none seen" in rows["owner prompts"][1] and "no owner prompt" in browser[0][1]
     assert "covered:" in body and "not covered:" in body
     assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
@@ -852,15 +855,22 @@ def test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it()
     sys.path.insert(0, str(ROOT / "scripts"))
     import brief
 
-    workflow = section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow")
-    named = backticked(RUN_SLICE_MD.read_text("utf-8")) + backticked(workflow)
-    paths = [p for p in named if p.startswith("evidence/") and "cc-N" in p]
-    e2e = [p for p in paths if "e2e" in p]
-    assert len(paths) - len(e2e) >= 4 and len(e2e) == 2
     # a key with no folder yet, as a new ticket's is: the brief's own answer, not a copy of it
     folder = brief.evidence_dir("CC-0")
+    named = backticked(RUN_SLICE_MD.read_text("utf-8"))
+    paths = [p for p in named if p.startswith("evidence/") and p.endswith(".txt")]
+    e2e = [p for p in paths if "e2e" in p]
+    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
     for path in set(paths) - set(e2e):
         assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
+    # CLAUDE.md on its own: every evidence path its workflow names is the transcript folder
+    workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
+    sentences = [s for s in re.split(r"(?<=[.;]) ", workflow) if "`evidence/" in s]
+    assert sentences, workflow
+    for sentence in sentences:
+        assert "transcript" in sentence, sentence
+        for path in [p for p in backticked(sentence) if p.startswith("evidence/")]:
+            assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
     capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
     assert (
         'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
@@ -868,13 +878,23 @@ def test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it()
     assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
 
 
-def test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation() -> None:
+def test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check() -> None:
+    # a leak the baseline still excuses in prompts.py or tools.py is named, with the baseline;
+    # the check only stops new ones (a tripwire, as review-pr.md says)
     sys.path.insert(0, str(ROOT / "scripts"))
     import check_invariants
 
     rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
     body = flat(rule.split("**No few-shot examples.**", 1)[1].split("Budget:", 1)[0])
-    assert "known violation" not in flat(rule).lower(), body
+    baseline = (ROOT / "evals" / "leakage_baseline.txt").read_text("utf-8").splitlines()
+    entries = [line.split("#", 1)[0].strip().split("|") for line in baseline]
+    leaks = [
+        e[1] for e in entries if len(e) == 3 and e[2] in ("api/src/prompts.py", "api/src/tools.py")
+    ]
+    for phrase in leaks:
+        assert phrase in body.lower(), (phrase, body)
+    assert not leaks or "evals/leakage_baseline.txt" in body, body
+    assert "only new" in body.lower(), body
     named = body.split('"', 2)[1]
     assert named == "eval phrasing in api/src" and named in dict(check_invariants.CHECKS), body
 
@@ -884,29 +904,32 @@ def test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does(
     body = flat(section(rule, "## When unsure")).lower()
     assert "stop and ask" not in body, body
     assert "one question batch" in body and "with a default" in body, body
+    assert "otherwise proceed" in body, body
     assert "one question batch per phase" in playbook_section(
         "## Session rules for long reviews and multi-write sessions"
     ), body
     assert "do not invent a subsystem" in body, body
 
 
-def test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets() -> None:
+def test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it() -> None:
+    # the stop for an ambiguous place or unclear level, and the removal of the word-reading
+    # paths, are two gaps with their own owners (owner, 2026-12-08)
     requirements = flat((ROOT / "docs" / "requirements.md").read_text("utf-8"))
     gap = requirements.split("a gap between them is a ticket's work", 1)[1].split(")", 1)[0]
+    assert set(re.findall(r"CC-\d+", gap)) == {"CC-162", "CC-163", "CC-164", "CC-165"}, gap
     ask_path = flat((ROOT / "docs" / "ask-path.md").read_text("utf-8"))
     removal = [s for s in re.split(r"(?<=\.) ", ask_path) if "word-reading paths" in s]
     assert len(removal) == 1, removal
-    owners = {"CC-162", "CC-163", "CC-165"}
-    assert set(re.findall(r"CC-\d+", gap)) == owners, gap
-    assert set(re.findall(r"CC-\d+", removal[0])) == owners, removal
+    assert set(re.findall(r"CC-\d+", removal[0])) == {"CC-162", "CC-163", "CC-165"}, removal
 
 
 def test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold() -> None:
     rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
     body = flat(section(rule, "## Tools are not endpoints"))
-    plan = (ROOT / ".claude" / "PLAN.md").read_text("utf-8").lower()
+    plan = (ROOT / ".claude" / "PLAN.md").read_text("utf-8").splitlines()
+    route_map = [line for line in plan if line.startswith("#") and "route" in line.lower()]
     assert "route budget is **10**" in body, body
-    assert ".claude/PLAN.md" not in body or "route" in plan, body
+    assert ".claude/PLAN.md" not in body or route_map, body
 
 
 def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (
