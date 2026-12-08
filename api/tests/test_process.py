@@ -667,6 +667,9 @@ def test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stat
     body = flat(commands_section()).lower()
     assert "`git add` and `git commit` included, the session's permission mode decides" in body
     assert "prompts the owner" not in body and "no owner prompt was seen" in body
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    browser = [row for name, row in rows.items() if name.startswith("browser tools")]
+    assert "none seen" in rows["owner prompts"][1] and "no owner prompt" in browser[0][1]
     assert "covered:" in body and "not covered:" in body
     assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
 
@@ -885,6 +888,25 @@ def test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does(
         "## Session rules for long reviews and multi-write sessions"
     ), body
     assert "do not invent a subsystem" in body, body
+
+
+def test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets() -> None:
+    requirements = flat((ROOT / "docs" / "requirements.md").read_text("utf-8"))
+    gap = requirements.split("a gap between them is a ticket's work", 1)[1].split(")", 1)[0]
+    ask_path = flat((ROOT / "docs" / "ask-path.md").read_text("utf-8"))
+    removal = [s for s in re.split(r"(?<=\.) ", ask_path) if "word-reading paths" in s]
+    assert len(removal) == 1, removal
+    owners = {"CC-162", "CC-163", "CC-165"}
+    assert set(re.findall(r"CC-\d+", gap)) == owners, gap
+    assert set(re.findall(r"CC-\d+", removal[0])) == owners, removal
+
+
+def test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold() -> None:
+    rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
+    body = flat(section(rule, "## Tools are not endpoints"))
+    plan = (ROOT / ".claude" / "PLAN.md").read_text("utf-8").lower()
+    assert "route budget is **10**" in body, body
+    assert ".claude/PLAN.md" not in body or "route" in plan, body
 
 
 def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (
