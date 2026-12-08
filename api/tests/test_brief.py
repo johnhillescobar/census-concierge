@@ -301,6 +301,10 @@ def test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints() ->
     text = brief.brief("final", "CC-0", ["api/src/ask.py"], folder, existing=taken)
     stem = printed[False].removesuffix(".txt")
     assert rerun and f"{stem}{rerun[0]}.txt" in text.split(), (rerun, text)
+    # the PR template's pre-PR transcript is the playbook's
+    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8").splitlines()
+    marked = [ln.split(":", 1)[1].strip() for ln in template if ln.startswith("# transcript:")]
+    assert marked == named[:1], (marked, named)
 
 
 def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(
