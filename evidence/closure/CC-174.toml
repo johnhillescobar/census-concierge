@@ -1,5 +1,5 @@
 ticket = "CC-174"
-required = ["AC1", "AC2", "AC3"]
+required = ["AC1", "AC2", "AC3", "AC4"]
 # Criteria printed by `scripts/brief.py preflight CC-174` on 2026-12-07 at origin/main dbb1406
 # (evidence/cc-174/preflight.txt). Not yet approved: no [[approval]] row until the owner approves
 # these rows after the pre-flight question batch. Likely touched: prescriptive docs in
@@ -12,6 +12,16 @@ approved_sha256 = "f9efa682e204c00c33922f430f2fa9458fae2ceb6de538acd129e36805fda
 date = "2026-12-07"
 owner = "John Hill Escobar"
 criteria_sha256 = "f9efa682e204c00c33922f430f2fa9458fae2ceb6de538acd129e36805fdad0e"
+
+# Adds AC4 and removes no row from scope (it carries criteria_sha256): AC4 still needs evidence.
+[[amendment]]
+id = "AC4"
+date = "2026-12-08"
+owner = "John Hill Escobar"
+reason = "Owner decision 2026-12-08 in the coordinating session: the E2E transcript-path split found in Gate 2 (gate2-cold.txt F6b, gate2.txt G5/X3) is solved inside CC-174, not a follow-up story. scripts/e2e_capture.py:269 and run-slice.md write evidence/slice-<N>/cc-N-e2e-<phase>.txt; scripts/brief.py's final brief named evidence/cc-N/e2e-pre.txt. brief.py is aligned to e2e_capture.py; no file in closure.E2E_PATHS changes, so no E2E is owed. Owner added AC4 to the description and posted 'Approved:' 2026-12-08T04:35."
+destination = "CC-174 (this ticket)"
+criteria_sha256 = "9b1136f4d36fa2a4bc1ac1012ba99779adfed6beb7671a0b0cc22eec18e477be"
+approved_ids = ["AC1", "AC2", "AC3", "AC4"]
 
 [[row]]
 id = "AC1"
@@ -49,3 +59,11 @@ command = "uv run python scripts/check_budgets.py --structural-only; git diff or
 expected = "doc lines at or under doc_lines as budgets.toml sets it on the branch head; budgets.toml unchanged by any agent commit (git log on budgets.toml shows only owner-authored commits since dbb1406); check_budgets exits 0."
 affects = ["budgets.toml", "docs/playbooks/run-slice.md", ".cursor/rules/10-api-python.mdc", ".cursor/rules/00-guardrails.mdc", "docs/ask-path.md", "docs/requirements.md", "CLAUDE.md"]
 new_tests = false
+
+[[row]]
+id = "AC4"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py -q -p no:cacheprovider; the new test mutation-checked (restore brief.py's evidence/cc-N/e2e path, run only that test, confirm it fails, restore, git status clean); git diff --name-only origin/main...HEAD checked against closure.E2E_PATHS (closure.is_e2e_path false for every file); then make check"
+expected = "The final-phase brief (scripts/brief.py, pre-merge and --after-merge) names the E2E transcript path scripts/e2e_capture.py writes, evidence/slice-<N>/cc-N-e2e-<pre|post>.txt, as run-slice.md documents; a test in api/tests/test_brief.py derives the expected path from e2e_capture.py rather than a literal and fails when brief.py names evidence/cc-N/e2e-pre.txt; no changed file is in closure.E2E_PATHS; make check exits 0."
+affects = ["scripts/brief.py", "api/tests/test_brief.py"]
+new_tests = true
