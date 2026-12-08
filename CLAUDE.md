@@ -114,8 +114,8 @@ One pipeline per slice: **pre-flight** (run every technical claim before coding)
 **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate 2** (cold review: the
 `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix -> **E2E** when owed (Definition of
 done; `make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again** when owed, on
-merged `main`. Every phase persists to git / the PR / `evidence/cc-N/` and **Jira** before the
-next; a fresh context rebuilds from the two status commands that each phase brief
+merged `main`. Every phase persists to git / the PR / **Jira** before the next, phase transcripts
+to `evidence/cc-N/`; a fresh context rebuilds from the two status commands that each phase brief
 (`scripts/brief.py`) opens with, never from chat history. Full procedure:
 `docs/playbooks/run-slice.md` or the `run-slice` skill; matrix and worked examples:
 `docs/process-evidence.md`. **Before shipping, every in-scope AC/TC must be verified PASS with

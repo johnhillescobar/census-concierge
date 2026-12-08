@@ -2,7 +2,7 @@
 
 The short copy lives in `.claude/DESIGN.md` §4. This file is the catalog of the product we want (owner,
 2026-11-26); `docs/ask-path.md` describes `/ask` as it runs, and a gap between them is a ticket's work
-(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165).
+(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-164, CC-165).
 None of these block except an incomplete geography (below): warn (or decline a computation) and ship the answer.
 
 ## Every response

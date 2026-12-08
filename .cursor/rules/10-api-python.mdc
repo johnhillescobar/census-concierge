@@ -252,9 +252,10 @@ Never assert on prompt wording in a test.
 
 **No few-shot examples.** They bias the model toward the tables in the examples,
 which is the exact bias this product exists to correct. If examples help, they
-are *retrieved* per question, not frozen into the prompt. CC-103 and CC-116
-removed the eval phrasings `prompts.py` and `tools.py` once carried; the
-"eval phrasing in api/src" check (`check_invariants.py`) keeps them out.
+are *retrieved* per question, not frozen into the prompt. CC-103 removed the
+Texas/Louisiana and Harris/Travis examples. 'all counties in Oregon' (golden q02)
+remains in `tools.py`, baselined in `evals/leakage_baseline.txt`; the "eval
+phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.
 
 Budget: `system_prompt_tokens` 1200, measured as string-literal chars / 4.
 

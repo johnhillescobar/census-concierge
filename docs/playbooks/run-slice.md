@@ -180,7 +180,7 @@ capability is a reported blocker, never a skipped check. Live E2E needs keys and
 
 `.claude/settings.json` allows these, for Bash and PowerShell; Jira is written through the
 scripts. Anything else, `git add` and `git commit` included, the session's permission mode decides:
-in Claude Code's `auto` mode no owner prompt was seen (the owner prompts and browser tools rows).
+`auto` on this machine (the browser tools row); whether a git write asks the owner is not recorded.
 
 Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`,
 `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`,
