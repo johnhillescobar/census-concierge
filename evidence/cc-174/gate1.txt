@@ -1,0 +1,471 @@
+CC-174 Gate 1 - tests and the mutation check
+branch: docs/cc-174-prescriptive-doc-contradictions
+HEAD (commit under test): 02f5d8660b149deeb2686893cb1cdfc8ce5bed17
+  (implement commit 10b8329 + Gate 1 test commit 02f5d86; no doc text changed at Gate 1)
+review base: origin/main = 19d1948085eddddeab7815947d9011c6b817ff30
+  (19d1948 differs from pre-flight's dbb1406 only by the owner's budgets.toml commit dbf6a6b,
+  so origin/main's text of every touched doc is dbb1406's text)
+scoped uncommitted changes: none (untracked pyrightconfig.json, not ours, untouched)
+date: 2026-12-07
+
+Adversarial matrix (docs/process-evidence.md): its four rows are retrieval probes (float-noise
+twins, a family returned by one member, a ranking change on the tuning set, "largest jump" vs the
+number). None applies to a prescriptive-doc change; no matrix test was added. AC2 asks that each
+correction whose text is checkable is pinned; every one of D1-D6 is checkable text, so each has a
+test:
+
+  D1 (C3)  test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+           changed + renamed at implement; Gate 1 adds a cross-check that the host table's
+           owner-prompts and browser-tools rows (Claude Code) still record no owner prompt, which
+           the commands sentence now cites
+  D6 (P1)  test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+           changed + renamed at implement (run-slice.md and CLAUDE.md Slice workflow vs
+           brief.evidence_dir)
+  D2 (C4)  test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+           added at implement
+  D5 (C7)  test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+           added at implement
+  D3 (C5)  test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+           ADDED AT GATE 1: requirements.md's gap owner and ask-path.md's word-reading removal
+           name the same tickets, CC-162/CC-163/CC-165 (owner decision D3), and not CC-104
+  D4 (C6)  test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+           ADDED AT GATE 1: the route-budget paragraph sends no reader to .claude/PLAN.md unless
+           PLAN.md holds a route map (it holds none)
+
+Method: scratchpad driver (not committed) applies one mutation by exact text replacement (the
+origin/main wording where the label says so), runs only the covering test
+(uv run pytest api/tests/test_process.py::<test> -q -p no:cacheprovider), prints the FAILED and
+first assertion lines and pytest's real summary count, restores with git checkout HEAD -- <file>,
+then prints git status. GOOD = unmutated (must pass); BAD = mutated (must fail).
+Result: 16 of 16 one-at-a-time mutations killed; tree clean after each restore.
+
+PART 1 - mutation transcript (raw)
+==================================
+HEAD 02f5d8660b149deeb2686893cb1cdfc8ce5bed17
+git status: ?? pyrightconfig.json
+
+##### GOOD: every new or changed test at HEAD, unmutated
+GOOD test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 passed, 1 warning in 0.07s
+(exit 0)
+GOOD test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 passed, 1 warning in 0.15s
+(exit 0)
+GOOD test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+1 passed, 1 warning in 0.07s
+(exit 0)
+GOOD test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+1 passed, 1 warning in 0.07s
+(exit 0)
+
+##### BAD: one mutation at a time, only the test(s) covering it
+BAD [docs/playbooks/run-slice.md] D1: run-slice commands section back to 'prompts the owner' (origin/main wording)
+  diff: 1 file changed, 1 insertion(+), 2 deletions(-)
+  test test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       assert "`git add` and `git commit` included, the session's permission mode decides" in "`.claude/settings.json` allows these, for bash and powershell; jira is written through the scripts. anything else, `g...writ
+FAILED api/tests/test_process.py::test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 failed, 1 warning in 0.34s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] D1 cross-check: host table owner-prompts row, Claude Code cell, says the owner is prompted
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       AssertionError: assert ('none seen' in 'the owner is prompted for git add and git commit')
+FAILED api/tests/test_process.py::test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 failed, 1 warning in 0.29s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] D1 cross-check: browser-tools row, Claude Code cell, drops 'with no owner prompt'
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       assert ('none seen' in 'none seen by a delegated agent (CC-146, `ac7-hosts.txt`)' and 'no owner prompt' in "claude-in-chrome, in the owner's Chrome: not denied, never opens `atlassian.net` or `atlassian.com` (def
+FAILED api/tests/test_process.py::test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 failed, 1 warning in 0.24s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] D6: run-slice Gate 1 transcript path back to evidence/slice-<N>/cc-N/gate1.txt
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: evidence/slice-<N>/cc-N/gate1.txt
+E           assert False
+E            +  where False = <built-in method startswith of str object at 0x000002E54972A420>('evidence/cc-0/')
+E            +    where <built-in method startswith of str object at 0x000002E54972A420> = 'evidence/slice-<N>/cc-0/gate1.txt'.startswith
+E            +      where 'evidence/slice-<N>/cc-0/gate1.txt' = <built-in method replace of str object at 0x000002E549729BB0>('cc-N', 'cc-0')
+E            +        where <built-in method replace of str object at 0x000002E549729BB0> = 'evidence/slice-<N>/cc-N/gate1.txt'.replace
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.39s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] D6: run-slice Gate 2 transcript path back to evidence/slice-<N>/cc-N/gate2.txt
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: evidence/slice-<N>/cc-N/gate2.txt
+E           assert False
+E            +  where False = <built-in method startswith of str object at 0x000001DAF4D8A5B0>('evidence/cc-0/')
+E            +    where <built-in method startswith of str object at 0x000001DAF4D8A5B0> = 'evidence/slice-<N>/cc-0/gate2.txt'.startswith
+E            +      where 'evidence/slice-<N>/cc-0/gate2.txt' = <built-in method replace of str object at 0x000001DAF4D89C00>('cc-N', 'cc-0')
+E            +        where <built-in method replace of str object at 0x000001DAF4D89C00> = 'evidence/slice-<N>/cc-N/gate2.txt'.replace
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.40s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] D6: run-slice delegated phase path back to evidence/slice-<N>/cc-N/<phase>.txt
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: evidence/slice-<N>/cc-N/<phase>.txt
+E           assert False
+E            +  where False = <built-in method startswith of str object at 0x000001CCBAD5A7E0>('evidence/cc-0/')
+E            +    where <built-in method startswith of str object at 0x000001CCBAD5A7E0> = 'evidence/slice-<N>/cc-0/<phase>.txt'.startswith
+E            +      where 'evidence/slice-<N>/cc-0/<phase>.txt' = <built-in method replace of str object at 0x000001CCBAD59ED0>('cc-N', 'cc-0')
+E            +        where <built-in method replace of str object at 0x000001CCBAD59ED0> = 'evidence/slice-<N>/cc-N/<phase>.txt'.replace
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.35s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [CLAUDE.md] D6: CLAUDE.md Slice workflow persists to evidence/slice-<N>/ (origin/main wording)
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E       AssertionError: assert ((5 - 2) >= 4)
+E        +  where 5 = len(['evidence/cc-N/gate1.txt', 'evidence/cc-N/gate2.txt', 'evidence/slice-<N>/cc-N-e2e-pre.txt', 'evidence/slice-<N>/cc-N-e2e-post.txt', 'evidence/cc-N/<phase>.txt'])
+E        +  and   2 = len(['evidence/slice-<N>/cc-N-e2e-pre.txt', 'evidence/slice-<N>/cc-N-e2e-post.txt'])
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.26s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [CLAUDE.md] D6 (alt): CLAUDE.md Slice workflow names evidence/slice-<N>/cc-N/ (keeps cc-N, wrong folder)
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: evidence/slice-<N>/cc-N/
+E           assert False
+E            +  where False = <built-in method startswith of str object at 0x00000202590BA830>('evidence/cc-0/')
+E            +    where <built-in method startswith of str object at 0x00000202590BA830> = 'evidence/slice-<N>/cc-0/'.startswith
+E            +      where 'evidence/slice-<N>/cc-0/' = <built-in method replace of str object at 0x00000202590BA1F0>('cc-N', 'cc-0')
+E            +        where <built-in method replace of str object at 0x00000202590BA1F0> = 'evidence/slice-<N>/cc-N/'.replace
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.29s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] D2: 10-api-python few-shot 'Known violation' note restored (origin/main wording)
+  diff: 1 file changed, 4 insertions(+), 3 deletions(-)
+  test test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+E       AssertionError: They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If examples help, they are *retrieved* per question, not frozen into the prompt. Know
+E       assert 'known violation' not in '--- descrip...` (slice 8).'
+E         
+E         'known violation' is contained here:
+E           e prompt. known violation: `prompts.py` and `tools.py` carry eval phrasings ("texas and louisiana", "harris and travis county") as worked examples, and cc-103 showed the model copying them. cc-3's leakage inv
+E         
+E         ...Full output truncated (2 lines hidden), use '-vv' to show
+FAILED api/tests/test_process.py::test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+1 failed, 1 warning in 0.36s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] D2 (alt): the note names a check check_invariants does not have
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+E       AssertionError: They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If examples help, they are *retrieved* per question, not frozen into the prompt. CC-1
+E       assert ('eval phrasings in prompts' == 'eval phrasing in api/src'
+E         
+E         - eval phrasing in api/src
+E         ?                  - ^^ --
+E         + eval phrasings in prompts
+E         ?              +     ^^^^^)
+FAILED api/tests/test_process.py::test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+1 failed, 1 warning in 0.29s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/00-guardrails.mdc] D5: 00-guardrails 'When unsure' back to 'Stop and ask' (origin/main wording)
+  diff: 1 file changed, 3 insertions(+), 4 deletions(-)
+  test test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+E       AssertionError: stop and ask. do not invent a subsystem to cover an ambiguity � that is exactly how the predecessor grew a 43-file clarification layer around a retriever that did not work.
+E       assert 'stop and ask' not in 'stop and as...id not work.'
+E         
+E         'stop and ask' is contained here:
+E           stop and ask. do not invent a subsystem to cover an ambiguity � that is exactly how the predecessor grew a 43-file clarification layer around a retriever that did not work.
+E         ? ++++++++++++
+FAILED api/tests/test_process.py::test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 failed, 1 warning in 0.29s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/00-guardrails.mdc] D5 (alt): question batch kept but 'with a default' dropped
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+E       AssertionError: ask in the phase's one question batch, then wait for answers; otherwise proceed (`docs/playbooks/run-slice.md`). do not invent a subsystem to cover an ambiguity � that is exactly how the predecess
+E       assert ('one question batch' in "ask in the phase's one question batch, then wait for answers; otherwise proceed (`docs/playbooks/run-slice.md`). do n...biguity � that is exactly how the predecessor grew a 43-fil
+FAILED api/tests/test_process.py::test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 failed, 1 warning in 0.26s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/ask-path.md] D3: ask-path.md word-reading removal back to CC-104 (origin/main wording)
+  diff: 1 file changed, 1 insertion(+), 2 deletions(-)
+  test test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+E       AssertionError: ['CC-104 removes the word-reading paths.']
+E       assert {'CC-104'} == {'CC-162', 'CC-163', 'CC-165'}
+E         
+E         Extra items in the left set:
+E         'CC-104'
+E         Extra items in the right set:
+E         'CC-162'
+E         'CC-163'
+E         'CC-165'
+E         Use -v to get more diff
+FAILED api/tests/test_process.py::test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+1 failed, 1 warning in 0.75s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/requirements.md] D3: requirements.md gap owner back to CC-104 (origin/main wording)
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+E       AssertionError:  (the ambiguous-place and unclear-level stop: CC-104
+E       assert {'CC-104'} == {'CC-162', 'CC-163', 'CC-165'}
+E         
+E         Extra items in the left set:
+E         'CC-104'
+E         Extra items in the right set:
+E         'CC-162'
+E         'CC-163'
+E         'CC-165'
+E         Use -v to get more diff
+FAILED api/tests/test_process.py::test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+1 failed, 1 warning in 0.43s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [docs/requirements.md] D3 (alt): requirements.md drops one owner (CC-165), the catalogs disagree
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+E       AssertionError:  (the ambiguous-place and unclear-level stop: CC-162, CC-163
+E       assert {'CC-162', 'CC-163'} == {'CC-162', 'CC-163', 'CC-165'}
+E         
+E         Extra items in the right set:
+E         'CC-165'
+E         Use -v to get more diff
+FAILED api/tests/test_process.py::test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+1 failed, 1 warning in 0.18s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] D4: 10-api-python route-map pointer to .claude/PLAN.md restored (origin/main wording)
+  diff: 1 file changed, 1 insertion(+), 1 deletion(-)
+  test test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+E       AssertionError: `search_tables` and `build_url` are internal functions the model calls inside one request. They must never become `POST /search_tables` and `POST /build_url`. One route per tool looks like helpful
+E       assert ('.claude/PLAN.md' not in '`search_tab...which route.'
+E         
+E         '.claude/PLAN.md' is contained here:
+E           s 9. See `.claude/PLAN.md` for which slice owns which route.
+E         ?           +++++++++++++++ or 'route' in "# plan � census-concierge\n\nthis file is the plan: slice order, each slice's scope, what is not in it and why, and t...nt is a pass.\n- `docs/architecture.md` updated
+FAILED api/tests/test_process.py::test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+1 failed, 1 warning in 0.23s
+(exit 1)
+  restored; git status: ?? pyrightconfig.json
+
+##### GOOD after all restores
+6 passed, 1 warning in 0.16s
+(exit 0)
+git status: ?? pyrightconfig.json
+
+==================================
+PART 2 - whole-docs revert and the old pins
+HEAD 02f5d8660b149deeb2686893cb1cdfc8ce5bed17
+
+##### BAD: all six touched docs at origin/main (19d1948085eddddeab7815947d9011c6b817ff30), HEAD's tests
+$ git checkout origin/main -- docs/playbooks/run-slice.md .cursor/rules/10-api-python.mdc .cursor/rules/00-guardrails.mdc docs/ask-path.md docs/requirements.md CLAUDE.md
+FAILED api/tests/test_process.py::test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+FAILED api/tests/test_process.py::test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation
+FAILED api/tests/test_process.py::test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+FAILED api/tests/test_process.py::test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets
+FAILED api/tests/test_process.py::test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+6 failed, 120 deselected, 1 warning in 0.53s
+$ git checkout HEAD -- docs/playbooks/run-slice.md .cursor/rules/10-api-python.mdc .cursor/rules/00-guardrails.mdc docs/ask-path.md docs/requirements.md CLAUDE.md
+git status: ?? pyrightconfig.json
+
+##### BAD (old pins): origin/main's test_process.py against HEAD's docs - the two pins that encoded the old text
+E       assert '`git add` and `git commit` included, prompts the owner' in "`.claude/settings.json` allows these, for bash and powershell; jira is written through the scripts. anything else, `g...write files); how the host matches a compound, redirected or abbreviated command is the host's and is not tested here."
+E       AssertionError: assert ((2 - 2) >= 3)
+FAILED api/tests/test_process.py::test_the_playbook_says_staging_and_committing_prompt_the_owner_and_what_is_not_covered
+FAILED api/tests/test_process.py::test_every_transcript_path_the_playbook_names_is_where_its_writer_puts_it
+2 failed, 120 deselected, 1 warning in 0.42s
+git status: ?? pyrightconfig.json
+
+##### GOOD: whole test_process.py at HEAD
+126 passed, 1 warning in 7.18s
+
+==================================
+PART 3 - checks at HEAD 02f5d8660b149deeb2686893cb1cdfc8ce5bed17
+
+$ uv run ruff check .
+All checks passed!
+(exit 0)
+
+$ uv run ruff format --check .
+323 files already formatted
+(exit 0)
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+(exit 0)
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+(exit 0)
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1834 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+(exit 0)
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp4ga52nq2\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp4ga52nq2\schema.d.ts [49.4ms]
+packages/client is up to date.
+(exit 0)
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1834 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+(exit 0)
+
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  AC2: NOT RUN blocks closure
+  BLOCKED  AC3: NOT RUN blocks closure
+CLOSURE BLOCKED: 3 problem(s)
+(exit 1)
+
+$ git diff origin/main...HEAD -- budgets.toml
+(exit 0)
+
+$ git log --format=%h%x20%an%x20%s dbb1406..HEAD -- budgets.toml
+dbf6a6b John Hill Escobar chore(budgets): doc_lines 1832 -> 1837 for CC-174 (owner decision)
+(exit 0)
+(closure.py check exits 1 here by design: AC1-AC3 were NOT RUN rows at the tested head; the record's form is checked by check_invariants 'closure manifests', ok above)
+
+==================================
+PART 4 - make check's remaining recipe lines at HEAD 02f5d8660b149deeb2686893cb1cdfc8ce5bed17
+
+$ uv run pytest -q -m "not integration"
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2821 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 751.06s (0:12:31)
+(exit 0)
+
+$ npm --prefix web ci && npm --prefix web test && npm --prefix web run typecheck
+   ✓ restore in App > renders a stored turn with the same elements as a freshly asked one  1035ms
+ ✓ src/PlanStrip.test.tsx (8 tests) 2001ms
+   ✓ PlanStrip > renders the returned plan, not answer prose  497ms
+   ✓ PlanStrip > enters edit mode, restores the draft on cancel, and returns focus to the strip  462ms
+   ✓ PlanStrip > preserves all held IDs for a year edit and applies a user-selected subset  549ms
+ ✓ src/App.plan.test.tsx (10 tests) 3995ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  1304ms
+   ✓ plan refinement > posts a geography pick from returned candidates  465ms
+   ✓ plan refinement > posts dataset, year list, and overlapping-ACS5 together  446ms
+   ✓ plan refinement > uses the original question even if the chat input changed  378ms
+ ✓ src/App.test.tsx (27 tests) 4996ms
+   ✓ App pane states > starts idle, with no Census URL  332ms
+   ✓ App pane states > shows a loading state distinct from idle while the request is in flight  500ms
+   ✓ App result > renders URL, estimate with MOE, GEOID, universe, and an alternative  417ms
+   ✓ App result > replaces every previous table row when a new result arrives  302ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  22:10:27
+   Duration  17.18s (transform 8.06s, setup 15.25s, collect 15.73s, tests 12.89s, environment 46.70s, prepare 3.94s)
+
+
+> typecheck
+> tsc --noEmit
+
+(exit 0)
+git status: ?? pyrightconfig.json
+
+VERDICT: Gate 1 green at 02f5d86 - 6 tests (2 added at Gate 1 for D3, D4), 16 of 16 one-at-a-time mutations killed, both old pins fail on the new text, every make check recipe line exit 0, doc lines 1834 <= 1837, budgets.toml untouched by any agent commit.

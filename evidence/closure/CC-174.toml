@@ -23,16 +23,25 @@ new_tests = false
 
 [[row]]
 id = "AC2"
-status = "NOT RUN"
+status = "PASS"
+observed = "At 02f5d86 (gate1.txt PART 1): six tests pin D1-D6, two added at Gate 1 for D3 (test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets) and D4 (test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold), and D1's test cross-checks the host table's owner-prompts and browser-tools rows. Each passes unmutated (GOOD, 1 passed each). 16 one-at-a-time mutations, 16 killed (1 failed each): D1 commands sentence back to 'prompts the owner', owner-prompts cell says the owner is prompted, browser-tools cell drops 'no owner prompt'; D6 gate1, gate2 and <phase> paths back to evidence/slice-<N>/cc-N/, CLAUDE.md back to evidence/slice-<N>/ and to evidence/slice-<N>/cc-N/; D2 'Known violation' note restored, note names a check check_invariants lacks; D5 'Stop and ask' restored, 'with a default' dropped; D3 ask-path.md back to CC-104, requirements.md back to CC-104, requirements.md drops CC-165; D4 route-map pointer to .claude/PLAN.md restored. Tree clean after each restore. PART 2: all six docs at origin/main 19d1948 (dbb1406's text) fail all six tests (6 failed); origin/main's two old pins fail on the new text (2 failed); test_process.py 126 passed. make check at 02f5d86 (gate1.txt PARTS 3-4): every recipe line exit 0 - ruff check, ruff format --check, mypy api/src, check_invariants --base origin/main (all held, regex delta +0), pytest -m 'not integration' 2821 passed, 34 skipped, 5 xfailed, web ci/test (115 passed)/typecheck, generate_client --check, check_budgets."
+evidence = [{ path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
+tested_head = "02f5d8660b149deeb2686893cb1cdfc8ce5bed17"
+mutation = { path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }
+reviewer = "Gate 1 at 02f5d86 (gate1.txt); Gate 2 not yet run"
 command = "uv run pytest api/tests/test_process.py -q -p no:cacheprovider; each new or changed test mutation-checked one at a time (restore the item's pre-fix text from dbb1406, run only that test, confirm it fails, restore, git status clean); then make check"
 expected = "Every item the owner decided to correct no longer contradicts the other prescriptive docs or the scripts they describe; each correction whose text is checkable is pinned by a test in api/tests/test_process.py (existing pins that encode the old text, e.g. the run-slice transcript-path and prompts-the-owner tests, are updated, not deleted); each new or changed test fails on dbb1406's text for its item and passes after; make check exits 0."
-affects = ["api/tests/test_process.py"]
+affects = ["api/tests/test_process.py", "docs/playbooks/run-slice.md", ".cursor/rules/10-api-python.mdc", ".cursor/rules/00-guardrails.mdc", "docs/ask-path.md", "docs/requirements.md", "CLAUDE.md"]
 new_tests = true
 
 [[row]]
 id = "AC3"
-status = "NOT RUN"
+status = "PASS"
+observed = "At 02f5d86 (gate1.txt PART 3): check_budgets.py --structural-only exit 0, doc lines 1834 <= 1837 (budgets.toml as the owner's dbf6a6b set it); git diff origin/main...HEAD -- budgets.toml is empty; git log dbb1406..HEAD -- budgets.toml shows only dbf6a6b by John Hill Escobar (chore(budgets): doc_lines 1832 -> 1837 for CC-174 (owner decision)); full check_budgets.py exit 0. make check at 02f5d86 (gate1.txt PARTS 3-4): every recipe line exit 0 - ruff check, ruff format --check, mypy api/src, check_invariants --base origin/main (all held, regex delta +0), pytest -m 'not integration' 2821 passed, 34 skipped, 5 xfailed, web ci/test (115 passed)/typecheck, generate_client --check, check_budgets."
+evidence = [{ path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
+tested_head = "02f5d8660b149deeb2686893cb1cdfc8ce5bed17"
+reviewer = "Gate 1 at 02f5d86 (gate1.txt); Gate 2 not yet run"
 command = "uv run python scripts/check_budgets.py --structural-only; git diff origin/main...HEAD -- budgets.toml (empty, or only the owner's own commit)"
 expected = "doc lines at or under doc_lines as budgets.toml sets it on the branch head; budgets.toml unchanged by any agent commit (git log on budgets.toml shows only owner-authored commits since dbb1406); check_budgets exits 0."
-affects = []
+affects = ["budgets.toml", "docs/playbooks/run-slice.md", ".cursor/rules/10-api-python.mdc", ".cursor/rules/00-guardrails.mdc", "docs/ask-path.md", "docs/requirements.md", "CLAUDE.md"]
 new_tests = false
