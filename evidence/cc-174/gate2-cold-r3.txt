@@ -1,0 +1,325 @@
+Reviewed-head: 2d08e3d467d5f52596530d1a8507296260f298cd
+Gate 2, pass 1 (generic bugs), round 3 - cold review of the commits after the head the
+previous bug pass reviewed. Written by the gate2-cold agent, 2026-12-08T13:24Z.
+
+VERDICT: no blocker. Nothing high or medium. 4 low findings (3 in the new or changed tests,
+1 in prose the range left behind) and 2 notes on text that is byte-identical to origin/main.
+Every statement the range adds to a rule file is true at the reviewed head.
+
+========================================================================================
+1. WHAT WAS REVIEWED
+========================================================================================
+repo         C:\Users\johnh\Dropbox\Python\census-concierge
+branch       docs/cc-174-prescriptive-doc-contradictions
+HEAD         2d08e3d467d5f52596530d1a8507296260f298cd
+review base  8ce6a5d3a8ef6c1dc7e67fda9f9de9e6380d6629
+review head  2d08e3d467d5f52596530d1a8507296260f298cd  (= HEAD)
+origin/main  3afa8bdccc3444d76869e98d215c1c2e9df3045f  (merge-base 19d1948085eddddeab7815947d9011c6b817ff30)
+python 3.12.12 (.venv), git 2.52.0.windows.1
+
+$ git status --short        (before the review, and again after every probe)
+?? evidence/ticket-drafts/
+?? pyrightconfig.json
+
+$ git log --oneline 8ce6a5d..2d08e3d
+2d08e3d evidence(CC-174): gate2 invariants r2 at 399996e - no blocker, no new contradictions; fix commits await round-3 cold pass (H3)
+399996e evidence(CC-174): gate1 PART 5 at f83fa67 - PR template transcript line fixed and pinned, AC4-M18 killed; rows re-hashed
+f83fa67 test(CC-174): pin the PR template's transcript line to the playbook's pre-PR E2E path
+d361177 fix(CC-174): the PR template's E2E transcript is the brief's, evidence/cc-N/e2e-pre.txt
+99bae0c evidence(CC-174): gate1 on fix round 2 at 3f8d5d2 - 17 of 17 mutations killed, checks green; AC4 PASS, AC2 and AC3 refreshed
+3f8d5d2 test(CC-174): pin the playbook's E2E transcripts to the final brief's, CLAUDE.md's folder with no phase set apart, the leak note both ways
+58913cf fix(CC-174): the final brief and run-slice.md name the same E2E transcript, evidence/cc-N/e2e-<pre|post>.txt
+57f9bf0 evidence(CC-174): owner amendments - AC4 reworded (criteria dfc94a61), AC4 back to NOT RUN; gate2_cap 6 for one more round
+bbd1517 evidence(CC-174): gate2 cold r2 at 8ce6a5d - NOT CLEAN, 2 high / 3 medium / 6 low, all serious ones in the AC4 brief.py change
+
+$ git diff --stat 8ce6a5d 2d08e3d
+ .github/pull_request_template.md  |   2 +-
+ CLAUDE.md                         |   4 +-
+ api/tests/test_brief.py           |  68 ++--
+ api/tests/test_process.py         |  37 +-
+ docs/playbooks/run-slice.md       |  11 +-
+ evidence/cc-174/gate1-fix2.txt    | 830 ++++++++++++++++++++++++++++++++++++++
+ evidence/cc-174/gate2-cold-r2.txt | 356 ++++++++++++++++
+ evidence/cc-174/gate2-r2.txt      | 332 +++++++++++++++
+ evidence/closure/CC-174.toml      |  52 ++-
+ scripts/brief.py                  |  22 +-
+ 10 files changed, 1612 insertions(+), 102 deletions(-)
+
+Read: the six code and rule files above (59 insertions, 85 deletions), and around them
+scripts/brief.py, scripts/e2e_capture.py, scripts/closure.py (the hashing and E2E-path
+functions), scripts/check_budgets.py (DOC_PATTERNS), api/tests/docs_helpers.py, the Makefile,
+README.md, docs/ARCHITECTURE.md, .gitattributes, .cursor/rules/10-api-python.mdc,
+evals/leakage_baseline.txt, CLAUDE.md, docs/playbooks/run-slice.md, docs/process-evidence.md.
+
+NOT read, before or after these findings were written: the four files under evidence/ that
+the range touches (evidence/cc-174/*, evidence/closure/CC-174.toml), evidence/ticket-drafts/,
+the slice plan, the ticket, any caller explanation. The commit subjects above are the only
+statement of intent I saw; `git log` prints them and they are quoted as printed.
+
+Context note, not a finding: the CLAUDE.md my session loaded automatically carries
+origin/main's wording of the Slice workflow sentence ("persists to git / the PR /
+`evidence/slice-<N>/` and **Jira**"). The review is of the file on disk at the reviewed head
+("transcripts go to `evidence/cc-N/`").
+
+Nothing in the repository was changed. Probes ran against a scratch clone at the reviewed
+head (git clone --no-hardlinks, outside the repository) and a scratch git repository; helper
+scripts are in the session scratchpad. No live system, no Jira, no network call.
+
+What the range does, read from the code alone:
+  - scripts/brief.py: the final brief's E2E text goes back to origin/main's, byte for byte
+    ($ git diff --stat origin/main 2d08e3d -- scripts/brief.py  -> empty).
+  - docs/playbooks/run-slice.md section 6, .github/pull_request_template.md: the E2E transcript
+    is `evidence/cc-N/e2e-pre.txt` / `e2e-post.txt`, a re-run adds `-r2`; the Delegating
+    section calls `make e2e` "a separate capture into `evidence/slice-<N>/`".
+  - CLAUDE.md: "transcripts other than E2E's go to" becomes "transcripts go to".
+  - api/tests: one test replaced in test_brief.py, two changed in test_process.py.
+
+========================================================================================
+2. CHECKS RUN AT THE REVIEWED HEAD
+========================================================================================
+$ uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -x -p no:cacheprovider
+400 passed, 1 warning in 415.23s (0:06:55)
+
+$ .venv/Scripts/python.exe scripts/check_budgets.py                     (exit 0)
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1836 <= 1837
+  ...
+All budgets met (1 excepted by the owner).
+  (the range adds one line to run-slice.md; doc lines stay one under the ceiling)
+
+$ .venv/Scripts/python.exe scripts/check_invariants.py --base origin/main   (exit 0)
+  ok    budget log matches values
+  ok    eval phrasing in api/src
+  ok    closure manifests
+  ok    status or plan files
+  ok    status in PLAN.md and slices.md
+  ok    budget increases
+  ok    new regex
+  ok    new exemptions
+  ok    protocol weakened
+  ok    metric records rewritten
+  info  api/src regex call sites: 50 (base 50, delta +0)
+All invariants held.
+
+$ ruff check --no-cache api/tests/test_brief.py api/tests/test_process.py scripts/brief.py
+All checks passed!
+$ ruff format --no-cache --check (same three files)
+3 files already formatted
+$ git diff --check 8ce6a5d 2d08e3d -- . ':!evidence'        (exit 0, no output)
+
+Not run: the whole test suite, make check as one command, mypy (make types covers api/src,
+which the range does not touch), make eval, make demo. The range touches no path in
+closure.E2E_PATHS (brief.py's net change against main is nil).
+
+Every claim the range adds, checked against the thing it names:
+  claim                                                        checked against          result
+  run-slice.md:107  pre-PR transcript evidence/cc-N/e2e-pre.txt   brief.brief("final", ...)  true
+  run-slice.md:107  "a re-run adds `-r2`"                         existing={"e2e-pre.txt"}   true (-r2; a third run prints -r3)
+  run-slice.md:107  "the brief's path"                            brief.evidence_dir + name  true for a ticket with no legacy folder
+  run-slice.md:110  post-merge evidence/cc-N/e2e-post.txt         after_merge=True           true
+  run-slice.md:175-176  make e2e runs scripts/e2e_capture.py      Makefile:51-52             true
+  run-slice.md:176  capture goes into evidence/slice-<N>/         e2e_capture.py:269-271     true
+  run-slice.md:176  it runs no grid                               e2e_capture.py STEP_IDS    true (eval, rerank, synthetic, npm, build, demo, conversation)
+  pull_request_template.md:20  evidence/cc-N/e2e-pre.txt          the brief, as above        true
+  CLAUDE.md:117-118  "transcripts go to `evidence/cc-N/`"         every phase's brief        true for the briefs; see L4
+
+The briefs as the scratch clone prints them (brief.brief called directly, no Jira):
+  final pre, E2E owed                 ... Redirect every command's output to evidence/cc-0/e2e-pre.txt (no tee).
+  same, e2e-pre.txt in the folder     ... evidence/cc-0/e2e-pre-r2.txt
+  same, e2e-pre.txt and -r2 there     ... evidence/cc-0/e2e-pre-r3.txt
+  final post, E2E owed                ... evidence/cc-0/e2e-post.txt
+  final post, git cannot list         ... evidence/cc-0/e2e-post.txt  (the fail-safe run)
+  final pre, no E2E owed              ... Redirect both commands' output to evidence/cc-0/check-pre.txt
+  evidence_dir: CC-0 -> evidence/cc-0, CC-174 -> evidence/cc-174, CC-159 -> evidence/cc-159,
+                CC-144 -> evidence/slice-6/cc-144, CC-114 -> evidence/slice-6/cc-114
+
+========================================================================================
+3. ADVERSARIAL MATRIX (docs/process-evidence.md), each row
+========================================================================================
+Row 1  Identical inputs ranked by float noise            does not apply: no index, embedding or ranking code in the range
+Row 2  A family returned by one member                   does not apply: no retrieval or table-selection code in the range
+Row 3  A ranking change measured on the tuning set alone does not apply: no ranking change and no measured rate in the range
+Row 4  "Expect the largest jump" checked against the number, not the intuition
+       no metric is claimed. Applied in its general form - a statement checked against real
+       output, not against what it ought to say: the table above, and probes P and Q below,
+       which run the new tests against statements made false on purpose.
+
+========================================================================================
+4. FINDINGS, most severe first
+========================================================================================
+No high. No medium.
+
+----------------------------------------------------------------------------------------
+L1  LOW  docs/playbooks/run-slice.md:175-176 - the new `make e2e` sentence is pinned by nothing
+----------------------------------------------------------------------------------------
+"(`scripts/e2e_capture.py`, `make e2e`, is a separate capture into `evidence/slice-<N>/` and
+runs no grid)" is new prose making three factual claims. It is true today. The range also
+deletes the only assertions that tied a rule file to the capture script
+(api/tests/test_process.py, removed lines: `capture = (ROOT / "scripts" / "e2e_capture.py")...`
+and `'f"slice-{args.slice}"' in capture`), and puts nothing in their place: the test at
+test_process.py:852 only reads backticked paths ending in .txt, and `evidence/slice-<N>/`
+does not.
+
+Failure scenario: the sentence is edited to say the capture writes the ticket's folder, or
+that it is the same capture as the brief's, and every test stays green; the playbook then
+tells an agent that `make e2e` satisfies section 6, which it does not (no grid, another
+folder, a file the brief never sees for its -r2 count).
+
+Reproduced, scratch clone, suite = test_process.py whole + the new test_brief test +
+test_e2e_setup's playbook test + test_gate2_hook.py (every test file that reads run-slice.md):
+  Q0 no edit                                                         185 passed
+  Q1 "is a separate capture into `evidence/cc-N/` and runs no grid"   185 passed   <- false claim, not caught
+  Q2 "is the same capture and runs the grid"                          185 passed   <- false claim, not caught
+  Q4 control: section 6 post path -> `evidence/cc-N/e2e-post-r2.txt`  1 failed, 184 passed
+       FAILED api/tests/test_brief.py::test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints
+The script side is pinned, the sentence is not: with e2e_capture.py made to write
+evidence/captures/ (Q3b), test_e2e_setup.py fails 5 of 48, and the 185-test suite above
+still passes with the playbook unchanged and now wrong.
+
+----------------------------------------------------------------------------------------
+L2  LOW  api/tests/test_process.py:893-897 - the leak note's "both ways" check reads a token, not a claim
+----------------------------------------------------------------------------------------
+`claimed = {name for name in files.values() if f"`{name}`" in body}` treats the bare span
+`tools.py` / `prompts.py` anywhere in the paragraph as "the rule says a leak remains there",
+and line 897 treats any mention of evals/leakage_baseline.txt as "a leak is baselined".
+
+(a) False pass. The same false claim the check exists to stop goes through when the file is
+    written by its repository path - the form the baseline itself uses and the same rule
+    file uses at its line 200, 53 lines up ("in `api/src/prompts.py`").
+      P1  rule: "remains in `tools.py` and `api/src/prompts.py`, baselined in ..."   1 passed
+          (the baseline lists no prompts.py entry)
+      P1b control, "`tools.py` and `prompts.py`"                                     1 failed
+          assert {'prompts.py', 'tools.py'} == {'tools.py'}
+(b) False fail. A true rule fails.
+      P2  rule names the baselined file as `api/src/tools.py`                         1 failed
+          assert set() == {'tools.py'}
+      P3  the tools.py line leaves the baseline (the baseline names CC-116 for that) and
+          the rule says "CC-116 removed the last one, from `tools.py`"               1 failed
+          assert {'tools.py'} == set()
+    After that removal the paragraph may name neither `tools.py` nor the baseline file at
+    all, whatever it says about them; the failure message shows two sets and does not say so.
+Consequence: (a) is a hole in a new test; (b) lands on whoever removes the last baselined
+leak, as a red test about wording.
+
+----------------------------------------------------------------------------------------
+L3  LOW  api/tests/test_process.py:868-874 - "no phase set apart" is clause-local and a substring test
+----------------------------------------------------------------------------------------
+The check splits CLAUDE.md's Slice workflow on "; " and ". ", keeps the clauses holding
+"`evidence/", and fails a clause whose letters and digits contain a phase name or "e2e".
+
+(a) False pass: the exception the range removed can come back one clause later.
+      P4  "...transcripts go to `evidence/cc-N/`; the E2E's is the one `make e2e` writes; a fresh context..."
+          1 passed
+      P4b control, "transcripts other than E2E's go to `evidence/cc-N/`;"            1 failed
+          AssertionError: (['e2e'], "transcripts other than E2E's go to `evidence/cc-N/`;")
+(b) False fail: naming a phase as included fails as if it were excepted - the wording of the
+    test's own comment at line 853 ("every phase's transcript, the E2E's included").
+      P8  "transcripts, the E2E's included, go to `evidence/cc-N/`;"                 1 failed
+          AssertionError: (['e2e'], "transcripts, the E2E's included, go to `evidence/cc-N/`;")
+    The same holds for any word containing "final" or "implement" in that clause.
+Consequence: the pin holds against the one wording it was written for; it does not stop the
+contradiction from returning in the next clause, and it rejects the clearest true wording.
+
+----------------------------------------------------------------------------------------
+L4  LOW  CLAUDE.md:117-118 against README.md:54, docs/ARCHITECTURE.md:27, Makefile:49
+----------------------------------------------------------------------------------------
+The range drops the E2E exception, so CLAUDE.md now says without qualification "transcripts
+go to `evidence/cc-N/`". Three files the range does not touch still describe a per-ticket,
+per-phase E2E transcript somewhere else, in those words:
+  README.md:54            uv run python scripts/e2e_capture.py --slice 4 --ticket CC-N --phase pre   # eval+demo transcript
+  docs/ARCHITECTURE.md:27 scripts/e2e_capture.py       eval + demo transcript -> evidence/slice-<N>/
+  Makefile:49             ## Capture eval + demo into evidence/slice-<N>/<ticket>-e2e-<pre|post>.txt
+(ARCHITECTURE.md's arrow is U+2192 in the file.) None of the three is in
+check_budgets.DOC_PATTERNS, and each is accurate about what the script does; run-slice.md:176
+now calls it "a separate capture". What is left is that the repository's own description of
+the system "as it is" (CLAUDE.md's words for ARCHITECTURE.md) names an "eval + demo
+transcript" for a ticket and phase that does not go where CLAUDE.md says transcripts go.
+
+Failure scenario: someone takes README.md:54 for the pre-PR E2E (its arguments are a ticket
+and `--phase pre`). The file lands at evidence/slice-4/cc-n-e2e-pre.txt, holds no grid run,
+is not the path the PR template, the playbook or the brief name, and is invisible to the
+brief's -r2 count (brief.py globs the ticket folder only).
+Reproduced by reading: the three lines above, e2e_capture.py:269-271 (the folder and file
+name) and its STEP_IDS (no grid). Not run: e2e_capture.py itself needs live keys.
+
+========================================================================================
+5. NOTES - text the range restores that is byte-identical to origin/main
+========================================================================================
+Neither is a regression against main. Both are changes against the review base, whose
+brief ran `make e2e` (an LF writer that appends) and said "(>>, no tee)", so they are
+recorded. Severity: informational.
+
+N1  scripts/brief.py:728, docs/playbooks/run-slice.md:106-107 - one path, several commands, "(no tee)"
+    "Redirect every command's output to evidence/cc-N/e2e-pre.txt (no tee)" covers make eval
+    and make demo, and after the merge metric_compare and the closure check as well. Taken
+    literally, each `>` empties the file the command before it wrote, and the rule "Never
+    Read the transcript" means the agent that did it does not see it.
+    Mechanism reproduced (scratch):
+      $ python -c "print('eval output')" > one.txt
+      $ python -c "print('demo output')" > one.txt
+      $ cat one.txt
+      demo output
+    Unreproduced as an agent's actual behaviour: I did not run an agent on the brief.
+
+N2  docs/playbooks/run-slice.md:172 - "`.gitattributes` keeps them LF and byte-stable"
+    For a transcript written by shell redirection on this platform the bytes on disk are
+    CRLF and the committed blob is LF (`* text=auto eol=lf`). closure.py:341 hashes the
+    file on disk, so a sha256 recorded before the file's first checkout is not the one a
+    fresh checkout, CI included, computes. .gitattributes:17 already carries one per-ticket
+    exception for this (`evidence/cc-159/e2e-post*.txt -text`).
+    Reproduced (scratch git repository holding this repository's .gitattributes):
+      $ python -c "print('RETRIEVAL scoreboard line'); print('DEMO scoreboard line')" > evidence/cc-0/e2e-pre.txt
+      working file  sha256 9169a2aaeeddb4f176a739a3ceb453a76a215835fe1a977bd6952b2c8acf92ac
+      warning: in the working copy of 'evidence/cc-0/e2e-pre.txt', CRLF will be replaced by LF the next time Git touches it
+      committed blob sha256 8142583e43720da0a7b34a3d525d718a2f34ba6ba443957119365ab12884adff
+      i/lf    w/crlf  attr/text=auto eol=lf   evidence/cc-0/e2e-pre.txt
+    This applies to every redirected transcript, not only the E2E's, and predates the branch.
+
+========================================================================================
+6. LOOKED FOR AND FOUND NOTHING
+========================================================================================
+- Leftovers of the reverted brief.py change: none. brief.py, e2e_capture.py, the Makefile,
+  README.md and docs/ARCHITECTURE.md are identical to origin/main; test_brief.py no longer
+  imports e2e_capture; no name collides with the new `backticked` / `section` imports.
+- Any other consumer of the old path form (`evidence/slice-<N>/cc-N-e2e-pre.txt`): none in
+  closure.py, check_invariants.py, check_budgets.py, jira_transition.py, the workflows, the
+  hooks, .claude/settings.json or .gitignore. The documented paths are not git-ignored.
+- Any other prescriptive file naming a transcript folder (AGENTS.md, the skills, the cursor
+  commands and rules, review-pr.md, PLAN.md, slices.md): none names one.
+- Section 6's paths, their order, the -r2 suffix and the PR template line against the brief:
+  all pinned by test_brief.py:282; the controls Q4 and P7 (suffix changed to `-r3`) fail it.
+- A wrong file name in the right folder outside section 6 (P5: a second post-merge path,
+  `evidence/cc-N/cc-N-e2e-post.txt`, in the AC/TC section) passes both tests. Not counted as
+  a finding: test_process.py:852 checks the folder, test_brief.py:282 the names in section 6,
+  and each does what it says.
+- Whitespace errors, lint, format: none.
+
+Probe output in full (scratch clone at 2d08e3d; "sound" is what a test that checked the
+claim itself would do):
+  P0-baseline                           sound pass; observed pass   3 passed
+  P1-false-claim-full-path              sound fail; observed pass   1 passed
+  P1b-false-claim-bare-name             sound fail; observed fail   1 failed
+  P2-true-claim-full-path               sound pass; observed fail   1 failed
+  P3-leak-removed-rule-says-so          sound pass; observed fail   1 failed
+  P4-claude-exception-next-clause       sound fail; observed pass   1 passed
+  P4b-claude-exception-same-clause      sound fail; observed fail   1 failed
+  P5-playbook-post-path-outside-section-6  observed pass            2 passed   (not a finding, above)
+  P7-playbook-rerun-wording-r3          sound fail; observed fail   1 failed
+  P8-claude-phase-named-as-included     sound pass; observed fail   1 failed
+  Q0-baseline                           sound pass; observed pass   185 passed
+  Q1-playbook-says-make-e2e-writes-the-ticket-folder  sound fail; observed pass   185 passed
+  Q2-playbook-says-make-e2e-is-the-same-capture       sound fail; observed pass   185 passed
+  Q3-capture-script-moves-its-folder    observed pass   185 passed (suite without test_e2e_setup's capture tests)
+  Q3b the same edit, test_e2e_setup.py whole          5 failed, 43 passed
+  Q4-playbook-rerun-clause-dropped-from-post          sound fail; observed fail   1 failed, 184 passed
+After each probe the clone was restored with `git checkout -- .` and `git status --short`
+was empty.
+
+========================================================================================
+7. BLOCKERS
+========================================================================================
+None. No runtime, credential or permission was missing for anything this pass needed.

@@ -91,7 +91,7 @@ that with `_NEEDS` in `finish.py`. Never detect it by scanning the question's wo
   regressions.
 - Let the LLM emit chart code or SVG. It emits a `ChartSpec`; the frontend renders.
 - Compare overlapping ACS 5-year vintages (2015-2019 vs 2018-2022). Warn instead.
-- Never interpret question wording with regex, keyword, substring or equivalent semantic heuristics, including legacy fallbacks. Once the model supplies structured intent, deterministic downstream code validates and executes that intent without reinterpreting the question wording. Missing or invalid intent returns bounded model repair; it never activates a prose parser. Exact identifier parsing, authoritative metadata lookup, grounded NAME matching after the model identifies an entity, URL encoding and arithmetic remain valid. They must not infer scope, parents or time from question wording. Keep requested meaning distinct from execution. Migration and metric gates: PLAN, CC-104/129–133.
+- Never interpret question wording with regex, keyword, substring or equivalent semantic heuristics, including legacy fallbacks. Once the model supplies structured intent, deterministic downstream code validates and executes that intent without reinterpreting the question wording. Missing or invalid intent returns bounded model repair; it never activates a prose parser. Exact identifier parsing, authoritative metadata lookup, grounded NAME matching after the model identifies an entity, URL encoding and arithmetic remain valid. They must not infer scope, parents or time from question wording. Keep requested meaning distinct from execution. Migration and metric gates: PLAN, CC-135, CC-154, CC-160–165, CC-129–133.
   - Regex is a last resort everywhere, not only on the question: also on the model's own output (no word lists over answer prose) and in "validation" that text-matches the model's quotes against the question.
   - "Exhausted" means up to 100 solve-and-measure rounds and up to 3 subagents, cheapest first; only then propose a regex, with those attempts in the PR. Latency is not a reason: measure p95.
   - A new `re.*` call in `api/src` needs the PR to show why plain code (parsing, set lookups, `geography.json`) plus the model cannot do it; `check_invariants.py` prints the delta.
@@ -114,9 +114,9 @@ One pipeline per slice: **pre-flight** (run every technical claim before coding)
 **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate 2** (cold review: the
 `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix -> **E2E** when owed (Definition of
 done; `make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again** when owed, on
-merged `main`. Every phase persists to git / the PR / `evidence/slice-<N>/` and **Jira** before the
-next; a fresh context rebuilds from the two status commands that each phase brief
-(`scripts/brief.py`) opens with, never from chat history. Full procedure:
+merged `main`. Every phase persists to git / the PR / **Jira** before the next; transcripts
+go to `evidence/cc-N/`; a fresh context rebuilds from the two status commands that
+each phase brief (`scripts/brief.py`) opens with, never from chat history. Full procedure:
 `docs/playbooks/run-slice.md` or the `run-slice` skill; matrix and worked examples:
 `docs/process-evidence.md`. **Before shipping, every in-scope AC/TC must be verified PASS with
 linked commit-specific evidence.** Missing/failed/unrun items block readiness/Done; only explicit

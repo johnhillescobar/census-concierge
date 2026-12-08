@@ -1,0 +1,280 @@
+Reviewed-head: e7a40cbd47edc0eedb1f25b69672a7f6135505cc
+Gate 2, pass 1 (generic bugs), round 5 - cold review of the code diff, no knowledge of intent.
+
+== 1. What was reviewed ==
+
+Repo         C:\Users\johnh\Dropbox\Python\census-concierge
+Branch       docs/cc-174-prescriptive-doc-contradictions
+HEAD         e7a40cbd47edc0eedb1f25b69672a7f6135505cc
+Review base  a6f7957b9abd8081a75cf309944683a6bb3e35dc
+Review head  e7a40cbd47edc0eedb1f25b69672a7f6135505cc
+git status --short (start, and unchanged after every probe):
+  ?? evidence/ticket-drafts/
+  ?? pyrightconfig.json
+
+Commits in the range (git log --oneline a6f7957..e7a40cb):
+  e7a40cb evidence(CC-174): rows re-verified at 75bc57f with gate1-r4fix.txt; ...
+  41c0a1d evidence(CC-174): gate1 on the round-4 fixes at 75bc57f - 19 of 19 mutants killed ...
+  75bc57f test(CC-174): a file ending in ^Z that git reads as text is committed LF
+  9ae7493 test(CC-174): the shared closure test repository commits the bytes written
+  8fa4730 docs(CC-174): run-slice.md says how to take a committed-form pin; no LF claim git does not keep
+  9b5f602 test(CC-174): committed-form cases checked against git, a CRLF row through closure.problems; tests named for behaviour
+  b04678e fix(CC-174): closure hashes evidence in the form git commits it, asked of git
+  3860c8e evidence(CC-174): owner amendment gate2_cap 10 for the round-4 fixes
+
+Files in the range (git diff --stat):
+  api/tests/test_closure_gate.py        | 193 +++--
+  api/tests/test_execution_isolation.py |  19 +-
+  api/tests/test_process.py             |  22 +-
+  docs/playbooks/run-slice.md           |   8 +-
+  evidence/cc-174/gate1-r4fix.txt       | 279 +++    (not read)
+  evidence/closure/CC-174.toml          |  74 +-     (not read; see the disclosure)
+  scripts/brief.py                      |   2 +-
+  scripts/closure.py                    |  66 +-
+
+Read before the findings below were written: CLAUDE.md, docs/playbooks/run-slice.md section 4,
+docs/process-evidence.md (the matrix), the code diff of the six code/doc files above, and the code
+around it. Not read: the slice plan, the ticket, anything under evidence/cc-174/, the caller's
+explanation.
+
+Disclosure, one line seen by accident. A grep over the tree for callers of `committed_bytes`
+excluded evidence/cc-174/ but not evidence/closure/, and printed line 136 of
+evidence/closure/CC-174.toml (one row's `observed` text). From it I know the author's description
+of this fix (git add into a copy of the index, fall back to the working copy), the tests and
+mutation counts it claims, "All 25 closure records pass", and "Accepted risk Q7 (owner): test time
+- the 19 new tests take ~34 s here (the nine they replace ~30 s)". Every finding below was derived
+from the code and reproduced on its own; F1 quotes that figure because it bears on F1's weight.
+Nothing else from that line is used. The session scratchpad is shared with earlier agents; I read
+none of their files and worked only in
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\g2r5\ .
+
+== 2. Adversarial matrix (docs/process-evidence.md) ==
+
+Row 1, identical inputs ranked by float noise: does not apply, no retrieval, embedding or ranking
+  code is in the diff.
+Row 2, a family returned by one member: does not apply, same reason.
+Row 3, a ranking change measured on the tuning set alone: does not apply, same reason.
+Row 4, "expect the largest jump" checked against the number, not the intuition: applied to the
+  claims this diff makes. The test-time cost was measured, not estimated (F1). "as Git for Windows
+  ships it" was checked against the installed Git (F6). The pin recipe was run in both of this
+  machine's shells (F3). The committed forms were checked against git 2.52.0.windows.1 and against
+  git 2.43.0 on Linux (section 4).
+
+== 3. Findings, most severe first ==
+
+No finding makes closure accept a pin that the committed file does not match, in CI or on a clean
+checkout. Severity: Medium, Low, Nit.
+
+F1 [Medium] The `git` a test injects no longer reaches evidence hashing, and on Windows every
+evidence file the tests write holds a CR, so tests that say they never ask git now start three real
+git processes per pinned entry.
+  scripts/closure.py:332-357, 360, 373; api/tests/test_closure_gate.py:30-45 (make_repo),
+  104-112 (quiet, blocked)
+  At the base `_evidence_problems(..., git=git)` passed the injected git to `committed_bytes`; with
+  `quiet` (test_closure_gate.py:104, "only the tests that are about git itself ... run it for
+  real") that was no process at all. At the head `committed_bytes(root, rel)` takes no git and
+  calls `_git` and `subprocess.run` itself whenever the file holds a CR. `make_repo` writes its
+  evidence with `Path.write_text("...\n")`, which is CRLF on Windows, so on the development
+  platform every pinned entry in every test goes to real git (rev-parse, add, cat-file).
+  Failure scenario: `make check` on Windows (Makefile:9 "Fast gate. Must stay under 60 seconds or
+  it stops getting run"; the test recipe has no parallelism). Measured on this machine, same
+  Python, one file:
+    base a6f7957, scratch clone:  215 passed in 280.81s
+    head e7a40cb, run 1:          225 passed in 404.78s
+    head e7a40cb, run 2:          225 passed in 428.04s
+  Run 2 carried a scratch pytest plugin that times `closure.committed_bytes`:
+    calls 208, of which held a CR and went to git 206
+    seconds in committed_bytes 158.6, of which with git 158.6
+    tests whose committed_bytes went to git: 87
+  From the two --durations listings: the new tests cost 38.8 s at the head against 33.5 s for the
+  tests they replace at the base (+5.3 s, the size of the figure in the disclosed line), while 50
+  older test phases that were under 0.3 s at the base sum to 93.7 s at the head, and the 57 phases
+  over 0.3 s in both went from 242.1 s to 270.1 s. Examples, base -> head:
+    test_new_tests_need_a_mutation_check_on_record        <0.3 s -> 8.18 s
+    test_a_manifest_must_declare_which_ids_it_covers      <0.3 s -> 6.76 s
+    test_a_row_that_names_no_command_is_rejected[True-PASS] <0.3 s -> 5.68 s
+    test_a_whole_record_backs_the_closure                 <0.3 s -> 2.49 s
+  So about two minutes of the increase sits in tests that existed before this round, not in the 19
+  new ones; the accepted-risk figure I saw covers the new tests only. Whether that acceptance
+  extends to this is the owner's call.
+  Linux is not affected: the same file at the head under WSL Ubuntu (git 2.43.0, Python 3.12.3)
+  is `225 passed in 9.34s`, because `write_text` writes LF there and a file with no CR is read as
+  it is.
+  Reproduce: `uv run pytest api/tests/test_closure_gate.py -q --durations=0 --durations-min=0.3`
+  at each commit; plugin at ...\scratchpad\g2r5\plug\g2r5_plugin.py (PYTHONPATH + `-p g2r5_plugin`).
+  Outputs: ...\scratchpad\g2r5\base-closure-tests.txt, ...\scratchpad\g2r5\head-closure-tests.txt.
+
+F2 [Low] The copy of the index gets a new modification time, which switches off git's own guard
+for a file rewritten in the second it was staged; `committed_bytes` then returns the staged blob,
+not the file.
+  scripts/closure.py:353 (`shutil.copyfile(index, env["GIT_INDEX_FILE"])`)
+  git trusts an index entry's cached stat unless the entry is as new as the index file itself
+  (racily clean); then it compares content. `shutil.copyfile` does not keep the index file's
+  mtime, so in the copy no entry is racily clean any more and `git add` skips a file whose size and
+  mtime second match the entry. Git for Windows compares whole seconds.
+  Failure scenario: a transcript holding CRLF is committed, and within the same second a same-size
+  in-place rewrite changes it ("FAIL 3 of 7" -> "PASS 7 of 7"). A later closure check passes the
+  old pin while the file on disk says something else; `git status` on the real index shows it
+  modified. Local only: CI checks out the committed blob, which still matches the pin.
+  Reproduced in a scratch repository (...\scratchpad\g2r5\racy.py):
+    file mtime before 1796753962.020847 after 1796753962.813886; index mtime 1796753962.495493
+    disk bytes          : b'suite: PASS 7 of 7\r\n'
+    git show HEAD:      : b'suite: FAIL 3 of 7\r\n'
+    committed_bytes     : b'suite: FAIL 3 of 7\r\n'
+    closure problems    : []
+    real git status     : 'M transcript.txt'
+    STALE (closure misses the rewrite)
+  Control, the same script with `shutil.copy2` (mtime kept) patched in:
+    committed_bytes     : b'suite: PASS 7 of 7\r\n'
+    closure problems    : ['AC1: evidence transcript.txt changed since it was recorded']
+  The base hashed the bytes on disk and would have caught it. No test holds this state: the
+  copy2 control changes no test result.
+
+F3 [Low] The playbook's pin recipe prints the hash closure checks only in a POSIX shell, and the
+test that says it prints that hash never runs the pipe.
+  docs/playbooks/run-slice.md:115-116; api/tests/test_closure_gate.py:1654-1669
+  Failure scenario: the recipe is run in PowerShell 5.1, this machine's primary shell. As
+  installed, `sha256sum` is not on PowerShell's PATH and the line fails ("The term 'sha256sum' is
+  not recognized"). With it reachable, PowerShell re-encodes the bytes between the two programs and
+  a different hash is printed, which closure then reports as "changed since it was recorded":
+    Git Bash:    git show HEAD:evidence/slice-4/cc-49-e2e-post.txt | sha256sum
+                 9e2b2e460d98153ccf72e78f19b2b84649c0322d29299b100995a77f0f974b35
+    closure.committed_bytes, same file:
+                 9e2b2e460d98153ccf72e78f19b2b84649c0322d29299b100995a77f0f974b35
+    PowerShell:  git show HEAD:evidence/slice-4/cc-49-e2e-post.txt | & "C:\Program Files\Git\usr\bin\sha256sum.exe"
+                 d53dfaf128c2134bb0734f835aaed6135eed83234c1d567a0e1ec50fbde117da
+  It fails closed. The test splits the recipe on "|", runs only `git show` without a shell and
+  hashes its stdout in Python (lines 1666-1667), so what the line prints in a shell is not checked.
+
+F4 [Low] When the `git add` behind `committed_bytes` fails, the reason is thrown away and closure
+reports the evidence as changed; and a closure check now writes into the repository it checks.
+  scripts/closure.py:342-357 (348 builds the message, 356-357 drop it)
+  Failure scenario: the object store cannot be written (read-only checkout, full disk) or git
+  refuses the path, on a file holding a CR. `ask` raises OSError with git's stderr, the `except`
+  returns the working copy, and the only thing the user sees is the wrong cause.
+  Reproduced with a fake at `subprocess.run` over a scratch repository holding this project's
+  `* text=auto eol=lf` (...\scratchpad\g2r5\gitfail.py):
+    committed form: b'RETRIEVAL line\nDEMO line\n'
+    git works     : []
+    git add fails : ['post_merge: evidence e2e-post.txt changed since it was recorded']
+  The base also fell back silently when `check-attr` failed, but it only read; the head has more
+  ways to fail because it writes. Reproduced (...\scratchpad\g2r5\sideeffects.py), an uncommitted
+  CRLF file:
+    before: status '?? gate1.txt' | objects 3 objects, 0 kilobytes
+    after : status '?? gate1.txt' | objects 4 objects, 0 kilobytes
+    real index untouched: True
+    fsck: dangling blob 03d8ec56715b8c20ee22770368b0a85895634b94
+  Two calls sit outside the `try`: `tempfile.TemporaryDirectory()` (342) and the `rev-parse`
+  (341). With no usable temp directory `committed_bytes` raises instead of falling back
+  (reproduced: `FileNotFoundError [WinError 3]` with `tempfile.tempdir` pointed at a missing
+  directory). scripts/metric_compare.py:1238-1240 does the opposite for the same kind of question
+  and raises with git's stderr.
+
+F5 [Low] For a file under `text eol=crlf`, closure now wants a different hash from the one the
+repository already registers for the same file, and from the one closure accepted at the base.
+  scripts/closure.py:332-357; .gitattributes (`evidence/metrics/runs/cc118-b[12].json text eol=crlf`)
+  Reproduced on evidence/metrics/runs/cc118-b1.json:
+    disk  b63923c85eb5a0a33f6de55cd250cf3ea4c5509f4de563044337e7d42c3f7654
+    base  b63923c85eb5a0a33f6de55cd250cf3ea4c5509f4de563044337e7d42c3f7654
+    head  8e12f22b524dec18627185eb19353325ab295f949c394c2230716d808da9bfd6
+  evidence/metrics/references.json holds b63923c8..., the checkout form (.gitattributes: "The
+  registered CC-118 baseline hashes cover the original CRLF files").
+  Failure scenario: a closure row cites that run file with the hash the metrics ledger already
+  carries, or with `sha256sum <file>` on any checkout, Linux included; the base accepted it, the
+  head answers "changed since it was recorded". No manifest pins either file today (section 4), so
+  nothing fails now, and the head is the same on Windows and Linux (8e12f22b... on both).
+
+F6 [Nit] A fixture docstring states a fact about Git for Windows that this machine's Git does not
+bear out.
+  api/tests/test_closure_gate.py:1569-1571 ("core.safecrlf on, as Git for Windows ships it")
+  Git for Windows 2.52.0.windows.1 here ships `core.autocrlf=true` in its system config and no
+  `core.safecrlf` in any scope (`git config --system --get core.safecrlf` exits 1;
+  `git config --show-origin --show-scope --get-all core.safecrlf` prints nothing). The setting
+  still makes the fixture stricter; only the stated reason is wrong.
+
+F7 [Nit] `test_no_rule_file_hands_open_work_to_a_closed_ticket` is named for any closed ticket
+and knows one.
+  api/tests/test_process.py:1138, 1149-1163
+  `CLOSED_TICKET = "CC-104"`. Reproduced: `closed_ticket_problems({"CLAUDE.md": "Geography
+  execution is owned by CC-125."})` returns [] whatever CC-125's state; only a statement naming
+  CC-104 without a successor is found. Behaviour is unchanged from the base; the new name claims
+  more than the check does.
+
+== 4. Checked, nothing found ==
+
+scripts/brief.py:730 ("Report only" -> "Report"): nothing.
+api/tests/test_execution_isolation.py: nothing. Reason strings and constant names only;
+  `173 passed, 5 xfailed` for it and test_process.py together, the strict xfails still fail as
+  marked. The comment's claim about .claude/PLAN.md is checked in the addendum.
+api/tests/test_process.py: nothing beyond F7, renames only.
+docs/playbooks/run-slice.md:176: nothing.
+
+`committed_bytes` against git itself, beyond the 16 cases the tests hold
+(...\scratchpad\g2r5\states.py, scratch repository with this .gitattributes): 14 of 15 agree with
+what a real `git add -f` + commit stores - a new CRLF file, a non-ASCII name with a space, glob
+characters in the name, a name starting with a dash, an ignored directory, another draft already
+staged, committed then modified, intent-to-add, assume-unchanged, a UTF-16 redirect, a UTF-8 BOM,
+lone CR only, no final newline, CR CR LF. The one that differs is a skip-worktree file, where git
+itself refuses the add and closure falls back to the working copy.
+
+A linked worktree and a pre-commit hook during `git commit -a` (git hands the hook
+GIT_INDEX_FILE=.../.git/index.lock): both correct (...\scratchpad\g2r5\hookwt.py) - the
+index-holds-CR rule is kept in the worktree, the hook's answers equal what the commit stored, and
+the status is clean afterwards.
+
+Windows against Linux, the claim "a pin is the same on Windows and in CI". Head code, this working
+tree (git 2.52.0.windows.1) and a Linux clone at e7a40cb (WSL Ubuntu, git 2.43.0); every form
+equals `git show HEAD:<path>` on both, and the hashes are the same:
+  evidence/slice-4/cc-49-e2e-post.txt           CR on disk 7542 / 0     9e2b2e460d98153c
+  evidence/metrics/runs/cc118-b1.json           6736 / 6736             8e12f22b524dec18
+  evidence/metrics/runs/cc118-b2.json           6869 / 6869             548dbf08a88250b6
+  evidence/cc-159/e2e-post.txt                  4294 / 4294             8cc3e32f4d8a1ede
+  evidence/cc-159/e2e-post-confirmation.txt     4317 / 4317             113aa1a193b7aa10
+  evidence/metrics/runs/cc159-post.json         6406 / 6406             1665f4b71db889b0
+
+Existing records. Every pinned entry of the 24 manifests other than CC-174's, hashed by the base
+code and by the head code (...\scratchpad\g2r5\compare_pins.py): `pinned entries: 679, distinct:
+202`, no entry where head, base and pin differ, and none of those files holds a CR on disk.
+CC-174's own manifest is in the addendum.
+
+Tests run at the head on Windows: api/tests/test_closure_gate.py 225 passed (twice);
+api/tests/test_execution_isolation.py and api/tests/test_process.py 173 passed, 5 xfailed.
+On Linux (WSL, `--noconftest`, pytest and python-dotenv only): test_closure_gate.py 225 passed in
+9.34s, the 16 committed-form cases against git 2.43.0 among them.
+
+== 5. Not run ==
+
+`make check` as a whole, `scripts/closure.py check` and the other machines: left to pass 2
+(docs/playbooks/review-pr.md), which runs them first. The rest of the test suite on Linux: the
+project environment was not built under WSL (conftest needs psycopg_pool and api/src); only
+test_closure_gate.py was run there. No blocker: no credential, runtime or permission was missing
+for anything this pass set out to check. Nothing was run against a live system.
+
+== 6. Verdict ==
+
+PASS WITH FINDINGS: the committed-form hashing is right against git on Windows and Linux and no
+existing pin moves; one Medium (Windows test time, the injected git bypassed), four Low, two Nits.
+
+== 7. Addendum, after the findings above were written ==
+
+Read or run only after section 3 was on disk. The slice plan, the ticket and the transcripts under
+evidence/cc-174/ were still not read; these are machine checks and one grep.
+
+CC-174's own manifest under the base and the head code (compare_pins.py --include-174):
+  `pinned entries: 706, distinct: 207`, no entry where head, base and pin differ, and no pinned
+  file on this working tree holds a CR. So no existing pin in any of the 25 manifests reaches the
+  new git path today; evidence/cc-174/gate2.txt and gate2-r3.txt (CRLF on disk, LF in git) are not
+  pinned.
+`closure.check_file(path, readiness=False)` over all 25 manifests at the head:
+  `25 manifests, 0 with problems`, 0.83 s.
+The comment at api/tests/test_execution_isolation.py:55-62: .claude/PLAN.md:36 reads
+  "| CC-135, CC-154, CC-160-165 | 100% isolation; >=95% currently-supported geography intent |
+  CC-114, CC-133 |" (an en dash in the file), and evidence/slice-6/cc-133/STATE.md:53-54 says the
+  ZIP read in guards.py "is now CC-135" and asks for this reason string to name it. The claim
+  holds against the repository; Jira was not consulted.
+
+No finding changes. git status --short at the end:
+  ?? evidence/cc-174/gate2-cold-r5.txt
+  ?? evidence/ticket-drafts/
+  ?? pyrightconfig.json
+No product or test file was changed, nothing was committed or pushed, nothing was written to Jira.

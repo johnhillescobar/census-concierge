@@ -1,0 +1,356 @@
+Reviewed-head: 8ce6a5d3a8ef6c1dc7e67fda9f9de9e6380d6629
+
+Gate 2, pass 1 (generic bugs, cold), round 2 - CC-174
+=====================================================
+
+Verdict: NOT CLEAN. 2 high, 3 medium, 6 low. The owed-E2E brief that df6c7e7 rewrote
+prescribes a command that is not the E2E (it runs no grid and no golden-places proof), that
+cannot be filled in for the tickets that most recently owed an E2E, and that does not exist on
+this machine. The four prose fixes (rule file, CLAUDE.md, run-slice.md:183, requirements.md)
+state things that are true today; two of their tests pass against the reversed claim.
+
+Setup
+-----
+repo         C:\Users\johnh\Dropbox\Python\census-concierge
+branch       docs/cc-174-prescriptive-doc-contradictions
+HEAD         8ce6a5d3a8ef6c1dc7e67fda9f9de9e6380d6629
+review base  9713ea4af9a40adb39a7cdce044dc2f31ef6705b (9713ea4)
+review head  8ce6a5d3a8ef6c1dc7e67fda9f9de9e6380d6629
+date         2026-12-08
+git status --short at start, and again after every probe (unchanged throughout):
+  ?? evidence/ticket-drafts/
+  ?? pyrightconfig.json
+
+Commits in the range (git log --oneline 9713ea4..8ce6a5d):
+  8ce6a5d evidence(CC-174): gate1-ac4.txt with LF line endings, as git stores it; AC4 row re-hashed
+  5bac59d evidence(CC-174): gate1 on AC4 at 8821578 - 6 of 6 mutations killed, checks green; AC4 PASS
+  8821578 test(CC-174): pin the final brief's E2E transcript to the path make e2e writes
+  df6c7e7 fix(CC-174): the final brief names the transcript make e2e writes
+  002fb05 evidence(CC-174): owner amendment adds AC4 (brief.py E2E path), criteria 9b1136f4; AC4 NOT RUN
+  004ffac evidence(CC-174): gate1 on fixes at a80627d - 17 of 17 mutations killed, checks green; AC1, AC2, AC3 PASS
+  a80627d test(CC-174): pin the E2E exception in CLAUDE.md's transcript sentence
+  1faa2f6 fix(CC-174): CLAUDE.md names the transcript folder for every phase but E2E
+  b990c40 test(CC-174): pin the baselined leak, each catalog's own owners, the observed mode, CLAUDE.md's path and 'otherwise proceed'
+  2c1ba60 fix(CC-174): state the baselined Oregon leak, add CC-164 to the stop, name what the host table recorded
+
+Files in the diff (git diff --stat 9713ea4 8ce6a5d): 10 files, +775 -43.
+  Reviewed:      .cursor/rules/10-api-python.mdc, CLAUDE.md, docs/playbooks/run-slice.md,
+                 docs/requirements.md, scripts/brief.py, api/tests/test_brief.py,
+                 api/tests/test_process.py
+  Not reviewed:  evidence/cc-174/gate1-ac4.txt, evidence/cc-174/gate1-fix.txt,
+                 evidence/closure/CC-174.toml (this ticket's evidence, by the cold rule)
+
+What I read
+-----------
+CLAUDE.md; docs/playbooks/run-slice.md (section 4, then 5, 6 and "Delegating the phases" as
+the catalog for the touched brief); docs/process-evidence.md; the diff; scripts/brief.py
+540-891; scripts/e2e_capture.py; Makefile; scripts/closure.py (E2E_PATHS, _evidence_problems,
+post_merge); .gitattributes; evals/leakage_baseline.txt; docs/slices.md; .claude/settings.json;
+other tickets' closure records only for their [post_merge] block (CC-118, 133, 138, 141, 145,
+150, 167). Not read: the slice plan, the ticket CC-174, any caller explanation, any file under
+evidence/cc-174/, any E2E transcript.
+
+DISCLOSURE - one breach of the cold rule. To see what the last commit changed I ran
+`git show 8ce6a5d -- evidence/closure/CC-174.toml`, which printed the AC4 row of this ticket's
+closure record (its observed, command and expected fields). That is ticket evidence I was told
+not to read before the findings were written. It told me the intent of AC4 (the brief should
+name the path scripts/e2e_capture.py writes, as run-slice.md documents) and Gate 1's mutation
+list for it. F1 had already been formed from the Makefile, e2e_capture.py and
+run-slice.md:174-176 before that command; every finding below rests on output I produced
+myself, shown here. I read nothing else of that file and nothing under evidence/cc-174/.
+Treat this pass as cold on the code and not cold on AC4's stated intent.
+
+Read from Jira, read-only, through scripts/jira_fetch.py (none is the ticket under review):
+CC-164 (to check requirements.md:5), and the first five lines of CC-150, CC-159 and CC-167
+(their epics, for F2). Nothing was written to Jira or any other system.
+
+Method. Probes are scripts in my scratchpad; they import the repo's modules read-only and
+write only under the scratchpad. e2e_capture ran in-process with ROOT pointed at a temp folder
+and every step, npm call, setup check and (except P9, a scratch git repo) git call faked: no
+live API, no real `make e2e`. Mutations ran in a scratch clone of the repo at the reviewed
+head (git clone --no-hardlinks into the scratchpad), restored by `git checkout -- .` after
+each. No product or test file in the repository was changed; nothing was committed or pushed.
+
+Baseline in the scratch clone at 8ce6a5d, with the repo's .venv interpreter:
+  python -m pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider -x
+  401 passed, 1 warning in 375.40s
+`uv run python scripts/check_budgets.py` in the repo: "All budgets met (1 excepted by the
+owner)"; doc lines 1835 <= 1837. I did not run the whole of `make check`; that is pass 2's.
+
+Adversarial matrix (docs/process-evidence.md)
+---------------------------------------------
+The matrix has four rows, all slice-0 retrieval probes.
+  1 Identical inputs ranked by float noise ............ does not apply: no index, embedding or
+                                                        ranking code in the diff
+  2 A family returned by one member ................... does not apply: same
+  3 A ranking change measured on the tuning set alone . does not apply: no metric is claimed
+  4 "Expect the largest jump" checked against the
+    number, not the intuition ......................... applied in the form it takes for a
+    prose and brief diff, with the file's last section ("verify ... never from memory"):
+    every factual claim in a changed line was run against the thing it names. Results:
+
+  claim (file:line)                                              result
+  "CC-103 removed the Texas/Louisiana and Harris/Travis          true: 0903ffa fix(CC-103) deletes both
+   examples" (.cursor/rules/10-api-python.mdc:255-256)            from prompt and tool text; no hit in api/src today
+  "'all counties in Oregon' (golden q02) remains in tools.py"    true today: api/src/tools.py:54;
+   (:256-257)                                                     evals/golden_questions.toml q02
+  "baselined in evals/leakage_baseline.txt" (:257)               true today: gram4|all counties in oregon|api/src/tools.py
+  "the check stops only new phrasings" (:257-258)                true (it also fails a baseline line whose hit is gone)
+  "transcripts other than E2E's go to evidence/cc-N/"            true for a new ticket: brief.evidence_dir("CC-999")
+   (CLAUDE.md:117-118)                                            = evidence/cc-999
+  "`auto` on this machine (the browser tools row)"               consistent with run-slice.md:161, which records it
+   (docs/playbooks/run-slice.md:183)                              (observed 2026-12-06); not re-observed by me
+  "whether a git write asks the owner is not recorded" (:183)    consistent: no host-table row records a git write
+  CC-164 owns part of the ambiguous-place and unclear-level      true: CC-164 AC2 "On an ambiguous or incomplete
+   stop (docs/requirements.md:5)                                  request ... return no Census URL or rows"
+  make e2e "writes evidence/slice-N/cc-n-e2e-<stage>.txt and     true for an integer N (P4)
+   records HEAD at the start" (scripts/brief.py:727-728)
+  "make e2e overwrites an earlier run's file" (:734)             true (P9; e2e_capture.py:303-304)
+  "Run make eval and make demo ... with make e2e" (:726-727)     FALSE - F1
+  "<N> is the slice the ticket belongs to (docs/slices.md)"      FALSE for tickets outside a numbered slice - F2
+   (:732)
+
+Findings, most severe first
+===========================
+
+F1  HIGH  scripts/brief.py:726-729 - `make e2e` is not `make eval` plus `make demo`: the
+    owed E2E now runs no grid and no golden-places proof, and nothing fails.
+
+    The brief now reads "Run make eval and make demo (repeat 3 is in the recipe) in an isolated
+    worktree with / make e2e SLICE=.. TICKET=.. PHASE=..". scripts/e2e_capture.py, which that
+    target runs, omits two lines of the demo recipe: `scripts/verify_golden_places.py`
+    (Makefile:38) and `scripts/run_grid.py --repeat 3` (Makefile:42). It adds
+    `scripts/e2e_conversation.py`, which is in neither recipe. The brief names neither omitted
+    command anywhere. The playbook that the same brief tells the agent to read says the
+    opposite of the brief: docs/playbooks/run-slice.md:174-176, "run and capture every command
+    of the `eval` and `demo` recipes in order, `run_demo.py --repeat 3` and
+    `run_grid.py --repeat 3` included (`scripts/e2e_capture.py` runs no grid)". The base brief
+    said "Run make eval and make demo", which did run both.
+
+    Failure scenario. A final-phase agent follows the brief and runs `make e2e` alone. The
+    phrasing grid is never run at the tested head. No gate reads the grid result
+    (scripts/metric_compare.py and evals/metric_protocol.toml: 0 mentions of "grid";
+    check_budgets.py: none), so every check stays green. evidence/grid-latest.json is tracked
+    and keeps an earlier run's numbers, and the close card (run-slice.md:121-123) requires
+    "grid visible / held-out": the ticket closes on a grid figure from another commit, or on
+    none. The golden-places proof, which the Makefile says exists so that a question does not
+    "measure the refusal, not the product", is skipped the same way.
+
+    Reproduction (P2, P3; C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\probe_brief.py):
+      folder=evidence/cc-9 after_merge=False: 'grid' in text=False; 'verify_golden_places' in text=False
+      folder=evidence/cc-9 after_merge=True:  'grid' in text=False; 'verify_golden_places' in text=False
+      e2e_capture runs: eval_retrieval.py --verbose
+      e2e_capture runs: eval_retrieval.py --tier long_tail --rerank
+      e2e_capture runs: score_synthetic.py
+      e2e_capture runs: npm --prefix web ci
+      e2e_capture runs: npm --prefix <web> run build
+      e2e_capture runs: run_demo.py --repeat 3
+      e2e_capture runs: e2e_conversation.py
+      Makefile demo:
+        uv run python scripts/e2e_setup.py check --for demo   (run in-process by e2e_capture)
+        uv run python scripts/verify_golden_places.py   <-- NOT run by make e2e
+        npm --prefix web ci
+        npm --prefix web run build
+        uv run python scripts/run_demo.py --repeat 3
+        uv run python scripts/run_grid.py --repeat 3   <-- NOT run by make e2e
+      run by make e2e but in neither recipe: ['e2e_conversation.py']
+
+F2  HIGH  scripts/brief.py:720-732 - for every ticket whose folder is evidence/cc-N the brief
+    prints `SLICE=<N>`, and the place it sends the reader for N has no answer for the three
+    tickets that most recently owed an E2E.
+
+    The slice is read only from a ticket folder under evidence/slice-<digits>/. Twelve ticket
+    folders have that shape (cc-114 to cc-146, all under slice-6, all older tickets). Every
+    ticket from CC-147 on has evidence/cc-N, which CLAUDE.md:117-118 (this diff) states as the
+    rule, so every current and new ticket gets the placeholder. The hint is "<N> is the slice the ticket belongs to
+    (docs/slices.md)". docs/slices.md maps epics, not tickets, to slices, and several epics
+    have no slice number. `--slice` is `type=int, required=True` (scripts/e2e_capture.py:243).
+    The base brief printed a concrete, runnable path for every ticket
+    (evidence/cc-N/e2e-post.txt), which is where those tickets' transcripts are.
+
+    Failure scenario. The last three tickets with a post-merge E2E in evidence/cc-N:
+      CC-150  Epic CC-142  not on the board in docs/slices.md at all
+      CC-159  Epic CC-77   "spatial crosswalks + full-table extract (phase 1, intermediary epic)", no number
+      CC-167  Epic CC-142  not on the board
+    For a ticket like these the agent holds `make e2e SLICE=<N> TICKET=CC-150 PHASE=post` and a
+    board with no N. It stops and asks, or it invents a slice, and the transcript lands in a
+    slice folder the ticket does not belong to.
+
+    Reproduction (real evidence_dir answers at the head, and P4):
+      CC-118 evidence/slice-6/cc-118 -> make e2e SLICE=6 TICKET=CC-118 PHASE=post
+      CC-141 evidence/slice-6/cc-141 -> make e2e SLICE=6 TICKET=CC-141 PHASE=post
+      CC-150 evidence/cc-150 -> make e2e SLICE=<N> TICKET=CC-150 PHASE=post
+      CC-167 evidence/cc-167 -> make e2e SLICE=<N> TICKET=CC-167 PHASE=post
+      CC-174 evidence/cc-174 -> make e2e SLICE=<N> TICKET=CC-174 PHASE=post
+      CC-999 evidence/cc-999 -> make e2e SLICE=<N> TICKET=CC-999 PHASE=post
+      e2e_capture.py: error: argument --slice: invalid int value: '<N>'
+      ls -d evidence/*/cc-*/ by parent:  13 slice-6 (12 ticket folders and cc-117-variants)
+    Epics from `uv run python scripts/jira_fetch.py issue CC-N --md`, first five lines.
+
+F3  MEDIUM  scripts/brief.py:727 - the one command line the brief gives does not exist on
+    this machine, its recipe line is not among the commands a delegated agent is allowed, and
+    the playbook's without-make procedure is a different one.
+
+    `make` is not installed here (CLAUDE.md, Environment: "Without `make`, run the recipe
+    lines from the Makefile"). The recipe line is
+    `uv run python scripts/e2e_capture.py --slice .. --ticket .. --phase ..` (Makefile:52).
+    Neither `make` nor `scripts/e2e_capture.py` is in .claude/settings.json's allow list or in
+    run-slice.md:185-196 ("Commands a delegated agent needs"), while every line of the eval and
+    demo recipes is. run-slice.md:174-176 gives the without-make procedure as those recipe
+    lines one by one, and says e2e_capture is not equivalent.
+
+    Failure scenario. The agent pastes the brief's line and gets "command not found". It then
+    has two documents that disagree: the Makefile's e2e recipe (no grid, a command outside the
+    allow list, so the permission mode decides a multi-minute live run) or the playbook's
+    per-command run (grid included, but then nothing writes the header and start HEAD that the
+    brief says make e2e records).
+
+    Reproduction:
+      Git Bash:   which make  ->  "which: no make in (...)"
+      PowerShell: Get-Command make  ->  not found (Windows PowerShell 5.1.26100.9818)
+      git grep -n "make e2e\|e2e_capture" 8ce6a5d -- .claude/settings.json  ->  no line
+      run-slice.md:185-196 lists run_demo.py --repeat 3, run_grid.py --repeat 3,
+      verify_golden_places.py *, eval_retrieval.py *, score_synthetic.py, npm --prefix web ci|run build.
+
+F4  MEDIUM  scripts/brief.py:742-743, with 738-739 - "Append every other command's output to
+    <the make e2e transcript> (>>, no tee)" breaks the bytes of a file that is pinned by
+    sha256, in two ways.
+
+    (a) Line endings and encoding. e2e_capture writes the transcript as UTF-8 with LF on
+    purpose (CR LF folded to LF at e2e_capture.py:142, header written as bytes at 304). A shell append
+    of a Python command's output adds CR LF lines. .gitattributes is `* text=auto eol=lf`, so
+    git stores LF; closure hashes the raw working-tree bytes (scripts/closure.py:341). A hash
+    pinned from the working tree after the append is not the hash of the stored blob, so the
+    closure check fails on CI and on any fresh checkout with "changed since it was recorded".
+    This is the defect the last commit of this very range repaired by hand for another file
+    ("gate1-ac4.txt with LF line endings, as git stores it; AC4 row re-hashed"), and the one
+    .gitattributes:13-17 carves out for CC-118 and CC-159. Under stock Windows PowerShell 5.1
+    the same ">>" appends UTF-16LE into the UTF-8 file.
+
+    Reproduction (scratch git repo with the same .gitattributes line; mk_transcript.py writes
+    the file as e2e_capture does):
+      as make e2e leaves it:                 201 bytes LF-only lines=7 CRLF lines=0
+      after `python -c "print(..)" >> F` and `git rev-parse .. >> F` in Git Bash:
+                                             279 bytes LF-only lines=8 CRLF lines=1
+      warning: in the working copy of 'evidence/slice-7/cc-9-e2e-post.txt', CRLF will be replaced by LF
+      sha256 pinned from the working tree after the appends: 61ade4c4bf32b747
+      sha256 of the blob git stored:                       95534d7b68a2414d
+      sha256 in a fresh checkout (CI):                     95534d7b68a2414d
+      PowerShell in this session (Out-File:Encoding=utf8 preset): CRLF lines=1, UTF-8
+      powershell.exe -NoProfile (stock 5.1 defaults):      NUL bytes=45; tail b'..l\x00i\x00n\x00e\x00)\x00\r\x00\n\x00'
+
+    (b) After the merge the brief lists "the closure check above without --pre-merge" among
+    the commands, and that check pins this same transcript ([post_merge] e2e = {path, sha256},
+    closure.py:548-550). It can exit 0 only once the transcript is pinned; appending its own
+    output to the transcript then changes the pinned bytes. Earlier tickets avoided this by
+    writing the check to a separate closure-verification.txt (evidence/cc-150, cc-159, cc-167).
+    The replaced sentence ("Redirect every command's output to ...") had the same circle; the
+    sentence was rewritten here and kept it.
+
+    Reproduction (P6, closure._evidence_problems on a scratch file):
+      check with the transcript pinned, before its output is appended: no problems
+      the same check run again (CI, jira_transition --done):
+        ['post_merge: evidence evidence/slice-7/cc-9-e2e-post.txt changed since it was recorded']
+
+F5  MEDIUM  scripts/brief.py:724, 733-735 - a re-run no longer gets its own file, and the
+    replacement instruction moves the commit under test.
+
+    The base brief gave each run its own transcript (round_of: "a re-run never overwrites a
+    round"). The head brief names one fixed file, which make e2e overwrites, and says "commit
+    that file before a re-run". run-slice.md section 6 prescribes a second run ("Any other red
+    row gets one confirmation run") and run-slice.md:169-170 says "Keep earlier evidence and
+    link both runs". The file lives in the checkout the run uses, so the commit moves that
+    checkout's HEAD: the confirmation run records a HEAD that is not the commit under test and
+    is not on main, and the first run's transcript leaves the working tree. With --after-merge
+    the fragment "Against merged main." now follows "commit that file before a re-run." and
+    reads as where to commit.
+
+    Reproduction (P8, P9; brief_base is scripts/brief.py at 9713ea4; scratch git repo, real
+    e2e_capture._git, faked steps):
+      base 9713ea4: first run -> evidence/cc-9/e2e-post.txt; with e2e-post.txt present -> evidence/cc-9/e2e-post-r2.txt
+      head 8ce6a5d: first run -> evidence/slice-<N>/cc-9-e2e-post.txt; with e2e-post.txt present -> evidence/slice-<N>/cc-9-e2e-post.txt
+      merged main (the commit under test): 60e136b9e422
+      run 1 transcript: # HEAD: 60e136b9e422b
+      run 2 transcript: # HEAD: af8800c8cd25d | same commit as merged main: False
+      run 2's recorded HEAD is an ancestor of merged main (closure's post_merge.main_head test): False
+      run 1's transcript still in the working tree: False (it is in git history only)
+
+F6  LOW  api/tests/test_process.py:866-873 - the test said to pin CLAUDE.md's E2E exception
+    passes when the sentence says the opposite.
+    It asserts that each sentence naming an evidence path contains "transcript" and "e2e" and
+    that the path is under the ticket folder. Scenario: an edit makes CLAUDE.md say E2E
+    transcripts go to evidence/cc-N/ too, which is the contradiction 1faa2f6 removed; the
+    build stays green.
+    Reproduction (scratch clone, M-A):
+      mutated CLAUDE.md: "transcripts other\nthan E2E's go to `evidence/cc-N/`" -> "transcripts, the\nE2E's included, go to `evidence/cc-N/`"
+      -k test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: 1 passed
+
+F7  LOW  .cursor/rules/10-api-python.mdc:256-258 with api/tests/test_process.py:889-897 - the
+    rule's new sentence goes stale, silently, on the day the ticket the baseline names lands.
+    The test checks that every baselined prompts.py or tools.py leak is named in the rule, not
+    that a leak the rule names is still there. The baseline line reads "CC-116: golden q02 text
+    in a tool description", under "Each is removed by the ticket named, in the same change that
+    deletes the code". Scenario: CC-116 removes the phrase and its baseline line; the rule goes
+    on saying it "remains in `tools.py`, baselined in `evals/leakage_baseline.txt`", the kind of
+    false statement about this leak that 2c1ba60 corrected, in the other direction.
+    Reproduction (scratch clone, M-B: phrase replaced in api/src/tools.py, baseline line deleted):
+      -k test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: 1 passed
+      check_invariants.check_no_eval_phrasing_in_api_src(): []
+      .cursor/rules/10-api-python.mdc:257: remains in `tools.py`, baselined in `evals/leakage_baseline.txt`; ...
+
+F8  LOW  api/tests/test_brief.py:303-321 - the new test pins the path and the command line
+    only; the new instructions about the shared file, and the digit test, are unpinned.
+    Reproduction (scratch clone, one mutation at a time, `-k "final or owed or e2e"` on
+    test_brief.py):
+      M-C  the "make e2e overwrites ... commit that file" line removed and the append turned
+           into "Redirect every other command's output to {out_file} (>, no tee)", which would
+           truncate the transcript make e2e wrote:           45 passed
+      M-D  `n.isdigit()` dropped from brief.py:722:         45 passed
+           brief for evidence/slice-6-aborted/cc-9 then prints: make e2e SLICE=6-aborted TICKET=CC-9 PHASE=pre
+
+F9  LOW  scripts/brief.py:721-722 - `str.isdigit()` and e2e_capture's `type=int` disagree on
+    what a slice number is. Latent: no such folder exists today.
+    Reproduction (P4):
+      folder='evidence/slice-07/cc-9'      brief names evidence/slice-07/cc-9-e2e-pre.txt; make e2e SLICE=07 wrote evidence/slice-7/cc-9-e2e-pre.txt
+      folder='evidence/slice-\u0663/cc-9'  (U+0663) brief names slice-\u0663; make e2e wrote evidence/slice-3/...
+      folder='evidence/slice-\xb2/cc-9'    (U+00B2) e2e_capture.py: error: argument --slice: invalid int value
+
+F10 LOW  scripts/brief.py:727, 742 - the placeholder is shell syntax where the brief prints it
+    as a command line and as an append target.
+    Reproduction (scratch folder; `echo` stands in for make so nothing runs):
+      bash -c 'echo e2e SLICE=<N> TICKET=CC-9 PHASE=pre'                     -> bash: line 1: N: No such file or directory
+      bash -c 'echo "head-at-end" >> evidence/slice-<N>/cc-9-e2e-pre.txt'    -> same error, and an empty file
+                                                                                 named `slice-` is left in evidence/
+
+F11 LOW  scripts/brief.py:726-727, 742-743 - make e2e stops at the first failing step
+    (e2e_capture.py:175-180), so a red eval leaves the demo unrun, while the brief's last line
+    still asks for "the gated keys plus demo.misses from evidence/latest.json"; the demo block
+    there is then an earlier run's. With two make targets a red eval did not stop the demo.
+    Reproduction (P7, first step faked to exit 1):
+      exit: 1 steps started: ['eval_retrieval --verbose']
+      run_demo started: False
+    Not reproduced: whether an agent under the base brief would in fact have gone on to
+    `make demo` after a red `make eval`. That part is my reading of the two texts.
+
+Nothing found
+-------------
+docs/playbooks/run-slice.md:183                                   nothing
+docs/requirements.md:5                                            nothing
+.cursor/rules/10-api-python.mdc:255-258, as a statement of today  nothing (F7 is about tomorrow)
+CLAUDE.md:117-119, as a statement of today                        nothing (F6 is about its test)
+api/tests/test_process.py:664-677, 902-932                        nothing
+api/tests/test_brief.py:282-300 (the in-process capture helper)   nothing: it writes only under tmp_path
+
+Blockers
+--------
+None for this pass. `make` is absent on this machine; that is F3, not a skipped check, and I
+ran no live E2E by design.
+
+Scratch files (all outside the repository)
+------------------------------------------
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\probe_brief.py      P1-P5
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\probe_closure.py    P6, P7
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\probe_rerun.py      P8, P9
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\mutate.py           M-A to M-D
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\mk_transcript.py, show_bytes.py, append_stock.ps1   F4
+C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\clone               scratch clone at 8ce6a5d, clean

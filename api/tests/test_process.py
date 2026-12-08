@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import itertools
 import json
 import os
 import re
@@ -661,11 +662,18 @@ def test_the_guard_refuses_a_command_that_could_discard_or_run_anything(command:
     assert not narrow(command)
 
 
-def test_the_playbook_says_staging_and_committing_prompt_the_owner_and_what_is_not_covered() -> (
-    None
-):
+def test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated() -> None:
+    # the mode named is the one the browser tools row observed on this machine; no host table
+    # row recorded a git write, so the section may not say one prompts the owner or does not
     body = flat(commands_section()).lower()
-    assert "`git add` and `git commit` included, prompts the owner" in body
+    assert "`git add` and `git commit` included, the session's permission mode decides" in body
+    assert "prompts the owner" not in body and "no owner prompt" not in body
+    rows = {cells(r)[0]: cells(r) for r in table_rows(RUN_SLICE_MD.read_text("utf-8"), HOST_TABLE)}
+    browser = [row for name, row in rows.items() if name.startswith("browser tools")]
+    observed = re.findall(r"`(\w+)` on this machine", browser[0][1])
+    assert observed and re.findall(r"`(\w+)` on this machine", body) == observed[:1], body
+    assert "git write" in body and "not recorded" in body, body
+    assert "none seen" in rows["owner prompts"][1] and "no owner prompt" in browser[0][1]
     assert "covered:" in body and "not covered:" in body
     assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
 
@@ -842,20 +850,369 @@ def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gate
     assert all(phase in first for phase in ("pre-flight", "implement", "gates")), first
 
 
-def test_every_transcript_path_the_playbook_names_is_where_its_writer_puts_it() -> None:
-    # gate transcripts go in the ticket's folder; an E2E transcript where `make e2e` writes it
-    paths = [
-        p for p in backticked(RUN_SLICE_MD.read_text("utf-8")) if p.startswith("evidence/slice-")
-    ]
-    e2e = [p for p in paths if "e2e" in p]
-    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
-    for path in set(paths) - set(e2e):
-        assert path.startswith("evidence/slice-<N>/cc-N/"), path
-    capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
-    assert (
-        'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
-    )
-    assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
+def words(text: str) -> list[str]:
+    """`text` as lower-case words; a file name keeps its underscores (run_grid)."""
+    return re.findall(r"[a-z0-9_]+", text.lower())
+
+
+def has_run(seq: list[str], run: tuple[str, ...]) -> bool:
+    return any(tuple(seq[i : i + len(run)]) == run for i in range(len(seq)))
+
+
+def clauses(text: str) -> list[str]:
+    return [c for c in re.split(r"(?<=[.;]) ", flat(text)) if c]
+
+
+#: Words that set something apart from a rule (a transcript that goes elsewhere).
+EXCEPTION_MARKS = (("other", "than"), ("except",), ("apart", "from"), ("besides",))
+EXCEPTION_MARKS += (("excluding",), ("elsewhere",), ("but", "not"))
+#: The capture that writes its own folder: naming it beside the rule is an exception to it.
+CAPTURE_NAMES = ("make e2e", "scripts/e2e_capture.py", "e2e_capture.py")
+
+
+def transcript_folder_problems(workflow: str, folder: str) -> list[str]:
+    """What a rule section says against "every phase's transcript goes to `folder`/", read over
+    the whole section: the folder each named transcript path is in, an exception anywhere near a
+    transcript, the E2E or evidence, and the capture that writes elsewhere named beside it."""
+    found = []
+    named = [c for c in clauses(workflow) if any(p.startswith("evidence/") for p in backticked(c))]
+    found += [] if named else ["it names no transcript folder"]
+    found += [c for c in named if not {"transcript", "transcripts"} & set(words(c))]
+    for path in [p for p in backticked(flat(workflow)) if p.startswith("evidence/")]:
+        found += [] if path.replace("cc-N", "cc-0").startswith(f"{folder}/") else [path]
+    for clause in clauses(workflow):
+        said = words(clause)
+        about = {"transcript", "transcripts", "e2e", "evidence"} & set(said)
+        found += [clause] if about and any(has_run(said, m) for m in EXCEPTION_MARKS) else []
+        found += [s for s in backticked(clause) if s in CAPTURE_NAMES]
+    return found
+
+
+def test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to() -> None:
+    # every phase's transcript, the E2E's included, goes where the brief puts the ticket's folder
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brief
+
+    # a key with no folder yet, as a new ticket's is: the brief's own answer, not a copy of it
+    folder = brief.evidence_dir("CC-0")
+    owed = brief.brief("final", "CC-0", ["api/src/ask.py"], folder)  # the E2E transcript too
+    assert f" {folder}/e2e" in owed, owed
+    named = backticked(RUN_SLICE_MD.read_text("utf-8"))
+    paths = [p for p in named if p.startswith("evidence/") and p.endswith(".txt")]
+    assert len(paths) >= 5 and any("e2e" in p for p in paths), paths
+    for path in paths:
+        assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
+    # CLAUDE.md on its own: the transcript folder it names, with no phase set apart from it
+    workflow = section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow")
+    assert transcript_folder_problems(workflow, folder) == [], workflow
+
+
+RULE = "Every phase persists to git / the PR / **Jira** before the next; "
+REST = "a fresh context rebuilds from the two status commands."
+
+
+@pytest.mark.parametrize(
+    ("said", "true"),
+    [
+        ("transcripts go to `evidence/cc-N/`; ", True),
+        ("transcripts, the E2E's included, go to `evidence/cc-N/`; ", True),
+        ("the final and implement phases' transcripts go to `evidence/cc-N/`; ", True),
+        ("transcripts other than E2E's go to `evidence/cc-N/`; ", False),
+        ("transcripts go to `evidence/cc-N/`; the E2E's is the one `make e2e` writes; ", False),
+        ("transcripts go to `evidence/cc-N/`; the E2E's goes elsewhere; ", False),
+        ("transcripts go to `evidence/slice-<N>/`; ", False),
+        ("results go to `evidence/cc-N/`; ", False),
+        ("", False),
+    ],
+)
+def test_the_folder_check_reads_the_claim_across_clauses_not_a_phase_name(
+    said: str, true: bool
+) -> None:
+    assert (transcript_folder_problems(RULE + said + REST, "evidence/cc-0") == []) is true
+
+
+#: The files the few-shot rule is about: a leak in either biases the model's table choice.
+LEAK_FILES = ("api/src/prompts.py", "api/src/tools.py")
+REMOVAL_MARKS = (("removed",), ("deleted",), ("no", "longer"), ("none",), ("gone",))
+
+
+def leak_claims(body: str) -> tuple[set[str], list[str]]:
+    """The files the rule says a leak remains in, by repository path or file name, and the
+    clauses that say so. A clause that says a leak was removed claims none remains."""
+    claimed: set[str] = set()
+    said: list[str] = []
+    for clause in clauses(body):
+        if any(has_run(words(clause), m) for m in REMOVAL_MARKS):
+            continue
+        spans = set(backticked(clause))
+        files = {p for p in LEAK_FILES if p in spans or p.rsplit("/", 1)[1] in spans}
+        claimed |= files
+        said += [clause] if files else []
+    return claimed, said
+
+
+def leak_note_problems(body: str, baseline: list[str]) -> list[str]:
+    """The rule against the baseline: each baselined prompt or tool leak is quoted, the rule says
+    a leak remains in exactly the files the baseline lists, beside the baseline's name."""
+    entries = [line.split("#", 1)[0].strip().split("|") for line in baseline]
+    leaks = [e for e in entries if len(e) == 3 and e[2] in LEAK_FILES]
+    found = [phrase for _, phrase, _ in leaks if phrase not in body.lower()]
+    claimed, said = leak_claims(body)
+    baselined = {path for _, _, path in leaks}
+    found += [] if claimed == baselined else [f"claims {sorted(claimed)}, baseline {baselined}"]
+    found += [c for c in said if "evals/leakage_baseline.txt" not in backticked(c)]
+    return found
+
+
+def test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check() -> None:
+    # a leak the baseline still excuses in prompts.py or tools.py is named, with the baseline;
+    # the check only stops new ones (a tripwire, as review-pr.md says)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_invariants
+
+    rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
+    body = flat(rule.split("**No few-shot examples.**", 1)[1].split("Budget:", 1)[0])
+    baseline = (ROOT / "evals" / "leakage_baseline.txt").read_text("utf-8").splitlines()
+    assert leak_note_problems(body, baseline) == [], body
+    assert "only new" in body.lower(), body
+    named = body.split('"', 2)[1]
+    assert named == "eval phrasing in api/src" and named in dict(check_invariants.CHECKS), body
+
+
+TOOLS_LEAK = "gram4|all counties in oregon|api/src/tools.py  # CC-116"
+STOPS = ' the "eval phrasing" check stops only new phrasings.'
+
+
+@pytest.mark.parametrize(
+    ("note", "baseline", "true"),
+    [
+        ("'all counties in Oregon' remains in `{f}`, baselined in `{b}`;", [TOOLS_LEAK], True),
+        ("'all counties in Oregon' is still in `{F}`, baselined in `{b}`;", [TOOLS_LEAK], True),
+        ("CC-116 removed the last one, from `{f}`;", [], True),
+        ("CC-116 removed it from `{F}`; nothing is baselined in `{b}`;", [], True),
+        (
+            "'all counties in Oregon' remains in `{f}` and `{P}`, baselined in `{b}`;",
+            [TOOLS_LEAK],
+            False,
+        ),
+        ("'all counties in Oregon' remains in `{f}`;", [TOOLS_LEAK], False),
+        ("'all counties in Oregon' remains in `{f}`, baselined in `{b}`;", [], False),
+        ("CC-103 removed the examples;", [TOOLS_LEAK], False),
+    ],
+)
+def test_the_leak_check_reads_which_file_the_rule_says_a_leak_remains_in(
+    note: str, baseline: list[str], true: bool
+) -> None:
+    paths = {"f": "tools.py", "F": "api/src/tools.py", "P": "api/src/prompts.py"}
+    body = note.format(**paths, b="evals/leakage_baseline.txt")
+    assert (leak_note_problems(body + STOPS, baseline) == []) is true
+
+
+#: What negates a step in a sentence: "skips", "runs neither ... nor", "not the transcript".
+SKIP_WORDS = {"skips", "skip", "without", "neither", "nor", "no", "not", "omits"}
+
+
+def capture_problems(text: str, folder: str, skipped: set[str]) -> list[str]:
+    """What a description of `make e2e` says against what it does: a separate capture into
+    `folder` that runs none of `skipped`, and no transcript of the brief's."""
+    low = flat(text).lower()
+    found = [] if folder.lower() in low else [f"names no {folder}"]
+    found += [] if "separate" in words(low) else ["does not call it separate"]
+    for script in sorted(skipped):
+        at = low.find(script)
+        found += [] if at >= 0 and SKIP_WORDS & set(words(low[:at])[-6:]) else [f"runs {script}"]
+    for at in [m.start() for m in re.finditer("transcript", low)]:
+        found += [] if SKIP_WORDS & set(words(low[:at])[-6:]) else ["calls it a transcript"]
+    return found
+
+
+def make_e2e_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, set[str]]:
+    """The folder `make e2e` writes and the scripts it runs: its recipe line, run against `root`
+    with each step recorded instead of started (no network, no child process)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import e2e_capture
+
+    (line,) = recipe_lines("e2e:")
+    line = line.replace("$(SLICE)", "7").replace("$(TICKET)", "CC-0").replace("$(PHASE)", "pre")
+    argv = line.split()
+    assert argv[:4] == ["uv", "run", "python", "scripts/e2e_capture.py"], argv
+    ran: list[str] = []
+    outs: set[Path] = set()
+
+    def step(label: str, command: list[str], out: Path, *, quiet: bool) -> None:
+        ran.extend(command)
+        outs.add(out)
+
+    def setup_check(where: Path, target: str) -> int:
+        ran.append("scripts/e2e_setup.py")  # run in-process, before any step
+        return 0
+
+    monkeypatch.setattr(e2e_capture, "ROOT", root)
+    monkeypatch.setattr(sys, "argv", argv[3:])
+    monkeypatch.setattr(e2e_capture.e2e_setup, "check", setup_check)
+    monkeypatch.setattr(e2e_capture, "_step", step)
+    monkeypatch.setattr(e2e_capture, "_npm_ci", lambda npm, web, out, quiet: outs.add(out))
+    for name in ("_git", "_cache", "index_hash"):
+        monkeypatch.setattr(e2e_capture, name, lambda *args: "fixture")
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    assert e2e_capture.main() == 0
+    (out,) = outs
+    folder = out.parent.relative_to(root).as_posix().replace("slice-7", "slice-<N>") + "/"
+    return folder, {Path(a).name for a in ran if a.endswith(".py")}
+
+
+def recipe_lines(target: str) -> list[str]:
+    makefile = (ROOT / "Makefile").read_text("utf-8").splitlines()
+    body = makefile[makefile.index(target) + 1 :]
+    return [line.strip() for line in body[: next(i for i, s in enumerate(body) if not s)]]
+
+
+def test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # make e2e is not section 6's transcript: another folder, no grid, no golden-place check
+    folder, ran = make_e2e_run(tmp_path, monkeypatch)
+    recipes = {Path(s).name for t in ("eval:", "demo:") for s in recipe_scripts(t)}
+    skipped = recipes - ran
+    assert skipped and "run_grid.py" in skipped, (recipes, ran)
+    playbook = RUN_SLICE_MD.read_text("utf-8")
+    six = [s for s in sentences(section(playbook, "## 6. ")) if "make e2e" in s]
+    assert six, "section 6 does not describe make e2e"
+    told = [s for s in sentences(playbook) if "make e2e" in s or "e2e_capture.py" in s]
+    for sentence in told:
+        assert capture_problems(sentence, folder, skipped) == [], sentence
+    # README.md's command and docs/ARCHITECTURE.md's entry for the script say the same
+    readme = (ROOT / "README.md").read_text("utf-8").splitlines()
+    at = next(i for i, ln in enumerate(readme) if ln.startswith("uv run python scripts/e2e_capt"))
+    above = list(itertools.takewhile(lambda ln: ln.startswith("#"), reversed(readme[:at])))
+    entry = " ".join([*reversed(above), readme[at]])
+    assert capture_problems(entry, folder, skipped) == [], entry
+    arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text("utf-8").splitlines()
+    at = next(i for i, ln in enumerate(arch) if ln.startswith("scripts/e2e_capture.py"))
+    rest = itertools.takewhile(lambda ln: ln.startswith(" "), arch[at + 1 :])
+    entry = " ".join([arch[at], *rest])
+    assert capture_problems(entry, folder, skipped) == [], entry
+
+
+SKIPPED = {"run_grid.py", "verify_golden_places.py"}
+
+
+@pytest.mark.parametrize(
+    ("said", "true"),
+    [
+        (
+            "`make e2e` is a separate capture into `evidence/slice-<N>/` that skips `run_grid.py`"
+            " and `verify_golden_places.py`, so it is not this transcript.",
+            True,
+        ),
+        (
+            "`make e2e` writes a separate capture to `evidence/slice-<N>/` and runs neither"
+            " `run_grid.py` nor `verify_golden_places.py`; it is not the pre-PR transcript.",
+            True,
+        ),
+        ("`make e2e` is a separate capture into `evidence/cc-N/` and runs no grid.", False),
+        ("`make e2e` is the same capture and runs the grid.", False),
+        (
+            "`make e2e` is a separate capture into `evidence/slice-<N>/` that runs `run_grid.py`"
+            " and `verify_golden_places.py`.",
+            False,
+        ),
+        (
+            "`make e2e` is a separate capture into `evidence/slice-<N>/` that skips `run_grid.py`"
+            " and `verify_golden_places.py`; it is the pre-PR transcript.",
+            False,
+        ),
+        (
+            "`make e2e` is a capture into `evidence/slice-<N>/` that skips `run_grid.py`"
+            " and `verify_golden_places.py`.",
+            False,
+        ),
+    ],
+)
+def test_the_make_e2e_check_reads_the_folder_and_the_skipped_steps(said: str, true: bool) -> None:
+    assert (capture_problems(said, "evidence/slice-<N>/", SKIPPED) == []) is true
+
+
+#: A closed ticket no rule file may hand open work to, and the stories its own mapping hands that
+#: work to (Jira: CC-104 closed as superseded, 2026-11-30).
+CLOSED_TICKET = "CC-104"
+SUCCESSORS = {"CC-135", "CC-154", "CC-160", "CC-161", "CC-162", "CC-163", "CC-164", "CC-165"}
+
+
+def statements(text: str) -> list[str]:
+    """A rule file's table rows, one each, and its other lines' sentences and clauses."""
+    lines = text.splitlines()
+    rows = [ln for ln in lines if ln.lstrip().startswith("|")]
+    return rows + clauses("\n".join(ln for ln in lines if not ln.lstrip().startswith("|")))
+
+
+def closed_ticket_problems(docs: dict[str, str]) -> list[tuple[str, str]]:
+    """Each statement that names CLOSED_TICKET without a story that took its work over, and
+    DESIGN.md's CC-114 instruction pointed at a PLAN that holds no such instruction."""
+    found = []
+    for rel, text in sorted(docs.items()):
+        for said in statements(text):
+            named = set(re.findall(r"CC-\d+", said))
+            found += [(rel, said)] if CLOSED_TICKET in named and not named & SUCCESSORS else []
+            if rel == ".claude/DESIGN.md" and "CC-114" in named and re.search(r"\bPLAN\b", said):
+                found += [(rel, said)]
+    return found
+
+
+def test_no_rule_file_hands_open_work_to_a_closed_ticket() -> None:
+    assert closed_ticket_problems(prescriptive_docs()) == []
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "true"),
+    [
+        ("CLAUDE.md", "Migration and metric gates: PLAN, CC-154, CC-160–165, CC-129–133.", True),
+        ("CLAUDE.md", "CC-104's work moved to CC-162 and CC-163.", True),
+        ("CLAUDE.md", "Migration and metric gates: PLAN, CC-104/129–133.", False),
+        (".claude/PLAN.md", "| CC-106 | >=95% new published level | CC-104 |", False),
+        (".claude/PLAN.md", "| CC-106 | >=95% new published level | CC-154, CC-160–165 |", True),
+        (".claude/DESIGN.md", "One loop. CC-104 follows the corrected intent boundary.", False),
+        (".claude/DESIGN.md", "Per PLAN, remove/revert the prior CC-114 workaround.", False),
+        (".claude/DESIGN.md", "Do not keep the prior CC-114 workaround as a contract.", True),
+    ],
+)
+def test_the_closed_ticket_check_reads_whether_a_successor_is_named(
+    rel: str, text: str, true: bool
+) -> None:
+    assert (closed_ticket_problems({rel: text}) == []) is true
+
+
+def test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does() -> None:
+    rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    body = flat(section(rule, "## When unsure")).lower()
+    assert "stop and ask" not in body, body
+    assert "one question batch" in body and "with a default" in body, body
+    assert "otherwise proceed" in body, body
+    assert "one question batch per phase" in playbook_section(
+        "## Session rules for long reviews and multi-write sessions"
+    ), body
+    assert "do not invent a subsystem" in body, body
+
+
+def test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it() -> None:
+    # the stop for an ambiguous place or unclear level, and the removal of the word-reading
+    # paths, are two gaps with their own owners (owner, 2026-12-08)
+    requirements = flat((ROOT / "docs" / "requirements.md").read_text("utf-8"))
+    gap = requirements.split("a gap between them is a ticket's work", 1)[1].split(")", 1)[0]
+    assert set(re.findall(r"CC-\d+", gap)) == {"CC-162", "CC-163", "CC-164", "CC-165"}, gap
+    ask_path = flat((ROOT / "docs" / "ask-path.md").read_text("utf-8"))
+    removal = [s for s in re.split(r"(?<=\.) ", ask_path) if "word-reading paths" in s]
+    assert len(removal) == 1, removal
+    assert set(re.findall(r"CC-\d+", removal[0])) == {"CC-162", "CC-163", "CC-165"}, removal
+
+
+def test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold() -> None:
+    rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
+    body = flat(section(rule, "## Tools are not endpoints"))
+    plan = (ROOT / ".claude" / "PLAN.md").read_text("utf-8").splitlines()
+    route_map = [line for line in plan if line.startswith("#") and "route" in line.lower()]
+    assert "route budget is **10**" in body, body
+    assert ".claude/PLAN.md" not in body or route_map, body
 
 
 def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (

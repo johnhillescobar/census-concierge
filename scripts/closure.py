@@ -8,11 +8,11 @@
 A manifest is evidence/closure/<KEY>.toml: one [[row]] per AC and TC, an optional [[amendment]]
 per row the owner removed from scope, and one [post_merge] block. This checks that the record is
 whole: every required ID has a row, every row is PASS (or AMENDED by a dated owner amendment), its
-evidence exists and still hashes the same, it names the head it was tested at, a new test names its
-mutation check, evidence is not stale against the files the row says it covers, and, to close, the
-post-merge E2E ran on a commit that is on the base ref. Reviewers still verify the substance of a
-row. It also holds the ticket's Gate 2 transcripts to GATE2_CAP. This cannot stop a human from
-closing a ticket in Jira directly.
+evidence exists and still hashes the same as committed (`committed_bytes`), it names the head it
+was tested at, a new test names its mutation check, evidence is not stale against the files the row
+says it covers, and, to close, the post-merge E2E ran on a commit that is on the base ref.
+Reviewers still verify the substance of a row. It also holds the ticket's Gate 2 transcripts to
+GATE2_CAP. This cannot stop a human from closing a ticket in Jira directly.
 
     required = ["AC1", "TC1"]      the ids this manifest claims to cover; each needs a row
     approved_ids, approved_sha256  the criteria approved at pre-flight (scripts/brief.py); each
@@ -32,8 +32,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -326,6 +329,34 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def committed_bytes(root: Path, rel: str) -> bytes:
+    """`rel`'s bytes in the form git commits them, which `git show HEAD:<rel>` prints once it is
+    committed, so a pin is the same on Windows and in CI. git answers: `git add` into a copy of
+    the index (its rules read `.gitattributes` and the index copy; the real index is untouched),
+    then the staged blob. A file with no CR is read as it is: the one conversion `.gitattributes`
+    asks for here only removes CR. If git cannot answer, the working copy is read as it is."""
+    data = (root / rel).read_bytes()
+    if b"\r" not in data:
+        return data
+    index = root / _git(root, "rev-parse", "--git-path", "index").stdout.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+        def ask(*args: str) -> bytes:
+            done = subprocess.run(["git", *args], cwd=root, capture_output=True, env=env)
+            if done.returncode:
+                raise OSError(done.stderr.decode(errors="replace"))
+            return done.stdout
+
+        try:
+            if index.is_file():
+                shutil.copyfile(index, env["GIT_INDEX_FILE"])
+            ask("-c", "core.safecrlf=false", "add", "-f", "--", rel)
+            return ask("cat-file", "blob", f":{rel}")
+        except OSError:
+            return data
+
+
 def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = False) -> list[str]:
     spec = {"path": item} if isinstance(item, str) else item
     if not isinstance(spec, dict) or not spec.get("path"):
@@ -338,7 +369,8 @@ def _evidence_problems(item: Any, where: str, root: Path, *, pinned: bool = Fals
     want = spec.get("sha256")
     if pinned and not want:  # a PASS must not rest on a file anyone can still rewrite
         return [f"{where}: evidence {spec['path']} must be pinned with a sha256"]
-    if want and hashlib.sha256(path.read_bytes()).hexdigest() != want:
+    rel = path.relative_to(root.resolve()).as_posix()  # hashed as git commits it, as CI reads it
+    if want and hashlib.sha256(committed_bytes(root, rel)).hexdigest() != want:
         return [f"{where}: evidence {spec['path']} changed since it was recorded"]
     return []
 

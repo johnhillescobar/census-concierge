@@ -1,0 +1,256 @@
+Reviewed-head: f45ebbb8b0fe08833d8fd9e09237253ddbd13579
+CC-174 Gate 2, pass 2: project invariants (docs/playbooks/review-pr.md). Written by a fresh
+'Gate 2 invariants pass' general-purpose agent on 2026-12-07.
+Bug pass (pass 1, not repeated here): evidence/cc-174/gate2-cold.txt (gate2-cold agent, same
+reviewed head f45ebbb). Its findings F1-F7 are referenced below by number, not copied.
+
+== Repo state ==
+
+Branch   docs/cc-174-prescriptive-doc-contradictions
+HEAD     f45ebbb8b0fe08833d8fd9e09237253ddbd13579
+Base     origin/main = 19d1948085eddddeab7815947d9011c6b817ff30
+$ git status --short     (start)
+?? evidence/cc-174/gate2-cold.txt
+?? pyrightconfig.json            (unrelated, untouched)
+Written by this pass: evidence/cc-174/gate2.txt only. Nothing committed, pushed or written to Jira.
+
+$ git log --oneline origin/main..f45ebbb
+f45ebbb evidence(CC-174): gate1 at 02f5d86 - 16 of 16 mutations killed, make check green; AC2, AC3 PASS
+02f5d86 test(CC-174): pin the D3 owner pointers and the D4 route-map pointer; cross-check D1 with the host table
+10b8329 docs(CC-174): reconcile prescriptive docs on prompts, eval phrasing, CC-104 pointers, route map, unsure, evidence path
+5c244cb evidence(CC-174): owner approval row - D1-D8 defaults, doc_lines 1837 via #191
+7b0b828 evidence(CC-174): pre-flight at dbb1406 - claims checked, AC1-AC3 NOT RUN, decisions D1-D8 default
+
+$ git diff --stat origin/main...f45ebbb
+ .cursor/rules/00-guardrails.mdc |   7 +-
+ .cursor/rules/10-api-python.mdc |   9 +-
+ CLAUDE.md                       |   2 +-
+ api/tests/test_process.py       |  73 ++++++-
+ docs/ask-path.md                |   3 +-
+ docs/playbooks/run-slice.md     |   9 +-
+ docs/requirements.md            |   2 +-
+ evidence/cc-174/gate1.txt       | 471 ++++
+ evidence/cc-174/preflight.txt   | 155 ++++
+ evidence/closure/CC-174.toml    |  47 ++++
+ 10 files changed, 752 insertions(+), 26 deletions(-)
+
+== Brief and status commands ==
+
+$ uv run python scripts/brief.py gate2 CC-174
+  (bug pass done; reviewed head f45ebbb; commits after it: none; this change touches a
+  prescriptive rule file: read every file in check_budgets.DOC_PATTERNS and list each
+  contradiction between them, or 'none')
+
+$ uv run python scripts/jira_fetch.py issue CC-174 --md     (summary)
+  Status: In Progress, Epic CC-142. AC1 owner decides per item; AC2 corrections pinned by tests;
+  AC3 doc_lines at or under the owner's value. Comments: 20:49 owner "Approved:"; 21:13 agent
+  pre-flight with D1-D8 defaults; 21:21 agent "Owner decisions (owner, in chat 2026-12-07): D1-D8
+  accepted as proposed ..."; 21:22 brief.py "Blocked" (no Approved: after last description edit);
+  21:34 owner "Approved:".
+
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge
+  BLOCKED  AC1: NOT RUN blocks closure
+CLOSURE BLOCKED: 1 problem(s)
+
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml
+  BLOCKED  AC1: NOT RUN blocks closure
+  BLOCKED  post_merge: the work tested at 02f5d86 is not on origin/main
+CLOSURE BLOCKED: 2 problem(s)
+(exit 1)   (post_merge is expected before merge; AC1 is not)
+
+== Machines (review-pr.md "First: run the machines") ==
+
+$ uv run python scripts/check_budgets.py
+  ok    api src LOC 5249 <= 5249 ... ok doc lines 1834 <= 1837 ... ok api routes 4 <= 10 ...
+  excpt p95 latency (s) 23.216 <= 20 (owner exception, CC-140, approved 2026-11-22)
+  ok    retrieval_at_10 0.9 >= 0.9; selector_at_1 0.725 >= 0.7; answered_rate 0.717 >= 0.7;
+        synthetic_alignment 0.544 >= 0.5
+  All budgets met (1 excepted by the owner).                                    (exit 0)
+$ uv run python scripts/check_invariants.py --base origin/main
+  all 20 checks ok (incl. "eval phrasing in api/src", "budget increases", "protocol weakened",
+  "ticket-named tests", "prompt assertions", "mandatory catalogs", "closure manifests")
+  info  api/src regex call sites: 50 (base 50, delta +0)
+  All invariants held.                                                          (exit 0)
+$ uv run ruff check .                -> All checks passed!                      (exit 0)
+$ uv run ruff format --check .       -> 323 files already formatted             (exit 0)
+$ uv run mypy api/src                -> Success: no issues found in 30 source files (exit 0)
+$ uv run python scripts/check_budgets.py --structural-only -> All budgets met; doc lines 1834 <= 1837 (exit 0)
+$ uv run pytest -q -m "not integration" -p no:cacheprovider   -> see "Full suite" at the end
+
+== Budgets, scope, E2E ==
+
+$ git diff origin/main...f45ebbb -- budgets.toml | wc -l      -> 0
+$ git log --format="%h %an %s" dbb1406..f45ebbb -- budgets.toml
+dbf6a6b John Hill Escobar chore(budgets): doc_lines 1832 -> 1837 for CC-174 (owner decision)
+  (already on origin/main via #191; no agent commit touches budgets.toml)
+$ closure.is_e2e_path over the 10 changed files -> False for every one: no E2E owed (pre-PR or post-merge)
+$ sha256sum evidence/cc-174/gate1.txt
+198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49  (matches the AC2/AC3 rows)
+Scope: 10 files (< ~15), no api/src, evals/, web/ change; nothing "while we were in there"
+beyond the six items. No response path touched, so the silent-wrong-answer review (URL, MOE,
+GEOID, universe, key redaction, numbers through the model, blocking question, silent repair)
+has nothing to inspect. Shape unchanged (no tool, route, model or node): ARCHITECTURE.md owes no edit.
+Tests: test names describe behaviour, none is ticket-named (check ok); they assert on rule-file
+text, which AC2 asks for, not on prompt wording or LLM prose.
+The claim: no user-facing change. This is a process-docs reconciliation; the PR should say so
+plainly rather than state a user capability.
+
+== AC/TC matrix substance (evidence/closure/CC-174.toml) ==
+
+AC1  NOT RUN. The Jira record now holds what the row expects (21:21 comment: D1-D8 tagged owner;
+     21:34 owner "Approved:"), but the row was never cleared, so closure --pre-merge is BLOCKED.
+     Note: commit 5c244cb's subject says "D1-D8 defaults" while the Jira comment says owner and
+     gate1.txt:30 says "owner decision D3" (session rule 4, run-slice.md:146-147). The Jira
+     comment is the record; the AC1 row should cite it. Findings G2/G3 below may change D2/D3,
+     which is an owner decision, so AC1 is best cleared after the owner answers them.
+AC2  PASS as recorded, NOT PASS in substance. Its expected text is "no longer contradicts the
+     other prescriptive docs or the scripts they describe". D2's new text contradicts
+     review-pr.md:27-28 and evals/leakage_baseline.txt:9 (G2), and D3's ticket set disagrees with
+     the Jira mapping it was taken from (G3). The mutation checks (16/16) are real but only
+     re-break old text; none asks whether the new sentences are true (cold F4, F5, F6a, F7 add
+     four weak-check cases; I agree with them as low).
+AC3  PASS, verified: doc lines 1834 <= 1837, budgets.toml unchanged by any agent commit,
+     check_budgets exit 0.
+
+== Findings (invariants pass), most severe first ==
+
+G1  BLOCKER  evidence/closure/CC-174.toml (row AC1)
+    AC1 is NOT RUN at the reviewed head; scripts/closure.py check --pre-merge is BLOCKED.
+    review-pr.md (The verdict): unrun items mean Not yet.
+
+G2  HIGH  .cursor/rules/10-api-python.mdc:255-257   (agree with cold F1)
+    "CC-103 and CC-116 removed the eval phrasings `prompts.py` and `tools.py` once carried; the
+    "eval phrasing in api/src" check (`check_invariants.py`) keeps them out." Verified false:
+      $ grep -n -i "all counties in oregon" api/src/*.py evals/leakage_baseline.txt evals/golden_questions.toml
+      api/src/tools.py:54:  default="", description="Place, county, or a wildcard like 'all counties in Oregon'."
+      evals/leakage_baseline.txt:9: gram4|all counties in oregon|api/src/tools.py  # CC-116: golden q02 text in a tool description
+      evals/golden_questions.toml:33: text = "Median household income for all counties in Oregon"
+    The check baselines (excuses) the hit; it does not keep it out. It also contradicts
+    docs/playbooks/review-pr.md:27-28 ("The eval-phrasing check in `check_invariants` is a
+    tripwire, not a proof"). The new pin (api/tests/test_process.py:877) forbids "known
+    violation" anywhere in the file, so the true statement is untestable as written. Fixing the
+    leak itself is api/src and owes E2E; correcting the sentence is a doc change. Owner question.
+
+G3  MEDIUM  docs/requirements.md:5 (+ api/tests/test_process.py:893-901)   (agree with cold F2)
+    "(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165)". Jira re-fetched:
+      CC-104:140 "... ambiguous names and incomplete numeric chains to CC-164."
+      CC-104:142 "AC5, AC9 and TC12: CC-164 owns provenance of parent qualifiers and the amended
+                  ambiguity/refusal behavior."
+      CC-164 AC2: "On an ambiguous or incomplete request, identify the missing detail before
+                  search or fetch and return no Census URL or rows."
+    CC-162/163/165 is right for ask-path.md:142-143 (word-reading removal, AC1-AC3); the
+    requirements.md gap (the stop) belongs at least to CC-164. D3 was accepted on a pre-flight
+    that quoted CC-104:139 only. Owner question: D3's ticket set for requirements.md:5.
+
+G4  LOW  CLAUDE.md:94, .claude/DESIGN.md:74   (extends cold F3)
+    Still send the reader to CC-104 (Done, "SUPERSEEDED") for the same migration that
+    requirements.md:5 and ask-path.md:142-143 now give to CC-162/163/165. D3 put only
+    PLAN.md:36-41 out of scope; CLAUDE.md:94 and DESIGN.md:74 were not decided (pre-flight said
+    DESIGN does not name CC-104; it does, at :74). Owner question: correct or scope out.
+
+G5  LOW  CLAUDE.md:117 vs docs/playbooks/run-slice.md:106-107, :110   (doc-to-doc form of cold F6b)
+    CLAUDE.md:117 now says "Every phase persists to git / the PR / `evidence/cc-N/` and **Jira**";
+    run-slice.md:107 and :110 (kept by D6) put the E2E phases' transcripts in
+    `evidence/slice-<N>/cc-N-e2e-pre.txt` / `-post.txt` (Makefile:49 and scripts/e2e_capture.py
+    agree), while scripts/brief.py:592/:728 tell the final phase evidence/cc-N/e2e-pre.txt. The
+    diff moved CLAUDE.md onto one side of an older script split. A one-word fix ("every gate
+    phase") or a named E2E exception would end the doc-to-doc part; the script split is a ticket.
+
+G6  LOW  process  (5c244cb subject vs Jira 21:21 comment vs gate1.txt:30)
+    Decisions tagged "defaults" in git and "owner" in Jira/gate1. Commits are immutable; the
+    AC1 row's evidence should name the Jira comment as the record.
+
+On the cold pass's other findings: F4 (route test switched off by any "route" in PLAN.md),
+F5 (commands sentence cites rows that record no git-write observation; mode not pinned),
+F6a (count >= 4 is the only hold on CLAUDE.md:117) and F7 ("otherwise proceed" unpinned) are
+test-strength findings outside this pass's invariants; I did not re-run their probes and have
+no reason to disagree. They are fix-cycle items (run-slice.md section 5), not blockers.
+
+Fixes for G2/G3 change prose making a factual claim, so run-slice.md:93 calls them non-trivial:
+re-run Gate 2 once on the fix commit.
+
+== Contradictions between the check_budgets.DOC_PATTERNS files ==
+
+Files read in full (21; 1834 lines): .agents/skills/review-pr/SKILL.md, .agents/skills/run-slice/SKILL.md,
+.claude/DESIGN.md, .claude/PLAN.md, .claude/skills/review-pr/SKILL.md, .claude/skills/run-slice/SKILL.md,
+.cursor/commands/review-pr.md, .cursor/commands/run-slice.md, .cursor/rules/00-guardrails.mdc,
+.cursor/rules/10-api-python.mdc, .cursor/rules/20-web-typescript.mdc, .cursor/rules/30-evals-and-tests.mdc,
+.cursor/rules/40-census-domain.mdc, AGENTS.md, CLAUDE.md, docs/ask-path.md, docs/playbooks/review-pr.md,
+docs/playbooks/run-slice.md, docs/requirements.md, docs/retrieval.md, docs/slices.md.
+
+X1  (new in this diff; G2)  .cursor/rules/10-api-python.mdc:256-257
+      "the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out"
+    vs docs/playbooks/review-pr.md:27-28
+      "The eval-phrasing check in `check_invariants` is a tripwire, not a proof"
+    (and false against api/src/tools.py:54 / evals/leakage_baseline.txt:9).
+
+X2  (new in this diff for the two catalogs; G4)  docs/requirements.md:5
+      "(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165)"
+    and docs/ask-path.md:142-143
+      "Removing the word-reading paths is CC-162's ... CC-163's ... and CC-165's ... work."
+    vs CLAUDE.md:94  "Migration and metric gates: PLAN, CC-104/129–133."
+    vs .claude/DESIGN.md:74  "CC-104 follows the corrected intent boundary."
+    vs .claude/PLAN.md:36  "| CC-104 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |"
+       and :37, :40, :41 (CC-106, CC-129, CC-130 list CC-104 as prerequisite).
+    PLAN.md rows: out of scope by owner decision D3. CLAUDE.md:94, DESIGN.md:74: undecided.
+    (requirements.md:5 and ask-path.md:142-143 agree with each other but not with Jira: G3.)
+
+X3  (new in this diff; G5)  CLAUDE.md:117
+      "Every phase persists to git / the PR / `evidence/cc-N/` and **Jira**"
+    vs docs/playbooks/run-slice.md:106-107
+      "Redirect stdout to `evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes"
+    and run-slice.md:110 "re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`".
+
+X4  (pre-existing, recorded known gap; C5, code side out of scope by owner decision D3)
+    docs/ask-path.md:96-100  "A county token is the name before `county` ... A full-sentence query
+      extracts the capitalized name after `in` / `for` / `of` ..."
+    docs/ask-path.md:125-126  "Any failure, a missing report or a late one fails open."
+    docs/ask-path.md:93-94, :141  "`specs[0]` is selected" / "A bare name with a stated null
+      resolves to a state or place by NAME match, unflagged."
+    vs CLAUDE.md:94  "Never interpret question wording with regex, keyword, substring ..."
+    vs CLAUDE.md "Geography is level-complete" ("A question that carries less cannot be answered")
+    vs docs/requirements.md:28-31, :43 ("never guessed (no largest match, no population dominance)")
+    vs .cursor/rules/40-census-domain.mdc:51-59, .cursor/rules/10-api-python.mdc:219-220,
+       .claude/DESIGN.md:42-44.
+    The catalogs record this as a gap (requirements.md:3-5; DESIGN.md:72 "target, not yet
+    shipped"); ask-path.md describes code as it runs, by design. Not new; not a finding.
+
+Checked and judged not contradictions:
+  - run-slice.md:157/:161 vs :182-183 (C3): now consistent (owner prompts / auto mode).
+  - 00-guardrails.mdc:83-84 vs run-slice.md:10-11, :148 (C7): consistent.
+  - 10-api-python.mdc:161-162 vs PLAN.md (C6): pointer gone, PLAN holds no route map.
+  - run-slice.md:72, :87, :170 vs scripts/brief.py evidence_dir (P1): consistent.
+  - CLAUDE.md:147-150 "LangGraph only where durable checkpointing ... genuinely require it" vs
+    10-api-python.mdc:19 and DESIGN.md:50 "No LangGraph": DESIGN.md:167-169 ("Revisit LangGraph
+    only when a named phase 2 workflow ... fails without it") reconciles them. Tension, not conflict.
+  - 00-guardrails.mdc:12 "Always read ... `.claude/PLAN.md`" vs :15-17 and run-slice.md:81-82
+    (defer PLAN in the bug pass): the file states its own exception.
+  - 00-guardrails.mdc:73-74 "Do not carry ticket state ... under `evidence/`" vs CLAUDE.md:117
+    phases persist evidence there: evidence is not ticket state.
+  - PLAN.md:11 "Slices ship in order" vs PLAN.md:22-24 (CC-77 alongside slice 6): CC-77 is named
+    an intermediary epic, not a slice.
+  - PLAN.md:91 / DESIGN.md:99 (clarification later, if the demo suite names it) vs CLAUDE.md
+    "Do not ask a blocking clarification question": future gate, consistent.
+  - 10-api-python.mdc:255-256 "CC-116 removed" vs PLAN.md:26 (CC-116 finished): consistent with
+    each other; both against the baseline's CC-116 tag (X1/G2).
+
+== Verdict ==
+
+NOT YET. Single most important reason: AC1 is NOT RUN, so scripts/closure.py check --pre-merge
+is BLOCKED (G1); and AC2's PASS does not hold in substance, because the D2 correction writes a
+new false statement into a rule file that contradicts review-pr.md (G2) and the D3 ticket set
+omits CC-164 (G3). Both G2 and G3 are owner questions (ask in one batch, each with a default:
+G2 default - say the Oregon phrase is still baselined and the check stops new ones; G3 default -
+add CC-164 to requirements.md:5 only; G4 default - re-point CLAUDE.md:94 and DESIGN.md:74 or
+scope them out with a reason). Then fix with tests and mutation checks, clear AC1, re-run Gate 2
+once. Machines are green; budgets untouched; no E2E owed.
+
+== Full suite ==
+$ uv run pytest -q -m "not integration" -p no:cacheprovider     (in the checkout, at f45ebbb)
+2821 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 702.45s (0:11:42)
+exit=0
+
+git status --short (end):
+?? evidence/cc-174/gate2-cold.txt
+?? evidence/cc-174/gate2.txt
+?? pyrightconfig.json

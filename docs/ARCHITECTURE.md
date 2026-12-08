@@ -14,7 +14,8 @@ budgets.toml                 enforced complexity limits
 scripts/check_budgets.py     exits 1 on violation
 scripts/check_invariants.py  named anti-patterns; --base catches a weakened budget
 scripts/closure.py           AC/TC closure manifest check (evidence/closure/CC-N.toml); `ticket`
-                             reads the key from a <type>/...cc-N... branch for CI
+                             reads the key from a <type>/...cc-N... branch for CI; hashes evidence
+                             as git commits it (CRLF made LF where .gitattributes says so)
 scripts/brief.py             one phase's brief for a ticket; opens with the two status commands,
                              stops when the Jira criteria differ from the ones approved at pre-flight
                              or another account than JIRA_OWNER_ACCOUNT_ID last edited them;
@@ -24,7 +25,9 @@ scripts/verify_golden.py     golden fixtures vs that metadata
 scripts/build_index.py       builds index_store/ (needs OPENAI_API_KEY)
 scripts/eval_retrieval.py    retrieval scoreboard; --rerank, --holdout
 scripts/run_demo.py          POST /ask scoreboard; --repeat, --tier
-scripts/e2e_capture.py       eval + demo transcript → evidence/slice-<N>/
+scripts/e2e_capture.py       make e2e: a separate eval + demo capture → evidence/slice-<N>/ that
+                             skips run_grid.py and verify_golden_places.py; not the brief's E2E
+                             transcript (evidence/cc-N/e2e-pre.txt)
 scripts/e2e_setup.py         `check`: first step of make eval / demo / e2e and of eval_retrieval,
                              run_demo and run_grid; loads .env, stops when a needed file is missing
                              where the app reads it (lexical, semantic: $INDEX_STORE, else

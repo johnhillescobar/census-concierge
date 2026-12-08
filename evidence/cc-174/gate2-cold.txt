@@ -1,0 +1,461 @@
+Reviewed-head: f45ebbb8b0fe08833d8fd9e09237253ddbd13579
+CC-174 Gate 2, pass 1: generic bugs, cold context. Written by the gate2-cold agent
+(claude-fable-5-2) on 2026-12-07. Code diff only; no intent was given or read.
+
+== Repo state ==
+
+Repo     C:\Users\johnh\Dropbox\Python\census-concierge
+Branch   docs/cc-174-prescriptive-doc-contradictions
+HEAD     f45ebbb8b0fe08833d8fd9e09237253ddbd13579
+Base     origin/main = 19d1948085eddddeab7815947d9011c6b817ff30 (also the merge-base)
+Head     f45ebbb8b0fe08833d8fd9e09237253ddbd13579
+
+$ git status --short            (at the start)
+?? pyrightconfig.json           (untracked, not in the diff, not touched)
+$ git status --short            (at the end)
+?? evidence/cc-174/gate2-cold.txt   (this file, the only thing written in the checkout)
+?? pyrightconfig.json
+
+$ git log --oneline origin/main..HEAD
+f45ebbb evidence(CC-174): gate1 at 02f5d86 - 16 of 16 mutations killed, make check green; AC2, AC3 PASS
+02f5d86 test(CC-174): pin the D3 owner pointers and the D4 route-map pointer; cross-check D1 with the host table
+10b8329 docs(CC-174): reconcile prescriptive docs on prompts, eval phrasing, CC-104 pointers, route map, unsure, evidence path
+5c244cb evidence(CC-174): owner approval row - D1-D8 defaults, doc_lines 1837 via #191
+7b0b828 evidence(CC-174): pre-flight at dbb1406 - claims checked, AC1-AC3 NOT RUN, decisions D1-D8 default
+
+$ git diff --stat origin/main..f45ebbb   (the seven files reviewed; the three evidence files were not read)
+ .cursor/rules/00-guardrails.mdc |   7 +-
+ .cursor/rules/10-api-python.mdc |   9 +-
+ CLAUDE.md                       |   2 +-
+ api/tests/test_process.py       |  73 ++++++-
+ docs/ask-path.md                |   3 +-
+ docs/playbooks/run-slice.md     |   9 +-
+ docs/requirements.md            |   2 +-
+ evidence/cc-174/gate1.txt       | 471 ++++   (not read)
+ evidence/cc-174/preflight.txt   | 155 ++++   (not read)
+ evidence/closure/CC-174.toml    |  47 ++++   (not read)
+
+Read before the findings below were written: CLAUDE.md, docs/playbooks/run-slice.md,
+docs/process-evidence.md, the diff of the seven files, the files the changed lines name
+(scripts/brief.py, scripts/check_invariants.py, scripts/check_budgets.py, budgets.toml,
+evals/leakage_baseline.txt, .claude/settings.json, .claude/PLAN.md, api/tests/docs_helpers.py,
+evidence/slice-6/cc-146/ac7-hosts.txt, which the host table cites), git history, and Jira
+read-only through scripts/jira_fetch.py for the tickets the changed lines name (CC-104, CC-116,
+CC-162, CC-163, CC-164, CC-165, and the status line of twelve closed ones).
+NOT read: the CC-174 ticket, evidence/cc-174/*, evidence/closure/CC-174.toml, the slice plan
+for this ticket, any caller explanation. The only thing seen of intent is the five commit
+subjects above and the CC-174 line of the budget log in budgets.toml (read while checking
+doc_lines).
+
+No product or test file was changed. Every reproduction ran in a scratch export of the reviewed
+head (git archive f45ebbb -> scratchpad/repo), never in this checkout and never against a live
+system. Nothing was committed, pushed or written to Jira.
+
+== Verdict ==
+
+FINDINGS, 7: one high (F1) and one medium (F2) are false statements this diff puts into rule
+files, each pinned by a new test that fails when the statement is corrected; one low residual
+(F3); four low weak-check findings (F4-F7). The machines are green.
+
+== Machines ==
+
+$ uv run pytest api/tests/test_process.py -q -x          -> 126 passed, 1 warning in 6.18s
+$ uv run python scripts/check_budgets.py                 -> All budgets met (1 excepted by the owner).
+    doc lines 1834 <= 1837; budgets.toml is byte-identical to origin/main (the 1832 -> 1837 raise
+    is already on main, an owner commit; this branch adds 2 lines to the count)
+$ uv run python scripts/check_invariants.py --base origin/main
+                                                         -> All invariants held. regex call sites 50 (base 50, delta +0)
+$ uv run ruff check api/tests/test_process.py            -> All checks passed!
+$ uv run ruff format --check api/tests/test_process.py   -> 1 file already formatted
+$ closure.is_e2e_path over the ten changed files         -> False for every one: no E2E path touched
+$ uv run pytest -q -m "not integration"                  -> 2821 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 696.82s (0:11:36), exit 0
+
+== Findings, most severe first ==
+
+F1  HIGH  .cursor/rules/10-api-python.mdc:255-257 (and api/tests/test_process.py:871-879)
+    The new rule text says: "CC-103 and CC-116 removed the eval phrasings `prompts.py` and
+    `tools.py` once carried; the "eval phrasing in api/src" check (`check_invariants.py`) keeps
+    them out." Three parts of that are false against the reviewed head:
+    (a) tools.py still carries one. api/src/tools.py:54:
+          default="", description="Place, county, or a wildcard like 'all counties in Oregon'."
+        evals/golden_questions.toml:33 is "Median household income for all counties in Oregon".
+        It is a worked example in a tool description, which is what the paragraph forbids.
+    (b) The check does not keep it out; it excuses it. evals/leakage_baseline.txt:8-9:
+          # Real leaks. Each is removed by the ticket named, in the same change that deletes the code.
+          gram4|all counties in oregon|api/src/tools.py  # CC-116: golden q02 text in a tool description
+        and the check fails when a baselined hit is gone, so a green `make check` proves the
+        phrase is still there.
+    (c) CC-116 removed nothing from api/src. `git log --grep=CC-116 -- api/src` is empty; the
+        phrase entered with 62db7d4 (CC-23) and no later commit touched it. CC-116's own Jira
+        text: "no api/src change" and "NOT DONE ... two baseline entries tagged CC-116 remain:
+        api/src/tools.py:39: 'all counties in Oregon' (golden q02) in the query description".
+        CC-103 (0903ffa) did remove the Texas/Louisiana and Harris/Travis examples: that half
+        is true.
+    (d) It also disagrees with another rule file. docs/playbooks/review-pr.md:27 says "The
+        eval-phrasing check in `check_invariants` is a tripwire, not a proof", and the
+        script's own comment says "A known hit lives in the baseline" and "the Oregon
+        baseline relies on this" (scripts/check_invariants.py:444-454).
+    The text it replaced was a "Known violation" notice. The diff turns a stale notice into a
+    statement that the violation is closed, while one real, baselined leak is in a tool
+    description.
+    The new test makes the true statement unwritable: test_process.py:877 asserts
+    "known violation" appears nowhere in the whole rule file (not only this paragraph), and
+    :879 only checks that the quoted name is a key of check_invariants.CHECKS. Nothing reads
+    the baseline or tools.py, so the test passes on the false text (F1a below) and fails on a
+    true one (F1b below).
+    Failure scenario: an agent editing tool descriptions reads the rule, is told nothing
+    eval-derived remains and that the check would catch it, sees 'all counties in Oregon' at
+    tools.py:54 and takes a place-named example in a description as accepted style; or the owner
+    looks for what is left of the leak and the one prescriptive pointer to it is gone (the
+    baseline's own pointer, CC-116, is a Done ticket). Fixing it by deleting the phrase is an
+    api/src change and owes E2E; saying what is still baselined is a doc change.
+    Reproduced: F1a, F1b, and `check_invariants.py --print-leakage-hits` (transcripts below).
+
+F2  MEDIUM  docs/requirements.md:5 (and api/tests/test_process.py:893-901)
+    The new pointer reads "(the ambiguous-place and unclear-level stop: CC-162, CC-163,
+    CC-165)". Jira gives the ambiguous-place stop to CC-164, which the line omits:
+      CC-164 "Require user-supplied parents for ambiguous names and numeric geographies",
+        AC2: "On an ambiguous or incomplete request, identify the missing detail before search
+        or fetch and return no Census URL or rows."
+      CC-104 (now "SUPERSEEDED", Done), its mapping of the split:
+        "AC1-AC3 and TC1-TC3: CC-162 owns structured single-geography and listing execution;
+         CC-163 owns named comparisons; CC-165 owns the requested/executed/default/inferred
+         handoff into recovery."
+        "TC4: named comparisons to CC-163, wildcard parents to CC-154/162, ambiguous names and
+         incomplete numeric chains to CC-164."
+        "AC5, AC9 and TC12: CC-164 owns provenance of parent qualifiers and the amended
+         ambiguity/refusal behavior."
+    So CC-162/163/165 is the right set for docs/ask-path.md:142-143 (removing the word-reading
+    paths: AC1-AC3), and the diff copied that set onto a different gap. requirements.md names
+    the stop for a shared place name and an unclear level; ask-path.md names the removal of the
+    word-reading paths. They are two gaps with different owners.
+    The new test pins the copy: test_process.py:899 hard-codes
+    owners = {"CC-162", "CC-163", "CC-165"} and requires both files to equal it, and its name
+    calls both "the word-reading gap". Writing CC-164 into requirements.md fails it (F2 below).
+    It also puts Jira ownership into a test: the next split or supersede (as happened to CC-104)
+    fails `make check` until the literal is edited, and the day one of the three stories lands
+    and its sentence is deleted, `len(removal) == 1` fails too.
+    Failure scenario: an agent starting CC-164 opens the catalog for the work, finds the stop it
+    is about to build assigned to three other stories and none to its own; or an agent on
+    CC-162 reads the stop as in its scope and builds refusal behaviour there. The owner of the
+    "unclear-level" half is not settled by what I read (CC-165 covers an invalid level after
+    repair is exhausted); the omission of CC-164 is.
+    Reproduced: the Jira text above was fetched read-only at review time
+    (scripts/jira_fetch.py issue CC-104|CC-162|CC-163|CC-164|CC-165 --md); the test behaviour
+    is the F2 probe below.
+
+F3  LOW  CLAUDE.md:94, .claude/PLAN.md:36-41, .claude/DESIGN.md:74 (not changed lines)
+    The diff moves the CC-104 pointers in ask-path.md and requirements.md to the stories that
+    replaced it, and leaves three other prescriptive files pointing at CC-104, which Jira shows
+    as "SUPERSEEDED", Done ("CC-154 and CC-160 through CC-165 carry the smaller geography
+    changes"):
+      CLAUDE.md:94        "... Migration and metric gates: PLAN, CC-104/129-133."
+      .claude/PLAN.md:36  "| CC-104 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |"
+      .claude/PLAN.md:37, :40, :41  CC-106, CC-129 and CC-130 list CC-104 as their prerequisite
+      .claude/DESIGN.md:74 "CC-104 follows the corrected intent boundary."
+    and, outside the rule files, evals/leakage_baseline.txt:25, :27, :30 ("CC-104 removes it
+    with the word scan").
+    Failure scenario: after this change two catalogs say the word-reading removal belongs to
+    CC-162/163/165 while the rulebook and the plan still send the reader to CC-104 for the same
+    migration; a reader of PLAN.md's table waits on a prerequisite story that is closed. This is
+    a contradiction between files in check_budgets.DOC_PATTERNS that the diff's own subject line
+    ("CC-104 pointers") covers and leaves in place. It may be scoped out on purpose; I could not
+    know, so it is reported.
+    Reproduced: `git grep -n "CC-104" f45ebbb -- <the DOC_PATTERNS files>` (transcript below).
+
+F4  LOW  api/tests/test_process.py:909
+    `assert ".claude/PLAN.md" not in body or "route" in plan` is switched off by the substring
+    "route" anywhere in PLAN.md. PLAN.md holds none today, so the test is live today. The first
+    PLAN.md sentence that says "route", "routes" or "router" for any reason lets the removed
+    pointer ("See `.claude/PLAN.md` for which slice owns which route.") come back unnoticed,
+    with still no route map in the plan.
+    Reproduced: F4 probe below (pointer restored + one unrelated "route" in the Slice 7
+    paragraph -> the test passes; pointer restored alone -> it fails).
+
+F5  LOW  docs/playbooks/run-slice.md:182-183 (and api/tests/test_process.py:664-674)
+    "... `git add` and `git commit` included, the session's permission mode decides: in Claude
+    Code's `auto` mode no owner prompt was seen (the owner prompts and browser tools rows)."
+    The first clause holds (settings.json: 60 allow entries, no ask rules, deny only the Jira
+    write tools). The parenthesis cites two rows as the observation, and neither recorded one
+    for a git write: the owner prompts row cites evidence/slice-6/cc-146/ac7-hosts.txt, whose
+    run on 2026-11-28 says "Nothing committed", "Owner prompts  Not observable from inside the
+    subagent", ran the brief and the two status commands (all on the allow list), and records
+    no permission mode; the browser tools row records `auto` on 2026-12-06 for browser tools.
+    The test does not tie the sentence to the rows either: it looks for "none seen" and
+    "no owner prompt" in the cells and for "no owner prompt was seen" in the sentence, and never
+    for the mode. Changing the sentence to "`default` mode" (where an unlisted command does
+    prompt) passes.
+    Failure scenario: the sentence drifts to a mode the table does not record, or a reader
+    takes "no owner prompt was seen" as observed for commits, and the check that was added to
+    cross-check it with the host table stays green.
+    Reproduced: F5 probe below; `grep` of ac7-hosts.txt below.
+
+F6  LOW  api/tests/test_process.py:857-863, CLAUDE.md:117, docs/playbooks/run-slice.md:107
+    (a) The new filter `"cc-N" in p` drops every `evidence/` path without a ticket folder from
+        the check, so the only thing holding CLAUDE.md:117 to `evidence/cc-N/` is the count
+        `>= 4` at :859 (three in the playbook, one in CLAUDE.md). Any fourth `evidence/cc-N/...`
+        mention elsewhere in the playbook lets CLAUDE.md go back to `evidence/slice-<N>/`, or
+        lets a phase path lose its ticket folder, with the test green. The base version of the
+        test rejected any non-E2E `evidence/slice-` path outside the ticket folder outright.
+    (b) The test is named "every transcript path the rule files name is where its writer puts
+        it" and still pins the playbook's E2E path to `evidence/slice-<N>/cc-N-e2e-pre.txt`
+        (:868), while scripts/brief.py:592,728 tells the E2E phase to "Redirect every command's
+        output to evidence/cc-N/e2e-pre.txt (no tee)". CLAUDE.md:117 now says every phase
+        persists to `evidence/cc-N/`; run-slice.md:107 says the E2E transcript goes to the
+        slice folder. The disagreement between the playbook and the brief is older than this
+        diff (CC-167 has both files); the diff moves CLAUDE.md to one side of it and keeps the
+        playbook on the other.
+    Failure scenario: (a) a later edit adds one ticket-folder path to the playbook and a stale
+    or wrong path in CLAUDE.md or the delegation paragraph is no longer caught; (b) a
+    coordinator reading section 6 and the final brief gets two redirect targets for one run.
+    Reproduced: F6 probes below; brief.brief("final", ...) output below.
+
+F7  LOW  api/tests/test_process.py:882-890 (.cursor/rules/00-guardrails.mdc:83-84)
+    The test pins "one question batch", "with a default", "do not invent a subsystem" and the
+    absence of "stop and ask". It does not pin "otherwise proceed", the half of the playbook's
+    rule 5 ("Otherwise proceed.", run-slice.md:148) that makes the new text differ from the old
+    one. "...each question with a default; otherwise stop" passes.
+    Reproduced: F7 probe below.
+
+== Probes that found nothing ==
+
+N1  `evidence/cc-N/` against the writer, for tickets that already have a folder.
+    brief.evidence_dir returns a legacy `evidence/slice-6/cc-N` when exactly one exists (twelve
+    keys: 114, 118, 125, 126, 133, 137, 138, 141, 143, 144, 145, 146). Jira shows all twelve
+    Done, so for every open or new ticket the brief's folder is `evidence/cc-N`, as the playbook
+    now says. Nothing.
+N2  "When unsure" against the other rule files. No "stop and ask" is left in any DOC_PATTERNS
+    file; the playbook's rule 5 says the same thing; the budget rule's "stop and tell the user"
+    and the plan rule's "say which one and stop" are not about being unsure. Nothing.
+N3  The route sentence. budgets.toml:45-46 has api_routes = 10 and "planned surface through
+    slice 8 is 9"; check_budgets counts 4. PLAN.md holds no route map, so removing the pointer
+    is right. Nothing.
+N4  docs/ask-path.md:142-143 against Jira: CC-162 (single geographies, listings), CC-163
+    (comparisons), CC-165 (recovery handoff) is the CC-104 mapping for AC1-AC3 word for word.
+    Nothing.
+N5  The commands sentence's first clause against .claude/settings.json: allow = the 30 listed
+    commands in both shells, no ask rules, deny = MCP Jira write tools only. Nothing.
+N6  "CC-103 removed": 0903ffa (CC-103) deletes the Texas/Louisiana and Harris/Travis examples
+    from prompts.py and tools.py; `git grep` finds neither in api/src at the head. Nothing.
+N7  Windows/Linux: brief.evidence_dir returns a posix string; the six changed tests pass one at
+    a time in the scratch export and together in the checkout. Width, lookalike and
+    ticket-named-test checks pass. Nothing.
+N8  E2E owed: none of the ten changed files is in closure.E2E_PATHS. Nothing.
+
+== Adversarial matrix (docs/process-evidence.md), each row ==
+
+1  Identical inputs ranked by float noise. Not applicable: no embedding, index or ranking code
+   is in the diff (api/src and evals/ are untouched). Nearest analogue tried: two doc sentences
+   the same substring check cannot tell apart (F5, F7).
+2  A family returned by one member. Not applicable: no table family or retrieval result is
+   touched. Nearest analogue tried: a set stood for by one member or a count (F6a: the count
+   `>= 4`; `browser[0]` is the only "browser tools" row, so nothing there).
+3  A ranking change measured on the tuning set alone. Not applicable: no metric, ranking or
+   eval file changes, and no E2E path is touched (N8).
+4  "Expect the largest jump" checked against the number, not the intuition. Applied as: every
+   factual sentence the diff adds was run against the thing it names instead of being read for
+   plausibility. That is how F1 (git log, the baseline, tools.py:54) and F2 (Jira) were found.
+
+== Blockers ==
+
+None. Jira was reachable read-only; no runtime, credential or permission was missing.
+Nothing is reported as unreproduced.
+
+== Reproduction transcripts ==
+
+All probes: scratchpad/probes.py (the reviewer's scratchpad, not in the repo). Each probe
+re-extracts the export of f45ebbb, makes the edit shown in the copy, and runs one test there
+with the project's interpreter (`-m pytest api/tests/test_process.py -q -k <test>`).
+
+[baseline] no edit: all six changed tests pass in the export
+  test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation: PASSES
+  test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold: PASSES
+  test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets: PASSES
+  test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: PASSES
+  test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does: PASSES
+  test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated: PASSES
+
+--- F1 ---
+$ git grep -n -i "all counties in oregon" f45ebbb -- api/src
+f45ebbb:api/src/tools.py:54:        default="", description="Place, county, or a wildcard like 'all counties in Oregon'."
+$ grep -n -i "all counties in oregon" evals/golden_questions.toml
+33:text = "Median household income for all counties in Oregon"
+$ uv run python scripts/check_invariants.py --print-leakage-hits     (first three of sixteen lines)
+gram4|all counties in oregon|api/src/tools.py
+gram4|have the worst broadband|api/src/retrieval/build.py
+gram4|the worst broadband access|api/src/retrieval/build.py
+$ git log --format="%h %ad %s" --date=short --grep="CC-116" f45ebbb -- api/src
+(no output)
+$ git log --format="%h %ad %s" --date=short -S"all counties in Oregon" f45ebbb -- api/src/tools.py
+62db7d4 2026-09-12 feat(api): wire the four-tool ask loop behind POST /ask (CC-23)
+$ git log --format="%h %ad %s" --date=short -S"Texas and Louisiana" f45ebbb -- api/src
+0903ffa 2026-10-03 fix(CC-103): re-resolve multi-parent listings the loop got wrong
+52b51e2 2026-09-27 fix(CC-101): tell the model parents applies to "within" too
+0d1c042 2026-09-27 fix(CC-101): resolve every named parent in a multi-state wildcard listing
+$ uv run python scripts/jira_fetch.py issue CC-116 --md     (Status: Done; lines quoted)
+  PR #102 ... adds the leakage invariant ... CI green, no budget raised, no api/src change.
+  NOT DONE, ticket stays open: two baseline entries tagged CC-116 remain.
+  - api/src/tools.py:39: "all counties in Oregon" (golden q02) in the query description
+  AC3 is unmet until both are removed or carry an owner exception.
+
+[F1a] unedited tree
+  api/src/tools.py:54: default="", description="Place, county, or a wildcard like 'all counties in Oregon'."
+  evals/leakage_baseline.txt:8: # Real leaks. Each is removed by the ticket named, in the same change that deletes the code.
+  evals/leakage_baseline.txt:9: gram4|all counties in oregon|api/src/tools.py  # CC-116: golden q02 text in a tool description
+  test test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation: PASSES (exit 0; 1 passed, 125 deselected)
+
+[F1b the rule told truthfully fails the new test]
+  edit .cursor/rules/10-api-python.mdc:
+    - 'removed the eval phrasings `prompts.py` and `tools.py` once carried; the\n"eval phrasing in api/src" check (`check_invariants.py`) keeps them out.'
+    + 'removed two; known violation: `tools.py` still carries one, baselined. The\n"eval phrasing in api/src" check (`check_invariants.py`) stops new ones.'
+  test test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation: FAILS (exit 1; 1 failed, 125 deselected)
+    E       AssertionError: They bias the model toward the tables in the examples, ...
+  a real check would: pass (the edit states what the tree holds); it fails on the words 'known violation'
+
+--- F2 ---
+[F2 requirements.md names CC-164 for the ambiguous-place stop]
+  edit docs/requirements.md:
+    - '(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165).'
+    + '(the ambiguous-place and unclear-level stop: CC-164, CC-165).'
+  test test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets: FAILS (exit 1; 1 failed, 125 deselected)
+    E       AssertionError:  (the ambiguous-place and unclear-level stop: CC-164, CC-165
+[F2 both catalogs moved together]
+  edit docs/requirements.md:
+    + '(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165, CC-164).'
+  edit docs/ask-path.md:
+    + "CC-165's (recovery handoff) and CC-164's work."
+  test test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets: FAILS (exit 1; 1 failed, 125 deselected)
+  (the two files name the same tickets, as the test's name asks; it fails on the literal set)
+$ uv run python scripts/jira_fetch.py epic CC-3 --list     (the rows the pointer is about)
+  CC-104  Done   Bug    SUPERSEEDED - Make structured intent authoritative in geography execution and recovery
+  CC-162  To Do  Story  Resolve supported geography listings from the structured request
+  CC-163  To Do  Story  Preserve the requested places in a named comparison
+  CC-164  To Do  Story  Require user-supplied parents for ambiguous names and numeric geographies
+  CC-165  To Do  Story  Handle missing geography intent without guessing a location
+
+--- F3 ---
+$ git grep -n "CC-104" f45ebbb -- AGENTS.md CLAUDE.md .claude/DESIGN.md .claude/PLAN.md .cursor/rules .cursor/commands .claude/skills .agents/skills docs/playbooks docs/requirements.md docs/ask-path.md docs/retrieval.md docs/slices.md
+.claude/DESIGN.md:74:   ... CC-104 follows the corrected intent boundary. ...
+.claude/PLAN.md:36:| CC-104 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |
+.claude/PLAN.md:37:| CC-106 | >=95% new published level + entity selection | CC-104 |
+.claude/PLAN.md:40:| CC-129 | >=95% joint product/period/year interpretation; exact execution-year fixtures | CC-104 |
+.claude/PLAN.md:41:| CC-130 | >=95% required cell-set/universe selection; no total fallback | CC-104 |
+CLAUDE.md:94:   ... Migration and metric gates: PLAN, CC-104/129-133.
+(docs/ask-path.md and docs/requirements.md: no CC-104 left; CC-162/163/165 at ask-path.md:142-143 and requirements.md:5)
+
+--- F4 ---
+[F4 pointer restored, PLAN.md says 'route' in an unrelated sentence]
+  edit .cursor/rules/10-api-python.mdc:
+    - 'slice 8 is 9.\n'
+    + 'slice 8 is 9. See `.claude/PLAN.md` for which slice owns which route.\n'
+  edit .claude/PLAN.md:
+    - '`POST /reports` -> job id. Background worker. **Never a request handler.**'
+    + '`POST /reports` -> job id, its own route. Background worker. **Never a request handler.**'
+    (the file's arrow is U+2192; written "->" here)
+  test test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold: PASSES (exit 0; 1 passed, 125 deselected)
+  a real check would: fail (PLAN.md still holds no route map)
+[F4 control: pointer restored, PLAN.md unchanged]
+  test test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold: FAILS (exit 1; 1 failed, 125 deselected)
+
+--- F5 ---
+$ grep -n -i "committed\|Owner prompts" evidence/slice-6/cc-146/ac7-hosts.txt     (Claude Code part)
+8:         the coordinator through the Agent tool (not fork). Nothing committed.
+61:Owner prompts  Not observable from inside the subagent: it cannot see the owner's screen.
+$ grep -n -i "auto mode\|permission mode\|defaultMode\|git add\|git commit" evidence/slice-6/cc-146/ac7-hosts.txt
+(no output)
+[F5 the sentence names a mode the cited rows do not]
+  edit docs/playbooks/run-slice.md:
+    - "in Claude Code's `auto` mode no owner prompt was seen"
+    + "in Claude Code's `default` mode no owner prompt was seen"
+  test test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated: PASSES (exit 0; 1 passed, 125 deselected)
+  a real check would: fail (the browser tools row records `auto`, and `default` mode prompts)
+(A second probe changed the browser tools row to `default` and the test still passed, but my
+edit kept the words "no owner prompt" in the cell, so it shows only that the cell check is a
+substring. Not counted as a finding.)
+
+--- F6 ---
+[F6 control: CLAUDE.md back to evidence/slice-<N>/]
+  edit CLAUDE.md:
+    - 'the PR / `evidence/cc-N/` and'
+    + 'the PR / `evidence/slice-<N>/` and'
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: FAILS (exit 1)
+    E       AssertionError: assert ((5 - 2) >= 4)
+[F6 CLAUDE.md back to evidence/slice-<N>/, one more cc-N path elsewhere in the playbook]
+  edit CLAUDE.md:
+    + 'the PR / `evidence/slice-<N>/` and'
+  edit docs/playbooks/run-slice.md:
+    - 'Fixing it silently in code leaves the notes wrong for'
+    + 'Fixing it silently in code (`evidence/cc-N/preflight.txt`) leaves the notes wrong for'
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: PASSES (exit 0)
+  a real check would: fail (CLAUDE.md names the folder no gate transcript goes to)
+[F6 the playbook's <phase> path loses its ticket folder]
+  edit docs/playbooks/run-slice.md:
+    - 'The subagent writes `evidence/cc-N/<phase>.txt`'
+    + 'The subagent writes `evidence/slice-<N>/<phase>.txt`'
+  edit docs/playbooks/run-slice.md:
+    + 'Fixing it silently in code (`evidence/cc-N/preflight.txt`) leaves the notes wrong for'
+  test test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: PASSES (exit 0)
+  a real check would: fail (a phase transcript path outside the brief's folder)
+$ python -c "import brief; print(brief.brief('final', 'CC-9', ['api/src/ask.py'], 'evidence/cc-9'))"     (in the export; the line that names the file)
+Redirect every command's output to evidence/cc-9/e2e-pre.txt (no tee). Report only the path, a
+$ python -c "... brief.brief('final', 'CC-9', ['docs/ask-path.md'], 'evidence/cc-9')"
+Redirect both commands' output to evidence/cc-9/check-pre.txt (no tee). Report only the path,
+$ git show f45ebbb:docs/playbooks/run-slice.md | sed -n 106,107p
+changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
+`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+$ ls evidence/cc-167/e2e-pre.txt evidence/slice-6/cc-167-e2e-pre.txt     (both exist)
+
+--- F7 ---
+[F7 'otherwise proceed' becomes 'otherwise stop']
+  edit .cursor/rules/00-guardrails.mdc:
+    - 'with a default; otherwise\nproceed ('
+    + 'with a default; otherwise\nstop ('
+  test test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does: PASSES (exit 0)
+  a real check would: fail (the playbook's rule 5 says 'Otherwise proceed')
+[F7 control: 'Stop and ask' restored]
+  test test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does: FAILS (exit 1)
+
+--- N1 ---
+$ ls -d evidence/*/cc-*/
+evidence/slice-6/cc-114/ evidence/slice-6/cc-117-variants/ evidence/slice-6/cc-118/ evidence/slice-6/cc-125/
+evidence/slice-6/cc-126/ evidence/slice-6/cc-133/ evidence/slice-6/cc-137/ evidence/slice-6/cc-138/
+evidence/slice-6/cc-141/ evidence/slice-6/cc-143/ evidence/slice-6/cc-144/ evidence/slice-6/cc-145/
+evidence/slice-6/cc-146/
+$ for k in 114 118 125 126 133 137 138 141 143 144 145 146: jira_fetch.py issue CC-$k --md | grep Status
+- Status: Done      (twelve times)
+$ brief.evidence_dir: CC-118 -> evidence/slice-6/cc-118, CC-146 -> evidence/slice-6/cc-146,
+  CC-173 -> evidence/cc-173, CC-175 -> evidence/cc-175, CC-0 -> evidence/cc-0
+
+== Full suite ==
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider     (in the checkout, at f45ebbb)
+2821 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 696.82s (0:11:36)
+exit 0. (Eleven and a half minutes; the Makefile's aim for the whole of `make check` is 60
+seconds. Not caused by this diff: test_process.py alone runs in 6 seconds.)
+
+== After the findings were written ==
+
+Only now read: evidence/closure/CC-174.toml, and the C4, C5, P1 and decision lines of
+evidence/cc-174/preflight.txt and gate1.txt. Nothing above was changed because of them. What
+they add, for whoever takes the findings on:
+
+- F1 comes from the pre-flight, not from the implementation. preflight.txt, C4, settled the
+  claim with `grep "Texas and Louisiana" api/src -> none`, `grep "Harris\|Travis" -> none`
+  and the check printing ok, and concluded "the rule text describes a violation that no longer
+  exists". It did not print the leakage hits or open evals/leakage_baseline.txt. Gate 1's
+  two D2 mutations restore the old note and misname the check; neither asks whether the new
+  sentence is true.
+- F2 comes from the pre-flight too. preflight.txt, C5, quotes CC-104's mapping at "line ~139"
+  (AC1-AC3: CC-162, CC-163, CC-165) and stops before the next three lines, which give
+  ambiguous names and "the amended ambiguity/refusal behavior" to CC-164. gate1.txt:30 calls
+  the three-ticket set "owner decision D3" while commit 5c244cb's subject calls D1-D8
+  defaults. Either way the choice of tickets in requirements.md is the owner's: F2 is a
+  question for the owner with the Jira lines attached, not an edit an agent should make alone.
+- F3: preflight.txt notes PLAN.md:36-41 as "out of the ticket's named sites", says DESIGN.md
+  72-74 "does not name CC-104" (it does, at :74), and does not mention CLAUDE.md:94.
+- F6(b): preflight.txt, P1, says "brief.py names no E2E transcript path". It does:
+  scripts/brief.py:592 builds `{folder}/{name}{suffix}.txt` for the final phase and :728
+  prints it ("Redirect every command's output to evidence/cc-9/e2e-pre.txt", reproduced
+  above). That pre-flight claim fails; it is the ground the pre-flight gives for calling the
+  E2E paths at run-slice.md:107/:110 "NOT a contradiction".
+- F4, F5, F6(a), F7: none of the four edits is among Gate 1's sixteen mutations.

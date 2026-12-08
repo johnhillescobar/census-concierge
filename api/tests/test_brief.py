@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from docs_helpers import backticked, section
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -276,6 +277,65 @@ def test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest(after_merge:
     text = brief.brief("final", "CC-9", changed, "e", after_merge=after_merge)
     assert runs_e2e(text) and "data/raw/acs/t0.json and 3999 more" in text
     assert "t1.json" not in text and max(map(len, text.splitlines())) < 120
+
+
+def test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints() -> None:
+    # run-slice.md section 6 names them in its cc-N form; the brief prints them for a real key.
+    # Each side is read from its own file, so a change to either alone fails here.
+    playbook = (ROOT / "docs" / "playbooks" / "run-slice.md").read_text("utf-8")
+    six = section(playbook, "## 6. ")
+    named = [p for p in backticked(six) if p.startswith("evidence/") and p.endswith(".txt")]
+    rerun = [p for p in backticked(six) if p.startswith("-r")]
+    folder = brief.evidence_dir("CC-0")  # a key with no folder yet, as a new ticket's is
+    printed: dict[bool, str] = {}
+    for after_merge in (False, True):
+        text = brief.brief("final", "CC-0", ["api/src/ask.py"], folder, after_merge=after_merge)
+        (path,) = {w.rstrip(".,;") for w in text.split() if w.startswith(f"{folder}/")}
+        assert runs_e2e(text), text
+        printed[after_merge] = path
+    # before the merge, then after it: the order section 6 names them in
+    assert printed[False] != printed[True], printed
+    assert [p.replace("cc-N", "cc-0") for p in named] == [printed[False], printed[True]], named
+    # each re-run gets its own file, with the suffixes the playbook names in order (-r2, -r3 ...)
+    taken = {printed[False].rsplit("/", 1)[1]}
+    stem = printed[False].removesuffix(".txt")
+    assert len(rerun) >= 2, rerun  # the count goes on past the first re-run
+    for suffix in rerun:
+        text = brief.brief("final", "CC-0", ["api/src/ask.py"], folder, existing=taken)
+        assert f"{stem}{suffix}.txt" in text.split(), (suffix, text)
+        taken.add(f"{stem}{suffix}.txt".rsplit("/", 1)[1])
+    # the PR template's pre-PR transcript is the playbook's
+    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8").splitlines()
+    marked = [ln.split(":", 1)[1].strip() for ln in template if ln.startswith("# transcript:")]
+    assert marked == named[:1], (marked, named)
+
+
+def final_sentences(changed: list[str], *, after_merge: bool) -> list[str]:
+    text = brief.brief("final", "CC-0", changed, "e/cc-0", after_merge=after_merge)
+    return [s for s in " ".join(text.split()).split(". ") if s]
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+@pytest.mark.parametrize("changed", [["api/src/ask.py"], ["CLAUDE.md"]])
+def test_every_command_after_the_first_appends_to_the_final_transcript(
+    changed: list[str], after_merge: bool
+) -> None:
+    # one ">" per command empties the file the command before it wrote
+    (said,) = [s for s in final_sentences(changed, after_merge=after_merge) if "Redirect" in s]
+    operators = [w.rstrip(",;") for w in said.split() if w.rstrip(",;") in (">", ">>")]
+    assert operators == [">", ">>"] and "first with >" in said, said
+
+
+def test_after_the_merge_the_closure_checks_output_stays_out_of_the_transcript_closure_pins() -> (
+    None
+):
+    # closure pins the post-merge transcript (post_merge.e2e): output added to it moves its hash
+    said = final_sentences(["api/src/ask.py"], after_merge=True)
+    redirect = next(i for i, s in enumerate(said) if "Redirect every command's output" in s)
+    checks = [i for i, s in enumerate(said) if "closure check above without --pre-merge" in s]
+    assert checks and all(i > redirect for i in checks), said  # not one of "every command"
+    for i in checks:
+        assert "e/cc-0/" not in said[i] and "terminal" in said[i], said[i]
 
 
 def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(

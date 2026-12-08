@@ -1,0 +1,121 @@
+CC-174 Gate 1 on AC4: mutation check of the new test
+tested head: 88215783b9299ec3faa0bda7e4cd8d1510fed997
+test: api/tests/test_brief.py::test_the_owed_final_brief_names_the_transcript_make_e2e_writes (parametrized pre / post-merge)
+each mutation: edit scripts/brief.py, run only that test, restore with git checkout,
+confirm git status --short shows only the untracked pyrightconfig.json
+
+GOOD (unmutated, expect 2 passed):
+  2 passed, 1 warning in 5.25s
+
+BAD M1 brief.py's old path: out_file back to {folder}/{name}{suffix}.txt (evidence/cc-N/e2e-pre.txt) (expect failed):
+  2 failed, 1 warning in 2.81s
+  restored; git status --short: ?? pyrightconfig.json
+
+BAD M2 post uses the pre filename: stage is always pre (expect failed):
+  1 failed, 1 passed, 1 warning in 0.47s
+  restored; git status --short: ?? pyrightconfig.json
+
+BAD M3 the whole of brief.py as before the fix (git show HEAD~2:scripts/brief.py) (expect failed):
+  2 failed, 1 warning in 0.48s
+  restored; git status --short: ?? pyrightconfig.json
+
+BAD M4 the slice is never read from the folder: n is always <N> (expect failed):
+  2 failed, 1 warning in 0.54s
+  restored; git status --short: ?? pyrightconfig.json
+
+BAD M5 the ticket is not lower-cased in the file name (CC-9-e2e-pre.txt) (expect failed):
+  2 failed, 1 warning in 0.43s
+  restored; git status --short: ?? pyrightconfig.json
+
+BAD M6 the slice folder is dropped: evidence/{key}-e2e-{stage}.txt (expect failed):
+  2 failed, 1 warning in 0.51s
+  restored; git status --short: ?? pyrightconfig.json
+
+GOOD (after every restore, expect 2 passed):
+  2 passed, 1 warning in 0.17s
+PART 2 - test_brief.py at 8821578 (whole file, run before the mutation pass):
+$ uv run pytest api/tests/test_brief.py -q -p no:cacheprovider
+  275 passed, 1 warning in 363.39s (0:06:03)
+exit 0
+
+PART 3 - checks at 8821578 (each command's last lines and exit code):
+$ uv run pytest api/tests/test_process.py -q -p no:cacheprovider
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+126 passed, 1 warning in 5.03s
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpwttnkur8\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpwttnkur8\schema.d.ts [72.8ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+2823 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 853.33s (0:14:13)
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only | grep 'doc lines'
+  ok    doc lines                 1835 <= 1837
+$ git diff origin/main...HEAD -- budgets.toml | wc -l
+0
+
+PART 4 - no changed file is in closure.E2E_PATHS (git diff --name-only origin/main...HEAD at 8821578):
+  False .cursor/rules/00-guardrails.mdc
+  False .cursor/rules/10-api-python.mdc
+  False CLAUDE.md
+  False api/tests/test_brief.py
+  False api/tests/test_process.py
+  False docs/ask-path.md
+  False docs/playbooks/run-slice.md
+  False docs/requirements.md
+  False evidence/cc-174/gate1-fix.txt
+  False evidence/cc-174/gate1.txt
+  False evidence/cc-174/gate2-cold.txt
+  False evidence/cc-174/gate2.txt
+  False evidence/cc-174/preflight.txt
+  False evidence/closure/CC-174.toml
+  False scripts/brief.py
+  any is_e2e_path: False
+
+PART 5 - the printed owed-E2E line, before (002fb05) and after (8821578), CC-174 with api/src/ask.py:
+  before: Redirect every command's output to evidence/cc-174/e2e-pre.txt (no tee). ...
+  after:  CC-174 e2e-pre brief. Status comes from these two commands, never from chat or memory:
+  after:    make e2e SLICE=<N> TICKET=CC-174 PHASE=pre
+  after:  which writes evidence/slice-<N>/cc-174-e2e-pre.txt and records HEAD at the start;
+  after:  make e2e overwrites an earlier run's file there: commit that file before a re-run.
+  after:  Append every other command's output to evidence/slice-<N>/cc-174-e2e-pre.txt (>>, no tee). Report only the

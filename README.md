@@ -51,7 +51,9 @@ skills and Cursor commands remain supported; Codex skills live in
 make check   # budgets, lint, types, tests — under 60s
 make eval    # retrieval scoreboard
 make demo    # npm ci + build web/dist, then end-to-end against that same process; needs live keys
-uv run python scripts/e2e_capture.py --slice 4 --ticket CC-N --phase pre   # eval+demo transcript
+# make e2e: a separate eval+demo capture into evidence/slice-<N>/ that skips run_grid.py and
+# verify_golden_places.py; not the pre-PR E2E transcript (evidence/cc-N/e2e-pre.txt)
+uv run python scripts/e2e_capture.py --slice 4 --ticket CC-N --phase pre
 uv run python scripts/plot_e2e_latency.py --pre <sha> --post origin/main   # latency histogram + ECDF
 uv run uvicorn src.main:app --reload   # POST /ask; GET / is the UI after `npm --prefix web run build`
 # Conversation routes (CC-41) and restore-on-reload (CC-38) need Postgres.

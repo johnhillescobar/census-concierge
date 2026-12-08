@@ -69,7 +69,7 @@ new test: revert the behaviour it covers, run only that test, confirm it fails,
 restore.** A test that passes against the broken implementation is not a check.
 Revert one behaviour at a time; name the mutation for what it reverts. Commit before
 mutating: a restore by `git checkout` drops uncommitted work. Transcript to
-`evidence/slice-<N>/cc-N/gate1.txt` with `GOOD` / `BAD` above the real failure counts.
+`evidence/cc-N/gate1.txt` with `GOOD` / `BAD` above the real failure counts.
 
 ## 4. Gate 2 - cold-context review
 
@@ -84,7 +84,7 @@ the same mental model as the implementation cannot falsify that model. Two passe
   non-zero exit ends the review.
 
 Gate 1 and Gate 2's invariants pass also read the catalog for the touched paths (CLAUDE.md).
-Transcript to `evidence/slice-<N>/cc-N/gate2.txt`; findings into the PR body, "nothing" too.
+Transcript to `evidence/cc-N/gate2.txt`; findings into the PR body, "nothing" too.
 
 ## 5. Fixes are new code
 
@@ -104,13 +104,17 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
 recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
 close, reporting the regression-minus-sealed gap (DESIGN §8.6); aggregates only. A story whose
 changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
-`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+`evidence/cc-N/e2e-pre.txt`, the brief's path, the first command with `>` and each later one with
+`>>` (no tee); a re-run adds `-r2`, the next `-r3`, and so on. Link it in the PR. `make e2e`
+(`scripts/e2e_capture.py`) is a separate capture into `evidence/slice-<N>/` that skips `run_grid.py`
+and `verify_golden_places.py`, so it is not this transcript.
 Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` — never
 `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
-report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
-and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
-`closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
-`make demo`) nor the post-merge E2E.
+report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt` the same way
+(the closure check's output stays out of it: closure pins it) and comment the numbers on the ticket
+and epic. Pin a committed transcript with `git show HEAD:<path> | sha256sum`, the form closure
+hashes. E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of
+them owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;
@@ -167,19 +171,20 @@ Pass only the repo path, phase, slice, exact review base/head and evidence path,
 caller history or intent; record branch, HEAD and scoped uncommitted changes in the evidence.
 Preserve unrelated changes; run mutations one at a time, in an isolated worktree if needed,
 and never two gate phases on shared files or one evidence output. Keep earlier evidence and
-link both runs. The subagent writes `evidence/slice-<N>/cc-N/<phase>.txt`; a long run the
+link both runs. The subagent writes `evidence/cc-N/<phase>.txt`; a long run the
 coordinator starts writes its own E2E transcript, read only through aggregates. The caller
-edits neither afterward; `.gitattributes` keeps them LF and byte-stable.
+edits neither afterward; `closure.py` hashes each in the form git commits it (`.gitattributes`).
 
 Without `make`, run and capture every command of the `eval` and `demo` recipes in order,
-`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`
-runs no grid). A missing runtime, database, credential, network permission or fresh-context
-capability is a reported blocker, never a skipped check. Live E2E needs keys and credit.
+`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (section 6). A missing runtime,
+database, credential, network permission or fresh-context capability is a reported blocker, never a
+skipped check. Live E2E needs keys and credit.
 
 ### Commands a delegated agent needs
 
 `.claude/settings.json` allows these, for Bash and PowerShell; Jira is written through the
-scripts. Anything else, `git add` and `git commit` included, prompts the owner.
+scripts. Anything else, `git add` and `git commit` included, the session's permission mode decides:
+`auto` on this machine (the browser tools row); whether a git write asks the owner is not recorded.
 
 Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`,
 `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`,

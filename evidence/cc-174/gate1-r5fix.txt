@@ -1,0 +1,93 @@
+Gate 1 on the R1 fixture fix - CC-174
+Owner decisions 2026-12-08 13:07 (Jira comment, after Gate 2 round 5): R1 fix (narrow, no review
+round); R2-R5 accepted risk; R6 one evidence-only commit.
+Branch docs/cc-174-prescriptive-doc-contradictions. Tested head dafec4894c845dc5ea8c449bdc03d80f5340a313.
+Commit: dafec48 test(CC-174): closure test fixtures write LF so Windows runs skip git (R1), on fb1f4ac.
+Uncommitted, not ours, untouched: evidence/ticket-drafts/, pyrightconfig.json.
+Git 2.52.0.windows.1, Windows 11, Python 3.12 (uv).
+
+======================================================================
+1. THE CHANGE (api/tests/test_closure_gate.py only; nothing in scripts/)
+======================================================================
+Cold r5 F1 / gate2-r5 J1: Path.write_text writes CRLF on Windows, so every fixture evidence file
+held a CR and closure.committed_bytes asked real git (rev-parse, add, cat-file) for each pinned
+entry, in tests whose git is otherwise the injected `quiet`.
+Fixture helpers now write LF bytes (write_text(..., newline="\n")):
+  make_repo   src/code.py, gate1.txt, e2e-post.txt, s, r, c, -p
+  commit      every file of the `landed` history (gate1.txt among them, pinned)
+  transcripts the gate 2 transcripts
+  test_a_closed_record_still_needs_its_evidence_intact: its rewrite of gate1.txt
+`quiet` docstring: it claimed only the tests about git itself run git; it now adds that evidence
+hashing does not take the injected git, so the fixtures write LF and only the committed-form tests'
+CRLF files reach real git.
+Unchanged: the committed-form tests (`committed` fixture, COMMITTED_FORMS, LEGACY, the CRLF record
+through closure.problems, the pin recipe, the git-failure fallback) still write CRLF with
+write_bytes. data/Area.json and the ticket .toml writes are not evidence and were left as they are.
+
+======================================================================
+2. TIME AND GIT CALLS, api/tests/test_closure_gate.py, this machine
+======================================================================
+Counted with the cold r5 plugin (scratchpad g2r5/plug/g2r5_plugin.py, -p g2r5_plugin): it wraps
+closure.committed_bytes and counts a call as reaching git when the file holds a CR.
+Before, HEAD fb1f4ac (test file as at e7a40cb):
+  calls 208, of which held a CR and went to git 206
+  seconds in committed_bytes 135.3, of which with git 135.3
+  tests whose committed_bytes went to git: 87
+  225 passed, 1 warning in 349.98s (0:05:49)
+After, the R1 tree (committed as dafec48):
+  calls 208, of which held a CR and went to git 40
+  seconds in committed_bytes 26.7, of which with git 26.7
+  tests whose committed_bytes went to git: 18
+  225 passed, 1 warning in 249.13s (0:04:09)
+After, every test except the committed-form selection
+(-k "not (form_git_commits or committed_pin or pin_recipe or cannot_answer)"):
+  calls 166, of which held a CR and went to git 0
+  seconds in committed_bytes 0.0, of which with git 0.0
+  tests whose committed_bytes went to git: 0
+  206 passed, 19 deselected, 1 warning in 205.09s (0:03:25)
+Earlier figures for the same file: cold r5 at e7a40cb 404.78 s and 428.04 s; base a6f7957
+280.81 s (gate2-cold-r5.txt F1). Run times on this machine vary with load; the git-call counts do
+not. The 40 remaining git calls all sit in the committed-form selection (the run without it shows
+0): test_evidence_hashes_in_the_form_git_commits_it (the module fixture's calls counted under its
+first case), the CRLF record through closure.problems, the pin recipe test and the fallback test.
+
+======================================================================
+3. MUTATIONS: the deliberate-CRLF tests still go through git
+======================================================================
+Round-4 mutants f and no-index-copy (gate1-r4fix.txt section 4), applied to scripts/closure.py on
+the R1 tree one at a time, restored by git checkout.
+Selection: -k "form_git_commits or committed_pin or pin_recipe or cannot_answer".
+BAD (expect killed) === f: a row's evidence hashed as raw bytes  (scripts/closure.py)
+KILLED  2 failed, 17 passed, 206 deselected, 1 warning in 35.35s
+    FAILED api/tests/test_closure_gate.py::test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === no-index-copy: git add into an empty index, not a copy of the real one  (scripts/closure.py)
+KILLED  2 failed, 17 passed, 206 deselected, 1 warning in 33.84s
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-crlf.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-mixed.txt]
+    restored: clean
+Summary: 2 BAD mutants, 2 killed, the same tests as at 75bc57f. No new test: R1 changes fixtures.
+
+======================================================================
+4. CHECKS
+======================================================================
+GOOD (expect pass) === api/tests/test_closure_gate.py, R1 tree
+225 passed, 1 warning in 249.13s
+GOOD (expect pass) === test_process.py, test_brief.py, test_execution_isolation.py, R1 tree
+452 passed, 5 xfailed, 1 warning in 359.41s
+ruff check . exit 0 (All checks passed!)
+ruff format --check . exit 0 (324 files already formatted)
+At dafec48:
+check_invariants --base origin/main exit 0 (All invariants held; api/src regex call sites: 50,
+  base 50, delta +0)
+check_budgets --structural-only exit 0 (All budgets met.)
+GOOD (expect pass) === uv run pytest -m "not integration" -q
+2880 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 971.69s (0:16:11)
+  (1154.56 s at 75bc57f, gate1-r4fix.txt; same counts)
+closure.py check evidence/closure/CC-174.toml --pre-merge, before the record was refreshed:
+  BLOCKED  AC6: stale, 1 covered file(s) changed since 75bc57f
+  CLOSURE BLOCKED: 1 problem(s)   exit 1
+  Expected: AC6 lists api/tests/test_closure_gate.py in affects; no other row does. The evidence
+  commit refreshes AC6 to dafec48 with this transcript.
+No file in closure.E2E_PATHS changed (one test file); budgets.toml untouched.

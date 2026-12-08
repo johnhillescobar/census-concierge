@@ -1,0 +1,332 @@
+Reviewed-head: 399996e350c71af622da221677cf9edcbf200fc9
+
+Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md), round 2 - CC-174
+==================================================================================
+branch docs/cc-174-prescriptive-doc-contradictions; HEAD 399996e; review base origin/main 3afa8bd; date 2026-12-08
+bug pass for this round: evidence/cc-174/gate2-cold-r2.txt (reviewed 8ce6a5d); not repeated
+git status --short at start and end:
+  ?? evidence/cc-174/gate2-r2.txt
+  ?? evidence/ticket-drafts/
+  ?? pyrightconfig.json
+
+== Status commands ==
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge
+CLOSURE OK
+exit 0
+$ uv run python scripts/jira_fetch.py issue CC-174 --md --comments 20
+  (exit 0; 110 lines; read for decisions D1-D8 21:21, G2-G6 04:29, AC4 04:55, H1-H3 05:53; owner Approved: 05:52)
+
+== Machines (review-pr.md, then the rest of make check) ==
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1836 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1836 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+324 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpdm_32tnl\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpdm_32tnl\schema.d.ts [56.3ms]
+packages/client is up to date.
+exit 0
+
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+......................................sssssssssss..s.ss................. [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+.....................................................                    [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2822 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 1010.65s (0:16:50)
+exit 0
+
+   ✓ App workspace > moves keyboard focus to canvas status after submit and to the alert after an error  806ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  06:47:57
+   Duration  31.82s (transform 15.11s, setup 31.08s, collect 30.59s, tests 25.65s, environment 69.75s, prepare 4.40s)
+
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+== Round-2 cold findings (evidence/cc-174/gate2-cold-r2.txt, reviewed 8ce6a5d) vs fix round 2 ==
+
+Commits after 8ce6a5d: 57f9bf0 (amendments: AC4 reworded dfc94a61, gate2_cap 6), 58913cf (brief.py
+reverted to origin/main; run-slice.md section 6 names evidence/cc-N/e2e-<pre|post>.txt, -r2), 3f8d5d2
+(tests), 99bae0c (gate1-fix2), d361177 + f83fa67 (PR template transcript line + pin), 399996e (gate1 PART 5).
+Check: git diff origin/main -- scripts/brief.py -> 0 lines.
+
+  F1  HIGH  make e2e skips grid / golden places ......... MOOT, agree. brief.py is main's again: the final
+            brief says "Run make eval and make demo" (printed above for CC-0, pre/post/re-run). run-slice.md:176
+            now also says make e2e "runs no grid".
+  F2  HIGH  SLICE=<N> unfillable ........................ MOOT, agree. No SLICE in the brief; it prints
+            evidence/cc-0/e2e-pre.txt, e2e-post.txt, e2e-pre-r2.txt.
+  F3  MED   make absent / e2e_capture not allowed ....... MOOT for this diff, agree. The brief no longer names
+            make e2e; run-slice.md:174-178 keeps the without-make procedure (every recipe line, grid included).
+  F4  MED   >> append breaks pinned bytes ............... MOOT as to this diff (the append sentence is gone).
+            NOT FIXED and pre-existing on origin/main: the post-merge brief still says "the closure check
+            above without --pre-merge ... Redirect every command's output to evidence/cc-0/e2e-post.txt"
+            (F4b circularity), and a Windows redirect writes CRLF into an eol=lf file (F4a). Out of scope
+            under H1 (brief.py reverted to main) -> owner question Q3.
+  F5  MED   re-run overwrites / commit moves HEAD ....... FIXED, agree. round_of restores -r2.. suffixes;
+            run-slice.md:107 names -r2; test_brief pins it (spot-check M2 below killed).
+  F6  LOW   CLAUDE.md E2E-exception test one-way ........ FIXED/MOOT, agree. The exception is gone (H1); the
+            test now fails on any phase named in CLAUDE.md's evidence sentence and on any folder other than
+            brief.evidence_dir (spot-check M3 below killed).
+  F7  LOW   leak-note test one-way ...................... FIXED, agree. claimed == baselined, and the baseline
+            path is named iff a leak is baselined (test_process.py, few-shot test).
+  F8  LOW   unpinned make-e2e instructions .............. MOOT, agree (instructions and test removed).
+  F9  LOW   isdigit vs int .............................. MOOT, agree (code reverted).
+  F10 LOW   <N> is shell syntax ......................... MOOT, agree (code reverted).
+  F11 LOW   make e2e stops at first failing step ........ MOOT, agree (brief names make eval and make demo).
+
+Not cold-reviewed: 58913cf..f83fa67 (the fix commits). Owner decision H3 (gate2_cap 6 amendment reason:
+"one more round: a cold review plus the invariants pass on the final head") schedules that review; this
+pass did not run it (caller's instruction and the gate2 brief both say the bug pass is done). See Q1.
+
+== Independent mutation spot-check (scratch copy via git archive HEAD; repo untouched) ==
+  test_brief.py::test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints
+    GOOD (unmutated) ........................................................ 1 passed
+    M1 run-slice.md `evidence/cc-N/e2e-post.txt` -> `.../e2e-after.txt` ..... 1 failed (killed)
+    M2 run-slice.md "a re-run adds `-r2`" -> "`-2`" ......................... 1 failed (killed)
+  test_process.py::test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to
+    M3 CLAUDE.md "go to `evidence/cc-N/`" -> "`evidence/slice-<N>/cc-N/`" ... 1 failed (killed)
+    GOOD (restored) ......................................................... 1 passed
+
+== Evidence hashes (committed blob vs working tree vs closure record) ==
+  gate1.txt       198a9a69...  blob = wt = record (AC2, AC3)
+  gate1-fix.txt   e04feaf7...  blob = wt = record (AC1, AC2, AC3)
+  gate1-fix2.txt  393950f6...  blob = wt = record (AC2, AC3, AC4, AC2/AC4 mutation)
+  gate1-ac4.txt   36c85aaf...  blob = wt (not in the record since the AC4 rewording; superseded)
+  preflight.txt, gate2-cold.txt, gate2-cold-r2.txt: blob = wt (not pinned)
+  gate2.txt: blob 6263631d.. != wt e8fd0a19..; git ls-files --eol: i/lf w/mixed (one CRLF line at
+    line 250 in the working copy; core.autocrlf=true). Not pinned by any row, so no closure effect;
+    noted only because a future row pinned from the working tree would mismatch CI.
+  scripts/closure.py check evidence/closure/CC-174.toml --pre-merge -> CLOSURE OK, exit 0.
+  git diff --name-only origin/main...HEAD through closure.is_e2e_path: False for all 18 files -> no E2E owed.
+
+== review-pr.md: the claim, scope, silent-wrong-answer, shape, tests ==
+Claim: no user-facing capability. This is a process/documentation PR: six prescriptive-doc
+  contradictions (C3, C4, C5-narrow, C6, C7, P1) corrected and pinned, and the E2E transcript path
+  aligned across CLAUDE.md, run-slice.md section 6, the PR template and brief.py (unchanged, main's).
+  Say so plainly in the PR; no E2E is owed (no closure.E2E_PATHS file), so done = make check +
+  closure check, both green here.
+Scope: 18 files, 10 outside evidence/ (6 prescriptive docs, PR template, 2 test files, no product
+  code). Within ~15 excluding evidence. Nothing "while we were in there": every changed line maps to
+  C3-C7, P1, G2/G3/G5, AC4 or H1/H2. budgets.toml untouched (git diff empty).
+Silent-wrong-answer: no response path, URL, MOE, GEOID, universe or redaction code touched.
+Shape: no tool, route, model, node; ARCHITECTURE.md needs no change (its e2e_capture line,
+  :27, still true and agrees with run-slice.md:176).
+Tests: no ticket-named test; check_invariants "prompt assertions" ok. The new tests assert on
+  prescriptive-doc text and brief.py output, not on prompt wording or LLM prose. No fake retriever.
+
+== AC/TC matrix substance (evidence/closure/CC-174.toml at 399996e) ==
+AC1 PASS (tested a80627d). Substance holds on Jira: per-item decisions are recorded (21:21 D1-D8,
+  04:29 G2-G6, 04:55 AC4 replaces G5's follow-up, 05:53 H1-H3). The row is STALE: its observed text
+  (toml:49) still records G5 as "E2E path split to a follow-up story in CC-142" and cites neither
+  the 04:55 nor the 05:53 comment, and H1 reversed D6's "The E2E paths stay evidence/slice-<N>/"
+  for P1. Finding R1.
+AC2 PASS (tested 3f8d5d2). Re-verified at HEAD: the docs it names are unchanged since 3f8d5d2 (only
+  the PR template, test_brief.py, evidence and the toml changed after it). C3, C4, C6, C7, P1 hold at
+  HEAD (contradiction list below); C5 narrow holds. Mutations independently spot-checked (above).
+AC3 PASS (tested 3f8d5d2). Re-verified at HEAD: doc lines 1836 <= 1837; budgets.toml not in the diff.
+AC4 PASS (tested f83fa67; HEAD adds evidence only). Re-verified: brief.py = origin/main; the final
+  brief (pre, post, re-run) and run-slice.md section 6 and the PR template name the same paths;
+  test kills M1/M2; no E2E_PATHS file changed. Matches the reworded criterion (criteria dfc94a61,
+  owner "Approved:" 05:52, amendment row).
+Reviewer field on AC2-AC4: "Gate 2 round 3 pending" (toml:63, :75, :88) - consistent with Q1.
+
+== Findings ==
+R1  MEDIUM  evidence/closure/CC-174.toml:49 (AC1 observed) - stale against Jira: records G5's
+    follow-up-story disposition and D6's "E2E paths stay evidence/slice-<N>/", both reversed by the
+    owner (04:55 AC4; 05:53 H1). Refresh AC1 at the final head citing 04:55 and 05:53.
+R2  LOW (pre-existing, out of scope by H1)  scripts/brief.py final brief, after_merge (main's text):
+    "the closure check above without --pre-merge ... Redirect every command's output to
+    <folder>/e2e-post.txt" puts the closure check's output into the file that check pins (cold F4b);
+    a Windows redirect also writes CRLF into an eol=lf file (cold F4a). Follow-up -> Q3.
+R3  LOW  docs/playbooks/run-slice.md:107 "a re-run adds `-r2`" - brief.round_of gives -r3, -r4 ...
+    for later re-runs; the playbook names only the first. Nit; accurate for the one confirmation run
+    section 6 allows.
+R4  LOW  docs/playbooks/run-slice.md:176 "(`scripts/e2e_capture.py`, `make e2e`, ...) runs no grid" -
+    it also skips scripts/verify_golden_places.py (cold F1). The sentence before it already requires
+    every recipe line, so nothing is lost; incomplete, not wrong.
+R5  INFO  evidence/cc-174/gate2.txt working copy has one CRLF line (git stores LF). Not pinned.
+R6  INFO  Gate 2 on 58913cf..f83fa67 has no cold bug pass yet; H3 schedules one (Q1).
+
+== Contradictions between the check_budgets.DOC_PATTERNS files ==
+Files read in full (21; 1836 doc lines): AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md,
+.cursor/rules/00-guardrails.mdc, 10-api-python.mdc, 20-web-typescript.mdc, 30-evals-and-tests.mdc,
+40-census-domain.mdc, .cursor/commands/review-pr.md, run-slice.md, .claude/skills/review-pr/SKILL.md,
+.claude/skills/run-slice/SKILL.md, .agents/skills/review-pr/SKILL.md, .agents/skills/run-slice/SKILL.md,
+docs/playbooks/review-pr.md, docs/playbooks/run-slice.md, docs/requirements.md, docs/ask-path.md,
+docs/retrieval.md, docs/slices.md.
+
+New in this diff: none.
+  Round 1's X1 (10-api-python.mdc vs review-pr.md tripwire) and X3 (CLAUDE.md:117 vs run-slice.md
+  E2E paths) are resolved: 10-api-python.mdc:257-258 "stops only new phrasings" agrees with
+  review-pr.md:27-28; CLAUDE.md:117-118 "transcripts go to `evidence/cc-N/`" agrees with
+  run-slice.md:72, :87, :107, :110, :170 and the brief.
+
+Pre-existing, out of scope by recorded owner decision (G4; D3):
+  P-1  CLAUDE.md:94 "Migration and metric gates: PLAN, CC-104/129–133."
+       .claude/DESIGN.md:74 "CC-104 follows the corrected intent boundary."
+       .claude/PLAN.md:36 "| CC-104 | 100% isolation; ..." and :37, :40, :41 (CC-104 as prerequisite)
+     vs docs/requirements.md:5 "(the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-164, CC-165)"
+       and docs/ask-path.md:142-143 "Removing the word-reading paths is CC-162's ... CC-163's ... CC-165's".
+Pre-existing, recorded known gap (C5 code side; D3), not a finding:
+  P-2  docs/ask-path.md:44-45 "`geo.split_comparison()` recognizes the "versus"/"compared to" ...
+       keyword shape directly in the question text"; :96-100 county token / "extracts the capitalized
+       name after `in` / `for` / `of`"; :125-126 "Any failure, a missing report or a late one fails open."
+     vs CLAUDE.md:94 "Never interpret question wording with regex, keyword, substring ...", CLAUDE.md:69-74
+       ("cannot be answered ... Never detect it by scanning the question's words"), requirements.md:43,
+       40-census-domain.mdc:51-59. Recorded as a gap at requirements.md:3-5, DESIGN.md:72.
+Pre-existing, not previously listed, not covered by a decision:
+  P-3  .claude/DESIGN.md:74 "Per PLAN, remove/revert the prior CC-114 workaround implementation and
+       rebuild against its original AC/TC" vs .claude/PLAN.md:26 (CC-114 listed finished) and PLAN.md:3-6
+       (finished work is one line; PLAN holds no such instruction). A pointer to PLAN content that does
+       not exist - the same shape as C6. Same line as G4's DESIGN.md:74 -> Q4.
+
+Checked and judged not contradictions:
+  - run-slice.md:157 ("none seen by a delegated agent") / :161 (auto, "no owner prompt") vs :183-184
+    ("the session's permission mode decides: `auto` on this machine ...; whether a git write asks the
+    owner is not recorded"): consistent (C3).
+  - 00-guardrails.mdc:83-86 vs run-slice.md:10-11, :148: consistent (C7). 00-guardrails.mdc:37-38 /
+    CLAUDE.md:32 (a budget that does not fit: stop / say so and ask) is a specific stop, not "unsure".
+  - 10-api-python.mdc:161-162: no PLAN pointer; PLAN.md has no route map (C6).
+  - 10-api-python.mdc:255-258 vs CLAUDE.md:138-139 ("No eval phrasing ... into ... tool descriptions"):
+    the rule now states a baselined violation of that rule truthfully; a code fact, not a doc conflict.
+  - run-slice.md:174-176 (make e2e is a separate capture into `evidence/slice-<N>/`) vs CLAUDE.md:117-118
+    (transcripts go to `evidence/cc-N/`): run-slice section 6 prescribes the cc-N path; :176 describes a
+    tool it does not prescribe. Tension only. Makefile:49 and ARCHITECTURE.md:27 (not DOC_PATTERNS) agree with :176.
+  - run-slice.md:22-23, :94 (one re-run, then stop) vs the gate2_cap 6 amendment: run-slice.md:95-96
+    provides the owner amendment.
+  - CLAUDE.md:147-148 vs 10-api-python.mdc:19, DESIGN.md:50 (LangGraph): reconciled by DESIGN.md:167-169.
+  - 00-guardrails.mdc:12 vs :15-17 (defer PLAN in the bug pass): the file states its own exception.
+  - 00-guardrails.mdc:73-74 (no ticket state under evidence/) vs CLAUDE.md:117-118: transcripts are
+    evidence, not ticket state.
+  - PLAN.md:11 vs :22-24 (CC-77 alongside slice 6): CC-77 is an intermediary epic, not a slice.
+  - 20-web-typescript.mdc:8 "web_src_loc ... at its ceiling" (3348 <= 3350): a stale fact against
+    budgets.toml, not a doc-to-doc contradiction; pre-existing.
+
+== Verdict ==
+Invariants pass: CLEAN of blockers. Machines all exit 0; budgets unweakened; no E2E owed; closure
+check OK; every evidence hash matches its committed blob; AC2-AC4 hold in substance at HEAD; no new
+contradiction between the prescriptive docs.
+
+Overall: NOT YET. Single most important reason: the fix-round-2 commits (58913cf..f83fa67), which
+rewrote run-slice.md section 6, CLAUDE.md's transcript sentence, the PR template and the tests, have
+had no cold bug pass, and owner decision H3 (gate2_cap 6) schedules one. Second: AC1's observed
+text (R1) predates and contradicts the H1 decision it should record.
+If the owner rules that cold-r2 + this pass is H3's round (Q1 = no), the verdict is SHIP IT WITH
+FOLLOW-UPS: R1 refreshed first (evidence-only), then R2 and P-3 as follow-ups; none is a
+silent-wrong-answer finding.
+
+== Owner question batch (each with a default) ==
+Q1  Is H3's "one more round" a new cold bug pass on 8ce6a5d..HEAD plus an invariants pass (gate2-cold-r3,
+    gate2-r3; within gate2_cap 6), or does gate2-cold-r2 + this gate2-r2 close Gate 2?
+    Default: run gate2-cold on 8ce6a5d..399996e (fix commits only) and a short invariants r3.
+Q2  Refresh AC1's row at the final head to cite 04:55 (AC4 replaces G5's follow-up) and 05:53 (H1-H3),
+    and drop the superseded "follow-up story in CC-142" wording? Default: yes, evidence-only commit.
+Q3  The post-merge brief's closure-check-into-pinned-transcript circle and the Windows CRLF redirect
+    (R2; cold F4, pre-existing on main): follow-up story in CC-142, filed by the owner? Default: yes,
+    out of CC-174 scope (brief.py stays main's per H1).
+Q4  DESIGN.md:74 "Per PLAN, remove/revert the prior CC-114 workaround" (P-3): fold into G4's follow-up
+    that re-plans the CC-104 rows? Default: yes, no change in CC-174.

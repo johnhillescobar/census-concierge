@@ -1,0 +1,492 @@
+CC-174 Gate 1 on AC5-AC7 (owner amendment 2026-12-08, criteria 407224e9)
+branch docs/cc-174-prescriptive-doc-contradictions; tested head 3a759e32ca8706369abb72e8d0b48d93a7803270
+origin/main 3afa8bd; written by the implement+Gate 1 agent, 2026-12-08; LF; uncommitted at start: only the untracked
+evidence/ticket-drafts/ and pyrightconfig.json (not touched).
+
+== Commits
+3a759e3 test(CC-174): read the make e2e, leak-note and transcript-folder claims; pin appends, the closure check's place, committed-bytes hashing and CC-104's successors
+4e0e35e docs(CC-174): make e2e is a separate capture that skips the grid and verify_golden_places.py; CC-104's work re-pointed to its successors
+a811dce fix(CC-174): closure hashes evidence as git commits it; the final brief appends each command and keeps the closure check out of the pinned transcript
+exit 0
+
+== git diff --stat 9aeef70..HEAD
+ .claude/DESIGN.md              |   2 +-
+ .claude/PLAN.md                |   8 +-
+ CLAUDE.md                      |   2 +-
+ README.md                      |   4 +-
+ api/tests/test_brief.py        |  37 ++++-
+ api/tests/test_closure_gate.py |  80 +++++++++++
+ api/tests/test_process.py      | 320 ++++++++++++++++++++++++++++++++++++++---
+ docs/ARCHITECTURE.md           |   7 +-
+ docs/playbooks/run-slice.md    |  15 +-
+ scripts/brief.py               |  20 ++-
+ scripts/closure.py             |  54 +++++--
+ 11 files changed, 495 insertions(+), 54 deletions(-)
+exit 0
+
+== Every changed file against closure.E2E_PATHS (git diff --name-only origin/main...HEAD | closure.is_e2e_path)
+  .claude/DESIGN.md: False
+  .claude/PLAN.md: False
+  .cursor/rules/00-guardrails.mdc: False
+  .cursor/rules/10-api-python.mdc: False
+  .github/pull_request_template.md: False
+  CLAUDE.md: False
+  README.md: False
+  api/tests/test_brief.py: False
+  api/tests/test_closure_gate.py: False
+  api/tests/test_process.py: False
+  docs/ARCHITECTURE.md: False
+  docs/ask-path.md: False
+  docs/playbooks/run-slice.md: False
+  docs/requirements.md: False
+  evidence/cc-174/gate1-ac4.txt: False
+  evidence/cc-174/gate1-fix.txt: False
+  evidence/cc-174/gate1-fix2.txt: False
+  evidence/cc-174/gate1.txt: False
+  evidence/cc-174/gate2-cold-r2.txt: False
+  evidence/cc-174/gate2-cold-r3.txt: False
+  evidence/cc-174/gate2-cold.txt: False
+  evidence/cc-174/gate2-r2.txt: False
+  evidence/cc-174/gate2-r3.txt: False
+  evidence/cc-174/gate2.txt: False
+  evidence/cc-174/preflight.txt: False
+  evidence/closure/CC-174.toml: False
+  scripts/brief.py: False
+  scripts/closure.py: False
+  -> 0 of 28 are E2E paths: no E2E owed. Makefile not in the diff (its :49 comment unchanged).
+
+== AC7 inputs: CC-104's own supersede mapping (jira_fetch.py issue CC-104 --md, comment 2026-11-30T08:37 and 20:17)
+  AC1-AC3 and TC1-TC3: CC-162 owns structured single-geography and listing execution; CC-163 owns named comparisons; CC-165 owns the requested/executed/default/inferred handoff into recovery. CC-154 owns exact parent-state membership for county listings. CC-106 owns newly published levels; CC-131 checks the integrated interpretation. The existing ZIP warning wording case already belongs to CC-135.
+  TC4: named comparisons to CC-163, wildcard parents to CC-154/162, ambiguous names and incomplete numeric chains to CC-164.
+  AC4/TC5 and AC10/TC13: CC-165 owns bounded recovery and the no-national-fallback comparison.
+  AC5, AC9 and TC12: CC-164 owns provenance of parent qualifiers and the amended ambiguity/refusal behavior.
+  AC6 and TC6-TC7: CC-160 owns requested-versus-fetched level and the single-state precedence and repair controls, with CC-154 covering the county-listing identity path.
+  AC7 and TC8-TC9: CC-161 owns corrected refusal accounting and retains the genuine-unmet-level negative control.
+  SUPERSEDED at the owner's request on 2026-11-30. The original geography migration is retired. CC-154 and CC-160 through CC-165 carry the smaller geography changes. The full mapping of AC1-AC11 and TC1-TC14, including the handoffs to existing tickets, is in https://johnhillescobar.atlassian.net/browse/CC-104?focusedCommentId=11032. The two draft PRs were closed. Historical test results remain attached to the revisions tested.
+  statuses now (jira_fetch.py issue <key> --md):
+  ## CC-104 — SUPERSEEDED - Make structured intent authoritative in geography execution and recovery | - Status: Done
+  ## CC-135 — guards.py reads a ZIP code from the question's wording | - Status: To Do
+  ## CC-154 — Return counties for the states the user requested | - Status: To Do
+  ## CC-160 — A state total cannot satisfy a request for county rows | - Status: To Do
+  ## CC-161 — Clear a stale geography warning after a successful correction | - Status: To Do
+  ## CC-162 — Resolve supported geography listings from the structured request | - Status: To Do
+  ## CC-163 — Preserve the requested places in a named comparison | - Status: To Do
+  ## CC-164 — Require user-supplied parents for ambiguous names and numeric geographies | - Status: To Do
+  ## CC-165 — Handle missing geography intent without guessing a location | - Status: To Do
+
+== AC7 grep after the change
+
+exit 1
+  (exit 1 = no CC-104 left in these files)
+.claude/DESIGN.md:74:Keep requested meaning, assumptions/defaults and execution distinct. Unsupported data is explicit, never invented. Original text stays in model interpretation, semantic retrieval, storage/display and audit. One loop, no planner/validator stack. Do not preserve silent-failure behavior, the prior CC-114 workaround's included, as a compatibility contract. The geography stories (CC-154, CC-160–165) follow the corrected intent boundary. PLAN/Jira define ownership, including CC-122's bounded slice-6 operations. Current behavior remains in ARCHITECTURE.md.
+.claude/PLAN.md:26:Finished in slice 6: [CC-102](https://johnhillescobar.atlassian.net/browse/CC-102), [CC-103](https://johnhillescobar.atlassian.net/browse/CC-103), [CC-113](https://johnhillescobar.atlassian.net/browse/CC-113), [CC-114](https://johnhillescobar.atlassian.net/browse/CC-114), [CC-116](https://johnhillescobar.atlassian.net/browse/CC-116), [CC-117](https://johnhillescobar.atlassian.net/browse/CC-117), [CC-120](https://johnhillescobar.atlassian.net/browse/CC-120), [CC-121](https://johnhillescobar.atlassian.net/browse/CC-121), [CC-123](https://johnhillescobar.atlassian.net/browse/CC-123), [CC-125](https://johnhillescobar.atlassian.net/browse/CC-125), [CC-126](https://johnhillescobar.atlassian.net/browse/CC-126), [CC-133](https://johnhillescobar.atlassian.net/browse/CC-133), [CC-141](https://johnhillescobar.atlassian.net/browse/CC-141).
+.claude/PLAN.md:36:| CC-135, CC-154, CC-160–165 | 100% isolation; >=95% currently-supported geography intent | CC-114, CC-133 |
+exit 0
+
+== Mutations, one at a time (scratch driver; each: edit, run only the named test(s), git checkout -- the file(s),
+   git status --short shows only the two untracked paths). BAD = a false claim or the reverted code, must fail;
+   GOOD = a true rewording, must pass. Cold-review probes: M1=Q1, M2=Q2, M10=P1, M11=P1b, M12=P2, M13=P3, M15=P4,
+   M16=P4b, M17=P8. GOOD unmutated: every named test passes at the head (the pytest runs below).
+== M1 [AC5 L1 cold Q1] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 2 +-
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 0.40s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M2 [AC5 L1 cold Q2] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 4 +---
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 0.36s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M3 [AC5 R4] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 3 +--
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 1.46s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M4 [AC5 L1 runs-not-skips] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 2 +-
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 0.40s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M5 [AC5 L1 true rewording] GOOD (true rewording)
+   edit: docs/playbooks/run-slice.md | 5 ++---
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 0: 1 passed, 1 warning in 0.24s
+   -> passes (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M6 [AC5 L4 README restored] BAD (false claim / reverted code)
+   edit: README.md | 4 +---
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 0.36s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M7 [AC5 L4 ARCHITECTURE restored] BAD (false claim / reverted code)
+   edit: docs/ARCHITECTURE.md | 4 +---
+   $ uv run pytest test_every_description_of_make_e2e_names_its_folder_and_the_steps_it_skips -q
+   exit 1: 1 failed, 1 warning in 0.42s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M8 [AC5 R3 base text (-r2 only)] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 2 +-
+   $ uv run pytest test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints -q
+   exit 1: 1 failed, 1 warning in 0.27s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M9 [AC5 R3 false suffix] BAD (false claim / reverted code)
+   edit: docs/playbooks/run-slice.md | 2 +-
+   $ uv run pytest test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints -q
+   exit 1: 1 failed, 1 warning in 0.27s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M10 [AC5 L2 cold P1 (full path false claim)] BAD (false claim / reverted code)
+   edit: .cursor/rules/10-api-python.mdc | 2 +-
+   $ uv run pytest test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check -q
+   exit 1: 1 failed, 1 warning in 0.24s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M11 [AC5 L2 cold P1b (bare name)] BAD (false claim / reverted code)
+   edit: .cursor/rules/10-api-python.mdc | 2 +-
+   $ uv run pytest test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check -q
+   exit 1: 1 failed, 1 warning in 0.25s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M12 [AC5 L2 cold P2 (true, full path)] GOOD (true rewording)
+   edit: .cursor/rules/10-api-python.mdc | 2 +-
+   $ uv run pytest test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check -q
+   exit 0: 1 passed, 1 warning in 0.06s
+   -> passes (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M13 [AC5 L2 cold P3 (leak removed, rule says so)] GOOD (true rewording)
+   edit: .cursor/rules/10-api-python.mdc | 4 ++--
+   $ uv run pytest test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check -q
+   exit 0: 1 passed, 1 warning in 0.08s
+   -> passes (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M14 [AC5 L2 leak removed, rule still claims it] BAD (false claim / reverted code)
+   edit: evals/leakage_baseline.txt | 1 -
+   $ uv run pytest test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check -q
+   exit 1: 1 failed, 1 warning in 0.27s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M15 [AC5 L3 cold P4 (exception next clause)] BAD (false claim / reverted code)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to -q
+   exit 1: 1 failed, 1 warning in 0.28s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M16 [AC5 L3 cold P4b (exception same clause)] BAD (false claim / reverted code)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to -q
+   exit 1: 1 failed, 1 warning in 0.29s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M17 [AC5 L3 cold P8 (E2E named as included)] GOOD (true rewording)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to -q
+   exit 0: 1 passed, 1 warning in 0.11s
+   -> passes (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M18 [AC5 L3 'final'/'implement' words] GOOD (true rewording)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to -q
+   exit 0: 1 passed, 1 warning in 0.09s
+   -> passes (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M19 [AC5 L3 exception elsewhere] BAD (false claim / reverted code)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to -q
+   exit 1: 1 failed, 1 warning in 0.34s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M20 [AC6 N1 owed brief: one > per command] BAD (false claim / reverted code)
+   edit: scripts/brief.py | 4 ++--
+   $ uv run pytest test_every_command_after_the_first_appends_to_the_final_transcript -q
+   exit 1: 2 failed, 2 passed, 1 warning in 0.31s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M21 [AC6 N1 not-owed brief: one > per command] BAD (false claim / reverted code)
+   edit: scripts/brief.py | 2 +-
+   $ uv run pytest test_every_command_after_the_first_appends_to_the_final_transcript -q
+   exit 1: 2 failed, 2 passed, 1 warning in 0.31s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M22 [AC6 R2 closure check back before the redirect (main's text)] BAD (false claim / reverted code)
+   edit: scripts/brief.py | 8 +++-----
+   $ uv run pytest test_after_the_merge_the_closure_checks_output_stays_out_of_the_transcript_closure_pins -q
+   exit 1: 1 failed, 1 warning in 0.25s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M23 [AC6 R2 closure check into the transcript] BAD (false claim / reverted code)
+   edit: scripts/brief.py | 2 +-
+   $ uv run pytest test_after_the_merge_the_closure_checks_output_stays_out_of_the_transcript_closure_pins -q
+   exit 1: 1 failed, 1 warning in 0.28s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M24 [AC6 N2 hash disk bytes (main's closure)] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails -q
+   exit 1: 1 failed, 1 warning in 1.89s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M25 [AC6 N2 committed_bytes never normalises] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails -q
+   exit 1: 3 failed, 5 passed, 1 warning in 25.29s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M26 [AC6 index-CRLF rule dropped] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_file_whose_index_copy_holds_crlf_keeps_it_under_text_auto -q
+   exit 1: 1 failed, 1 warning in 3.56s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M27 [AC6 binary check dropped] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it -q
+   exit 1: 2 failed, 5 passed, 1 warning in 21.89s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M28 [AC6 eol=crlf kept as written dropped] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it -q
+   exit 1: 1 failed, 6 passed, 1 warning in 22.20s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M29 [AC6 -text normalised] BAD (false claim / reverted code)
+   edit: scripts/closure.py | 2 +-
+   $ uv run pytest test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it -q
+   exit 1: 1 failed, 6 passed, 1 warning in 21.98s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M30 [AC7 CLAUDE.md:94 restored] BAD (false claim / reverted code)
+   edit: CLAUDE.md | 2 +-
+   $ uv run pytest test_no_rule_file_hands_open_work_to_cc_104 -q
+   exit 1: 1 failed, 1 warning in 0.31s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M31 [AC7 DESIGN.md:74 CC-104 restored] BAD (false claim / reverted code)
+   edit: .claude/DESIGN.md | 2 +-
+   $ uv run pytest test_no_rule_file_hands_open_work_to_cc_104 -q
+   exit 1: 1 failed, 1 warning in 0.26s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M32 [AC7 DESIGN.md:74 P-3 'Per PLAN' CC-114 restored] BAD (false claim / reverted code)
+   edit: .claude/DESIGN.md | 2 +-
+   $ uv run pytest test_no_rule_file_hands_open_work_to_cc_104 -q
+   exit 1: 1 failed, 1 warning in 0.26s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M33 [AC7 PLAN.md story row restored] BAD (false claim / reverted code)
+   edit: .claude/PLAN.md | 2 +-
+   $ uv run pytest test_no_rule_file_hands_open_work_to_cc_104 -q
+   exit 1: 1 failed, 1 warning in 0.32s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+== M34 [AC7 PLAN.md prerequisite restored] BAD (false claim / reverted code)
+   edit: .claude/PLAN.md | 2 +-
+   $ uv run pytest test_no_rule_file_hands_open_work_to_cc_104 -q
+   exit 1: 1 failed, 1 warning in 0.27s
+   -> KILLED (as expected); restored; git status: ?? evidence/ticket-drafts/ | ?? pyrightconfig.json
+MUTATIONS: 34 run, 0 unexpected
+
+== Checks at the tested head (make check recipe lines, run directly; plus the closure check)
+HEAD 3a759e32ca8706369abb72e8d0b48d93a7803270
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+324 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp7m4p8ri4\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp7m4p8ri4\schema.d.ts [67.7ms]
+packages/client is up to date.
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5800
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 450
+  ok    web src LOC               3348 <= 3500
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1839 <= 1860
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5800
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 450
+  ok    web src LOC               3348 <= 3500
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1839 <= 1860
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge
+  BLOCKED  AC2: stale, 3 covered file(s) changed since 3f8d5d2
+  BLOCKED  AC3: stale, 3 covered file(s) changed since 3f8d5d2
+  BLOCKED  AC4: stale, 4 covered file(s) changed since f83fa67
+  BLOCKED  AC5: NOT RUN blocks closure
+  BLOCKED  AC6: NOT RUN blocks closure
+  BLOCKED  AC7: NOT RUN blocks closure
+CLOSURE BLOCKED: 6 problem(s)
+exit 1
+
+$ npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 12s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 C:/Users/johnh/Dropbox/Python/census-concierge/web
+
+ ✓ src/csv.test.ts (4 tests) 30ms
+ ✓ src/ask.test.ts (7 tests) 23ms
+ ✓ src/plan.test.ts (7 tests) 16ms
+ ✓ src/display.test.ts (28 tests) 59ms
+ ✓ src/chart.test.tsx (10 tests) 196ms
+ ✓ src/restore.test.tsx (14 tests) 1191ms
+   ✓ restore in App > renders a stored turn with the same elements as a freshly asked one  733ms
+ ✓ src/PlanStrip.test.tsx (8 tests) 1476ms
+   ✓ PlanStrip > enters edit mode, restores the draft on cancel, and returns focus to the strip  336ms
+   ✓ PlanStrip > preserves all held IDs for a year edit and applies a user-selected subset  472ms
+ ✓ src/App.plan.test.tsx (10 tests) 3389ms
+   ✓ plan refinement > posts a table edit with the original question, not rewritten prompt text  870ms
+   ✓ plan refinement > posts a geography pick from returned candidates  402ms
+   ✓ plan refinement > posts dataset, year list, and overlapping-ACS5 together  375ms
+   ✓ plan refinement > uses the original question even if the chat input changed  447ms
+ ✓ src/App.test.tsx (27 tests) 4437ms
+   ✓ App pane states > shows a loading state distinct from idle while the request is in flight  346ms
+   ✓ App result > renders URL, estimate with MOE, GEOID, universe, and an alternative  336ms
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  08:57:25
+   Duration  16.17s (transform 4.56s, setup 14.56s, collect 8.87s, tests 10.82s, environment 47.16s, prepare 4.39s)
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+$ uv run pytest api/tests/test_process.py api/tests/test_brief.py api/tests/test_closure_gate.py -q -p no:cacheprovider
+============================== warnings summary ===============================
+api/tests/test_process.py::test_the_expected_number_of_transcripts_are_pinned
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+654 passed, 1 warning in 589.99s (0:09:49)
+exit 0
+
+$ uv run pytest -m not integration -q -p no:cacheprovider
+..sssssssssssssssss..sss................................................ [ 34%]
+....................................................................xxxx [ 37%]
+......x................................................................. [ 39%]
+..............sssssssssss..s.ss......................................... [ 94%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2870 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 815.43s (0:13:35)
+exit 0
+
+DONE
+  (closure --pre-merge was BLOCKED before the rows were updated: AC2-AC4 stale because this round
+   changed files they cover; AC5-AC7 NOT RUN. Re-run after the record update is in the evidence commit.)
+
+== AC1 (Q1 refresh): uv run python scripts/jira_fetch.py issue CC-174 --md --comments 20, comment headers and first 160 chars
+exit 0
+  #### 2026-12-07T20:49:46.882-0600 — John Hill Escobar
+    Approved:
+  #### 2026-12-07T21:13:47.091-0600 — Johndataanalytics
+    Pre-flight (agent account), 2026-12-07, at origin/main dbb1406; evidence commit 1561592 on branch docs/cc-174-prescriptive-doc-contradictions (not pushed). make
+  #### 2026-12-07T21:21:59.643-0600 — Johndataanalytics
+    Owner decisions (owner, in chat 2026-12-07): D1-D8 accepted as proposed in the pre-flight comment above: C3, C4, C6, C7 and P1 corrected; C5 narrow (re-point as
+  #### 2026-12-07T21:22:02.605-0600 — Johndataanalytics
+    Blocked: CC-174 implement brief, criteria f9efa682e204, reason 328fbb7e26f5. no comment beginning "Approved:" by the owner's account follows the last descriptio
+  #### 2026-12-07T21:34:47.921-0600 — John Hill Escobar
+    Approved: he final-phase brief names the same E2E transcript path that scripts/e2e_capture.py writes and run-slice.md documents. A test pins brief.py's path to 
+  #### 2026-12-08T04:29:05.005-0600 — Johndataanalytics
+    Gate 2 decisions (owner, in chat 2026-12-08; evidence/cc-174/gate2-cold.txt F1-F7, evidence/cc-174/gate2.txt G1-G6, commit 9713ea4):
+  #### 2026-12-08T04:35:55.614-0600 — John Hill Escobar
+    Approved: The final-phase brief names the same E2E transcript path that scripts/e2e_capture.py writes and run-slice.md documents. A test pins brief.py's path to
+  #### 2026-12-08T04:36:11.031-0600 — Johndataanalytics
+    Blocked: CC-174 implement brief, criteria 9b1136f4d36f, reason 119396b9ab49. criterion AC4 is in Jira but was not approved; no [[amendment]] row has criteria_sh
+  #### 2026-12-08T04:55:51.063-0600 — Johndataanalytics
+    Owner decision 2026-12-08 (owner, in chat): G5's E2E transcript-path split is no longer a follow-up story; the owner added AC4 (brief.py's final brief names the
+  #### 2026-12-08T05:52:29.143-0600 — John Hill Escobar
+    Approved:
+  #### 2026-12-08T05:52:42.473-0600 — Johndataanalytics
+    Blocked: CC-174 implement brief, criteria dfc94a613707, reason 570118b68cbf. criterion AC4 is in Jira but was not approved; no [[amendment]] row has criteria_sh
+  #### 2026-12-08T05:53:41.435-0600 — Johndataanalytics
+    Owner decisions 2026-12-08 (owner, in chat) after the round-2 cold review (evidence/cc-174/gate2-cold-r2.txt, 2 high / 3 medium / 6 low, all serious ones in the
+  #### 2026-12-08T08:27:08.374-0600 — John Hill Escobar
+    Approved:
+  #### 2026-12-08T08:27:49.044-0600 — Johndataanalytics
+    Blocked: CC-174 implement brief, criteria 407224e95e9d, reason 8f7576290739. criterion AC4 is in Jira but was not approved; criterion AC5 is in Jira but was not
+  #### 2026-12-08T08:28:36.438-0600 — Johndataanalytics
+    Owner decisions 2026-12-08 (owner, in chat) after Gate 2 round 3 (evidence/cc-174/gate2-cold-r3.txt, gate2-r3.txt: Ship it with follow-ups): CC-174 closes epic 

@@ -159,7 +159,7 @@ request. They must never become `POST /search_tables` and `POST /build_url`.
 One route per tool looks like helpful API design and ends with the frontend
 orchestrating the agent's reasoning over HTTP — routing moved to the one place
 nobody can evaluate it. The route budget is **10**; the planned surface through
-slice 8 is 9. See `.claude/PLAN.md` for which slice owns which route.
+slice 8 is 9.
 
 ## Output is not a tool either
 
@@ -252,10 +252,10 @@ Never assert on prompt wording in a test.
 
 **No few-shot examples.** They bias the model toward the tables in the examples,
 which is the exact bias this product exists to correct. If examples help, they
-are *retrieved* per question, not frozen into the prompt. Known violation:
-`prompts.py` and `tools.py` carry eval phrasings ("Texas and Louisiana",
-"Harris and Travis County") as worked examples, and CC-103 showed the model
-copying them. CC-3's leakage invariant and CC-103 remove them; add no more.
+are *retrieved* per question, not frozen into the prompt. CC-103 removed the
+Texas/Louisiana and Harris/Travis examples. 'all counties in Oregon' (golden q02)
+remains in `tools.py`, baselined in `evals/leakage_baseline.txt`; the "eval
+phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.
 
 Budget: `system_prompt_tokens` 1200, measured as string-literal chars / 4.
 
