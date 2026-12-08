@@ -340,3 +340,491 @@ F8  moot: the test it named is removed; its replacement is mutation-checked (AC4
 F9  moot: no isdigit in brief.py.
 F10 moot: no <N> placeholder in the brief.
 F11 moot: make eval and make demo are separate commands again; no make e2e stop-at-first-failure.
+
+
+PART 5 - coordinator follow-up: the PR template's transcript line (tested head f83fa67)
+---------------------------------------------------------------------------------------
+Commits: d361177 fix(CC-174): the PR template's E2E transcript is the brief's, evidence/cc-N/e2e-pre.txt
+         f83fa67 test(CC-174): pin the PR template's transcript line to the playbook's pre-PR E2E path
+Why: .github/pull_request_template.md:20 named evidence/slice-<N>/cc-N-e2e-pre.txt; 58913cf moved run-slice.md section 6 to
+the brief's path, so this branch introduced the disagreement. Non-DOC_PATTERNS files under .github/, docs/, .claude/, .cursor/,
+.agents/ stating an E2E transcript path, at 57f9bf0 (before this round):
+$ git grep -nE "slice-<N>|slice-N|e2e-(pre|post)" 57f9bf0 -- .github docs .claude .cursor .agents
+57f9bf0:.github/pull_request_template.md:20:# transcript: evidence/slice-<N>/cc-N-e2e-pre.txt
+57f9bf0:docs/ARCHITECTURE.md:27:scripts/e2e_capture.py       eval + demo transcript â†’ evidence/slice-<N>/
+57f9bf0:docs/playbooks/run-slice.md:107:`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+57f9bf0:docs/playbooks/run-slice.md:110:report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
+Only the template line is the brief's path in another file. docs/ARCHITECTURE.md:27 describes e2e_capture.py's own output (still
+true); run-slice.md is the playbook itself. No other file changed.
+
+$ git diff 3f8d5d2 f83fa67
+diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md
+index 8628569..d38c539 100644
+--- a/.github/pull_request_template.md
++++ b/.github/pull_request_template.md
+@@ -17,7 +17,7 @@ $ make eval
+ ```
+ $ make demo
+ # quote the DEMO / MISSES block only
+-# transcript: evidence/slice-<N>/cc-N-e2e-pre.txt
++# transcript: evidence/cc-N/e2e-pre.txt
+ ```
+ 
+ ## Checklist
+diff --git a/api/tests/test_brief.py b/api/tests/test_brief.py
+index c557791..e1b7126 100644
+--- a/api/tests/test_brief.py
++++ b/api/tests/test_brief.py
+@@ -301,6 +301,10 @@ def test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints() ->
+     text = brief.brief("final", "CC-0", ["api/src/ask.py"], folder, existing=taken)
+     stem = printed[False].removesuffix(".txt")
+     assert rerun and f"{stem}{rerun[0]}.txt" in text.split(), (rerun, text)
++    # the PR template's pre-PR transcript is the playbook's
++    template = (ROOT / ".github" / "pull_request_template.md").read_text("utf-8").splitlines()
++    marked = [ln.split(":", 1)[1].strip() for ln in template if ln.startswith("# transcript:")]
++    assert marked == named[:1], (marked, named)
+ 
+ 
+ def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(
+diff --git a/evidence/cc-174/gate1-fix2.txt b/evidence/cc-174/gate1-fix2.txt
+new file mode 100644
+index 0000000..8a64e36
+--- /dev/null
++++ b/evidence/cc-174/gate1-fix2.txt
+@@ -0,0 +1,342 @@
++Gate 1, fix round 2 - CC-174
++============================
++Tested head: 3f8d5d2118f38da10586119b68665294a669f6e8 (branch docs/cc-174-prescriptive-doc-contradictions)
++Base: origin/main 19d1948. Date: 2026-12-08. Untracked and not this ticket's: evidence/ticket-drafts/, pyrightconfig.json.
++Commits in this round:
++  58913cf fix(CC-174): the final brief and run-slice.md name the same E2E transcript, evidence/cc-N/e2e-<pre|post>.txt
++  3f8d5d2 test(CC-174): pin the playbook's E2E transcripts to the final brief's, CLAUDE.md's folder with no phase set apart, the leak note both ways
++Owner decisions applied: H1 (AC4 reworded, criteria dfc94a61; revert df6c7e7; run-slice.md section 6 names the brief's paths),
++H2 (cold F6 and F7 test fixes). Inputs: evidence/cc-174/gate2-cold-r2.txt F1-F11.
++
++PART 1 - the change
++-------------------
++scripts/brief.py: `git checkout origin/main -- scripts/brief.py` (reverts df6c7e7, the only branch commit touching it).
++$ git diff origin/main...HEAD -- budgets.toml | wc -l
++0
++$ git log --oneline 19d1948..HEAD -- budgets.toml | wc -l
++0
++$ git diff origin/main -- scripts/brief.py | wc -l
++0
++$ git show --stat --format="%h %s" 58913cf 3f8d5d2
++58913cf fix(CC-174): the final brief and run-slice.md name the same E2E transcript, evidence/cc-N/e2e-<pre|post>.txt
++
++ CLAUDE.md                   |  4 ++--
++ docs/playbooks/run-slice.md | 11 ++++++-----
++ scripts/brief.py            | 22 ++++------------------
++ 3 files changed, 12 insertions(+), 25 deletions(-)
++3f8d5d2 test(CC-174): pin the playbook's E2E transcripts to the final brief's, CLAUDE.md's folder with no phase set apart, the leak note both ways
++
++ api/tests/test_brief.py   | 64 +++++++++++++++++------------------------------
++ api/tests/test_process.py | 37 ++++++++++++++-------------
++ 2 files changed, 42 insertions(+), 59 deletions(-)
++
++run-slice.md and CLAUDE.md, before (57f9bf0) -> after (3f8d5d2):
++diff --git a/CLAUDE.md b/CLAUDE.md
++index 7322bd1..047cfb2 100644
++--- a/CLAUDE.md
+++++ b/CLAUDE.md
++@@ -114,8 +114,8 @@ One pipeline per slice: **pre-flight** (run every technical claim before coding)
++ **Gate 1** (matrix tests, every new test mutation-checked) -> **Gate 2** (cold review: the
++ `gate2-cold` agent then `docs/playbooks/review-pr.md`) -> fix -> **E2E** when owed (Definition of
++ done; `make eval` / `make demo`, scoreboard in the PR) -> merge -> **E2E again** when owed, on
++-merged `main`. Every phase persists to git / the PR / **Jira** before the next; transcripts other
++-than E2E's go to `evidence/cc-N/`; a fresh context rebuilds from the two status commands that
+++merged `main`. Every phase persists to git / the PR / **Jira** before the next; transcripts
+++go to `evidence/cc-N/`; a fresh context rebuilds from the two status commands that
++ each phase brief (`scripts/brief.py`) opens with, never from chat history. Full procedure:
++ `docs/playbooks/run-slice.md` or the `run-slice` skill; matrix and worked examples:
++ `docs/process-evidence.md`. **Before shipping, every in-scope AC/TC must be verified PASS with
++diff --git a/docs/playbooks/run-slice.md b/docs/playbooks/run-slice.md
++index a9b51c5..b3e750d 100644
++--- a/docs/playbooks/run-slice.md
+++++ b/docs/playbooks/run-slice.md
++@@ -104,10 +104,10 @@ one fix cycle, then goes to the owner as a "blocked" comment (after the merge: s
++ recorded at start and end. Real system, real keys. From slice 6, also one sealed-set run at story
++ close, reporting the regression-minus-sealed gap (DESIGN Â§8.6); aggregates only. A story whose
++ changes touch none of `closure.E2E_PATHS` owes no sealed-set run at story close. Redirect stdout to
++-`evidence/slice-<N>/cc-N-e2e-pre.txt` (no tee), the path `make e2e` writes, and link it in the PR.
+++`evidence/cc-N/e2e-pre.txt` (no tee; a re-run adds `-r2`), the brief's path, and link it in the PR.
++ Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/latest.json` â€” never
++ `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
++-report. After the merge, re-run against merged `main` into `evidence/slice-<N>/cc-N-e2e-post.txt`
+++report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt`
++ and comment the numbers on the ticket and epic. E2E is owed by a change touching a path in
++ `closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
++ `make demo`) nor the post-merge E2E.
++@@ -172,9 +172,10 @@ coordinator starts writes its own E2E transcript, read only through aggregates.
++ edits neither afterward; `.gitattributes` keeps them LF and byte-stable.
++ 
++ Without `make`, run and capture every command of the `eval` and `demo` recipes in order,
++-`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`
++-runs no grid). A missing runtime, database, credential, network permission or fresh-context
++-capability is a reported blocker, never a skipped check. Live E2E needs keys and credit.
+++`run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (`scripts/e2e_capture.py`,
+++`make e2e`, is a separate capture into `evidence/slice-<N>/` and runs no grid). A missing runtime,
+++database, credential, network permission or fresh-context capability is a reported blocker, never a
+++skipped check. Live E2E needs keys and credit.
++ 
++ ### Commands a delegated agent needs
++ 
++
++Tests:
++  removed  test_brief.py::test_the_owed_final_brief_names_the_transcript_make_e2e_writes[False/True] and helper written_by_make_e2e
++           (and the e2e_capture import); they pinned the reverted make e2e routing.
++  added    test_brief.py::test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints (AC4): reads run-slice.md
++           section 6's backticked evidence/*.txt paths in order and the `-r..` suffix; renders brief.brief("final", "CC-0", ...)
++           pre, --after-merge and with e2e-pre.txt taken; compares [pre, post] in order and the re-run name. No shared literal.
++  changed  test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it ->
++           ..._is_the_folder_the_brief_writes_to (F6): every run-slice.md evidence/*.txt path, E2E's included, under
++           brief.evidence_dir("CC-0"); the final brief's own E2E path is under it; CLAUDE.md's sentence naming the folder names
++           transcripts and sets no phase apart (none of brief.PHASES or "e2e" in it, alphanumerics only).
++  changed  test_process.py::test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check (F7): two-way -
++           the set of prompts.py/tools.py the rule backticks equals the set the baseline lists a leak for, and the rule names
++           evals/leakage_baseline.txt exactly when such a leak is listed. No phrase hard-coded.
++
++PART 2 - mutations, one at a time, in the working tree, restored by git checkout
++---------------------------------------------------------------------------------
++Script: scratchpad mutate_fix2.py (not committed). GOOD = unmutated run; BAD = mutated run with its real pytest result.
++F6-M9 is the reverse of the round-2 cold probe M-A (the claim now under test is "E2E's included"; the probe reinstates the
++exception). F7-M14 is the round-2 cold probe M-B verbatim in effect (phrase replaced in tools.py, baseline line deleted).
++tested head: 3f8d5d2118f38da10586119b68665294a669f6e8
++git status --short at start:
++?? evidence/ticket-drafts/
++?? pyrightconfig.json
++
++GOOD (unmutated) test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 0: 1 passed, 1 warning in 0.11s
++GOOD (unmutated) test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 0: 1 passed, 1 warning in 0.11s
++GOOD (unmutated) test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: exit 0: 1 passed, 1 warning in 0.08s
++
++BAD AC4-M1 run-slice.md pre path back to the make e2e path
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.44s
++    KILLED; restored ['docs/playbooks/run-slice.md']; tree as at start: True
++BAD AC4-M2 run-slice.md post path only
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.33s
++    KILLED; restored ['docs/playbooks/run-slice.md']; tree as at start: True
++BAD AC4-M3 run-slice.md re-run suffix only
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.34s
++    KILLED; restored ['docs/playbooks/run-slice.md']; tree as at start: True
++BAD AC4-M4 brief.py E2E stem only (e2e -> demo)
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.42s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD AC4-M5 brief.py pre/post swapped
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.42s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD AC4-M6 brief.py folder moved (slice form)
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.34s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD AC4-M7 brief.py round suffix -rN -> -runN
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.40s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD AC4-M8 brief.py back to df6c7e7 (make e2e routing)
++    test test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints: exit 1: 1 failed, 1 warning in 0.31s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD F6-M9 CLAUDE.md reinstates the E2E exception (reversed claim)
++    test test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 1: 1 failed, 1 warning in 0.57s
++    KILLED; restored ['CLAUDE.md']; tree as at start: True
++BAD F6-M10 CLAUDE.md sets apart Gate 1 instead
++    test test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 1: 1 failed, 1 warning in 0.25s
++    KILLED; restored ['CLAUDE.md']; tree as at start: True
++BAD F6-M11 CLAUDE.md names the slice folder
++    test test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 1: 1 failed, 1 warning in 0.64s
++    KILLED; restored ['CLAUDE.md']; tree as at start: True
++BAD F6-M12 run-slice.md E2E pre path back to slice form (same test)
++    test test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 1: 1 failed, 1 warning in 0.51s
++    KILLED; restored ['docs/playbooks/run-slice.md']; tree as at start: True
++BAD F6-M13 brief.py E2E transcript out of the folder (same test)
++    test test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to: exit 1: 1 failed, 1 warning in 0.49s
++    KILLED; restored ['scripts/brief.py']; tree as at start: True
++BAD F7-M14 cold probe M-B: q02 phrase gone from tools.py and its baseline line deleted
++    test test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: exit 1: 1 failed, 1 warning in 0.32s
++    KILLED; restored ['api/src/tools.py', 'evals/leakage_baseline.txt']; tree as at start: True
++BAD F7-M15 baseline line deleted alone
++    test test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: exit 1: 1 failed, 1 warning in 0.34s
++    KILLED; restored ['evals/leakage_baseline.txt']; tree as at start: True
++BAD F7-M16 rule claims the leak is in prompts.py
++    test test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: exit 1: 1 failed, 1 warning in 0.36s
++    KILLED; restored ['.cursor/rules/10-api-python.mdc']; tree as at start: True
++BAD F7-M17 rule no longer names the baseline file (forward direction)
++    test test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check: exit 1: 1 failed, 1 warning in 0.40s
++    KILLED; restored ['.cursor/rules/10-api-python.mdc']; tree as at start: True
++
++17 mutations, 17 killed, 0 survived
++exit 0
++
++PART 3 - checks at 3f8d5d2
++--------------------------
++$ uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider
++HEAD 3f8d5d2118f38da10586119b68665294a669f6e8
++400 passed, 1 warning in 790.82s (0:13:10)
++exit 0
++
++$ uv run pytest -q -m "not integration" -p no:cacheprovider
++HEAD 3f8d5d2118f38da10586119b68665294a669f6e8
++2822 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 864.02s (0:14:24)
++exit 0
++
++$ npm --prefix web ci && npm --prefix web test && npm --prefix web run typecheck
++HEAD 3f8d5d2118f38da10586119b68665294a669f6e8
++ Test Files  9 passed (9)
++      Tests  115 passed (115)
++exit 0
++
++HEAD 3f8d5d2118f38da10586119b68665294a669f6e8
++$ uv run ruff check .
++All checks passed!
++exit 0
++$ uv run ruff format --check .
++324 files already formatted
++exit 0
++$ uv run mypy api/src
++Success: no issues found in 30 source files
++exit 0
++$ uv run python scripts/generate_client.py --check
++âœ¨ openapi-typescript 7.9.1
++ðŸš€ C:\Users\johnh\AppData\Local\Temp\tmpbrd3cwd6\openapi.json â†’ C:\Users\johnh\AppData\Local\Temp\tmpbrd3cwd6\schema.d.ts [66.1ms]
++packages/client is up to date.
++exit 0
++$ uv run python scripts/check_budgets.py
++
++BUDGETS
++
++  ok    api src LOC               5249 <= 5249
++  ok    api src files               30 <= 40
++  ok    largest file LOC           411 <= 411
++  ok    web src LOC               3348 <= 3350
++  ok    system prompt tokens      1095 <= 1200
++  ok    doc lines                 1836 <= 1837
++  ok    graph nodes                  0 <= 8
++  ok    agent tools                  4 <= 6
++  ok    api routes                   4 <= 10
++  ok    tool schemas                 8 <= 12
++  ok    domain models               11 <= 15
++  ok    direct dependencies          8 <= 25
++  excpt p95 latency (s)         23.216 <= 20
++        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
++        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
++  ok    retrieval_at_10            0.9 >= 0.9
++  ok    selector_at_1            0.725 >= 0.7
++  ok    answered_rate            0.717 >= 0.7
++  ok    synthetic_alignment      0.544 >= 0.5
++
++All budgets met (1 excepted by the owner).
++
++exit 0
++$ uv run python scripts/check_budgets.py --structural-only
++
++BUDGETS
++
++  ok    api src LOC               5249 <= 5249
++  ok    api src files               30 <= 40
++  ok    largest file LOC           411 <= 411
++  ok    web src LOC               3348 <= 3350
++  ok    system prompt tokens      1095 <= 1200
++  ok    doc lines                 1836 <= 1837
++  ok    graph nodes                  0 <= 8
++  ok    agent tools                  4 <= 6
++  ok    api routes                   4 <= 10
++  ok    tool schemas                 8 <= 12
++  ok    domain models               11 <= 15
++  ok    direct dependencies          8 <= 25
++
++All budgets met.
++
++exit 0
++$ uv run python scripts/check_invariants.py --base origin/main
++
++INVARIANTS
++
++  ok    banned agent frameworks        
++  ok    sqlite                         
++  ok    contextvars                    
++  ok    ticket-named tests             
++  ok    prompt assertions              
++  ok    forbidden module names         
++  ok    blocking clarification         
++  ok    census key in artifacts        
++  ok    empty secret defaults          
++  ok    key attached only via CensusURL
++  ok    mandatory catalogs             
++  ok    budget log matches values      
++  ok    eval phrasing in api/src       
++  ok    closure manifests              
++  ok    status or plan files           
++  ok    status in PLAN.md and slices.md
++  ok    budget increases               
++  ok    new regex                      
++  ok    new exemptions                 
++  ok    protocol weakened              
++  ok    metric records rewritten       
++
++  info  api/src regex call sites: 50 (base 50, delta +0)
++
++All invariants held.
++
++exit 0
++
++$ git diff --name-only origin/main...HEAD | closure.is_e2e_path
++False .cursor/rules/00-guardrails.mdc
++False .cursor/rules/10-api-python.mdc
++False CLAUDE.md
++False api/tests/test_brief.py
++False api/tests/test_process.py
++False docs/ask-path.md
++False docs/playbooks/run-slice.md
++False docs/requirements.md
++False evidence/cc-174/gate1-ac4.txt
++False evidence/cc-174/gate1-fix.txt
++False evidence/cc-174/gate1.txt
++False evidence/cc-174/gate2-cold-r2.txt
++False evidence/cc-174/gate2-cold.txt
++False evidence/cc-174/gate2.txt
++False evidence/cc-174/preflight.txt
++False evidence/closure/CC-174.toml
++any E2E path: False
++exit 0
++
++$ git diff origin/main -- scripts/brief.py | wc -l
++0
++$ git grep -c "make e2e" HEAD -- scripts/brief.py
++exit 1 (1 = no match)
++
++PART 4 - round-2 cold findings after the revert (probe of the final brief at 3f8d5d2)
++--------------------------------------------------------------------------------------
++CC-150 folder=evidence/cc-150 after_merge=False:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/cc-150/e2e-pre.txt (no tee). Report only the path, a
++CC-150 folder=evidence/cc-150 after_merge=True:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/cc-150/e2e-post.txt (no tee). Report only the path, a
++  re-run (e2e-pre.txt taken): Redirect every command's output to evidence/cc-150/e2e-pre-r2.txt (no tee). Report only the path, a
++CC-174 folder=evidence/cc-174 after_merge=False:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/cc-174/e2e-pre.txt (no tee). Report only the path, a
++CC-174 folder=evidence/cc-174 after_merge=True:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/cc-174/e2e-post.txt (no tee). Report only the path, a
++  re-run (e2e-pre.txt taken): Redirect every command's output to evidence/cc-174/e2e-pre-r2.txt (no tee). Report only the path, a
++CC-118 folder=evidence/slice-6/cc-118 after_merge=False:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/slice-6/cc-118/e2e-pre.txt (no tee). Report only the path, a
++CC-118 folder=evidence/slice-6/cc-118 after_merge=True:
++  'make e2e' in brief: False | 'SLICE=' in brief: False | '<N>' in brief: False | '>>' in brief: False | 'isdigit' in brief.py: False
++  'Run make eval and make demo' in brief: True
++  transcript line: Redirect every command's output to evidence/slice-6/cc-118/e2e-post.txt (no tee). Report only the path, a
++  re-run (e2e-pre.txt taken): Redirect every command's output to evidence/slice-6/cc-118/e2e-pre-r2.txt (no tee). Report only the path, a
++
++F1  moot: the brief again says "Run make eval and make demo" (both recipes, grid and verify_golden_places included); no make e2e.
++F2  moot: no SLICE=<N>; every ticket gets a concrete path from evidence_dir (CC-150, CC-174, CC-118 above).
++F3  moot: no make e2e command line; run-slice.md:174-177's without-make procedure (recipe lines one by one) is unchanged in kind.
++F4  (a) moot: no ">>" append scheme; one redirect per transcript, as origin/main. (b) the post-merge "redirect every command's
++    output" sentence including the closure check is origin/main's text, restored unchanged; not in this branch's diff.
++F5  moot: a re-run gets its own file again (e2e-pre-r2.txt above); no "commit that file before a re-run".
++F6  fixed: test_process transcript test (PART 2 F6-M9..M13 killed).
++F7  fixed: few-shot test two-way (PART 2 F7-M14..M17 killed).
++F8  moot: the test it named is removed; its replacement is mutation-checked (AC4-M1..M8).
++F9  moot: no isdigit in brief.py.
++F10 moot: no <N> placeholder in the brief.
++F11 moot: make eval and make demo are separate commands again; no make e2e stop-at-first-failure.
+diff --git a/evidence/closure/CC-174.toml b/evidence/closure/CC-174.toml
+index 43f0247..63d242b 100644
+--- a/evidence/closure/CC-174.toml
++++ b/evidence/closure/CC-174.toml
+@@ -56,11 +56,11 @@ new_tests = false
+ [[row]]
+ id = "AC2"
+ status = "PASS"
+-observed = "At a80627d (gate1-fix.txt PART 1), after Gate 2 (gate2-cold.txt F1-F7, gate2.txt G1-G6) and the owner's 2026-12-08 decisions: 10-api-python.mdc's note now says CC-103 removed the Texas/Louisiana and Harris/Travis examples, 'all counties in Oregon' (golden q02) remains in tools.py baselined in evals/leakage_baseline.txt, and the check stops only new phrasings (G2/F1); requirements.md:5 names CC-162, CC-163, CC-164, CC-165, ask-path.md keeps CC-162/163/165 (G3/F2); CLAUDE.md says transcripts other than E2E's go to evidence/cc-N/ (G5); run-slice.md's commands sentence names `auto` on this machine (the browser tools row) and says a git write's prompt is not recorded (F5). Tests changed: the few-shot test reads the baseline (renamed ..._names_every_baselined_prompt_or_tool_leak_and_the_check), the catalog test checks each line against its own owners (renamed test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it), the route test needs a PLAN.md route heading (F4), the commands test pins the mode to the browser row (F5), the transcript test checks CLAUDE.md's paths one by one with the E2E exception (F6a, G5), the When-unsure test pins 'otherwise proceed' (F7). Each passes unmutated (GOOD, 1 passed each). 17 one-at-a-time mutations (9713ea4 wording per item, plus each cold probe for F2, F4, F5, F6a, F7, plus alternates), 17 killed (1 failed each), 0 survived; tree clean after each restore. test_process.py 126 passed; pytest -m 'not integration' full suite, ruff check, ruff format --check, mypy api/src, check_invariants --base origin/main (regex delta +0), generate_client --check, check_budgets: all exit 0 (PARTS 2-3). G4 (CLAUDE.md:94, DESIGN.md:74) out of scope by owner decision; not changed."
+-evidence = [{ path = "evidence/cc-174/gate1-fix.txt", sha256 = "e04feaf779a07f9054564a1adb76823e605b9113a8dfdd6440c29413497a1690" }, { path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
+-tested_head = "a80627d43eb84fca925d7b8d3e68de3e28d60eb2"
+-mutation = { path = "evidence/cc-174/gate1-fix.txt", sha256 = "e04feaf779a07f9054564a1adb76823e605b9113a8dfdd6440c29413497a1690" }
+-reviewer = "Gate 1 on fixes at a80627d (gate1-fix.txt); cold review re-run pending"
++observed = "At 3f8d5d2 (gate1-fix2.txt), fix round 2 after gate2-cold-r2.txt and owner decisions H1/H2: CLAUDE.md now says transcripts go to evidence/cc-N/ (the E2E exception removed, since the brief and run-slice.md section 6 now put E2E transcripts there too); run-slice.md section 6 names evidence/cc-N/e2e-pre.txt and e2e-post.txt (-r2 on a re-run), the brief's paths, and :174-177 says make e2e (scripts/e2e_capture.py) is a separate capture into evidence/slice-<N>/ that runs no grid. Earlier AC2 corrections (10-api-python.mdc note, requirements.md:5, ask-path.md, run-slice.md:183, 00-guardrails.mdc) unchanged since a80627d. Tests changed: the transcript test (renamed test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to) checks every run-slice.md evidence path, E2E included, against brief.evidence_dir and the final brief, and that CLAUDE.md's sentence sets no phase apart (cold F6); the few-shot test is two-way (cold F7). Mutations F6-M9..M13 and F7-M14..M17 (incl. cold probe M-B and the reverse of M-A): 9 of 9 killed, tree restored after each; the changed tests GOOD unmutated. test_brief.py + test_process.py 400 passed; full pytest -m 'not integration' 2822 passed, 34 skipped, 5 xfailed; ruff check, ruff format --check, mypy api/src, generate_client --check, check_budgets (full and --structural-only, doc lines 1836 <= 1837), check_invariants --base origin/main (regex delta +0), web ci/test/typecheck (115 passed): all exit 0. Earlier evidence for the unchanged items: gate1-fix.txt, gate1.txt."
++evidence = [{ path = "evidence/cc-174/gate1-fix2.txt", sha256 = "f0a800d9590187f98c9722cec599ba2f2e04829b485f9db667dcb53711caa554" }, { path = "evidence/cc-174/gate1-fix.txt", sha256 = "e04feaf779a07f9054564a1adb76823e605b9113a8dfdd6440c29413497a1690" }, { path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
++tested_head = "3f8d5d2118f38da10586119b68665294a669f6e8"
++mutation = { path = "evidence/cc-174/gate1-fix2.txt", sha256 = "f0a800d9590187f98c9722cec599ba2f2e04829b485f9db667dcb53711caa554" }
++reviewer = "Gate 1 on fix round 2 at 3f8d5d2 (gate1-fix2.txt); Gate 2 round 3 pending"
+ command = "uv run pytest api/tests/test_process.py -q -p no:cacheprovider; each new or changed test mutation-checked one at a time (restore the item's pre-fix text, run only that test, confirm it fails, restore, git status clean); then make check"
+ expected = "Every item the owner decided to correct no longer contradicts the other prescriptive docs or the scripts they describe; each correction whose text is checkable is pinned by a test in api/tests/test_process.py (existing pins that encode the old text, e.g. the run-slice transcript-path and prompts-the-owner tests, are updated, not deleted); each new or changed test fails on dbb1406's text for its item and passes after; make check exits 0."
+ affects = ["api/tests/test_process.py", "docs/playbooks/run-slice.md", ".cursor/rules/10-api-python.mdc", ".cursor/rules/00-guardrails.mdc", "docs/ask-path.md", "docs/requirements.md", "CLAUDE.md", "evals/leakage_baseline.txt"]
+@@ -69,10 +69,10 @@ new_tests = true
+ [[row]]
+ id = "AC3"
+ status = "PASS"
+-observed = "At a80627d (gate1-fix.txt PART 2): check_budgets.py --structural-only exit 0, doc lines 1835 <= 1837 (budgets.toml as the owner's dbf6a6b set it); git diff origin/main...HEAD -- budgets.toml is empty; git log 19d1948..HEAD -- budgets.toml is empty (no branch commit touches it); full check_budgets.py exit 0 (All budgets met, 1 excepted by the owner)."
+-evidence = [{ path = "evidence/cc-174/gate1-fix.txt", sha256 = "e04feaf779a07f9054564a1adb76823e605b9113a8dfdd6440c29413497a1690" }, { path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
+-tested_head = "a80627d43eb84fca925d7b8d3e68de3e28d60eb2"
+-reviewer = "Gate 1 on fixes at a80627d (gate1-fix.txt); cold review re-run pending"
++observed = "At 3f8d5d2 (gate1-fix2.txt PART 1 and 3): check_budgets.py --structural-only exit 0 and full check_budgets.py exit 0 (All budgets met), doc lines 1836 <= 1837 (budgets.toml as the owner's commit set it); git diff origin/main...HEAD -- budgets.toml is empty (0 lines); git log 19d1948..HEAD -- budgets.toml is empty (no branch commit touches it)."
++evidence = [{ path = "evidence/cc-174/gate1-fix2.txt", sha256 = "f0a800d9590187f98c9722cec599ba2f2e04829b485f9db667dcb53711caa554" }, { path = "evidence/cc-174/gate1-fix.txt", sha256 = "e04feaf779a07f9054564a1adb76823e605b9113a8dfdd6440c29413497a1690" }, { path = "evidence/cc-174/gate1.txt", sha256 = "198a9a69f874d39905dae08818b6a9a9cee3b29c394aa6d72ec6cf00535e1e49" }]
++tested_head = "3f8d5d2118f38da10586119b68665294a669f6e8"
++reviewer = "Gate 1 on fix round 2 at 3f8d5d2 (gate1-fix2.txt); Gate 2 round 3 pending"
+ command = "uv run python scripts/check_budgets.py --structural-only; git diff origin/main...HEAD -- budgets.toml (empty, or only the owner's own commit)"
+ expected = "doc lines at or under doc_lines as budgets.toml sets it on the branch head; budgets.toml unchanged by any agent commit (git log on budgets.toml shows only owner-authored commits since dbb1406); check_budgets exits 0."
+ affects = ["budgets.toml", "docs/playbooks/run-slice.md", ".cursor/rules/10-api-python.mdc", ".cursor/rules/00-guardrails.mdc", "docs/ask-path.md", "docs/requirements.md", "CLAUDE.md"]
+@@ -80,7 +80,12 @@ new_tests = false
+ 
+ [[row]]
+ id = "AC4"
+-status = "NOT RUN"
++status = "PASS"
++observed = "At 3f8d5d2 (gate1-fix2.txt): scripts/brief.py is origin/main's (git diff origin/main -- scripts/brief.py: 0 lines; df6c7e7 reverted), so the final brief prints Run make eval and make demo and redirects to <evidence_dir>/e2e-pre.txt, e2e-post.txt after the merge, e2e-pre-r2.txt on a re-run (probe for CC-150, CC-174, CC-118 in PART 4). run-slice.md section 6 names evidence/cc-N/e2e-pre.txt, evidence/cc-N/e2e-post.txt and the -r2 suffix. New test test_brief.py::test_the_playbook_names_the_e2e_transcripts_the_owed_final_brief_prints reads section 6's paths in order and the brief's printed paths for CC-0 (pre, --after-merge, re-run) and compares them; the make e2e test and its helper are removed. GOOD unmutated; AC4-M1..M8 one at a time (run-slice.md pre path, post path, re-run suffix each alone; brief.py stem, pre/post swap, folder, round suffix, df6c7e7 restored each alone): 8 of 8 killed, tree restored each time. test_brief.py + test_process.py 400 passed; git diff --name-only origin/main...HEAD through closure.is_e2e_path: False for all 16 files; make check lines (ruff check, ruff format --check, mypy api/src, pytest -m 'not integration' 2822 passed, check_invariants --base origin/main, web ci/test/typecheck, generate_client --check, check_budgets): all exit 0."
++evidence = [{ path = "evidence/cc-174/gate1-fix2.txt", sha256 = "f0a800d9590187f98c9722cec599ba2f2e04829b485f9db667dcb53711caa554" }]
++tested_head = "3f8d5d2118f38da10586119b68665294a669f6e8"
++mutation = { path = "evidence/cc-174/gate1-fix2.txt", sha256 = "f0a800d9590187f98c9722cec599ba2f2e04829b485f9db667dcb53711caa554" }
++reviewer = "Gate 1 on fix round 2 at 3f8d5d2 (gate1-fix2.txt); Gate 2 round 3 pending"
+ command = "uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider; the new or changed test mutation-checked one at a time (change run-slice.md's E2E path, then brief.py's, run only that test, confirm it fails, restore, git status clean); git diff --name-only origin/main...HEAD through closure.is_e2e_path (false for every file); then make check"
+ expected = "The final-phase brief (pre-merge and --after-merge, including a re-run's round suffix) and docs/playbooks/run-slice.md section 6 name the same E2E transcript path, evidence/cc-N/e2e-<pre|post>.txt; a test derives one from the other (brief.py's printed path vs the playbook's) and fails when either changes alone; brief.py's final brief otherwise matches origin/main's behaviour (each eval and demo recipe line, grid included); no changed file is in closure.E2E_PATHS; make check exits 0."
+ affects = ["scripts/brief.py", "api/tests/test_brief.py", "api/tests/test_process.py", "docs/playbooks/run-slice.md"]
+
+Mutation (template alone, the AC4 test only, restored by git checkout):
+tested head: f83fa671c0e8ae621e6af0ca19fca9dad32de987
+git status --short at start:
+?? evidence/ticket-drafts/
+?? pyrightconfig.json
+GOOD (unmutated):
+1 passed, 1 warning in 0.08s
+exit 0
+BAD AC4-M18 template path alone -> evidence/slice-<N>/cc-N-e2e-pre.txt:
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+1 failed, 1 warning in 0.31s
+exit 1
+restored; git status --short:
+?? evidence/ticket-drafts/
+?? pyrightconfig.json
+BAD AC4-M18 template path alone -> evidence/cc-N/e2e-post.txt:
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+1 failed, 1 warning in 0.29s
+exit 1
+restored; git status --short:
+?? evidence/ticket-drafts/
+?? pyrightconfig.json
+AC4-M18: 2 of 2 variants killed, 0 survived. Rounds total for this fix round: 18 mutations (17 + M18), 18 killed.
+
+Checks at f83fa67 (full pytest not re-run: no Python beyond tests changed since 3f8d5d2, where it passed):
+HEAD f83fa671c0e8ae621e6af0ca19fca9dad32de987
+$ uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider
+400 passed, 1 warning in 371.00s (0:06:10)
+exit 0
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+324 files already formatted
+exit 0
+$ uv run python scripts/check_budgets.py --structural-only
+  ok    doc lines                 1836 <= 1837
+All budgets met.
+exit 0
+$ uv run python scripts/check_invariants.py --base origin/main
+  info  api/src regex call sites: 50 (base 50, delta +0)
+All invariants held.
+exit 0
