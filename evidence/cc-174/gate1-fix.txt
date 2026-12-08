@@ -1,0 +1,503 @@
+CC-174 Gate 1 on the fixes - tests and the mutation check after Gate 2 (gate2-cold.txt F1-F7,
+gate2.txt G1-G6) and the owner's 2026-12-08 decisions (Jira comment 2026-12-08T04:29)
+branch: docs/cc-174-prescriptive-doc-contradictions
+HEAD (commit under test): a80627d43eb84fca925d7b8d3e68de3e28d60eb2
+  fix commits on 9713ea4: 2c1ba60 fix (docs), b990c40 test, 1faa2f6 fix (CLAUDE.md reword),
+  a80627d test. No api/src, evals/, web/ or budgets.toml change.
+review base: origin/main = 19d1948085eddddeab7815947d9011c6b817ff30
+scoped uncommitted changes: none (untracked pyrightconfig.json, not ours, untouched)
+date: 2026-12-08
+
+What changed, before -> after (before = 9713ea4)
+
+G2 / F1  .cursor/rules/10-api-python.mdc, few-shot note
+  before: CC-103 and CC-116 removed the eval phrasings `prompts.py` and `tools.py` once carried;
+          the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out.
+  after:  CC-103 removed the Texas/Louisiana and Harris/Travis examples. 'all counties in Oregon'
+          (golden q02) remains in `tools.py`, baselined in `evals/leakage_baseline.txt`; the "eval
+          phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.
+  test:   test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+          (renamed from ..._keeps_eval_phrasing_out_not_a_violation). Reads
+          evals/leakage_baseline.txt: every entry for api/src/prompts.py or api/src/tools.py is
+          named in the note, with the baseline file; the note says the check stops only new ones;
+          the quoted check name is a key of check_invariants.CHECKS. The 'known violation' ban is
+          gone. api/src untouched (owner: removing the phrase is out of scope).
+G3 / F2  docs/requirements.md:5
+  before: (the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165).
+  after:  (the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-164, CC-165).
+  docs/ask-path.md:142-143 unchanged (CC-162/163/165).
+  test:   test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it (renamed from
+          test_both_catalogs_hand_the_word_reading_gap_to_the_same_tickets): each line against its
+          own owner set.
+G4       CLAUDE.md:94, .claude/DESIGN.md:74: out of scope (owner). Not changed.
+G5       CLAUDE.md Slice workflow (:117-119)
+  before: Every phase persists to git / the PR / `evidence/cc-N/` and **Jira** before the next;
+  after:  Every phase persists to git / the PR / **Jira** before the next; transcripts other than
+          E2E's go to `evidence/cc-N/`;
+  (2c1ba60 first wrote "phase transcripts to `evidence/cc-N/`"; 1faa2f6 adds the E2E exception,
+  since run-slice.md:107/:110 put E2E transcripts in evidence/slice-<N>/. run-slice.md's E2E
+  paths and scripts/brief.py untouched.)
+  test:   test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it: each
+          sentence of CLAUDE.md's workflow that names an evidence/ path says "transcript" and
+          names the E2E exception.
+F4       test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold: a pointer to
+         .claude/PLAN.md needs a PLAN.md heading that names routes, not any "route" substring.
+F5       docs/playbooks/run-slice.md, Commands a delegated agent needs
+  before: ... the session's permission mode decides: in Claude Code's `auto` mode no owner prompt
+          was seen (the owner prompts and browser tools rows).
+  after:  ... the session's permission mode decides: `auto` on this machine (the browser tools
+          row); whether a git write asks the owner is not recorded.
+  test:   test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated: the
+          backticked mode before "on this machine" equals the one the browser tools row records;
+          the sentence says a git write is not recorded and claims no owner prompt either way.
+F6(a)    same transcript-path test: CLAUDE.md's paths are checked one by one (no count); the
+         playbook's .txt paths are no longer filtered on "cc-N", so a phase path that loses its
+         ticket folder is caught.
+F7       test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does pins
+         "otherwise proceed".
+
+doc lines: 1834 at 9713ea4 -> 1835 at a80627d (cap 1837, budgets.toml untouched).
+
+Method: scratchpad driver (not committed) applies one mutation by exact text replacement (the
+9713ea4 wording where the label says so; the cold review's own probe where it says "cold probe"),
+runs only the covering test (uv run pytest api/tests/test_process.py::<test> -q
+-p no:cacheprovider), prints the FAILED and first assertion lines and pytest's real summary
+count, restores with git checkout HEAD -- <files>, then prints git status.
+GOOD = unmutated (must pass); BAD = mutated (must fail). Items whose text did not change at the
+fix (F4's rule paragraph, F7's rule section) are checked by the cold probe and a control.
+Result: 17 of 17 one-at-a-time mutations killed; tree clean after each restore.
+
+PART 1 - mutation transcript (raw)
+==================================
+HEAD a80627d43eb84fca925d7b8d3e68de3e28d60eb2
+git status: ?? pyrightconfig.json
+
+##### GOOD: every new or changed test at HEAD, unmutated
+GOOD test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 passed, 1 warning in 0.07s
+(exit 0)
+GOOD test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 passed, 1 warning in 0.08s
+(exit 0)
+GOOD test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+1 passed, 1 warning in 0.09s
+(exit 0)
+GOOD test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+1 passed, 1 warning in 0.05s
+(exit 0)
+
+##### BAD: one mutation at a time, only the test covering it
+BAD [.cursor/rules/10-api-python.mdc] G2/F1: few-shot note back to 9713ea4 wording ('CC-103 and CC-116 removed ... keeps them out')
+  test: test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+E           AssertionError: ('all counties in oregon', 'They bias the model toward the tables in the examples, which is the exact bias this produc...prompts.py` and `tools.py` once carried; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out.')
+E           assert 'all counties in oregon' in 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...`prompts.py` and `tools.py` once carried; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out.'
+E            +  where 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...`prompts.py` and `tools.py` once carried; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out.' = <built-in method lower of str object at 0x00000223918F7A00>()
+E            +    where <built-in method lower of str object at 0x00000223918F7A00> = 'They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If exa...`prompts.py` and `tools.py` once carried; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out.'.lower
+1 failed, 1 warning in 0.32s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] G2 (alt): note keeps the phrase but drops the baseline file
+  test: test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+E       AssertionError: They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If examples help, they are *retrieved* per question, not frozen into the prompt. CC-103 removed the Texas/Louisiana and Harris/Travis examples. 'all counties in Oregon' (golden q02) remains in `tools.py`, still there; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.
+E       assert (not ['all counties in oregon'] or 'evals/leakage_baseline.txt' in 'They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If exa....py`, still there; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.')
+FAILED api/tests/test_process.py::test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+1 failed, 1 warning in 0.23s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] G2 (alt): note says the check keeps them out instead of stopping only new ones
+  test: test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+E       AssertionError: They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If examples help, they are *retrieved* per question, not frozen into the prompt. CC-103 removed the Texas/Louisiana and Harris/Travis examples. 'all counties in Oregon' (golden q02) remains in `tools.py`, baselined in `evals/leakage_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out. Add no more.
+E       assert 'only new' in 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...evals/leakage_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out. add no more.'
+E        +  where 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...evals/leakage_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out. add no more.' = <built-in method lower of str object at 0x0000023A040C6500>()
+E        +    where <built-in method lower of str object at 0x0000023A040C6500> = 'They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If exa...evals/leakage_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) keeps them out. Add no more.'.lower
+1 failed, 1 warning in 0.34s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [evals/leakage_baseline.txt] G2 (alt): the baseline gains a prompts.py leak the note does not name
+  test: test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+E           AssertionError: ('median rent in fresno', 'They bias the model toward the tables in the examples, which is the exact bias this product...ge_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.')
+E           assert 'median rent in fresno' in 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...age_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. add no more.'
+E            +  where 'they bias the model toward the tables in the examples, which is the exact bias this product exists to correct. if exa...age_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. add no more.' = <built-in method lower of str object at 0x0000020F3A105630>()
+E            +    where <built-in method lower of str object at 0x0000020F3A105630> = 'They bias the model toward the tables in the examples, which is the exact bias this product exists to correct. If exa...age_baseline.txt`; the "eval phrasing in api/src" check (`check_invariants.py`) stops only new phrasings. Add no more.'.lower
+1 failed, 1 warning in 0.25s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/requirements.md] G3/F2: requirements.md back to 9713ea4 wording (CC-164 dropped)
+  test: test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it
+E       AssertionError:  (the ambiguous-place and unclear-level stop: CC-162, CC-163, CC-165
+E       assert {'CC-162', 'CC-163', 'CC-165'} == {'CC-162', 'C...64', 'CC-165'}
+E         
+E         Extra items in the right set:
+1 failed, 1 warning in 0.28s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/ask-path.md] G3 (cold F2 probe, both catalogs moved together): ask-path.md also names CC-164
+  test: test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it
+E       AssertionError: ["Removing the word-reading paths is CC-162's (single geographies, listings), CC-163's (comparisons) and CC-165's (recovery handoff) and CC-164's work."]
+E       assert {'CC-162', 'C...64', 'CC-165'} == {'CC-162', 'CC-163', 'CC-165'}
+E         
+E         Extra items in the left set:
+1 failed, 1 warning in 0.29s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [CLAUDE.md] G5: CLAUDE.md Slice workflow back to 9713ea4 wording (every phase persists to evidence/cc-N/)
+  test: test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: Every phase persists to git / the PR / `evidence/cc-N/` and **Jira** before the next;
+E           assert ('transcript' in 'Every phase persists to git / the PR / `evidence/cc-N/` and **Jira** before the next;')
+FAILED api/tests/test_process.py::test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 failed, 1 warning in 0.29s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [CLAUDE.md] G5 (alt): CLAUDE.md drops the E2E exception ('every phase transcript goes to evidence/cc-N/')
+  test: test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: every phase transcript goes to `evidence/cc-N/`;
+E           assert ('transcript' in 'every phase transcript goes to `evidence/cc-N/`;' and 'e2e' in 'every phase transcript goes to `evidence/cc-n/`;')
+E            +  where 'every phase transcript goes to `evidence/cc-n/`;' = <built-in method lower of str object at 0x000002812D805D10>()
+E            +    where <built-in method lower of str object at 0x000002812D805D10> = 'every phase transcript goes to `evidence/cc-N/`;'.lower
+1 failed, 1 warning in 0.27s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [CLAUDE.md, docs/playbooks/run-slice.md] F6a (cold probe): CLAUDE.md names evidence/slice-<N>/, one more cc-N path in the playbook
+  test: test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E               AssertionError: evidence/slice-<N>/
+E               assert False
+E                +  where False = <built-in method startswith of str object at 0x00000230074F3230>('evidence/cc-0/')
+E                +    where <built-in method startswith of str object at 0x00000230074F3230> = 'evidence/slice-<N>/'.startswith
+1 failed, 1 warning in 0.41s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] F6a (cold probe): playbook <phase> path loses its ticket folder, one more cc-N path in the playbook
+  test: test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+E           AssertionError: evidence/slice-<N>/<phase>.txt
+E           assert False
+E            +  where False = <built-in method startswith of str object at 0x000002A66543A1A0>('evidence/cc-0/')
+E            +    where <built-in method startswith of str object at 0x000002A66543A1A0> = 'evidence/slice-<N>/<phase>.txt'.startswith
+1 failed, 1 warning in 0.28s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] F5: commands sentence back to 9713ea4 wording ('in Claude Code's `auto` mode no owner prompt was seen')
+  test: test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       AssertionError: assert ('prompts the owner' not in '`.claude/se...tested here.'
+E         
+E         'prompts the owner' is contained here:
+E           ested here. and 'no owner prompt' not in '`.claude/se...tested here.'
+1 failed, 1 warning in 0.35s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] F5 (cold probe on 9713ea4 wording): '`default` mode no owner prompt was seen'
+  test: test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       AssertionError: assert ('prompts the owner' not in '`.claude/se...tested here.'
+E         
+E         'prompts the owner' is contained here:
+E           ested here. and 'no owner prompt' not in '`.claude/se...tested here.'
+1 failed, 1 warning in 0.25s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] F5 (cold probe on the fix wording): '`default` on this machine'
+  test: test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       AssertionError: `.claude/settings.json` allows these, for bash and powershell; jira is written through the scripts. anything else, `git add` and `git commit` included, the session's permission mode decides: `default` on this machine (the browser tools row); whether a git write asks the owner is not recorded. allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`, `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`, `uv run python scripts/closure.py *`, `uv run python scripts/check_budgets.py *`, `uv run python scripts/check_invariants.py *`, `uv run python scripts/generate_client.py --check`, `uv run python scripts/verify_golden.py *`, `uv run python scripts/eval_retrieval.py *`, `uv run python scripts/score_synthetic.py`, `uv run python scripts/verify_golden_places.py *`, `uv run python scripts/run_demo.py --repeat 3`, `uv run python scripts/run_grid.py --repeat 3`, `uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py check *`, `npm --prefix web ci`, `npm --prefix web test`, `npm --prefix web run typecheck`, `npm --prefix web run build`, `git status *`, `git diff origin/main...head`, `git diff --stat origin/main...head`, `git log --oneline origin/main..head`, `git show --stat head`, `git rev-parse *`, `git ls-files *`, `git merge-base *`. covered: no entry pushes, stages, commits, discards or writes a file through git, or has git read a path outside the repository. not covered: a `*` entry takes any argument its program accepts (`uv run ruff *` may rewrite files); how the host matches a compound, redirected or abbreviated command is the host's and is not tested here.
+E       assert (['auto'] and ['default'] == ['auto']
+E         
+E         At index 0 diff: 'default' != 'auto'
+1 failed, 1 warning in 0.37s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [docs/playbooks/run-slice.md] F5 (alt): the git write claim dropped ('... the browser tools row).')
+  test: test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+E       AssertionError: `.claude/settings.json` allows these, for bash and powershell; jira is written through the scripts. anything else, `git add` and `git commit` included, the session's permission mode decides: `auto` on this machine (the browser tools row). allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`, `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`, `uv run python scripts/closure.py *`, `uv run python scripts/check_budgets.py *`, `uv run python scripts/check_invariants.py *`, `uv run python scripts/generate_client.py --check`, `uv run python scripts/verify_golden.py *`, `uv run python scripts/eval_retrieval.py *`, `uv run python scripts/score_synthetic.py`, `uv run python scripts/verify_golden_places.py *`, `uv run python scripts/run_demo.py --repeat 3`, `uv run python scripts/run_grid.py --repeat 3`, `uv run python scripts/metric_compare.py compare *`, `uv run python scripts/e2e_setup.py check *`, `npm --prefix web ci`, `npm --prefix web test`, `npm --prefix web run typecheck`, `npm --prefix web run build`, `git status *`, `git diff origin/main...head`, `git diff --stat origin/main...head`, `git log --oneline origin/main..head`, `git show --stat head`, `git rev-parse *`, `git ls-files *`, `git merge-base *`. covered: no entry pushes, stages, commits, discards or writes a file through git, or has git read a path outside the repository. not covered: a `*` entry takes any argument its program accepts (`uv run ruff *` may rewrite files); how the host matches a compound, redirected or abbreviated command is the host's and is not tested here.
+E       assert ('git write' in "`.claude/settings.json` allows these, for bash and powershell; jira is written through the scripts. anything else, `g...write files); how the host matches a compound, redirected or abbreviated command is the host's and is not tested here.")
+FAILED api/tests/test_process.py::test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 failed, 1 warning in 0.28s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [.claude/PLAN.md, .cursor/rules/10-api-python.mdc] F4 (cold probe): route-map pointer restored and PLAN.md says 'route' in an unrelated sentence
+  test: test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+E       AssertionError: `search_tables` and `build_url` are internal functions the model calls inside one request. They must never become `POST /search_tables` and `POST /build_url`. One route per tool looks like helpful API design and ends with the frontend orchestrating the agent's reasoning over HTTP � routing moved to the one place nobody can evaluate it. The route budget is **10**; the planned surface through slice 8 is 9. See `.claude/PLAN.md` for which slice owns which route.
+E       assert ('.claude/PLAN.md' not in '`search_tab...which route.'
+E         
+E         '.claude/PLAN.md' is contained here:
+1 failed, 1 warning in 0.34s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/10-api-python.mdc] F4 (control): route-map pointer restored, PLAN.md unchanged (9713ea4 had no pointer)
+  test: test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+E       AssertionError: `search_tables` and `build_url` are internal functions the model calls inside one request. They must never become `POST /search_tables` and `POST /build_url`. One route per tool looks like helpful API design and ends with the frontend orchestrating the agent's reasoning over HTTP � routing moved to the one place nobody can evaluate it. The route budget is **10**; the planned surface through slice 8 is 9. See `.claude/PLAN.md` for which slice owns which route.
+E       assert ('.claude/PLAN.md' not in '`search_tab...which route.'
+E         
+E         '.claude/PLAN.md' is contained here:
+1 failed, 1 warning in 0.22s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+BAD [.cursor/rules/00-guardrails.mdc] F7 (cold probe): 'otherwise proceed' becomes 'otherwise stop'
+  test: test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+E       AssertionError: ask in the phase's one question batch, each question with a default; otherwise stop (`docs/playbooks/run-slice.md`). do not invent a subsystem to cover an ambiguity � that is exactly how the predecessor grew a 43-file clarification layer around a retriever that did not work.
+E       assert 'otherwise proceed' in "ask in the phase's one question batch, each question with a default; otherwise stop (`docs/playbooks/run-slice.md`). ...biguity � that is exactly how the predecessor grew a 43-file clarification layer around a retriever that did not work."
+FAILED api/tests/test_process.py::test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 failed, 1 warning in 0.31s
+(exit 1)
+restored; git status: ?? pyrightconfig.json
+
+##### GOOD after all restores
+GOOD test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it
+1 passed, 1 warning in 0.07s
+(exit 0)
+GOOD test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check
+1 passed, 1 warning in 0.06s
+(exit 0)
+GOOD test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does
+1 passed, 1 warning in 0.09s
+(exit 0)
+GOOD test_each_catalog_hands_its_geography_gap_to_the_tickets_that_own_it
+1 passed, 1 warning in 0.08s
+(exit 0)
+GOOD test_the_route_budget_points_at_no_route_map_the_plan_does_not_hold
+1 passed, 1 warning in 0.07s
+(exit 0)
+git status: ?? pyrightconfig.json
+
+RESULT: 17 of 17 mutations killed; 0 survived; unmutated failures: 0
+
+PART 2 - checks at HEAD a80627d43eb84fca925d7b8d3e68de3e28d60eb2 (make check's recipe lines, run directly)
+==================================================================================================
+$ git rev-parse HEAD
+a80627d43eb84fca925d7b8d3e68de3e28d60eb2
+$ uv run pytest api/tests/test_process.py -q -p no:cacheprovider
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+126 passed, 1 warning in 5.09s
+(exit 0)
+$ uv run ruff check .
+All checks passed!
+(exit 0)
+$ uv run ruff format --check .
+323 files already formatted
+(exit 0)
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+(exit 0)
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1835 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+(exit 0)
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1835 <= 1837
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+(exit 0)
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+(exit 0)
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpikqc0u8b\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpikqc0u8b\schema.d.ts [89.8ms]
+packages/client is up to date.
+(exit 0)
+$ git diff origin/main...HEAD -- budgets.toml | wc -l
+0
+$ git log --format='%h %an %s' 19d1948..HEAD -- budgets.toml   (empty: no branch commit touches it)
+$ git status --short
+?? pyrightconfig.json
+
+PART 3 - full suite at HEAD a80627d43eb84fca925d7b8d3e68de3e28d60eb2
+=================================================================
+$ git rev-parse HEAD
+a80627d43eb84fca925d7b8d3e68de3e28d60eb2
+$ uv run pytest -q -m "not integration" -p no:cacheprovider
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2821 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 819.07s (0:13:39)
+(exit 0)
+
+PART 4 - AC1: the Jira record (read-only fetch, 2026-12-08, at HEAD a80627d)
+===========================================================================
+The default --md shows the last 5 comments, which no longer reach the 2026-12-07 21:21 comment,
+so the full list is fetched with --comments 20. Note: at the start of this run the 21:34 owner
+comment read only 'Approved:'; during the run the owner edited it, added AC4 to the description,
+and posted 04:35 'Approved:'; brief.py posted 'Blocked' at 04:36 (AC4 has no [[amendment]] row).
+AC4 is not in this record's required/approved IDs and was not worked on in this fix round.
+$ uv run python scripts/jira_fetch.py issue CC-174 --md --comments 20
+## CC-174 — Prescriptive docs contradict each other: prompts row, CC-103 note, ask-path word scan, PLAN route map, stop-and-ask, evidence path
+
+- Type: Story
+- Status: In Progress
+- Epic: CC-142
+
+### Description
+
+Why. CC-157's Gate 2 invariants passes (evidence/cc-157/gate2.txt, evidence/cc-157/gate2-r2.txt, reviewed at 610d496) read every file in check_budgets.DOC_PATTERNS and found contradictions that predate CC-157 and were out of its scope. Line numbers are as of 610d496; re-check them at pre-flight.
+
+C3. docs/playbooks/run-slice.md:157 (owner prompts: "none seen by a delegated agent") vs run-slice.md:181-182 ("Anything else ... prompts the owner").
+
+C4. .cursor/rules/10-api-python.mdc:255-258 still calls eval phrasings in prompts.py and tools.py a "Known violation" that CC-103 will remove; .claude/PLAN.md:26 lists CC-103 as finished and check_invariants "eval phrasing in api/src" is ok.
+
+C5. docs/ask-path.md:42-45, 96-100, 125-126, 140-142 describe live keyword and word-scan geography parsing and a level check that fails open, against CLAUDE.md "Never interpret question wording" and "Geography is level-complete". requirements.md:3-5, DESIGN.md:72-74 and ask-path.md:142 already record this as a known gap (CC-104).
+
+C6. .cursor/rules/10-api-python.mdc:161-162 points to .claude/PLAN.md for which slice owns which route; PLAN.md has no such map.
+
+C7. .cursor/rules/00-guardrails.mdc:81-83 says "stop and ask", while run-slice.md:10-11 and :148 say one question batch per phase, otherwise proceed.
+
+P1. CLAUDE.md and run-slice.md:72, :87, :170 put phase transcripts under evidence/slice-<N>/cc-N/, while scripts/brief.py and practice use evidence/cc-N/.
+
+Scope. The prescriptive docs named above (check_budgets.DOC_PATTERNS) and api/tests/test_process.py. No api/src change; C5's code side stays with CC-104.
+
+Acceptance criteria
+
+AC1. The owner decides, per item (C3-C7, P1), whether the doc is corrected or the item is out of scope with a reason; the decisions are recorded on this ticket. Command: uv run python scripts/jira_fetch.py issue CC-N --md
+
+AC2. Every item the owner decided to correct no longer contradicts the other docs, and each correction whose text is checkable is pinned by a test. Command: uv run pytest api/tests/test_process.py -q
+
+AC3. Prescriptive docs end at or under doc_lines as set by the owner's own commit; the agent edits no budget. Command: uv run python scripts/check_budgets.py --structural-only.
+
+AC4. The final-phase brief names the same E2E transcript path that scripts/e2e_capture.py writes and run-slice.md documents. A test pins brief.py's path to e2e_capture.py's and is mutation-checked. No file in closure.E2E_PATHS changes.
+
+Read by John Hill
+
+Final run. Not required: no api/src, evals/ or run-harness change.
+
+### Last 8 comment(s), oldest first
+
+#### 2026-12-07T20:49:46.882-0600 — John Hill Escobar
+
+Approved:
+
+#### 2026-12-07T21:13:47.091-0600 — Johndataanalytics
+
+Pre-flight (agent account), 2026-12-07, at origin/main dbb1406; evidence commit 1561592 on branch docs/cc-174-prescriptive-doc-contradictions (not pushed). make check: every recipe line exit 0. Facts and commands: evidence/cc-174/preflight.txt. Record: evidence/closure/CC-174.toml, approved_ids AC1-AC3, fingerprint f9efa682..., one NOT RUN row each, no [[approval]] row.
+
+Claims checked. C3, C4, C6, C7 hold as written (line numbers unchanged at dbb1406). C5 holds: ask-path.md describes the code as it runs (split_comparison, detect_level, find_state, place_token, finish._LISTING, "fails open"). P1 holds for run-slice.md:72, :87, :170.
+Corrections: (1) CC-104 is Done ("SUPERSEEDED"). Its own description hands the geography code to CC-162 (single geography and listings), CC-163 (comparisons), CC-165 (recovery handoff), CC-154 and CC-135. So "C5's code side stays with CC-104" and the pointers at ask-path.md:142 and requirements.md:5 name a closed ticket. (2) C3 is wider than the ticket says: run-slice.md:161 (browser row) also says auto mode decides "with no owner prompt", against :182. (3) P1: CLAUDE.md:117 says evidence/slice-<N>/, not .../cc-N/. run-slice.md:107/:110 (E2E paths) match e2e_capture.py and are not a contradiction. (4) Existing tests pin the old text: test_process.py:664 (the :182 "prompts the owner" sentence) and :845 (every non-E2E path starts evidence/slice-<N>/cc-N/). Correcting C3 or P1 changes those tests. (5) AC1's command says CC-N; for this ticket it is CC-174.
+Not a duplicate: Jira text searches found no other open ticket on these sites. CC-173 touches brief.py, not these docs.
+E2E: none owed (no closure.E2E_PATHS file). Budget: doc lines 1832 <= 1832, 0 lines of headroom.
+
+Decisions, each a default until the owner answers (AC1 needs owner decisions):
+D1 C3 (default): correct. run-slice.md:181-182 says the host's permission mode decides any other command, and in Claude Code's auto mode no owner prompt was seen. This agrees with :157 and :161. Update test_process.py:664.
+D2 C4 (default): correct. Replace the "Known violation" note in 10-api-python.mdc:255-258 with one line: CC-103/CC-116 removed them and check_invariants "eval phrasing in api/src" keeps them out. Pin "Known violation" absent while that check is ok.
+D3 C5 (default): narrow correction. ask-path.md stays a description of the code as it runs. Only the stale CC-104 pointers at ask-path.md:142 and requirements.md:5 are corrected to the owning tickets (CC-162/CC-163/CC-165). The code side is out of scope (those tickets). PLAN.md:36-41's CC-104 rows are out of scope (plan history; owner's file).
+D4 C6 (default): correct by deleting "See .claude/PLAN.md for which slice owns which route." No route map exists. The budget sentence stays, and this frees doc lines.
+D5 C7 (default): correct. "When unsure" says ask in the phase's one question batch, with a default, and do not invent a subsystem. This agrees with run-slice.md:10-11 and :148.
+D6 P1 (default): correct. run-slice.md:72, :87, :170 and CLAUDE.md:117 name evidence/cc-N/ (brief.evidence_dir). The E2E paths stay evidence/slice-<N>/. Update test_process.py:845 to check against brief.evidence_dir.
+D7 budget (default): all corrections fit at 1832 doc lines or fewer. If they do not, stop and ask; the agent edits no budget (AC3).
+D8 approval (default): the 2026-12-07 20:49 "Approved:" comment predates this pre-flight. A fresh owner "Approved:" is needed after the decisions, and after any description edit (e.g. AC1 CC-N to CC-174), before implement.
+
+#### 2026-12-07T21:21:59.643-0600 — Johndataanalytics
+
+Owner decisions (owner, in chat 2026-12-07): D1-D8 accepted as proposed in the pre-flight comment above: C3, C4, C6, C7 and P1 corrected; C5 narrow (re-point ask-path.md:142 and requirements.md:5 from closed CC-104 to CC-162/163/165; code side and PLAN.md CC-104 rows out of scope); D7 every correction fits within doc_lines. Owner raised doc_lines 1832 -> 1837 in PR #191 (merged 19d1948). Owner approved the pre-flight rows in chat; branch rebased on 19d1948. Evidence: evidence/cc-174/preflight.txt, evidence/closure/CC-174.toml.
+
+#### 2026-12-07T21:22:02.605-0600 — Johndataanalytics
+
+Blocked: CC-174 implement brief, criteria f9efa682e204, reason 328fbb7e26f5. no comment beginning "Approved:" by the owner's account follows the last description edit (2026-12-07T20:51:55-06:00); any edit of the description voids an earlier one, even an edit outside the criteria; only the owner approves. Posted by scripts/brief.py.
+
+#### 2026-12-07T21:34:47.921-0600 — John Hill Escobar
+
+Approved: he final-phase brief names the same E2E transcript path that scripts/e2e_capture.py writes and run-slice.md documents. A test pins brief.py's path to e2e_capture.py's and is mutation-checked. No file in closure.E2E_PATHS changes.
+
+#### 2026-12-08T04:29:05.005-0600 — Johndataanalytics
+
+Gate 2 decisions (owner, in chat 2026-12-08; evidence/cc-174/gate2-cold.txt F1-F7, evidence/cc-174/gate2.txt G1-G6, commit 9713ea4):
+G2 (D2 note, cold F1): rewrite truthfully - CC-103 removed the Texas/Louisiana and Harris/Travis examples; 'all counties in Oregon' (golden q02) remains in api/src/tools.py:54, baselined in evals/leakage_baseline.txt; the check stops only new phrasings; add no more. Test loosened to match. Removing the phrase from tools.py is out of scope (api/src, owes E2E).
+G3 (requirements.md:5, cold F2): add CC-164 -> CC-162, CC-163, CC-164, CC-165. ask-path.md:142 keeps CC-162/163/165. Test checks each line on its own.
+G4 (CLAUDE.md:94, DESIGN.md:74 name CC-104): out of scope. Reason: CLAUDE.md:94 names the migration's metric gates and PLAN's CC-104 rows are out of scope under D3; re-pointing them belongs to a follow-up that re-plans those rows.
+G5 (E2E transcript path split): CLAUDE.md:117 to say phase transcripts go to evidence/cc-N/; the pre-existing run-slice.md:106-110 (evidence/slice-<N>/) vs scripts/brief.py:592/:728 (evidence/cc-N/e2e-pre.txt) split is out of scope -> follow-up story in epic CC-142, to be filed by the owner (no ticket-creation script; Jira MCP writes are denied). Draft title: "E2E transcript path: run-slice.md says evidence/slice-<N>/, brief.py and CLAUDE.md say evidence/cc-N/".
+F4-F7: strengthen the four weak pins (route-map check, permission-mode name, per-path CLAUDE.md check, 'otherwise proceed'), each mutation-checked.
+G6/AC1: AC1 evidence cites the 2026-12-07 21:21 decisions comment, the owner's 21:34 "Approved:", and this comment.
+Next: one fix round, Gate 1 on the fixes, then Gate 2 re-run once on the fix commits. No E2E owed.
+
+#### 2026-12-08T04:35:55.614-0600 — John Hill Escobar
+
+Approved: The final-phase brief names the same E2E transcript path that scripts/e2e_capture.py writes and run-slice.md documents. A test pins brief.py's path to e2e_capture.py's and is mutation-checked. No file in closure.E2E_PATHS changes.
+
+#### 2026-12-08T04:36:11.031-0600 — Johndataanalytics
+
+Blocked: CC-174 implement brief, criteria 9b1136f4d36f, reason 119396b9ab49. criterion AC4 is in Jira but was not approved; no [[amendment]] row has criteria_sha256 = "9b1136f4d36fa2a4bc1ac1012ba99779adfed6beb7671a0b0cc22eec18e477be" and approved_ids = ["AC1", "AC2", "AC3", "AC4"]; only the owner amends a ticket. Posted by scripts/brief.py.
+(exit 0)
