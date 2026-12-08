@@ -1,0 +1,664 @@
+CC-173 Gate 1 transcript. Raw output below; each block is the command then its output.
+Tested head: 4a821b61d352ad10506b6e88ce5518c00ed86345
+Review base: origin/main
+$ git rev-parse origin/main
+9ba90dc0bc0c3acf1a855694ad6a55ed87d75e06
+[exit 0]
+$ git log --oneline -3
+4a821b6 test(scripts): a UTF-16 bug-pass file naming HEAD stops the gate2 brief as not UTF-8 (CC-173)
+d100e4a fix(scripts): read the gate2 reviewed head from a fixed first line and name the way past a STOP (CC-173)
+1c3a84e evidence(CC-173): owner approval of AC1-AC8 (51e8f890), Jira Approved: 2026-12-06T21:05
+[exit 0]
+$ git status --short --untracked-files=no
+[exit 0]
+
+=== PART 1: the whole test file, unmutated ===
+GOOD (unmutated): expect 0 failed
+$ uv run pytest api/tests/test_brief.py -q -p no:cacheprovider
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+235 passed, 1 warning in 192.62s (0:03:12)
+[exit 0]
+
+=== PART 2: mutation checks, one behaviour at a time ===
+Each mutation edits one behaviour, runs only the tests for it, then restores with
+git checkout -- <file> and confirms git status (tracked files) is clean.
+
+--- M1 AC1 first line only -> the first line starting with Reviewed-head: anywhere in the file
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M1): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched -q -p no:cacheprovider
+            (f" {brief.HEAD_LINE}{SHA_A}\n", "does not open with the line"),
+            (f"{brief.HEAD_LINE}{SHA_A[:7]}\nHEAD {SHA_A}\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{SHA_A.upper()}\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{SHA_A} (HEAD)\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{'d' * 40}\nHEAD {SHA_C}\n", "is not in main..HEAD"),
+        ],
+        ids=["not-first", "other-label", "indented", "short", "upper", "trailing", "outside-range"],
+    )
+    def test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched(
+        tmp_path: Path, text: str, reason: str
+    ) -> None:
+        head, why = bug_pass_of(tmp_path, text, BRANCH)
+>       assert head is None and reason in why
+E       AssertionError: assert ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first' is None)
+
+api\tests\test_brief.py:1456: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+1 failed, 6 passed, 1 warning in 0.73s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M2 AC1 no fallback -> a file without the line falls back to a short-sha search
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 3 +++
+ 1 file changed, 3 insertions(+)
+[exit 0]
+BAD (mutated, M2): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched -q -p no:cacheprovider
+            (f"{brief.HEAD_LINE}{SHA_A.upper()}\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{SHA_A} (HEAD)\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{'d' * 40}\nHEAD {SHA_C}\n", "is not in main..HEAD"),
+        ],
+        ids=["not-first", "other-label", "indented", "short", "upper", "trailing", "outside-range"],
+    )
+    def test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched(
+        tmp_path: Path, text: str, reason: str
+    ) -> None:
+        head, why = bug_pass_of(tmp_path, text, BRANCH)
+>       assert head is None and reason in why
+E       AssertionError: assert ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first' is None)
+
+api\tests\test_brief.py:1456: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[other-label]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[indented]
+3 failed, 4 passed, 1 warning in 3.30s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M3 AC1 (F1 itself) -> the newest base..HEAD commit the file names wins, as before CC-173
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 3 +++
+ 1 file changed, 3 insertions(+)
+[exit 0]
+BAD (mutated, M3): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names api/tests/test_brief.py::test_the_brief_prints_the_first_lines_commit_and_lists_a_later_head_the_file_names_as_unread -q -p no:cacheprovider
+    ) -> None:
+        git(repo, "checkout", "-q", "-b", "work")
+        reviewed = commit(repo, "the code head")
+        later = commit(repo, "evidence made while the pass ran")
+        text = f"{brief.HEAD_LINE}{reviewed}\nHEAD {later}\nNo findings.\nHEAD at end {later}\n"
+        write_cold(repo, text)
+        code, out, _ = gate2_main(repo, monkeypatch, capsys)
+        assert code == 0
+        named, listed = out.split("which it did not read:")
+>       assert f"Reviewed head (the file's first line): {reviewed[:7]} the code head" in named
+E       assert "Reviewed head (the file's first line): 83433e4 the code head" in "CC-9 gate2 brief. Status comes from these two commands, never from chat or memory: uv run python scripts/jira_fetch.p.... Reviewed head (the file's first line): 3857de4 evidence made while the pass ran Commits after the head it reviewed, "
+
+api\tests\test_brief.py:1470: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[plain]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[head-at-end-and-reflog]
+FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[head-then-reviewed]
+FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[head-named-too]
+FAILED api/tests/test_brief.py::test_the_brief_prints_the_first_lines_commit_and_lists_a_later_head_the_file_names_as_unread
+4 failed, 2 passed, 1 warning in 4.55s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M4 AC1 range check -> a full sha not in base..HEAD is taken as the reviewed head
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M4): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output -q -p no:cacheprovider
+        git(repo, "checkout", "-q", "-b", "work")
+        commit(repo, "work")
+        text = {
+            "base": f"{brief.HEAD_LINE}{base}\n",
+            "outside": f"{brief.HEAD_LINE}{outside}\nReview base {base[:7]}\n",
+            "empty": "",
+            "truncated": "Gate 2 cold pass, transcript\n",
+        }[named]
+        write_cold(repo, text)
+        code, out, err = gate2_main(repo, monkeypatch, capsys)
+>       assert code == 1
+E       assert 0 == 1
+
+api\tests\test_brief.py:1619: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[outside-range]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[base]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output[outside]
+3 failed, 8 passed, 1 warning in 17.27s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M5 AC1 BOM -> a leading UTF-8 BOM is not stripped
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 1 -
+ 1 file changed, 1 deletion(-)
+[exit 0]
+BAD (mutated, M5): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names -q -p no:cacheprovider
+            f"{SHA_C[:7]} HEAD@{{0}}: commit\n{SHA_B[:7]} HEAD@{{1}}: commit\nHEAD at end {SHA_C}\n",
+            f"{brief.HEAD_LINE}{SHA_A}\nHEAD: {SHA_C}\nReviewed head: {SHA_A}\n",  # HEAD first
+            f"{brief.HEAD_LINE}{SHA_A}\nHEAD {SHA_B}\nreview head {SHA_A} <- REVIEWED HEAD\n",
+        ],
+        ids=["plain", "bom-crlf", "head-at-end-and-reflog", "head-then-reviewed", "head-named-too"],
+    )
+    def test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names(
+        tmp_path: Path, text: str
+    ) -> None:
+>       assert bug_pass_of(tmp_path, text, BRANCH) == (f"{SHA_A} first", "")
+E       assert (None, 'does ...commit sha>"') == ('aaaaaaaaaaa...aa first', '')
+E         
+E         At index 0 diff: None != 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first'
+E         Use -v to get more diff
+
+api\tests\test_brief.py:1436: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[plain]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[bom-crlf]
+1 failed, 4 passed, 1 warning in 0.52s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M6 AC1 lowercase -> an uppercase sha is lowered and accepted
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 1 +
+ 1 file changed, 1 insertion(+)
+[exit 0]
+BAD (mutated, M6): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched -q -p no:cacheprovider
+            (f" {brief.HEAD_LINE}{SHA_A}\n", "does not open with the line"),
+            (f"{brief.HEAD_LINE}{SHA_A[:7]}\nHEAD {SHA_A}\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{SHA_A.upper()}\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{SHA_A} (HEAD)\n", "no full 40-character"),
+            (f"{brief.HEAD_LINE}{'d' * 40}\nHEAD {SHA_C}\n", "is not in main..HEAD"),
+        ],
+        ids=["not-first", "other-label", "indented", "short", "upper", "trailing", "outside-range"],
+    )
+    def test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched(
+        tmp_path: Path, text: str, reason: str
+    ) -> None:
+        head, why = bug_pass_of(tmp_path, text, BRANCH)
+>       assert head is None and reason in why
+E       AssertionError: assert ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first' is None)
+
+api\tests\test_brief.py:1456: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[not-first]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[upper]
+1 failed, 6 passed, 1 warning in 0.54s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M7 AC2 brief -> the gate2 bug-pass instruction no longer prints the required line
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 1 -
+ 1 file changed, 1 deletion(-)
+[exit 0]
+BAD (mutated, M7): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads -q -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads ___
+
+    def test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads() -> None:
+        agent = (ROOT / ".claude" / "agents" / "gate2-cold.md").read_text(encoding="utf-8")
+        asked = brief.brief("gate2", "CC-9", [], "e")  # what a Codex or Cursor cold session reads
+        assert f"`{brief.HEAD_LINE}<" in agent
+>       assert f"  {brief.HEAD_LINE}<" in asked
+E       AssertionError: assert '  Reviewed-head: <' in 'CC-9 gate2 brief. Status comes from these two commands, never from chat or memory:\n  uv run python scripts/jira_fetc...: a fresh session, code only first.\nCapture raw output to e/gate2.txt. Report the path, a verdict and the findings.\n'
+
+api\tests\test_brief.py:1694: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads
+1 failed, 1 warning in 0.51s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M8 AC2 agent -> gate2-cold.md no longer names the Reviewed-head: prefix
+$ git diff --stat -- .claude/agents/gate2-cold.md
+ .claude/agents/gate2-cold.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M8): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads -q -p no:cacheprovider
+F                                                                        [100%]
+================================== FAILURES ===================================
+___ test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads ___
+
+    def test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads() -> None:
+        agent = (ROOT / ".claude" / "agents" / "gate2-cold.md").read_text(encoding="utf-8")
+        asked = brief.brief("gate2", "CC-9", [], "e")  # what a Codex or Cursor cold session reads
+>       assert f"`{brief.HEAD_LINE}<" in agent
+E       AssertionError: assert '`Reviewed-head: <' in '---\nname: gate2-cold\ndescription: Gate 2, generic-bugs pass - a cold bug review of a branch diff, run on the model ...er, never a skipped check.\n\nReply with the evidence path, a one-line verdict, and the findings, most severe first.\n'
+
+api\tests\test_brief.py:1693: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads
+1 failed, 1 warning in 0.40s
+[exit 1]
+$ git checkout -- .claude/agents/gate2-cold.md
+[exit 0]
+restored; git status clean: True
+
+--- M9 AC3 -> the STOP no longer names the .orig rename as the way past
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M9): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass -q -p no:cacheprovider
+
+    def test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass(
+        repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        posted: list[str] = []
+        monkeypatch.setattr(brief.jira_transition, "_add_comment", lambda k, t: posted.append(t))
+        git(repo, "checkout", "-q", "-b", "work")
+        commit(repo, "work")
+        cold = write_cold(repo, "Gate 2 cold pass, transcript\n")  # no Reviewed-head line
+        code, out, err = gate2_main(repo, monkeypatch, capsys)
+        assert code == 1 and not posted and "Capture raw output" not in out
+        orig = "evidence/cc-9/gate2-cold.txt.orig"
+>       assert f"renames evidence/cc-9/gate2-cold.txt to {orig}" in out and "GATE2_CAP" in out
+E       assert ('renames evidence/cc-9/gate2-cold.txt to evidence/cc-9/gate2-cold.txt.orig' in 'CC-9: this phase may not start: evidence/cc-9/gate2-cold.txt does not open with the line "Reviewed-head: <full 40-cha...des the next step (not counted against GATE2_CAP) and prints this brief again; any other gate2 name counts against it.')
+
+api\tests\test_brief.py:1708: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass
+1 failed, 1 warning in 2.99s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M10 AC4 detection -> a case-only name match is not detected
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M10): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output api/tests/test_brief.py::test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found -q -p no:cacheprovider
+            ({"GATE2-COLD.TXT"}, ["GATE2-COLD.TXT"]),
+            ({"gate2-cold.txt", "gate2-cold.txt.orig", "gate2.txt"}, []),
+        ],
+    )
+    def test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found(
+        names: set[str], found: list[str]
+    ) -> None:
+>       assert brief.case_variants(names, "gate2-cold.txt") == found
+E       AssertionError: assert [] == ['GATE2-COLD.TXT']
+E         
+E         Right contains one more item: 'GATE2-COLD.TXT'
+E         Use -v to get more diff
+
+api\tests\test_brief.py:1738: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+FAILED api/tests/test_brief.py::test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found[names0-found0]
+FAILED api/tests/test_brief.py::test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found[names1-found1]
+3 failed, 1 passed, 1 warning in 2.86s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M11 AC4 naming -> the STOP names the round's own name, not the mis-cased file
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M11): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output -q -p no:cacheprovider
+_ test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output _
+
+repo = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5958/test_a_bug_pass_file_named_onl0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000013B64C447D0>
+capsys = <_pytest.capture.CaptureFixture object at 0x0000013B64CE9040>
+
+    def test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output(
+        repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        git(repo, "checkout", "-q", "-b", "work")
+        write_cold(repo, f"{brief.HEAD_LINE}{commit(repo, 'reviewed')}\n", "Gate2-Cold.txt")
+        code, out, err = gate2_main(repo, monkeypatch, capsys)
+>       assert code == 1 and "evidence/cc-9/Gate2-Cold.txt" in err
+E       assert (1 == 1 and 'evidence/cc-9/Gate2-Cold.txt' in "  STOP  evidence/cc-9/gate2-cold.txt matches this round's bug-pass name only when letter case is ignored, so it does not count as done; the next step is the owner's\n")
+
+api\tests\test_brief.py:1723: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+1 failed, 1 warning in 3.22s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M12 AC5 NUL -> a file holding NUL bytes (BOM-less UTF-16) is read as UTF-8
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M12): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so api/tests/test_brief.py::test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8 -q -p no:cacheprovider
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le"])
+    def test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8(
+        repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], encoding: str
+    ) -> None:
+        git(repo, "checkout", "-q", "-b", "work")
+        head = commit(repo, "reviewed")
+        cold = write_cold(repo, "")
+        cold.write_bytes(f"{brief.HEAD_LINE}{head}\nHEAD {head}\n".encode(encoding))
+        code, out, err = gate2_main(repo, monkeypatch, capsys)
+        stops = [ln for ln in err.splitlines() if "STOP" in ln]
+>       assert code == 1 and len(stops) == 1 and "gate2-cold.txt is not UTF-8 text" in stops[0]
+E       assert (1 == 1 and 1 == 1 and 'gate2-cold.txt is not UTF-8 text' in '  STOP  evidence/cc-9/gate2-cold.txt does not open with the line "Reviewed-head: <full 40-character commit sha>", so it does not count as done; the next step is the owner\'s')
+E        +  where 1 = len(['  STOP  evidence/cc-9/gate2-cold.txt does not open with the line "Reviewed-head: <full 40-character commit sha>", so it does not count as done; the next step is the owner\'s'])
+
+api\tests\test_brief.py:1768: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so[utf-16]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so[utf-16-le-no-bom]
+FAILED api/tests/test_brief.py::test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8[utf-16-le]
+2 failed, 3 passed, 1 warning in 5.66s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M13 AC5 strict -> UTF-8 is decoded with errors=replace, not strictly
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M13): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so -q -p no:cacheprovider
+        "raw",
+        [
+            f"{brief.HEAD_LINE}{SHA_A}\n".encode("utf-16"),  # with a BOM
+            f"{brief.HEAD_LINE}{SHA_A}\n".encode("utf-16-le"),  # without one: valid UTF-8, with NULs
+            f"{brief.HEAD_LINE}{SHA_A}\ncaf�\n".encode("cp1252"),
+        ],
+        ids=["utf-16", "utf-16-le-no-bom", "cp1252"],
+    )
+    def test_a_bug_pass_file_that_is_not_utf8_text_says_so(tmp_path: Path, raw: bytes) -> None:
+        path = tmp_path / "gate2-cold.txt"
+        path.write_bytes(raw)
+        head, why = brief.bug_pass(path, BRANCH, "main")
+>       assert head is None and "not UTF-8 text" in why
+E       AssertionError: assert ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa first' is None)
+
+api\tests\test_brief.py:1754: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so[utf-16]
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so[cp1252]
+1 failed, 2 passed, 1 warning in 0.46s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M14 AC6 escape -> unprintable subject characters are printed raw
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M14): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged -q -p no:cacheprovider
+        fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+        code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+        out = capsys.readouterr().out
+>       assert code == 0 and "\r" not in out and "\x1b" not in out
+E       AssertionError: assert (0 == 0 and '\r' not in 'CC-9 gate2 ... findings.\n'
+E         
+E         '\r' is contained here:
+E           3 reviewed
+E           hidden
+E           Commits after the head it reviewed, which it did not read:
+E             33213a0 fix: rank \u2192 \u2264 caf\xe9
+E             19a988b later [31mred...
+E         
+E         ...Full output truncated (4 lines hidden), use '-vv' to show)
+
+api\tests\test_brief.py:1783: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+1 failed, 1 warning in 5.27s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M15 AC6 unchanged -> printable non-ASCII subject characters are escaped too
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M15): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged -q -p no:cacheprovider
+        git(repo, "checkout", "-q", "-b", "work")
+        reviewed = commit(repo, "reviewed\rhidden")
+        write_cold(repo, f"{brief.HEAD_LINE}{reviewed}\n")
+        later = commit(repo, "later \x1b[31mred")
+        plain = commit(repo, "fix: rank \u2192 \u2264 caf\xe9")
+        fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+        code = run_main(repo, monkeypatch, fields, APPROVED_CRITERIA, "gate2", "CC-9", "--base", "main")
+        out = capsys.readouterr().out
+        assert code == 0 and "\r" not in out and "\x1b" not in out
+        lines = out.splitlines()
+        assert f"Reviewed head (the file's first line): {reviewed[:7]} reviewed\\rhidden" in lines
+        assert f"  {later[:7]} later \\x1b[31mred" in lines
+>       assert f"  {plain[:7]} fix: rank \u2192 \u2264 caf\xe9" in lines
+E       AssertionError: assert '  e02674b fix: rank \u2192 \u2264 caf\xe9' in ['CC-9 gate2 brief. Status comes from these two commands, never from chat or memory:', '  uv run python scripts/jira_f...itted step. Then read AGENTS.md and', 'docs/playbooks/run-slice.md, and the catalogs matching the touched paths.', ...]
+
+api\tests\test_brief.py:1787: AssertionError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+1 failed, 1 warning in 5.02s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+--- M16 AC7 -> stdout is switched to UTF-8 without keeping its error handler (strict)
+$ git diff --stat -- scripts/brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+BAD (mutated, M16): expect >= 1 failed
+$ uv run pytest api/tests/test_brief.py::test_the_utf8_stdout_keeps_its_error_handler -q -p no:cacheprovider
+tmp_path = WindowsPath('C:/Users/johnh/AppData/Local/Temp/pytest-of-johnh/pytest-5963/test_the_utf8_stdout_keeps_its0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000022C933808C0>
+
+    def test_the_utf8_stdout_keeps_its_error_handler(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        raw = io.BytesIO()
+        piped = io.TextIOWrapper(raw, encoding="cp1252", errors="surrogateescape", newline="\n")
+        monkeypatch.setattr(sys, "stdout", piped)
+        fields = {"status": OPEN, "description": doc(DESCRIPTION)}
+        assert run_main(tmp_path, monkeypatch, fields, APPROVED_CRITERIA, "gate1", "CC-9") == 0
+>       print("lone \udcff surrogate")  # raises UnicodeEncodeError under the strict handler
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       UnicodeEncodeError: 'utf-8' codec can't encode character '\udcff' in position 5: surrogates not allowed
+
+api\tests\test_brief.py:1798: UnicodeEncodeError
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_utf8_stdout_keeps_its_error_handler
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED api/tests/test_brief.py::test_the_utf8_stdout_keeps_its_error_handler
+1 failed, 1 warning in 0.49s
+[exit 1]
+$ git checkout -- scripts/brief.py
+[exit 0]
+restored; git status clean: True
+
+GOOD (restored, every mutated test unmutated): expect 0 failed
+$ uv run pytest api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output api/tests/test_brief.py::test_a_bug_pass_file_that_does_not_count_stops_the_brief_and_is_never_an_output api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched api/tests/test_brief.py::test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found api/tests/test_brief.py::test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged api/tests/test_brief.py::test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8 api/tests/test_brief.py::test_the_brief_prints_the_first_lines_commit_and_lists_a_later_head_the_file_names_as_unread api/tests/test_brief.py::test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names api/tests/test_brief.py::test_the_utf8_stdout_keeps_its_error_handler -q -p no:cacheprovider
+..............................                                           [100%]
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+30 passed, 1 warning in 34.91s
+[exit 0]
+$ git status --short --untracked-files=no
+[exit 0]
+
+=== PART 3: AC8 scope, regex, budgets, invariants, make check recipe lines ===
+$ git diff --name-only origin/main...HEAD
+.claude/agents/gate2-cold.md
+api/tests/test_brief.py
+evidence/cc-173/criteria.txt
+evidence/cc-173/implement.txt
+evidence/cc-173/preflight.txt
+evidence/closure/CC-173.toml
+scripts/brief.py
+[exit 0]
+$ git diff origin/main...HEAD -- scripts/brief.py | grep -nE '^\+.*(import re\b|\bre\.)'; echo "grep exit $? (1 = no added regex line)"
+The system cannot find the path specified.
+grep: Unmatched ( or \(
+[exit 255]
+$ git diff origin/main...HEAD -- api/src | wc -l
+0
+[exit 0]
+$ uv run python -c "import sys; sys.path.insert(0,'scripts'); import closure; import subprocess; ch=subprocess.run(['git','diff','--name-only','origin/main...HEAD'],capture_output=True,text=True).stdout.split(); print('E2E_PATHS', closure.E2E_PATHS); print('touched E2E paths:', [p for p in ch if any(p==e or p.startswith(e.rstrip('/')+'/') for e in closure.E2E_PATHS)])"
+E2E_PATHS ('api/src/', 'evals/', 'web/', 'Makefile', 'pyproject.toml', 'api/pyproject.toml', 'uv.lock', 'scripts/run_demo.py', 'scripts/run_grid.py', 'scripts/label_grid_ambiguity.py', 'scripts/eval_retrieval.py', 'scripts/score_synthetic.py', 'scripts/verify_golden_places.py', 'scripts/metric_compare.py', 'scripts/budget_log.py', 'scripts/build_index.py', 'scripts/e2e_setup.py', 'data/')
+touched E2E paths: []
+[exit 0]
+make check recipe lines (no make on this machine; Makefile header says run them directly):
+$ uv run ruff check .
+All checks passed!
+[exit 0]
+$ uv run ruff format --check .
+323 files already formatted
+[exit 0]
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+[exit 0]
+$ uv run pytest -q -m "not integration"
+[run ended here: Claude Code killed the Gate 1 process (system low on memory) during the line above, the full non-integration pytest; no output from it. Not restarted (memory). The rest of PART 3 did not run.]
+[the regex grep above ran under cmd.exe (subprocess shell=True on Windows) and is not a valid result; rerun under Git Bash:]
+$ git diff origin/main...HEAD -- scripts/brief.py | grep -nE '^\+.*(import re\b|\bre\.)'
+[grep exit 1 (1 = no added regex line)]
+VERDICT: AC1-AC7 GOOD (235 passed unmutated, 30 passed restored) and every mutation M1-M16 BAD (>= 1 failed); AC8 NOT RUN (make check pytest, web, client and budget lines, and check_invariants --base origin/main did not complete).
+END

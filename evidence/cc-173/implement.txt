@@ -1,0 +1,85 @@
+CC-173 implement. 2026-12-06, worktree .claude/worktrees/agent-a505b19f2ae641caf, branch
+fix/cc-173-gate2-reviewed-head-line from 1c3a84e (origin/main cd857f8 + pre-flight/approval
+evidence). Brief: `uv run python scripts/brief.py implement CC-173 --base origin/main` -> exit 0.
+Status: jira_fetch issue CC-173 --md (To Do; owner "Approved:" 2026-12-06T21:05 after the last
+description edit); closure check --pre-merge -> exit 1, AC1-AC8 NOT RUN (expected before Gate 1).
+
+Files: scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md, this file.
+No api/src change. No regex added (git diff -U0 origin/main -- scripts/brief.py | grep -E
+"^\+.*(import re\b|\bre\.)" -> no hit, exit 1; check_invariants: api/src regex call sites 50,
+delta +0). No budget touched.
+
+What changed
+AC1 (F1, D1): brief.HEAD_LINE = "Reviewed-head: ". bug_pass() reads the file's first line only
+  (text.splitlines()[0] after removing a leading U+FEFF), str.startswith then slicing; the sha must
+  be 40 characters from set("0123456789abcdef") and equal the full sha of a base..HEAD commit.
+  The short-sha substring search is removed: no fallback. Reasons: 'does not open with the line
+  "Reviewed-head: <full 40-character commit sha>"', 'opens with "...", which names no full
+  40-character lowercase sha', 'names <sha7> as its reviewed head, which is not in base..HEAD
+  (rebased?)'. main() still exits 1, names the file and prints no brief/output.
+  Interpretation: a CRLF first line is accepted (splitlines drops the \r); any other text after
+  the sha (even a space) does not count.
+AC2 (D2): gate2-cold.md step 5 asks for the UTF-8 transcript's first line exactly
+  `Reviewed-head: <full 40-character sha of the head you reviewed>`. The gate2 brief's bug-pass
+  instruction prints "  Reviewed-head: <full 40-character sha of the head it reviewed>".
+  The reviewed-head output label now reads "Reviewed head (the file's first line): ...".
+  run-slice.md not edited.
+AC3 (F7, D3): every gate2 STOP on a round's bug-pass file adds one stdout line: "The way past:
+  the owner renames <file> to <file>.orig (kept, not counted against GATE2_CAP) and prints this
+  brief again; any other gate2 name counts against it." Still exit 1, no Jira write (gate2 never
+  posts), no output named.
+AC4 (F8, D7): main() lists the evidence folder with iterdir() and compares exact names;
+  case_variants() finds names equal to the round's bug-pass name only under lower(). Any such
+  name STOPs naming that file ("matches this round's bug-pass name only when letter case is
+  ignored") before the exact file is judged, so the round name is never an output while it
+  exists. is_file() is no longer used for this, so the rule is the same on either filesystem.
+AC5 (F9, D8): bug_pass() reads bytes; a strict UTF-8 decode failure or a NUL character gives
+  "is not UTF-8 text (UTF-16 or another encoding), so it cannot be read", checked first.
+AC6 (F4, D6): short() prints each non-printable subject character (str.isprintable() false) as
+  repr(c)[1:-1] (\r, \x1b); printable text, non-ASCII included, unchanged. short() feeds only the
+  reviewed-head and unread lines.
+AC7 (F5, D5): main() calls sys.stdout.reconfigure(encoding="utf-8", errors=sys.stdout.errors).
+Docstring lines 23-26 updated to the new rule.
+
+Tests (api/tests/test_brief.py)
+Rewritten to the new rule (the old rule is changed on purpose): the newest-named-commit test is
+replaced by test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names (plain,
+BOM+CRLF, and the cc-147 r2 / cc-169 r1 / cc-169 r2 shapes) and
+test_the_brief_prints_the_first_lines_commit_and_lists_a_later_head_the_file_names_as_unread;
+existing fixtures now write "Reviewed-head: <sha>" first; reason assertions updated.
+New: test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched (7),
+test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads,
+test_a_stop_names_the_orig_rename_and_after_it_the_brief_asks_for_a_fresh_bug_pass,
+test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output,
+test_a_name_that_is_the_bug_pass_name_only_when_case_is_ignored_is_found (3; includes the
+case-sensitive-disk pair, which NTFS cannot hold), test_a_bug_pass_file_that_is_not_utf8_text_says_so
+(utf-16, utf-16-le without BOM, cp1252),
+test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged,
+test_the_utf8_stdout_keeps_its_error_handler.
+Sanity mutations run here (Gate 1 owns the full mutation matrix): dropping errors= from
+reconfigure -> utf8_stdout test 1 failed; printing c instead of repr(c)[1:-1] -> unprintable test
+1 failed; both restored.
+
+Commands and exit codes (before the commit, on the final tree)
+uv run ruff check scripts/brief.py api/tests/test_brief.py                  exit 0
+uv run ruff format --check scripts/brief.py api/tests/test_brief.py         exit 0
+uv run mypy scripts/brief.py                                                exit 1, pre-existing
+  only: the Makefile runs mypy on api/src alone; scripts/ has 24 errors across 6 files at base.
+  The 4 left in brief.py (154, 218, 247, 272) are the base's 152/216/245/270 shifted by the two
+  docstring lines (wrong_shapes, description_editor, _blank, _inline; untouched). The one this
+  change introduced (a list assigned to `first`, a str) was fixed by renaming it `bug`.
+uv run pytest api/tests/test_brief.py -q                                    1 failed, 232 passed
+  (the new stdout test: TextIOWrapper translated \n to \r\n on Windows; fixed with newline="\n")
+uv run pytest api/tests/test_brief.py -q -k <the new tests>                 24 passed, exit 0
+make check recipe lines (no make on this machine):
+  uv run ruff check .                                   exit 0
+  uv run ruff format --check .                          exit 0
+  uv run mypy api/src                                   exit 0
+  uv run pytest -q -m "not integration"                 exit 0  2754 passed, 34 skipped,
+                                                                1 deselected, 5 xfailed (646 s)
+  uv run python scripts/check_invariants.py --base origin/main   exit 0 (regex delta +0)
+  npm --prefix web ci / test / run typecheck            exit 0 / 0 (115 passed) / 0
+  uv run python scripts/generate_client.py --check      exit 0
+  uv run python scripts/check_budgets.py                exit 0 (All budgets met, 1 excepted)
+No E2E owed: none of closure.E2E_PATHS is touched. Closure rows left NOT RUN for Gate 1.
+Nothing posted to Jira; nothing pushed.

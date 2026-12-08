@@ -21,8 +21,13 @@ demo only for a change touching closure.E2E_PATHS, or one git cannot list; after
 run is the fallback should git fetch not help (CLAUDE.md, Definition of done). An empty branch
 diff before the merge, and a base or checkout that cannot yet show the merge after it, prescribe a
 fix and no run. It prints a prompt; it launches nothing.
-The gate2 brief never names an existing file as an output: a round's bug-pass file that is empty
-or names no commit in base..HEAD stops it, and the owner decides the next step.
+The gate2 brief reads a round's reviewed head from its bug-pass file's first line only:
+"Reviewed-head: " then a full sha in base..HEAD; asking for a bug pass, it prints that line with
+HEAD's sha for the caller to hand on. It never names an existing file as an output: a bug-pass
+file that is not UTF-8, empty, a directory or without that line stops it, and the owner decides:
+rename it to an unused <name>.orig (not counted) and print it again. A name right but for letter
+case stops it until renamed, or set aside when the right name is there too; a file that cannot be
+read (held open) stops it until closed; a base git cannot list stops it until fetched.
 The phase's evidence is written by the agent that runs it, never by the caller.
 """
 
@@ -460,24 +465,81 @@ def branch_commits(*revs: str) -> list[str] | None:
     return [line for line in out.split("\n") if line]  # git ends a record with LF only
 
 
+def visible(text: str) -> str:
+    """`text` with each character that is not printable (a carriage return, ESC) shown as its
+    repr escape, so it prints as one visible line."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def short(commit: str) -> str:
-    """A "sha subject" line with its sha cut to 7 characters."""
+    """A "sha subject" line with its sha cut to 7 characters and its subject made visible()."""
     sha, _, subject = commit.partition(" ")
-    return f"{sha[:7]} {subject}"
+    return f"{sha[:7]} {visible(subject)}"
 
 
-def bug_pass(path: Path, commits: list[str] | None, base: str) -> tuple[str | None, str]:
-    """A bug-pass file's reviewed head, or None and why it does not count as done. Its reviewed
-    head is the newest of `commits` whose short sha the file holds (a plain substring check)."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+HEAD_LINE = "Reviewed-head: "  # a bug-pass transcript's first line: this, then the full sha
+HEX = set("0123456789abcdef")
+
+
+ECHO = 80  # the most of a refused first line a STOP repeats
+
+
+def bug_pass(path: Path, commits: list[str], base: str) -> tuple[str | None, str]:
+    """A bug-pass file's reviewed head, or None and why it does not count as done. The head is
+    read from the file's first line only (it ends at LF, an optional CR before it), HEAD_LINE
+    then a full lowercase sha in `commits`; a sha named anywhere else in the file changes
+    nothing. A file that cannot be read (held open, denied) raises OSError: it is not at fault."""
+    if path.is_dir():
+        return None, "is a directory, not a file, so it cannot be read"
+    raw = path.read_bytes()
+    try:
+        text: str | None = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = None
+    if text is None or "\0" in text:  # BOM-less UTF-16 of ASCII decodes, with NULs
+        return None, "is not UTF-8 text (UTF-16 or another encoding), so it cannot be read"
+    text = text.removeprefix("\ufeff")  # a UTF-8 BOM, as an escape so no editor drops it
     if not text.strip():
         return None, "is empty"
-    if commits is None:
-        return None, f"cannot be judged: git cannot list {base}..HEAD"
+    first = text.split("\n", 1)[0].removesuffix("\r")
+    if not first.startswith(HEAD_LINE):
+        return None, f'does not open with the line "{HEAD_LINE}<full 40-character commit sha>"'
+    sha = first[len(HEAD_LINE) :]
+    if len(sha) != 40 or not set(sha) <= HEX:
+        shown = visible(first[:ECHO]) + ("..." if len(first) > ECHO else "")
+        return None, f'opens with "{shown}", which names no full 40-character lowercase sha'
     for commit in commits:
-        if commit[:7] in text:
+        if commit.partition(" ")[0] == sha:
             return commit, ""
-    return None, f"names no commit in {base}..HEAD (cut short, or the branch was rebased)"
+    return None, f"names {sha[:7]} as its reviewed head, which is not in {base}..HEAD (rebased?)"
+
+
+def case_variants(names: set[str], name: str) -> list[str]:
+    """The names in a folder that are `name` only when letter case is ignored."""
+    return sorted(n for n in names if n != name and n.lower() == name.lower())
+
+
+def set_aside(names: set[str], name: str) -> str | None:
+    """The first of `name`.orig, `name`.2.orig ... `name`.99.orig that no file in the folder
+    holds, letter case ignored, so a second set-aside file never replaces the first; None when
+    every one is held."""
+    held = {n.lower() for n in names}
+    spares = (f"{name}{s}.orig" for s in ("", *(f".{n}" for n in range(2, 100))))
+    return next((spare for spare in spares if spare.lower() not in held), None)
+
+
+def set_aside_past(folder: str, names: set[str], name: str) -> str:
+    """The way past a bug-pass file at fault: the owner renames it to an unused .orig name."""
+    spare = set_aside(names, name)
+    if spare is None:
+        return (
+            f"every set-aside name from {name}.orig to {name}.99.orig is taken in {folder}; the"
+            " owner moves them elsewhere and prints this brief again"
+        )
+    return (
+        f"the owner renames {folder}/{name} to {folder}/{spare} (kept, not counted against"
+        " GATE2_CAP) and prints this brief again; any other gate2 name counts against it"
+    )
 
 
 def round_of(name: str, taken: set[str]) -> str:
@@ -505,13 +567,15 @@ def brief(
     base: str = "origin/main",
     unread: list[str] | None = None,
     reviewed: str = "",
+    tip: str = "",
 ) -> str:
     """The phase's prompt for a fresh agent. `changed` is the branch's diff, or after the merge
     the E2E paths the ticket merged; None is unknown, and `unknown` says why. `wait` is a fix
     the reader makes before the E2E can be judged, so no run is prescribed until it is made.
     `existing` names the files already in the evidence folder, so a re-run gets -r2, -r3 ...
     `unread` lists, newest first, the commits after `reviewed`, the head this round's bug pass
-    reviewed (git rev-list reviewed..HEAD)."""
+    reviewed (git rev-list reviewed..HEAD). `tip` is HEAD's full sha, the head a new bug pass
+    reviews and names on its first line."""
     first, second = status_commands(key)
     empty = phase == "final" and not after_merge and changed == []
     again = f"uv run python scripts/brief.py final {key} --after-merge"
@@ -566,18 +630,24 @@ def brief(
             f"Capture raw output to {out_file}. Report back only the path and a one-line verdict.",
         ]
     elif phase == "gate2":
-        first = (
-            f"The bug pass is done ({cold} exists); do not run it again."
+        bug = (
+            [f"The bug pass is done ({cold} exists); do not run it again."]
             if cold_done
-            else f"First the {COLD} agent for the bug pass: give it only the repo path, the review"
-            f" base and head, and {cold}."
+            else [
+                f"First the {COLD} agent for the bug pass, on every host: give it the repo path,",
+                "the review base, the review head as its full 40-character sha, and these two",
+                "lines word for word (the evidence path is in them); the first line alone names",
+                "the reviewed head:",
+                f"  Write {cold} as UTF-8. Its first line is exactly this, nothing before it:",
+                f"  {HEAD_LINE}{tip or '<full 40-character sha of the head you review>'}",
+            ]
         )
-        lines += [first]
+        lines += bug
         if cold_done and unread is not None:
             rest = [f"  and {len(unread) - 5} more"] if len(unread) > 5 else []
             listed = [f"  {c}" for c in unread[:5]] + rest if unread else ["  none"]
             if reviewed:
-                lines += [f"Reviewed head (the newest branch commit the file names): {reviewed}"]
+                lines += [f"Reviewed head (the file's first line): {reviewed}"]
             lines += ["Commits after the head it reviewed, which it did not read:", *listed]
         lines += [
             "Then a general-purpose agent described as",
@@ -663,7 +733,7 @@ def brief(
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):  # a piped Windows stdout is cp1252; subjects are not
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors=sys.stdout.errors)  # keep its handler
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -744,19 +814,46 @@ def main() -> int:
     existing = {p.name for p in (ROOT / folder).glob("*.txt")}
     unread, reviewed = None, ""
     cold = f"{folder}/{COLD}{round_of('gate2', existing)}.txt"
-    if args.phase == "gate2" and (ROOT / cold).is_file():
-        head, why = bug_pass(ROOT / cold, branch_commits(f"{args.base}..HEAD"), args.base)
+    # the names as the folder holds them: on a case-insensitive disk is_file() matches any case
+    names = {p.name for p in (ROOT / folder).iterdir()} if (ROOT / folder).is_dir() else set()
+    name = cold.rsplit("/", 1)[1]
+    cased = case_variants(names, name)
+    tip = ""
+    if args.phase == "gate2" and (cased or name in names):
+        head: str | None = None
+        commits = None if cased else branch_commits(f"{args.base}..HEAD")
+        # only a file at fault is set aside; a base git cannot read keeps the review
+        fetch = f"fetch {args.base}, or pass a --base git can list, and print this brief again"
+        if cased:  # never judged, and never named as an output while it exists
+            why = "matches this round's bug-pass name only when letter case is ignored"
+            past = f"the owner renames {folder}/{cased[0]} to {cold} and prints this brief again"
+            if name in names:  # a case-sensitive disk holds both: never rename onto the round's
+                past = set_aside_past(folder, names, cased[0])
+            cold = f"{folder}/{cased[0]}"
+        elif commits is None:
+            why, past = f"cannot be judged: git cannot list {args.base}..HEAD", fetch
+        else:
+            try:
+                head, why = bug_pass(ROOT / cold, commits, args.base)
+                past = set_aside_past(folder, names, name)
+            except OSError as exc:  # held open or denied: the file is not at fault, so kept
+                why = f"cannot be read ({exc.strerror})"
+                past = "the owner closes what holds it open and prints this brief again"
         # unread: in HEAD, in neither the reviewed head nor --base (a merged base is not unread)
         seen = "" if head is None else head.partition(" ")[0]
         after = None if head is None else branch_commits("HEAD", f"^{seen}", f"^{args.base}")
         if head is not None and after is None:
-            why = f"cannot be judged: git cannot list HEAD ^{head[:7]} ^{args.base}"
+            why, past = f"cannot be judged: git cannot list HEAD ^{head[:7]} ^{args.base}", fetch
         if head is None or after is None:  # an existing file is never an output; owner decides
             stop = f"{cold} {why}, so it does not count as done; the next step is the owner's"
             print(f"  STOP  {stop}", file=sys.stderr)
             print(f"{key}: this phase may not start: {stop}.")
+            print(f"The way past: {past}.")
             return 1
         unread, reviewed = [short(c) for c in after], short(head)
+    elif args.phase == "gate2":  # a new bug pass: it reviews HEAD and names it on line 1
+        newest = branch_commits("--max-count=1", "HEAD") or [""]
+        tip = newest[0].partition(" ")[0]
     text = brief(
         args.phase,
         key,
@@ -770,6 +867,7 @@ def main() -> int:
         base=args.base,
         unread=unread,
         reviewed=reviewed,
+        tip=tip,
     )
     print(text, end="")
     return 0

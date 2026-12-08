@@ -1,0 +1,390 @@
+CC-173 Gate 2 review fixes - transcript
+Date: 2026-12-07. Fix commit: ed05b3a7739c0a8cb06b2a237e39e70087a92fea (fix/cc-173-gate2-reviewed-head-line).
+Decisions (owner, Jira comment 2026-12-07): G1 cold F1 + invariants N1, G2 F2, G4 F4 F6 F7 F8 F10
+fixed here; N2 already done at aa6971b. Not fixed, as decided (G3, G5): F3, F5, F9, F11, F12, U1.
+Scope: scripts/brief.py, api/tests/test_brief.py, .claude/agents/gate2-cold.md. No regex, no budget
+change, no test named after a ticket, no Jira write, no push.
+
+================================================================================
+PART 1. FINDING -> FIX -> TEST
+================================================================================
+F1/N1 (G1)  The brief, asking for a bug pass, tells the caller on every host to give the cold
+     reviewer the repo path, base, head as its full sha and two lines word for word:
+     "Write <evidence path> as UTF-8. Its first line is exactly this, nothing before it:" and
+     "Reviewed-head: <HEAD's full 40-character sha>" (main passes git's HEAD). The word "only"
+     and the four-items-only wording are gone. gate2-cold.md description: also the head as its
+     full sha and the first-line instruction the brief prints; step 5: write the line as given.
+     Test: test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha (new);
+     test_the_cold_agent_and_the_brief_both_ask_for_the_line_the_brief_reads (false comment fixed).
+F2 (G2)  The .orig way past only when the file is at fault (no head line, bad or outside sha,
+     empty, not UTF-8, a directory, unreadable). base..HEAD or the unread list unreadable:
+     "The way past: fetch <base>, or pass a --base git can list, and print this brief again."
+     Case variant: "the owner renames <folder>/<Variant> to <folder>/<exact name> ...".
+     Tests: test_a_bug_pass_file_git_cannot_judge_stops_the_brief,
+     test_when_git_cannot_list_the_unread_commits_the_brief_stops,
+     test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output (extended).
+F4 (G4)  set_aside(): the first of <name>.orig, <name>.2.orig ... no file in the folder holds,
+     letter case ignored. Tests: test_a_second_stop_names_a_set_aside_name_no_file_holds,
+     test_the_set_aside_name_is_the_first_one_no_file_holds (new).
+F6 (G4)  A refused first line is echoed through visible() (the same escape short() uses, now
+     shared) and cut to ECHO = 80 characters plus "...".
+     Test: test_a_refused_first_line_is_echoed_visible_and_cut_short (new).
+F7 (G4)  A directory stops: "is a directory, not a file, so it cannot be read"; any other read
+     OSError stops with its strerror. Test: test_a_bug_pass_name_that_is_a_directory_stops_with_a_reason.
+F8 (G4)  The first line ends only at LF, one optional CR before it: text.split("\n", 1)[0]
+     .removesuffix("\r"). Test: six new cases (ff, vt, fs, nel, ls, lone-cr) in
+     test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched.
+F10 (G4) The BOM is "\ufeff" (an escape) in brief.py and in the bom-crlf test case; neither file
+     holds a raw U+FEFF (LC_ALL=C grep -c $'\xef\xbb\xbf' -> 0 and 0).
+Test helpers write_cold and bug_pass_of now write with newline="" so the bytes are as given (on
+Windows text mode turned the bom-crlf case's \r\n into \r\r\n once LF alone ends the line).
+Also: tests/test_gate2_hook.py pins that the gate2 brief names gate2-cold.txt exactly twice;
+the instruction names the path once (in the Write line), so it still holds unedited.
+
+================================================================================
+PART 2. MUTATIONS at ed05b3a7739c0a8cb06b2a237e39e70087a92fea, one behaviour at a time, only its tests run, restored with
+git checkout -- scripts/brief.py and git status checked clean after each.
+Expected for each: GOOD = the test fails with the mutation (caught).
+================================================================================
+=== G1a  F1/N1: the brief asks for 'only' the four items and a placeholder line (the old text)
+GOOD (mutation caught): 1 failed, 1 warning in 3.91s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 10 ++++------
+ 1 file changed, 4 insertions(+), 6 deletions(-)
+$ uv run pytest -q test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha
+FAILED api/tests/test_brief.py::test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha
+1 failed, 1 warning in 3.91s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== G1b  F1/N1: main never passes HEAD's sha (tip stays empty, the placeholder is printed)
+GOOD (mutation caught): 1 failed, 1 warning in 4.21s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 1 -
+ 1 file changed, 1 deletion(-)
+$ uv run pytest -q test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha
+FAILED api/tests/test_brief.py::test_the_brief_hands_the_cold_reviewer_the_first_line_with_heads_full_sha
+1 failed, 1 warning in 4.21s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== G2a  F2: an unreadable base prints the .orig rename
+GOOD (mutation caught): 1 failed, 1 warning in 3.93s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_git_cannot_judge_stops_the_brief
+1 failed, 1 warning in 3.93s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== G2b  F2: git failing to list the unread commits prints the .orig rename
+GOOD (mutation caught): 1 failed, 1 warning in 4.66s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_when_git_cannot_list_the_unread_commits_the_brief_stops
+FAILED api/tests/test_brief.py::test_when_git_cannot_list_the_unread_commits_the_brief_stops
+1 failed, 1 warning in 4.66s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== G2c  F2: a case-variant name prints the .orig rename
+GOOD (mutation caught): 1 failed, 1 warning in 3.75s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_named_only_by_case_stops_and_the_round_name_is_never_an_output
+1 failed, 1 warning in 3.75s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F4a  F4: the set-aside name is always <name>.orig
+GOOD (mutation caught): 3 failed, 1 passed, 1 warning in 11.17s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_second_stop_names_a_set_aside_name_no_file_holds test_the_set_aside_name_is_the_first_one_no_file_holds
+FAILED api/tests/test_brief.py::test_a_second_stop_names_a_set_aside_name_no_file_holds
+FAILED api/tests/test_brief.py::test_the_set_aside_name_is_the_first_one_no_file_holds[names1-gate2-cold.txt.2.orig]
+FAILED api/tests/test_brief.py::test_the_set_aside_name_is_the_first_one_no_file_holds[names2-gate2-cold.txt.3.orig]
+3 failed, 1 passed, 1 warning in 11.17s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F4b  F4: names held are compared with letter case
+GOOD (mutation caught): 2 failed, 2 passed, 1 warning in 4.20s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_second_stop_names_a_set_aside_name_no_file_holds test_the_set_aside_name_is_the_first_one_no_file_holds
+FAILED api/tests/test_brief.py::test_a_second_stop_names_a_set_aside_name_no_file_holds
+FAILED api/tests/test_brief.py::test_the_set_aside_name_is_the_first_one_no_file_holds[names2-gate2-cold.txt.3.orig]
+2 failed, 2 passed, 1 warning in 4.20s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F6a  F6: the refused first line is echoed raw (not made visible)
+GOOD (mutation caught): 1 failed, 1 warning in 0.36s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_refused_first_line_is_echoed_visible_and_cut_short
+FAILED api/tests/test_brief.py::test_a_refused_first_line_is_echoed_visible_and_cut_short
+1 failed, 1 warning in 0.36s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F6b  F6: the refused first line is echoed whole
+GOOD (mutation caught): 1 failed, 1 warning in 0.39s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_refused_first_line_is_echoed_visible_and_cut_short
+FAILED api/tests/test_brief.py::test_a_refused_first_line_is_echoed_visible_and_cut_short
+1 failed, 1 warning in 0.39s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F7  F7: no directory check (read_bytes raises)
+GOOD (mutation caught): 1 failed, 1 warning in 3.91s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 --
+ 1 file changed, 2 deletions(-)
+$ uv run pytest -q test_a_bug_pass_name_that_is_a_directory_stops_with_a_reason
+FAILED api/tests/test_brief.py::test_a_bug_pass_name_that_is_a_directory_stops_with_a_reason
+1 failed, 1 warning in 3.91s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F8  F8: the first line ends at any str.splitlines separator (the old read)
+GOOD (mutation caught): 6 failed, 7 passed, 1 warning in 0.74s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[ff]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[vt]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[fs]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[nel]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[ls]
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_without_its_reviewed_head_line_does_not_count_and_is_not_searched[lone-cr]
+6 failed, 7 passed, 1 warning in 0.74s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== F10  F10: the BOM character dropped from the source, as an editor would
+GOOD (mutation caught): 1 failed, 4 passed, 1 warning in 0.52s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names
+FAILED api/tests/test_brief.py::test_the_reviewed_head_is_the_first_lines_commit_whatever_else_the_file_names[bom-crlf]
+1 failed, 4 passed, 1 warning in 0.52s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== AC5  AC5 re-check at the fix head: the NUL check dropped
+GOOD (mutation caught): 2 failed, 3 passed, 1 warning in 19.42s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_bug_pass_file_that_is_not_utf8_text_says_so test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8
+FAILED api/tests/test_brief.py::test_a_bug_pass_file_that_is_not_utf8_text_says_so[utf-16-le-no-bom]
+FAILED api/tests/test_brief.py::test_a_utf16_bug_pass_file_naming_head_stops_the_brief_as_not_utf8[utf-16-le]
+2 failed, 3 passed, 1 warning in 19.42s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== AC6  AC6 re-check at the fix head: visible() returns the text raw (short() now calls it)
+GOOD (mutation caught): 1 failed, 1 warning in 7.23s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+FAILED api/tests/test_brief.py::test_a_subject_with_unprintable_characters_is_one_visible_line_and_others_are_unchanged
+1 failed, 1 warning in 7.23s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+=== AC7  AC7 re-check at the fix head: stdout reconfigured without errors=
+GOOD (mutation caught): 1 failed, 1 warning in 0.65s
+$ git diff --stat -- scripts\brief.py
+ scripts/brief.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ uv run pytest -q test_the_utf8_stdout_keeps_its_error_handler
+FAILED api/tests/test_brief.py::test_the_utf8_stdout_keeps_its_error_handler
+1 failed, 1 warning in 0.65s
+exit 1
+$ git checkout -- scripts\brief.py; git status --short --untracked-files=no -> (clean)
+
+
+Summary: 15 mutations, 15 GOOD (caught), 0 BAD.
+
+================================================================================
+PART 3. MACHINES at ed05b3a7739c0a8cb06b2a237e39e70087a92fea (raw)
+================================================================================
+GOOD (expected 0 failed): 248 passed, 0 failed
+$ uv run pytest api/tests/test_brief.py -q
+============================== warnings summary ===============================
+api/tests/test_brief.py::test_the_approved_criteria_pass
+  C:\Users\johnh\Dropbox\Python\census-concierge\.claude\worktrees\agent-a505b19f2ae641caf\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+248 passed, 1 warning in 227.14s (0:03:47)
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+323 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5249
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 411
+  ok    web src LOC               3348 <= 3350
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1831 <= 1832
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp201w6a6r\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp201w6a6r\schema.d.ts [96.9ms]
+packages/client is up to date.
+exit 0
+
+$ npm --prefix web ci
+
+added 258 packages, and audited 259 packages in 24s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+exit 0
+
+$ npm --prefix web test
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows an error state distinct from idle when the API is unreachable [33m 372[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 760[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mcopies the visible Census URL without a key parameter [33m 428[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mkeeps the copy control when clipboard write is denied [33m 367[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mreplaces every previous table row when a new result arrives [33m 690[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result visible while a later question is loading [33m 543[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mreplaces the active result only after a successful response [33m 554[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result and shows a later failure separately [33m 492[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mmoves keyboard focus to canvas status after submit and to the alert after an error [33m 537[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 06:47:17
+[2m   Duration [22m 27.89s[2m (transform 5.72s, setup 24.85s, collect 17.72s, tests 22.70s, environment 67.98s, prepare 6.09s)[22m
+
+exit 0
+
+$ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+exit 0
+
+No EBUSY this time: npm ci exit 0 on the first try.
+
+================================================================================
+PART 4. FULL SUITE: uv run pytest -q -m "not integration"  -- NOT COMPLETED
+================================================================================
+BAD (not completed): no exit code and no final count; proves nothing about the last ~7%.
+Run once, last, as asked. Claude Code stopped it for low system memory at about 92-93% of the
+collected tests; not retried, as instructed. Up to that point no F or E appeared in the progress
+lines (grep of the captured output: 0 failures). Tail of the captured output, raw:
+..................................................... [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+.........................................................sssssssssss..s. [ 92%]
+ss.....................................................................
+
+
+================================================================================
+PART 5. CLOSURE (after the toml rows were re-pinned to ed05b3a and this file)
+================================================================================
+BAD (expected, AC8 honest NOT RUN): 1 problem
+$ uv run python scripts/closure.py check evidence/closure/CC-173.toml --pre-merge
+  BLOCKED  AC8: NOT RUN blocks closure
+CLOSURE BLOCKED: 1 problem(s)
+exit 1
+AC1-AC7 raise no problem (pinned, fresh at ed05b3a, mutation pinned). AC8 is NOT RUN until the
+full pytest completes at this head.
