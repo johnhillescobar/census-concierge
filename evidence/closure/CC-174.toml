@@ -1,5 +1,5 @@
 ticket = "CC-174"
-required = ["AC1", "AC2", "AC3", "AC4"]
+required = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7"]
 # Criteria printed by `scripts/brief.py preflight CC-174` on 2026-12-07 at origin/main dbb1406
 # (evidence/cc-174/preflight.txt). Not yet approved: no [[approval]] row until the owner approves
 # these rows after the pre-flight question batch. Likely touched: prescriptive docs in
@@ -40,6 +40,24 @@ owner = "John Hill Escobar"
 gate2_cap = 6
 reason = "Owner decision H3 2026-12-08 in the coordinating session: the playbook's one Gate 2 re-run (gate2-cold-r2.txt) found the AC4 approach wrong; after the H1 rework and the F6/F7 test fixes (H2), one more round: a cold review plus the invariants pass on the final head. The cap counts transcripts (default 4 = two rounds); 6 allows the third round."
 destination = "evidence/cc-174/gate2-cold-r3.txt (or the round name brief.py gate2 prints) and its invariants-pass transcript"
+
+# Adds AC5-AC7 and removes no row from scope (it carries criteria_sha256): AC5-AC7 need evidence.
+[[amendment]]
+id = "AC5-AC7"
+date = "2026-12-08"
+owner = "John Hill Escobar"
+reason = "Owner decision 2026-12-08 in the coordinating session, after Gate 2 round 3 (gate2-cold-r3.txt L1-L4, N1-N2; gate2-r3.txt R1-R7, P-3): CC-174 is the closing story of epic CC-142, so nothing goes to a follow-up story. AC5 the round-3 review's test weak spots and make e2e wording (L1-L4, R3, R4); AC6 the final brief's transcript mechanics on main (R2, N1, N2), which deliberately changes brief.py for this part only, superseding H1's revert there; AC7 the CC-104 and CC-114 pointers in CLAUDE.md:94 and DESIGN.md:74 (G4, P-3) and, by owner decision in chat, .claude/PLAN.md's CC-104 rows re-pointed to the stories that superseded CC-104. Owner edited the description and posted 'Approved:' 2026-12-08T08:27."
+destination = "CC-174 (this ticket)"
+criteria_sha256 = "407224e95e9d504ad403236afae0a668159e146b84a4d1656505b5ffb4d1f00d"
+approved_ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "AC7"]
+
+[[amendment]]
+id = "gate2-cap-8"
+date = "2026-12-08"
+owner = "John Hill Escobar"
+gate2_cap = 8
+reason = "Owner decision 2026-12-08 in the coordinating session: AC5-AC7 are new code and docs after round 3 used the cap of 6; one more Gate 2 round (a cold review plus the invariants pass) on the final head."
+destination = "evidence/cc-174/gate2-cold-r4.txt and gate2-r4.txt (or the round names brief.py gate2 prints)"
 
 [[row]]
 id = "AC1"
@@ -89,4 +107,28 @@ reviewer = "Gate 1 on fix round 2 at 3f8d5d2, PR-template follow-up at f83fa67 (
 command = "uv run pytest api/tests/test_brief.py api/tests/test_process.py -q -p no:cacheprovider; the new or changed test mutation-checked one at a time (change run-slice.md's E2E path, then brief.py's, run only that test, confirm it fails, restore, git status clean); git diff --name-only origin/main...HEAD through closure.is_e2e_path (false for every file); then make check"
 expected = "The final-phase brief (pre-merge and --after-merge, including a re-run's round suffix) and docs/playbooks/run-slice.md section 6 name the same E2E transcript path, evidence/cc-N/e2e-<pre|post>.txt; a test derives one from the other (brief.py's printed path vs the playbook's) and fails when either changes alone; brief.py's final brief otherwise matches origin/main's behaviour (each eval and demo recipe line, grid included); no changed file is in closure.E2E_PATHS; make check exits 0."
 affects = ["scripts/brief.py", "api/tests/test_brief.py", "api/tests/test_process.py", "docs/playbooks/run-slice.md"]
+new_tests = true
+
+[[row]]
+id = "AC5"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_process.py api/tests/test_brief.py -q -p no:cacheprovider; each new or changed test mutation-checked one at a time (a false claim fails it; a true rewording passes it); git diff --name-only origin/main...HEAD through closure.is_e2e_path (false for every file); then make check"
+expected = "run-slice.md section 6 says a re-run adds a round suffix (-r2 and up) and that make e2e is a separate capture into evidence/slice-<N>/ skipping the grid and verify_golden_places.py; README.md and docs/ARCHITECTURE.md say the same and do not present it as the pre-PR transcript; the tests for that sentence, the leakage note and CLAUDE.md's transcript folder fail on a false claim and pass on a true rewording (gate2-cold-r3.txt L1-L3 probes among the mutations); no changed file is in closure.E2E_PATHS (the Makefile comment is unchanged)."
+affects = ["docs/playbooks/run-slice.md", "README.md", "docs/ARCHITECTURE.md", "CLAUDE.md", ".cursor/rules/10-api-python.mdc", "api/tests/test_process.py", "api/tests/test_brief.py"]
+new_tests = true
+
+[[row]]
+id = "AC6"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_brief.py api/tests/test_closure.py -q -p no:cacheprovider (whichever tests cover brief.py and closure.py); each new test mutation-checked one at a time; git diff --name-only origin/main...HEAD through closure.is_e2e_path; then make check"
+expected = "The final-phase brief (pre-merge and --after-merge, with round suffixes) keeps every command's output in the E2E transcript (no command overwrites another's); the post-merge closure check's output does not go into a transcript that closure pins; a transcript's recorded sha256 matches its committed LF bytes on Windows; tests pin each and fail when it is reverted; no changed file is in closure.E2E_PATHS; make check exits 0."
+affects = ["scripts/brief.py", "scripts/closure.py", "docs/playbooks/run-slice.md", "api/tests/test_brief.py"]
+new_tests = true
+
+[[row]]
+id = "AC7"
+status = "NOT RUN"
+command = "uv run python scripts/jira_fetch.py issue CC-104 --md (the supersede mapping); grep -n CC-104 CLAUDE.md .claude/DESIGN.md .claude/PLAN.md; grep -n CC-114 .claude/DESIGN.md .claude/PLAN.md; uv run pytest api/tests/test_process.py -q -p no:cacheprovider; then make check"
+expected = "CLAUDE.md:94, .claude/DESIGN.md:74 and .claude/PLAN.md's CC-104 rows name the stories that superseded CC-104 (per CC-104's own mapping and those stories' status), not CC-104; DESIGN.md:74's CC-114 instruction points at something that exists, or is removed; a test pins that no prescriptive doc names CC-104 as owning open work, mutation-checked; make check exits 0."
+affects = ["CLAUDE.md", ".claude/DESIGN.md", ".claude/PLAN.md", "api/tests/test_process.py"]
 new_tests = true
