@@ -112,9 +112,9 @@ Never Read the transcript. Quote gated keys plus `demo.misses` from `evidence/la
 `demo.trials`. A failing criterion keeps the PR open with that scoreboard; a red result is a correct
 report. After the merge, re-run against merged `main` into `evidence/cc-N/e2e-post.txt` the same way
 (the closure check's output stays out of it: closure pins it) and comment the numbers on the ticket
-and epic. E2E is owed by a change touching a path in
-`closure.E2E_PATHS`. A change touching none of them owes neither the pre-PR E2E (`make eval` and
-`make demo`) nor the post-merge E2E.
+and epic. Pin a committed transcript with `git show HEAD:<path> | sha256sum`, the form closure
+hashes. E2E is owed by a change touching a path in `closure.E2E_PATHS`. A change touching none of
+them owes neither the pre-PR E2E (`make eval` and `make demo`) nor the post-merge E2E.
 
 **A red post-merge row** (`metric_compare.py compare <run> --record`, judged against L):
 1. A row under the owner's `[[exception]]` or one-run `[waiver]` in `budgets.toml` does not count;
@@ -173,7 +173,7 @@ Preserve unrelated changes; run mutations one at a time, in an isolated worktree
 and never two gate phases on shared files or one evidence output. Keep earlier evidence and
 link both runs. The subagent writes `evidence/cc-N/<phase>.txt`; a long run the
 coordinator starts writes its own E2E transcript, read only through aggregates. The caller
-edits neither afterward; git commits them LF (`.gitattributes`), and `closure.py` hashes that form.
+edits neither afterward; `closure.py` hashes each in the form git commits it (`.gitattributes`).
 
 Without `make`, run and capture every command of the `eval` and `demo` recipes in order,
 `run_demo.py --repeat 3` and `run_grid.py --repeat 3` included (section 6). A missing runtime,
