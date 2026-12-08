@@ -849,33 +849,31 @@ def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gate
     assert all(phase in first for phase in ("pre-flight", "implement", "gates")), first
 
 
-def test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it() -> None:
-    # phase transcripts go where the brief puts the ticket's folder; an E2E transcript where
-    # `make e2e` writes it
+def test_every_transcript_path_the_rule_files_name_is_the_folder_the_brief_writes_to() -> None:
+    # every phase's transcript, the E2E's included, goes where the brief puts the ticket's folder
     sys.path.insert(0, str(ROOT / "scripts"))
     import brief
 
     # a key with no folder yet, as a new ticket's is: the brief's own answer, not a copy of it
     folder = brief.evidence_dir("CC-0")
+    owed = brief.brief("final", "CC-0", ["api/src/ask.py"], folder)  # the E2E transcript too
+    assert f" {folder}/e2e" in owed, owed
     named = backticked(RUN_SLICE_MD.read_text("utf-8"))
     paths = [p for p in named if p.startswith("evidence/") and p.endswith(".txt")]
-    e2e = [p for p in paths if "e2e" in p]
-    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
-    for path in set(paths) - set(e2e):
+    assert len(paths) >= 5 and any("e2e" in p for p in paths), paths
+    for path in paths:
         assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
-    # CLAUDE.md on its own: every evidence path its workflow names is the transcript folder
+    # CLAUDE.md on its own: the transcript folder it names, with no phase set apart from it
     workflow = flat(section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow"))
     sentences = [s for s in re.split(r"(?<=[.;]) ", workflow) if "`evidence/" in s]
     assert sentences, workflow
     for sentence in sentences:
-        assert "transcript" in sentence and "e2e" in sentence.lower(), sentence
+        assert "transcript" in sentence, sentence
+        squashed = "".join(c for c in sentence.lower() if c.isalnum())  # "Gate 1" is gate1
+        excepted = [p for p in (*brief.PHASES, "e2e") if p in squashed]
+        assert not excepted, (excepted, sentence)
         for path in [p for p in backticked(sentence) if p.startswith("evidence/")]:
             assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
-    capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
-    assert (
-        'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
-    )
-    assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
 
 
 def test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_check() -> None:
@@ -888,12 +886,15 @@ def test_the_few_shot_rule_names_every_baselined_prompt_or_tool_leak_and_the_che
     body = flat(rule.split("**No few-shot examples.**", 1)[1].split("Budget:", 1)[0])
     baseline = (ROOT / "evals" / "leakage_baseline.txt").read_text("utf-8").splitlines()
     entries = [line.split("#", 1)[0].strip().split("|") for line in baseline]
-    leaks = [
-        e[1] for e in entries if len(e) == 3 and e[2] in ("api/src/prompts.py", "api/src/tools.py")
-    ]
-    for phrase in leaks:
+    files = {"api/src/prompts.py": "prompts.py", "api/src/tools.py": "tools.py"}
+    leaks = [e for e in entries if len(e) == 3 and e[2] in files]
+    for _, phrase, _ in leaks:
         assert phrase in body.lower(), (phrase, body)
-    assert not leaks or "evals/leakage_baseline.txt" in body, body
+    # both ways: the rule says a leak remains in a file only while the baseline still lists one
+    baselined = {files[path] for _, _, path in leaks}
+    claimed = {name for name in files.values() if f"`{name}`" in body}
+    assert claimed == baselined, (claimed, baselined, body)
+    assert bool(leaks) == ("evals/leakage_baseline.txt" in body), body
     assert "only new" in body.lower(), body
     named = body.split('"', 2)[1]
     assert named == "eval phrasing in api/src" and named in dict(check_invariants.CHECKS), body
