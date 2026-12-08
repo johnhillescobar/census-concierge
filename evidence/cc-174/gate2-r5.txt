@@ -1,0 +1,430 @@
+Reviewed-head: ceb06aa2612009da43210344642b10e05ee76683
+
+Gate 2, pass 2 (project invariants, docs/playbooks/review-pr.md), round 5 - CC-174 (last round under gate2_cap 10)
+==================================================================================================
+branch docs/cc-174-prescriptive-doc-contradictions; HEAD ceb06aa; review base origin/main 3afa8bd
+(git fetch at start: origin/main still 3afa8bd, merge-base 3afa8bd - main has not moved); date 2026-12-08
+bug pass for this round: evidence/cc-174/gate2-cold-r5.txt (reviewed e7a40cb, range a6f7957..e7a40cb);
+  not repeated. ceb06aa, the only commit after e7a40cb, adds that file alone.
+previous invariants pass: evidence/cc-174/gate2-r4.txt (reviewed d21bb8d); its findings re-checked below
+git status --short at start (this file is the only addition at end):
+  ?? evidence/ticket-drafts/
+  ?? pyrightconfig.json
+
+== Status commands ==
+$ uv run python scripts/brief.py gate2 CC-174
+  (exit 0; names gate2-cold-r5.txt as the bug pass, reviewed head e7a40cb; ceb06aa the only unread
+  commit; capture to evidence/cc-174/gate2-r5.txt; asks for the DOC_PATTERNS contradiction list)
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge
+CLOSURE OK
+exit 0
+$ uv run python scripts/jira_fetch.py issue CC-174 --md --comments 20
+  (exit 0; 142 lines; Status In Progress, epic CC-142; AC1-AC7 in the description; decisions 21:21
+  D1-D8, 04:29 G2-G6, 04:55 AC4, 05:53 H1-H3, 08:28 AC5-AC7, 10:47:56 Q1-Q9 + gate2_cap 10;
+  owner Approved: 08:27:08 follows the last description edit; no comment after 10:47:56)
+
+== Changes since the last invariants pass (d21bb8d) ==
+$ git diff --name-only d21bb8d HEAD | grep -v ^evidence/
+  api/tests/test_closure_gate.py
+  api/tests/test_execution_isolation.py
+  api/tests/test_process.py
+  docs/playbooks/run-slice.md
+  scripts/brief.py
+  scripts/closure.py
+$ git diff --name-only 75bc57f HEAD      (every AC row's tested_head)
+  evidence/cc-174/gate1-r4fix.txt
+  evidence/cc-174/gate2-cold-r5.txt
+  evidence/closure/CC-174.toml
+  -> no row's affected file changed after its tested head.
+
+== Machines (review-pr.md, then the rest of make check) ==
+$ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5800
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 450
+  ok    web src LOC               3348 <= 3500
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1839 <= 1860
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+exit 0
+
+$ uv run python scripts/check_budgets.py --structural-only
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5800
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 450
+  ok    web src LOC               3348 <= 3500
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1839 <= 1860
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+
+All budgets met.
+
+exit 0
+
+$ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+exit 0
+
+$ uv run ruff check .
+All checks passed!
+exit 0
+
+$ uv run ruff format --check .
+324 files already formatted
+exit 0
+
+$ uv run mypy api/src
+Success: no issues found in 30 source files
+exit 0
+
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge
+CLOSURE OK
+exit 0
+
+$ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmpriseyzj_\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmpriseyzj_\schema.d.ts [84.9ms]
+packages/client is up to date.
+exit 0
+$ npm --prefix web ci; npm --prefix web test | tail -6; npm --prefix web run typecheck | tail -3
+npm ci exit 0
+
+ Test Files  9 passed (9)
+      Tests  115 passed (115)
+   Start at  12:51:53
+   Duration  26.63s (transform 5.62s, setup 26.02s, collect 12.27s, tests 23.95s, environment 67.11s, prepare 5.23s)
+
+web test exit 0
+> typecheck
+> tsc --noEmit
+
+typecheck exit 0
+
+$ uv run pytest -q -p no:cacheprovider        (full suite, integration marker included)
+(progress-dot lines omitted)
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\Dropbox\Python\census-concierge\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2881 passed, 34 skipped, 5 xfailed, 1 warning in 1193.55s (0:19:53)
+exit 0 wall 1197s
+  Wall time 1197 s (19 min 57 s) on Windows. Part of the run overlapped this pass's other machines
+  (budgets/invariants/mypy, npm ci + web tests), so it overstates; r4 measured 879.72 s for
+  -m 'not integration' at d21bb8d. Of the difference, ~125 s is cold r5 F1 (J1), the rest contention.
+  The one integration test (live Census GET, 24/25 estimates) ran and passed: 2881 = 2880 + 1.
+
+== review-pr.md: the claim, scope, silent-wrong-answer, shape, tests ==
+Claim: no user-facing capability (process/documentation PR); the PR must say so plainly. Unchanged
+  from r4: the prescriptive docs, the playbook, the PR template and the final brief agree with each
+  other and with the scripts on transcript paths, the question-batch rule, CC-104's successors and
+  how a transcript is pinned. Round 4 fixes (3860c8e..75bc57f) replace closure.py's hand-written
+  line-end emulation with git's own answer (git add into a copy of the index), add the pin recipe
+  to run-slice.md section 6, rename the CC-104-keyed test and literals, correct the xfail reasons.
+Scope: 34 files, 17 outside evidence/ (8 prescriptive docs, README.md, docs/ARCHITECTURE.md,
+  .github/pull_request_template.md, scripts/brief.py, scripts/closure.py, 4 test files:
+  test_brief.py, test_closure_gate.py, test_execution_isolation.py, test_process.py). Over ~15:
+  the PR must say why (C3-C7, P1 plus AC4-AC7, each by owner amendment). Since r4 the only
+  non-evidence files are closure.py, brief.py (one word), run-slice.md (two sentences) and three
+  test files - each maps to owner rulings Q2/Q3/Q4/Q6 (Jira 10:47:56, amendment gate2-cap-10).
+  Nothing "while we were in there". budgets.toml: not in the diff (0 lines; no branch commit).
+  E2E: closure.is_e2e_path over all 34 files -> [] ; no E2E owed, no sealed-set run owed.
+Silent-wrong-answer: no api/src change; no response path, URL, MOE, GEOID, universe or CensusURL
+  code touched ("key attached only via CensusURL" ok).
+Shape: no tool/route/model/node. closure.py drops _git_binary and the `git` parameter of
+  committed_bytes/_evidence_problems; docs/ARCHITECTURE.md:17-18 ("as git commits it (CRLF made LF
+  where .gitattributes says so)") still describes it truthfully. committed_bytes now asks git
+  itself (r4's note that it duplicated metric_compare.checkout_bytes is resolved in substance:
+  checkout_bytes returns the checkout form, so it was read, not imported - AC6 observed).
+Tests: "ticket-named tests" and "prompt assertions" ok. test_process.py renames resolve r4 I3 by
+  name (cold r5 F7: the check still knows exactly one closed ticket - name over-claims; Nit).
+  api/tests/test_closure_gate.py:104-106 quiet()'s docstring ("only the tests that are about git
+  itself ... run it for real") is no longer true on Windows (cold r5 F1).
+Eval-phrasing tripwire: the diff adds no api/src text.
+
+== Cold r5 (evidence/cc-174/gate2-cold-r5.txt, reviewed e7a40cb) - read, not repeated ==
+  ceb06aa (the only commit after e7a40cb) adds that file alone; nothing unreviewed.
+  F1 MEDIUM injected git bypassed; Windows closure tests 280 s -> ~405-428 s ........ agree; weight
+            re-assessed below (J1): CI runs ubuntu-latest, where the file is 9.34 s.
+  F2 LOW    copyfile loses index mtime -> racily-clean same-second rewrite missed ...... agree; local
+            only, needs a same-size rewrite in the same second as staging; CI reads the blob.
+  F3 LOW    pin recipe is POSIX-only (PowerShell re-encodes the pipe) .................. agree; fails
+            closed ("changed since it was recorded"); see J3 (recipe not on the allowlist).
+  F4 LOW    git-add failure reason dropped; closure check writes dangling blobs ........ agree; see J2
+            (run-slice.md:202-203 says no allowlisted entry writes a file through git).
+  F5 LOW    eol=crlf files: closure wants the blob hash, not the checkout hash .......... agree; no
+            manifest pins such a file (cold: 706 entries, 0 differ).
+  F6 NIT    test_closure_gate.py:1569-1571 safecrlf docstring reason wrong ............. agree
+  F7 NIT    closed_ticket_problems knows one closed ticket .............................. agree
+None is high or silent-wrong-answer.
+
+== r4 findings re-checked (evidence/cc-174/gate2-r4.txt, reviewed d21bb8d) ==
+  I1 MEDIUM (coarse AC6 pins; = cold r4 F1) ......... RESOLVED: emulation removed; 16 committed-form
+                                                      cases against git + a CRLF row through
+                                                      closure.problems; 19/19 mutants killed
+                                                      (gate1-r4fix.txt), cold r5 probe matrix 14/15
+                                                      agree with git (the 15th: git itself refuses).
+  I2 LOW (doc_lines 1839 vs 1837) ................... RESOLVED as owner accepted risk Q1 (Jira
+                                                      10:47:56; AC3 observed records it). 1839 still.
+  I3 LOW (CC-104 in test names) ..................... RESOLVED by rename (Q6); residue = cold r5 F7 Nit.
+  I4 LOW (xfail reasons false) ...................... RESOLVED (Q4): GEOGRAPHY / ZIP reasons match
+                                                      PLAN.md:36 (cold r5 addendum confirms).
+  I5 LOW (stale CC-104 / eval+demo wording in E2E
+         paths) ................................... STANDS as owner accepted risk Q5 (recorded AC5).
+  I6 INFO (CC-135 in slice-6 table) ................. STANDS, owner Q9 no change.
+  I7 INFO (DESIGN.md:74 drops CC-114 rebuild) ....... STANDS, owner Q9 no change.
+  I8 LOW (reviewer fields; AC6 command/affects) ..... PARTLY RESOLVED: AC6 command and affects now name
+                                                      api/tests/test_closure_gate.py; reviewer fields
+                                                      read "Gate 2 round 5 pending" on all 7 rows
+                                                      (CC-174.toml:78/89/101/114/127/140/153) -> J5.
+  Cold r4 F2 (no pin recipe) ........................ RESOLVED (run-slice.md:115-116, Q3); residue cold r5 F3.
+  Cold r4 F3 (edge cases, duplicate) ................ RESOLVED (asks git).
+  Cold r4 F4 (word-level prose checks) .............. STANDS as owner accepted risk Q7.
+  Cold r4 F7 (~30 s more test time) ................. STANDS as Q7, but the recorded figure is the
+                                                      new tests only; see J1.
+  r3 R5 (gate2.txt, gate2-r3.txt w/mixed) ........... STANDS (INFO): unpinned; blob LF.
+  P-2 (ask-path word-scan known gap) ................ STANDS: recorded known gap (D3), not a finding.
+
+== AC/TC matrix substance (evidence/closure/CC-174.toml at HEAD) ==
+Record: required AC1-AC7; [[approval]] f9efa682 (2026-12-07); amendments AC4 (9b1136f4), AC4
+  (dfc94a61), gate2-cap-6, AC5-AC7 (407224e9, approved_ids AC1-AC7), gate2-cap-8, gate2-cap-10.
+  Each amendment has date, owner, reason, destination. closure check --pre-merge: CLOSURE OK.
+  All seven rows PASS, tested_head 75bc57f; git diff --name-only 75bc57f HEAD = gate1-r4fix.txt,
+  gate2-cold-r5.txt, CC-174.toml only - no row's affected file changed after its tested head.
+  Gate 2 transcripts after this file: gate2, gate2-cold, gate2-r2, gate2-cold-r2, gate2-cold-r3,
+  gate2-r3, gate2-cold-r4, gate2-r4, gate2-cold-r5, gate2-r5 = 10 (closure.is_gate2_name: 10)
+  = gate2_cap 10. The cap is spent: no further Gate 2 transcript is allowed.
+AC1 PASS. Jira (read above) holds owner-tagged decisions for C3-C7, P1 (21:21 D1-D8), G2-G6
+  (04:29), AC4 (04:55), H1-H3 (05:53), AC5-AC7 (08:28), Q1-Q9 + gate2_cap 10 (10:47:56); owner
+  "Approved:" 04:35, 05:52, 08:27 after each description edit. AC1 observed text matches. Holds.
+AC2 PASS. Correction texts re-read at HEAD: C3 run-slice.md:161/:165/:186-187; C4
+  10-api-python.mdc:255-258 (tools.py:54 'all counties in Oregon' baselined - unchanged); C5
+  requirements.md:5, ask-path.md:142-143; C6 10-api-python.mdc:159-162 no PLAN route-map pointer;
+  C7 00-guardrails.mdc:81-86 = run-slice.md:10-11, :152; P1 run-slice.md:72, :87, :107, :113,
+  :174, CLAUDE.md transcript sentence evidence/cc-N/. Tests pass (pytest above). Holds.
+AC3 PASS. doc lines 1839 <= 1860; budgets.toml not in the diff; "budget increases" ok. Over
+  CC-174's own 1837 by 2: owner accepted risk Q1, recorded in AC3 observed. Holds.
+AC4 PASS. run-slice.md:107-108/:113 name evidence/cc-N/e2e-pre.txt, -r2, -r3, e2e-post.txt; the
+  brief's text unchanged since r4 except brief.py:730 "Report only" -> "Report" (cold r5: nothing).
+  test_brief.py AC4 test passes (pytest above). Holds.
+AC5 PASS. run-slice.md:108-110, README.md, ARCHITECTURE.md unchanged since r4. Accepted risks Q5,
+  Q7 recorded in AC5 observed. Holds.
+AC6 PASS, with J1. Expected text "a transcript's recorded sha256 matches its committed LF bytes on
+  Windows": closure now hashes git's staged blob, which for this repo's evidence (text=auto
+  eol=lf) is LF; every pinned CC-174 entry equals its blob (below). Mutation evidence
+  gate1-r4fix.txt 19/19 killed. Observed text's "Accepted risk Q7 (owner): test time - the 19 new
+  tests take ~34 s here" is accurate for the new tests but omits the ~+125 s that 87 pre-existing
+  tests now spend in real git on Windows (cold r5 F1; gate1-r4fix.txt:69 itself records the file
+  at 348.46 s at 9ae7493). The owner's acceptance should name the real figure (J1).
+AC7 PASS. CLAUDE.md:94, DESIGN.md:74, PLAN.md:36-41 unchanged since r4; xfail reasons now name
+  CC-154, CC-160 to CC-165 and CC-135, matching PLAN.md:36. Holds.
+
+== Evidence hashes (committed blob vs working tree vs closure record) ==
+  gate1.txt        198a9a69  blob = wt = record
+  gate1-fix.txt    e04feaf7  blob = wt = record
+  gate1-fix2.txt   393950f6  blob = wt = record
+  gate1-ac5-7.txt  b49f8a9f  blob = wt = record
+  gate1-r4fix.txt  7a9c0c14  blob = wt = record
+  unpinned, blob = wt: gate1-ac4 36c85aaf, preflight 4e271225, gate2-cold ae6dbd18, -r2 691016ac,
+    -r3 a59f8f5d, -r4 39f41bbb, -r5 3b81fe0a, gate2-r2 7905bae1, gate2-r4 5cd0c16c
+  unpinned, blob != wt (i/lf w/mixed; r3 R5, INFO): gate2.txt 6263631d/e8fd0a19,
+    gate2-r3.txt 1a46f3ba/d24dcccd
+  git ls-files --eol: every evidence/cc-174 file and CC-174.toml is i/lf attr/text=auto eol=lf.
+
+== CI and the "make check under 60 s" statement ==
+Makefile:9 "Fast gate. Must stay under 60 seconds or it stops getting run."; CLAUDE.md:168
+  "make check ... under 60s". CI: .github/workflows/check.yml:17 runs-on ubuntu-latest (no Windows
+  job); tests step `uv run pytest -q -m "not integration"`.
+Measured, main's last CI run (gh run 48059068554, 3afa8bd, 2026-12-08T12:23Z):
+  "2851 passed, 1 deselected, 5 xfailed, 1 warning in 64.28s"; the check job 12:23:06-12:25:07
+  (~2 min). So on CI the pytest step alone was already over 60 s at main - pre-existing.
+  That run ended red at "invariants: FAIL budget increases" (push to main diffed against its parent
+  19d1948 -> 3afa8bd, the owner's own budgets.toml commit 2de3f9a): main's, by design for a
+  direct owner raise; on this branch's PR CI diffs against the PR base, and locally
+  check_invariants --base origin/main is ok.
+Estimate for this branch on CI: test_closure_gate.py at the head is 9.34 s on Linux (cold r5,
+  WSL git 2.43.0), and on Linux make_repo writes LF so the git path is not taken; the branch's
+  other new tests read docs and brief output (sub-second each). Estimate (not measured on CI: the
+  branch is not pushed): CI pytest ~65-75 s, a few seconds over main's 64 s - not a material CI
+  change. The F1 cost is Windows-local only.
+Windows (this machine): see the full pytest run below (r4 measured 879.72 s at d21bb8d).
+
+== Contradictions between the check_budgets.DOC_PATTERNS files ==
+DOC_PATTERNS = AGENTS.md, CLAUDE.md, .claude/DESIGN.md, .claude/PLAN.md, .cursor/rules/*.mdc,
+  .cursor/commands/*.md, .claude/skills/*/SKILL.md, .agents/skills/*/SKILL.md, docs/playbooks/*.md,
+  docs/requirements.md, docs/ask-path.md, docs/retrieval.md, docs/slices.md.
+Read in full at HEAD (21 files, 1839 lines): AGENTS.md, CLAUDE.md, DESIGN.md, PLAN.md,
+  00-guardrails.mdc, 10-api-python.mdc, 20-web-typescript.mdc, 30-evals-and-tests.mdc,
+  40-census-domain.mdc, .cursor/commands/review-pr.md, .cursor/commands/run-slice.md,
+  .claude/skills/review-pr, .claude/skills/run-slice, .agents/skills/review-pr,
+  .agents/skills/run-slice, docs/playbooks/review-pr.md, docs/playbooks/run-slice.md,
+  requirements.md, ask-path.md, retrieval.md, slices.md.
+Changed since r4 (d21bb8d..HEAD) among them: docs/playbooks/run-slice.md only (:115-116 pin
+  recipe; :176 "closure.py hashes each in the form git commits it").
+
+New in this diff, doc vs doc: none.
+  Checked: run-slice.md:115-116 vs :176 (both: the form git commits; consistent) vs
+  ARCHITECTURE.md:17-18 (not a DOC_PATTERNS file; consistent); run-slice.md:115-116 vs :186-187
+  (the recipe's `git show HEAD:<path>` and `sha256sum` are not on the allowlist at :189-200, and
+  :186 says anything else is the permission mode's - consistent, see J3); every r4 pair re-checked
+  against unchanged text: CLAUDE.md:94 / DESIGN.md:74 / PLAN.md:36-41 / requirements.md:5 /
+  ask-path.md:142-143; CLAUDE.md transcript sentence vs run-slice.md:72, :87, :107-110, :113,
+  :174; 10-api-python.mdc:255-258 vs 30-evals-and-tests.mdc:89 and CLAUDE.md; 00-guardrails.mdc
+  :81-86 vs run-slice.md:10-11, :152.
+New in this diff, doc vs code (not doc vs doc; recorded):
+  J2  run-slice.md:202-203 "Covered: no entry pushes, stages, commits, discards or writes a file
+      through git" vs scripts/closure.py:350-354 (allowlisted `uv run python scripts/closure.py *`
+      now runs `git add -f` into a temporary index, writing a blob into .git/objects; cold r5 F4
+      "dangling blob"). The real index is untouched and nothing is committed or pushed; the
+      sentence is literally false only for "stages ... or writes ... through git" in the object
+      store.
+Pre-existing, recorded known gap (C5 code side; D3), not a finding - STANDS:
+  P-2  ask-path.md:44-45, :96-100, :125-126, :140 (keyword split, capitalized-name extraction,
+       fails open, query-word scan) vs CLAUDE.md "Never interpret question wording" / "Geography
+       is level-complete", requirements.md:32, 40-census-domain.mdc:58. Owners named at
+       ask-path.md:142-143 (CC-162/163/165) and requirements.md:5 (CC-162..165).
+Pre-existing, doc vs process, owner-decided - STANDS:
+  T-1  run-slice.md:97 "A new requirement or reversal during a ticket becomes a new ticket" vs this
+       ticket adding AC4-AC7 by [[amendment]] (owner 04:55, 08:28: no follow-up stories).
+Tension, not contradiction - STANDS:
+  T-2  CLAUDE.md transcript sentence / run-slice.md say evidence/cc-N/ unconditionally;
+       brief.evidence_dir returns a legacy folder for tickets that have one. Doc vs script.
+  T-3  DESIGN.md:74 "(CC-154, CC-160-165)" vs CLAUDE.md:94 and PLAN.md:36 adding CC-135 (owner Q9).
+Pre-existing, doc vs measurement (main's text; out of this ticket's scope):
+  T-4  CLAUDE.md:168 "make check ... under 60s" (and Makefile:9, not a DOC_PATTERNS file) vs
+       measured: CI pytest step alone 64.28 s at main 3afa8bd; Windows full pytest 879.72 s at r4.
+       No doc says otherwise, so not a doc-doc contradiction.
+  T-5  10-api-python.mdc:8-9 "the largest file is at it" (411 < max_file_loc 450) and
+       20-web-typescript.mdc:8 "at its ceiling" (3348 < web_src_loc 3500): stale vs budgets.toml
+       after main's raises (r3/r4 informational; main's text).
+Checked and judged not contradictions (unchanged from r4): run-slice.md:161/:165 vs :186-187;
+  00-guardrails.mdc:37-38, :71-72 / CLAUDE.md budget "say so and ask" vs :83-86 (named stops vs
+  the general rule); run-slice.md:22-23, :94 vs :95-96 (re-run once vs gate2_cap amendment);
+  DESIGN.md:50 / 10-api-python.mdc:19 vs CLAUDE.md "LangGraph only where..."; 00-guardrails.mdc
+  :73-74 vs CLAUDE.md evidence paths; PLAN.md:11 vs :22-24.
+
+Contradiction list: none new between the DOC_PATTERNS files. Standing: P-2 (pre-existing, recorded
+known gap, owners CC-162/163/165), T-1 (doc vs process, owner-decided), T-2/T-3 (tensions),
+T-4/T-5 (pre-existing doc vs measurement/budgets, main's text, out of scope). New doc-vs-code: J2.
+
+== Findings (this pass) ==
+J1  MEDIUM  scripts/closure.py:332-357 with api/tests/test_closure_gate.py:30-45 (make_repo
+    write_text -> CRLF on Windows), :104-106 (quiet docstring now false on Windows) - = cold r5 F1.
+    Windows-only: ~+125 s on the closure tests (280 -> 405-428 s, cold r5; gate1-r4fix.txt:69
+    records 348.46 s at 9ae7493). CI (ubuntu-latest) unaffected: 9.34 s on Linux. The owner's Q7
+    acceptance (AC6 observed: "the 19 new tests take ~34 s") names the new tests' cost only.
+J2  LOW  docs/playbooks/run-slice.md:202-203 ("no entry ... stages ... or writes a file through
+    git") vs scripts/closure.py:351-355 (`git add -f` into a temp index writes a blob into
+    .git/objects; = cold r5 F4's side-effect half). Doc vs code, new in this diff.
+J3  LOW  docs/playbooks/run-slice.md:115-116 pin recipe: POSIX-pipe only (= cold r5 F3) and neither
+    `git show HEAD:<path>` nor `sha256sum` is on the allowlist (:189-200, .claude/settings.json
+    has only `git show --stat HEAD`), so a delegated agent's pin goes to the permission mode
+    (:186 allows that - not a contradiction). Fails closed.
+J4  LOW  evidence/closure/CC-174.toml:78/89/101/114/127/140/153 - every row's reviewer field still
+    "Gate 2 round 5 pending" (r4 I8 / r3 R7 recur by design until this file lands); AC6 observed
+    carries the understated Q7 figure (J1). Evidence-only.
+Cold r5 F2, F4 (fallback message), F5 stand as written there (LOW); F6, F7 (NIT) stand.
+Re-checked and still standing from earlier passes: I5 (Q5 accepted), I6/I7 (Q9 no change),
+cold r4 F4 (Q7 accepted), r3 R5 (INFO), P-2 (known gap), T-1..T-5 (above).
+
+== Verdict ==
+Invariants pass: CLEAN of blockers. Every machine exits 0 (budgets, invariants --base origin/main,
+ruff, format, mypy, generate_client --check, web ci/test/typecheck, full pytest - above); no budget
+weakened (budgets.toml not in the diff); no E2E owed (0 of 34 files in closure.E2E_PATHS); closure
+check --pre-merge OK; every pinned evidence hash equals its committed blob; AC1-AC7 hold in
+substance at HEAD; no new contradiction between the prescriptive docs; nothing
+silent-wrong-answer. Gate 2 transcripts = 10 = gate2_cap 10: the cap is spent.
+
+Overall: SHIP IT WITH FOLLOW-UPS, the follow-ups settled inside CC-174 (no new stories): owner
+rulings below recorded on the ticket, then one evidence-only commit (reviewer fields, Q7 figure).
+Claim restated: none for users. The rule files, the playbook, the PR template and the final brief
+now agree with each other and with the scripts on transcript paths, the question-batch rule and
+CC-104's successors, and closure pins a transcript as git commits it, asked of git.
+PR body: state "no user-facing capability", why 34 files (17 non-evidence), no E2E owed (no
+closure.E2E_PATHS file), and the close card for a non-E2E story: make check lines and
+closure.py check results.
+
+== Owner question batch (each with a default; the review cap is spent) ==
+R1  J1/cold F1 (Windows closure tests +~125 s):
+    A) narrow fix: make_repo writes LF (`write_text(..., newline="\n")` on its four writes, or
+       write_bytes), so on Windows committed_bytes takes the no-CR path as it already does on
+       Linux; quiet()'s docstring becomes true again. Verifiable by one run with no review round:
+       test_closure_gate.py 225 passed on Windows at ~280 s, Linux/CI behaviour byte-identical;
+       but it touches test_closure_gate.py, so AC6's row needs a Gate 1 refresh.
+    B) accepted risk, re-recorded with the true figure: Windows-only, CI (ubuntu) is 9 s for the
+       file; the Windows full suite was already ~15 min, far past Makefile:9's 60 s (T-4).
+    Default: B (evidence-only; no test file changes after the last review).
+R2  J2 (run-slice.md:202-203 vs closure.py writing unreachable blobs): Default: accepted risk -
+    the real index is untouched, nothing is staged in it, committed or pushed; the blobs are
+    unreachable and gc'd. A doc fix is new prose making a factual claim (section 5: needs review).
+R3  J3/cold F3 (pin recipe POSIX-only, not allowlisted): Default: accepted risk - fails closed
+    ("changed since it was recorded"), the brief's hosts run Git Bash; no change.
+R4  cold F2 (racy same-second rewrite), F4 (fallback hides git's reason), F5 (eol=crlf hash):
+    Default: accepted risk - F2 local only and visible in `git status`, CI reads the blob; F4
+    fails closed; F5 no manifest pins an eol=crlf file (706 entries checked by cold r5).
+R5  cold F6/F7 (docstring reason, test name over-claims): Default: accepted risk - text only;
+    changing test_closure_gate.py or test_process.py would stale AC2/AC5/AC6/AC7 rows.
+R6  J4: one evidence-only commit - every row's reviewer field cites gate2-cold-r5.txt and
+    gate2-r5.txt ("Gate 2 done, cap 10 spent"), AC6 observed records R1's ruling with the true
+    figure, R2-R5 recorded on Jira. Default: yes (evidence only, no review round; closure pins
+    unchanged).
+
+git status --short at end:
+?? evidence/cc-174/gate2-r5.txt
+?? evidence/ticket-drafts/
+?? pyrightconfig.json
