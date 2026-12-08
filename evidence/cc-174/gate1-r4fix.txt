@@ -1,0 +1,279 @@
+Gate 1 on the round-4 fixes - CC-174
+Owner decisions 2026-12-08 10:47 (Jira comment): Q2, Q3, Q4, Q6 fixed; N4 fixed; N3 skipped.
+Branch docs/cc-174-prescriptive-doc-contradictions. Tested head 75bc57f965febf53e76b065bbccf012ba13a7900.
+Commits: b04678e fix, 9b5f602 test, 8fa4730 docs, 9ae7493 test, 75bc57f test (on 3860c8e).
+Uncommitted, not ours, untouched: evidence/ticket-drafts/, pyrightconfig.json.
+Git 2.52.0.windows.1; core.autocrlf true and core.safecrlf true in this machine's git config.
+
+======================================================================
+1. DESIGN, BEFORE AND AFTER (scripts/closure.py)
+======================================================================
+Before (a811dce..3860c8e): committed_bytes emulated git's convert.c by hand: check-attr text/eol,
+ls-files --eol for the index copy, and _git_binary's NUL / lone CR / control-byte ratio / trailing
+^Z rule; CRLF made LF where that emulation said text. Cold r4 F1/F3: five decision points untested,
+and it was wrong for a ^Z file at the 128 boundary and for eol=crlf (git commits LF).
+After: committed_bytes asks git. For a file holding a CR it copies the index (git rev-parse
+--git-path index) to a temporary GIT_INDEX_FILE, runs `git -c core.safecrlf=false add -f -- <rel>`
+there and returns `git cat-file blob :<rel>`: the blob git commits, which `git show HEAD:<rel>`
+prints after the commit. The real index is untouched. A file with no CR is read as it is (the only
+conversion .gitattributes asks for here removes CR). If git fails, the working copy is read.
+_git_binary, the check-attr/ls-files code and the GitFn plumbing a811dce added to
+_evidence_problems are removed.
+metric_compare.checkout_bytes was read and not imported (metric_compare.py is an E2E path and is
+not edited): it reads metric_compare's module ROOT (cannot be pointed at another root), raises
+PlanError, imports budget_log, returns the checkout form (cat-file --filters: CRLF for eol=crlf,
+not what git commits), and its hash-object -w ignores the index copy (mutants hash-object and
+checkout-form below show both). closure asks git the way it does, with `git add` into a copy of
+the index in place of hash-object.
+safecrlf: Git for Windows ships core.safecrlf=true, under which git refuses a mixed-ending file;
+the committed form does not depend on it, so the call turns it off (mutant no-safecrlf).
+
+======================================================================
+2. TESTS (api/tests/test_closure_gate.py, test_process.py, test_execution_isolation.py)
+======================================================================
+Removed: test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it (7 cases),
+test_a_file_whose_index_copy_holds_crlf_keeps_it_under_text_auto,
+test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails, and the
+attributes_repo/checked_out helpers (one repository each, ~30 s, cold F7).
+Added (one module-scoped repository, `committed`, built once):
+  test_evidence_hashes_in_the_form_git_commits_it[16 cases]: this repository's .gitattributes;
+    each file's committed_bytes before git saw it == the literal committed form == `git show
+    HEAD:<rel>` == committed_bytes after the commit. Cases: CRLF redirect, mixed, ESC colour (cold
+    b), ^Z text at 128 printable (cold c), NUL, lone CR, control bytes (cold a), ^Z binary (F3a),
+    i/crlf and i/mixed index copies under text=auto (cold e), `text` set (cold d), eol=crlf CRLF
+    and mixed (F3b: committed LF), -text, binary (*.png), plain LF.
+  test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin: through
+    closure.problems (public path): row evidence, mutation check and post_merge e2e all the CRLF
+    redirect; committed pin -> []; disk pin -> exactly the three "changed since it was recorded".
+  test_the_playbooks_pin_recipe_prints_the_hash_closure_checks: reads run-slice.md section 6's one
+    backticked span with sha256sum, requires `<producer> | sha256sum`, runs the producer for the
+    CRLF redirect, and closure.problems accepts that hash (which differs from the disk hash).
+  test_where_git_cannot_answer_the_working_copy_is_hashed.
+Changed: make_repo sets core.autocrlf false (9ae7493). Under this machine's autocrlf=true the
+  fixtures written with write_text (CRLF here) were committed LF, so 21 tests that pin a fixture
+  by its disk bytes failed on Windows once closure asked git (first run: 21 failed, 654 passed).
+Renamed (Q6, test_process.py): cc104_problems -> closed_ticket_problems; CC104_SUCCESSORS ->
+  CLOSED_TICKET = "CC-104" + SUCCESSORS (kept literal: deriving it from PLAN.md would let a checked
+  file set its own expectation); test_no_rule_file_hands_open_work_to_cc_104 ->
+  test_no_rule_file_hands_open_work_to_a_closed_ticket; test_the_cc_104_check_reads_whether_a_
+  successor_is_named -> test_the_closed_ticket_check_reads_whether_a_successor_is_named.
+Strings (Q4, test_execution_isolation.py): CC104 -> GEOGRAPHY "...; CC-154, CC-160 to CC-165";
+  UNPLACED -> ZIP "guards.py reads a ZIP from the question; CC-135"; comment names PLAN slice 6.
+  Same xfail marks, strict, same params: 5 xfailed in the full run as before.
+Doc (Q3/N1, run-slice.md): section 6 "Pin a committed transcript with `git show HEAD:<path> |
+  sha256sum`, the form closure hashes." Delegation section: "`closure.py` hashes each in the form
+  git commits it (`.gitattributes`)" replaces "git commits them LF". doc lines 1839 (unchanged).
+N4 (scripts/brief.py): "Report only the path..." -> "Report the path..."; test_brief.py passes.
+
+GOOD unmutated at 75bc57f: -k "form_git_commits or committed_pin or pin_recipe or cannot_answer"
+  19 passed in 34.03s; test_closure_gate.py whole at 9ae7493: 224 passed in 348.46s.
+
+======================================================================
+3. PROBE: committed_bytes against git (scratch repository, this .gitattributes)
+======================================================================
+MATCH  evidence/cc-0/redirect.txt LF b'a\nb\n' 
+MATCH  evidence/cc-0/mixed.txt LF b'one\ntwo\nthree\n' 
+MATCH  evidence/cc-159/e2e-post.txt kept b'a\r\nb\r\n' 
+MATCH  evidence/metrics/runs/cc118-b1.json LF b'{"a": 1}\n' 
+MATCH  evidence/metrics/runs/cc118-b2.json LF b'{"a": 1}\n{"b": 2}\n' 
+MATCH  evidence/cc-0/zero.txt kept b'a\x00b\r\n' 
+MATCH  evidence/cc-0/lone.txt kept b'10%\r20%\r\ndone\r\n' 
+MATCH  evidence/cc-0/esc.txt LF b'\x1b[32mPASS\x1b[0m suite\n\x1b[32mPASS\x1b[0m suite\n' 
+MATCH  evidence/cc-0/ctrl.txt kept b'\x01\x02\x03 abc\r\n' 
+MATCH  evidence/cc-0/ctrlz.txt kept b'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 
+MATCH  evidence/cc-0/textset.txt LF b'x\ny\n' 
+MATCH  evidence/cc-0/pic.png kept b'x\r\ny\r\n' 
+MATCH  evidence/cc-0/legacy.txt kept b'a\r\nb\r\n' 
+
+======================================================================
+4. MUTATIONS, one at a time, restored by git checkout, git status clean after each
+======================================================================
+Cold r4 mutants a-e targeted _git_binary and the check-attr/ls-files code, which no longer exists.
+They no longer apply as code mutants. To show the cases now refuse the wrong answer each gave, the
+round-4 emulation was put back in place of committed_bytes ("old") and each mutant applied on it.
+f still applies (raw hash in _evidence_problems). Then mutants of the new code and the doc recipe.
+Selection: -k "form_git_commits or committed_pin or pin_recipe or cannot_answer" (closure
+tests), -k closed_ticket (test_process.py).
+BAD (expect killed) === old: round-4 hand-written emulation restored  (scripts/closure.py)
+KILLED  3 failed, 16 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === a: old emulation, control-byte ratio term dropped  (scripts/closure.py)
+KILLED  4 failed, 15 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/control.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === b: old emulation, ESC counted as a control byte  (scripts/closure.py)
+KILLED  4 failed, 15 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/colour.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === c: old emulation, trailing ^Z allowance dropped  (scripts/closure.py)
+KILLED  3 failed, 16 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z-text.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === d: old emulation, a `text`-set path left as written  (scripts/closure.py)
+KILLED  4 failed, 15 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/text-set.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === e: old emulation, an i/mixed index copy no longer keeps its CRLF  (scripts/closure.py)
+KILLED  4 failed, 15 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === f: a row's evidence hashed as raw bytes  (scripts/closure.py)
+KILLED  2 failed, 17 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === no-git: committed_bytes never asks git  (scripts/closure.py)
+KILLED  9 failed, 10 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/redirect.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/colour.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z-text.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/text-set.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    FAILED api/tests/test_closure_gate.py::test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === no-index-copy: git add into an empty index, not a copy of the real one  (scripts/closure.py)
+KILLED  2 failed, 17 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-crlf.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-mixed.txt]
+    restored: clean
+BAD (expect killed) === hash-object: hash-object -w --path, then the blob  (scripts/closure.py)
+KILLED  8 failed, 11 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/redirect.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/colour.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z-text.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/text-set.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    FAILED api/tests/test_closure_gate.py::test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === checkout-form: metric_compare.checkout_bytes' way: the checkout form  (scripts/closure.py)
+KILLED  9 failed, 10 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/redirect.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/colour.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z-text.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/text-set.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b1.json]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    FAILED api/tests/test_closure_gate.py::test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === no-safecrlf: core.safecrlf left as configured  (scripts/closure.py)
+KILLED  6 failed, 13 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/redirect.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/colour.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z-text.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/text-set.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/metrics/runs/cc118-b2.json]
+    restored: clean
+BAD (expect killed) === by-hand: CRLF made LF by hand, git not asked  (scripts/closure.py)
+KILLED  9 failed, 10 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/zero.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/progress.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/control.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/ctrl-z.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-crlf.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/legacy-mixed.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-159/e2e-post.txt]
+    FAILED api/tests/test_closure_gate.py::test_evidence_hashes_in_the_form_git_commits_it[evidence/cc-0/plot.png]
+    FAILED api/tests/test_closure_gate.py::test_where_git_cannot_answer_the_working_copy_is_hashed
+    restored: clean
+BAD (expect killed) === fallback-empty: git's failure hashes nothing, not the working copy  (scripts/closure.py)
+KILLED  1 failed, 18 passed, 206 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_where_git_cannot_answer_the_working_copy_is_hashed
+    restored: clean
+EQUIVALENT === crlf-fast-path: fast path on CRLF, not on any CR (expected equivalent)  (scripts/closure.py)
+SURVIVED  19 passed, 206 deselected, 1 warning
+    restored: clean
+BAD (expect killed) === doc-disk: recipe hashes the file on disk  (docs/playbooks/run-slice.md)
+KILLED  1 failed, 224 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === doc-cat: recipe pipes the working copy  (docs/playbooks/run-slice.md)
+KILLED  1 failed, 224 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === doc-none: recipe without the hash  (docs/playbooks/run-slice.md)
+KILLED  1 failed, 224 deselected, 1 warning
+    FAILED api/tests/test_closure_gate.py::test_the_playbooks_pin_recipe_prints_the_hash_closure_checks
+    restored: clean
+BAD (expect killed) === plan-cc104: PLAN.md hands CC-106's prerequisite back to CC-104  (.claude/PLAN.md)
+KILLED  1 failed, 8 passed, 151 deselected, 1 warning
+    FAILED api/tests/test_process.py::test_no_rule_file_hands_open_work_to_a_closed_ticket
+    restored: clean
+BAD (expect killed) === check-blind: the closed-ticket check reads nothing  (api/tests/test_process.py)
+KILLED  3 failed, 6 passed, 151 deselected, 1 warning
+    FAILED api/tests/test_process.py::test_the_closed_ticket_check_reads_whether_a_successor_is_named[CLAUDE.md-Migration and metric gates: PLAN, CC-104/129\u2013133.-False]
+    FAILED api/tests/test_process.py::test_the_closed_ticket_check_reads_whether_a_successor_is_named[.claude/PLAN.md-| CC-106 | >=95% new published level | CC-104 |-False]
+    FAILED api/tests/test_process.py::test_the_closed_ticket_check_reads_whether_a_successor_is_named[.claude/DESIGN.md-One loop. CC-104 follows the corrected intent boundary.-False]
+    restored: clean
+
+Summary: 19 BAD mutants, 19 killed; cold a, b, c, d, e each killed by its own case (control.txt,
+colour.txt, ctrl-z-text.txt, text-set.txt, legacy-mixed.txt), with the eol=crlf/^Z cases the old
+emulation already fails; f killed by the closure.problems and recipe tests. 1 EQUIVALENT survives:
+crlf-fast-path (skip git when no CRLF rather than no CR): a file with only lone CRs is binary under
+text=auto and git converts only CRLF pairs under text/eol, so git returns it unchanged either way.
+
+======================================================================
+5. CHECKS at 75bc57f
+======================================================================
+HEAD 75bc57f965febf53e76b065bbccf012ba13a7900
+ruff check exit 0
+ruff format --check exit 0
+Success: no issues found in 30 source files
+mypy api/src exit 0
+Found 4 errors in 1 file (checked 1 source file)
+mypy scripts/closure.py exit 1 (pre-existing 4 at 3860c8e: see below)
+generate_client --check exit 0
+All budgets met (1 excepted by the owner).
+
+check_budgets exit 0
+  ok    doc lines                 1839 <= 1860
+All budgets met.
+check_budgets --structural-only exit 0
+
+INVARIANTS
+
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+check_invariants --base origin/main exit 0
+E2E_PATHS on git diff --name-only origin/main...HEAD:
+     32 False
+
+mypy scripts/closure.py: the 4 errors are the pre-existing ones (cold r4/gate2 r4: 4 at
+  5fcb04c): tuple assignment (:228), two untyped calls (:242, :243), Any|None index (:433); none new.
+uv run pytest -m "not integration" -q: 2880 passed, 34 skipped, 1 deselected, 5 xfailed in 1154.56s
+  (covers test_process.py, test_brief.py, test_closure_gate.py, test_execution_isolation.py).
+web: npm --prefix web ci exit 0; npm --prefix web test 115 passed exit 0; typecheck exit 0
+  (run at b04678e's tree; no web or client change since).
+Closure manifests: check_invariants 'closure manifests' ok (all 25 records under the new hashing);
+  closure.py check on each of the 25 with and without --pre-merge: no "changed since it was
+  recorded" or "must be pinned" line.
+Test time (F7): the nine round-4 tests each built a repository (~30 s, cold r4); the 19 that
+  replace them share one: 34 s on this machine, of which ~13 s is the shared setup. Each
+  committed_bytes call on a CR file costs three git calls (~1 s here); pins without CR cost none.
