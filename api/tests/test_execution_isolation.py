@@ -52,11 +52,14 @@ NEUTRAL = [
     "Harris County Texas headcount",
 ]
 
-# Where today's code reads the wording, with the PLAN story that removes it. "unplaced" means
-# no story in PLAN's table owns it yet.
-CC104 = "geography execution still re-reads the question (finish.py, compare.py); CC-104"
+# Where today's code reads the wording, with the PLAN stories that remove it (.claude/PLAN.md,
+# slice 6: the stories that took over CC-104's geography work).
+GEOGRAPHY = (
+    "geography execution still re-reads the question (finish.py, compare.py); "
+    "CC-154, CC-160 to CC-165"
+)
 CC129 = "time and product are still read from the question's words (vintages.py); CC-129"
-UNPLACED = "guards.py reads a ZIP from the question; no PLAN story owns it (geography: CC-104/106)"
+ZIP = "guards.py reads a ZIP from the question; CC-135"
 
 
 def model(calls: list[dict[str, Any]]) -> Callable[..., Any]:
@@ -107,16 +110,16 @@ SCANNED = [
     pytest.param("population of Harris County, Texas if you can, thanks", id="filler"),
     pytest.param(
         "population of every tract in Harris County, Texas",
-        marks=finding(CC104),
+        marks=finding(GEOGRAPHY),
         id="a level word",
     ),
     pytest.param(
         "Harris County, Texas population compared to Dane County",
-        marks=finding(CC104),
+        marks=finding(GEOGRAPHY),
         id="a comparison",
     ),
     pytest.param(
-        "population of Harris County, Texas zip code 77002", marks=finding(UNPLACED), id="a zip"
+        "population of Harris County, Texas zip code 77002", marks=finding(ZIP), id="a zip"
     ),
     pytest.param(
         "population of Harris County, Texas in 1-year ACS", marks=finding(CC129), id="a dataset"
@@ -156,7 +159,7 @@ async def test_invalid_intent_is_sent_back_for_repair_and_never_parsed_from_the_
     "wording",
     [
         NEUTRAL[1],
-        pytest.param("every tract, Harris County", marks=finding(CC104), id="a level word"),
+        pytest.param("every tract, Harris County", marks=finding(GEOGRAPHY), id="a level word"),
     ],
 )
 async def test_a_repaired_intent_executes_identically_under_any_wording(wording: str) -> None:

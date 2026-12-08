@@ -1529,81 +1529,144 @@ def test_a_record_only_checked_for_form_is_not_held_to_the_cap(fresh: Path) -> N
     assert closure.problems(body, fresh, readiness=False) == []
 
 
-def attributes_repo(path: Path) -> Path:
-    """A repository holding this repository's .gitattributes, so its line-end rules are the ones
-    a transcript here is committed under; core.autocrlf off, so only the attributes decide."""
+#: Each file a transcript can be, under this repository's .gitattributes: what is on disk, and the
+#: form git commits it in. Checked against git itself below, never only against this table.
+COMMITTED_FORMS = {
+    # text=auto, text git reads as text: CRLF becomes LF
+    "evidence/cc-0/redirect.txt": (b"one\r\ntwo\r\n", b"one\ntwo\n"),
+    "evidence/cc-0/mixed.txt": (b"one\r\ntwo\nthree\r\n", b"one\ntwo\nthree\n"),
+    "evidence/cc-0/colour.txt": (
+        b"\x1b[32mPASS\x1b[0m suite\r\n" * 5,
+        b"\x1b[32mPASS\x1b[0m suite\n" * 5,
+    ),
+    # text=auto, what git reads as binary: committed as written
+    "evidence/cc-0/zero.txt": (b"a\0b\r\n", b"a\0b\r\n"),
+    "evidence/cc-0/progress.txt": (b"10%\r20%\r\ndone\r\n", b"10%\r20%\r\ndone\r\n"),
+    "evidence/cc-0/control.txt": (b"\x01\x02\x03 abc\r\n", b"\x01\x02\x03 abc\r\n"),
+    "evidence/cc-0/ctrl-z.txt": (b"a" * 127 + b"\r\n\x01\x1a", b"a" * 127 + b"\r\n\x01\x1a"),
+    # text=auto over an index copy that already holds CR: committed as written
+    "evidence/cc-0/legacy-crlf.txt": (b"one\r\ntwo\r\n", b"one\r\ntwo\r\n"),
+    "evidence/cc-0/legacy-mixed.txt": (b"one\r\ntwo\r\n", b"one\r\ntwo\r\n"),
+    # the attributes the repository's own rules give
+    "evidence/cc-0/text-set.txt": (b"one\r\ntwo\r\n", b"one\ntwo\n"),  # `text`, added below
+    "evidence/metrics/runs/cc118-b1.json": (b'{"a": 1}\r\n', b'{"a": 1}\n'),  # eol=crlf
+    "evidence/metrics/runs/cc118-b2.json": (b'{"a": 1}\r\n{"b": 2}\n', b'{"a": 1}\n{"b": 2}\n'),
+    "evidence/cc-159/e2e-post.txt": (b"one\r\ntwo\r\n", b"one\r\ntwo\r\n"),  # -text
+    "evidence/cc-0/plot.png": (b"one\r\ntwo\r\n", b"one\r\ntwo\r\n"),  # binary
+    "evidence/cc-0/plain.txt": (b"already LF\n", b"already LF\n"),
+}
+LEGACY = {
+    "evidence/cc-0/legacy-crlf.txt": b"one\r\ntwo\r\n",
+    "evidence/cc-0/legacy-mixed.txt": b"one\r\ntwo\n",
+}
+
+
+@pytest.fixture(scope="module")
+def committed(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, bytes]]:
+    """One repository holding this repository's .gitattributes and every file above, and what
+    `committed_bytes` said of each before git had seen it. core.autocrlf off, so only the
+    attributes decide; core.safecrlf on, as Git for Windows ships it, so a mixed file is
+    committed only by saying so."""
+    path = tmp_path_factory.mktemp("committed")
     git(path, "init", "-q", "-b", "main")
     for key, value in (
         ("user.email", "t@example.com"),
         ("user.name", "t"),
         ("core.autocrlf", "false"),
+        ("core.safecrlf", "true"),
     ):
         git(path, "config", key, value)
-    (path / ".gitattributes").write_bytes((ROOT / ".gitattributes").read_bytes())
-    git(path, "add", ".gitattributes")
-    git(path, "commit", "-q", "-m", "attributes")
-    return path
+    rules = (ROOT / ".gitattributes").read_bytes()
+    pinned_as_written = "".join(f"{rel} -text\n" for rel in LEGACY).encode()
+    (path / ".gitattributes").write_bytes(rules + pinned_as_written)
+    for rel, data in LEGACY.items():  # committed as written, then text=auto again
+        (path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (path / rel).write_bytes(data)
+    git(path, "add", "-A")
+    git(path, "commit", "-q", "-m", "legacy copies")
+    (path / ".gitattributes").write_bytes(rules + b"evidence/cc-0/text-set.txt text\n")
+    git(path, "commit", "-q", "-am", "attributes")
+    before = {}
+    for rel, (data, _) in COMMITTED_FORMS.items():
+        (path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (path / rel).write_bytes(data)
+        before[rel] = closure.committed_bytes(path, rel)
+    git(path, "-c", "core.safecrlf=false", "add", "-A")
+    git(path, "commit", "-q", "-m", "transcripts")
+    return path, before
 
 
-def checked_out(repo: Path, rel: str) -> bytes:
-    """`rel` as a fresh checkout of the commit writes it."""
-    (repo / rel).unlink()
-    git(repo, "checkout", "--", rel)
-    return (repo / rel).read_bytes()
+def blob(repo: Path, rel: str) -> bytes:
+    return subprocess.run(
+        ["git", "show", f"HEAD:{rel}"], cwd=repo, capture_output=True, check=True
+    ).stdout
 
 
-TRANSCRIPT = b"RETRIEVAL scoreboard line\r\nDEMO scoreboard line\r\n"
-
-
-@pytest.mark.parametrize(
-    ("rel", "data"),
-    [
-        ("evidence/cc-0/e2e-pre.txt", TRANSCRIPT),  # a Windows redirect: text, committed LF
-        ("evidence/cc-0/e2e-post.txt", b"one\r\ntwo\nthree\r\n"),  # mixed line ends
-        ("evidence/cc-159/e2e-post.txt", TRANSCRIPT),  # -text: committed as written
-        ("evidence/metrics/runs/cc118-b1.json", b'{"a": 1}\r\n'),  # eol=crlf: checked out CRLF
-        ("evidence/cc-0/blob.txt", b"a\0b\r\n"),  # a NUL: git reads it as binary
-        ("evidence/cc-0/lone.txt", b"a\rb\r\n"),  # a lone CR: binary too
-        ("evidence/cc-0/lf.txt", b"already LF\n"),
-    ],
-)
-def test_a_transcript_hashes_as_a_fresh_checkout_of_its_commit_holds_it(
-    tmp_path: Path, rel: str, data: bytes
+@pytest.mark.parametrize("rel", list(COMMITTED_FORMS))
+def test_evidence_hashes_in_the_form_git_commits_it(
+    committed: tuple[Path, dict[str, bytes]], rel: str
 ) -> None:
-    repo = attributes_repo(tmp_path)
-    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-    (repo / rel).write_bytes(data)
-    before = closure.committed_bytes(repo, rel)  # recorded before git has seen it
-    git(repo, "add", rel)
-    git(repo, "commit", "-q", "-m", "transcript")
-    assert closure.committed_bytes(repo, rel) == before  # the CRLF working copy, after the commit
-    assert checked_out(repo, rel) == before  # what CI's checkout, and any fresh one, hashes
+    repo, before = committed
+    data, form = COMMITTED_FORMS[rel]
+    assert (repo / rel).read_bytes() == data  # the working copy is as written after the commit
+    assert blob(repo, rel) == form  # what git committed
+    assert before[rel] == form  # recorded before git had seen it
+    assert closure.committed_bytes(repo, rel) == form  # and after
 
 
-def test_a_file_whose_index_copy_holds_crlf_keeps_it_under_text_auto(tmp_path: Path) -> None:
-    # git's text=auto leaves a file alone whose committed copy already has CR in it
-    repo = attributes_repo(tmp_path)
-    rel = "evidence/cc-0/legacy.txt"
-    (repo / rel).parent.mkdir(parents=True)
-    (repo / rel).write_bytes(TRANSCRIPT)
-    rules = (repo / ".gitattributes").read_bytes()
-    (repo / ".gitattributes").write_bytes(rules + f"{rel} -text\n".encode())
-    git(repo, "add", ".")
-    git(repo, "commit", "-q", "-m", "committed with CRLF")
-    (repo / ".gitattributes").write_bytes(rules)  # now text=auto eol=lf again
-    git(repo, "commit", "-q", "-am", "attribute dropped")
-    assert closure.committed_bytes(repo, rel) == TRANSCRIPT == checked_out(repo, rel)
+def crlf_record(rel: str, digest: str) -> dict[str, Any]:
+    """A whole record whose row evidence, mutation check and post-merge run are all `rel`."""
+    entry = {"path": rel, "sha256": digest}
+    made = {
+        "id": "AC1",
+        "status": "PASS",
+        "command": "pytest",
+        "expected": "passes",
+        "observed": "passed",
+        "evidence": [entry],
+        "tested_head": FAKE,
+        "affects": [rel],
+        "new_tests": ["test_x"],
+        "mutation": entry,
+        "reviewer": "gate2.txt",
+    }
+    return {"required": ["AC1"], "row": [made], "post_merge": {"e2e": entry, "main_head": FAKE}}
 
 
-def test_a_crlf_transcript_pinned_by_its_committed_bytes_passes_and_by_its_disk_bytes_fails(
-    tmp_path: Path,
+def test_a_row_whose_evidence_is_crlf_on_disk_and_lf_in_git_closes_on_its_committed_pin(
+    committed: tuple[Path, dict[str, bytes]],
 ) -> None:
-    repo = attributes_repo(tmp_path)
-    rel = "evidence/cc-0/e2e-post.txt"
-    (repo / rel).parent.mkdir(parents=True)
-    (repo / rel).write_bytes(TRANSCRIPT)
-    lf = hashlib.sha256(TRANSCRIPT.replace(b"\r\n", b"\n")).hexdigest()
-    disk = hashlib.sha256(TRANSCRIPT).hexdigest()
-    for want, ok in ((lf, True), (disk, False)):
-        found = closure._evidence_problems({"path": rel, "sha256": want}, "post_merge", repo)
-        assert (found == []) is ok, (want, found)
+    repo, _ = committed
+    rel = "evidence/cc-0/redirect.txt"
+    disk, form = (repo / rel).read_bytes(), blob(repo, rel)
+    assert b"\r\n" in disk and b"\r" not in form
+    assert blocked(repo, crlf_record(rel, hashlib.sha256(form).hexdigest())) == []
+    found = blocked(repo, crlf_record(rel, hashlib.sha256(disk).hexdigest()))
+    assert sorted(found) == [
+        f"AC1: evidence {rel} changed since it was recorded",
+        f"AC1: evidence {rel} changed since it was recorded",
+        f"post_merge: evidence {rel} changed since it was recorded",
+    ]
+
+
+def test_the_playbooks_pin_recipe_prints_the_hash_closure_checks(
+    committed: tuple[Path, dict[str, bytes]],
+) -> None:
+    repo, _ = committed
+    text = (ROOT / "docs" / "playbooks" / "run-slice.md").read_text("utf-8")
+    e2e = text.split("\n## 6.", 1)[1].split("\n## ", 1)[0]
+    recipes = [span for span in e2e.split("`")[1::2] if "sha256sum" in span]
+    assert len(recipes) == 1, recipes
+    *producer, last = recipes[0].split("|")
+    assert last.strip() == "sha256sum" and len(producer) == 1, recipes[0]
+    rel = "evidence/cc-0/redirect.txt"
+    argv = [arg.replace("<path>", rel) for arg in producer[0].split()]
+    printed = subprocess.run(argv, cwd=repo, capture_output=True, check=True).stdout
+    digest = hashlib.sha256(printed).hexdigest()
+    assert digest != hashlib.sha256((repo / rel).read_bytes()).hexdigest()  # CRLF on disk
+    assert blocked(repo, crlf_record(rel, digest)) == []
+
+
+def test_where_git_cannot_answer_the_working_copy_is_hashed(tmp_path: Path) -> None:
+    (tmp_path / "e2e-post.txt").write_bytes(b"one\r\ntwo\r\n")  # not in any repository
+    assert closure.committed_bytes(tmp_path, "e2e-post.txt") == b"one\r\ntwo\r\n"

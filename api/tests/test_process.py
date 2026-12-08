@@ -1133,8 +1133,10 @@ def test_the_make_e2e_check_reads_the_folder_and_the_skipped_steps(said: str, tr
     assert (capture_problems(said, "evidence/slice-<N>/", SKIPPED) == []) is true
 
 
-#: CC-104 is closed (superseded, 2026-11-30); its own mapping hands its work to these stories.
-CC104_SUCCESSORS = {"CC-135", "CC-154", "CC-160", "CC-161", "CC-162", "CC-163", "CC-164", "CC-165"}
+#: A closed ticket no rule file may hand open work to, and the stories its own mapping hands that
+#: work to (Jira: CC-104 closed as superseded, 2026-11-30).
+CLOSED_TICKET = "CC-104"
+SUCCESSORS = {"CC-135", "CC-154", "CC-160", "CC-161", "CC-162", "CC-163", "CC-164", "CC-165"}
 
 
 def statements(text: str) -> list[str]:
@@ -1144,21 +1146,21 @@ def statements(text: str) -> list[str]:
     return rows + clauses("\n".join(ln for ln in lines if not ln.lstrip().startswith("|")))
 
 
-def cc104_problems(docs: dict[str, str]) -> list[tuple[str, str]]:
-    """Each statement that names CC-104 without a story that took its work over, and DESIGN.md's
-    CC-114 instruction pointed at a PLAN that holds no such instruction."""
+def closed_ticket_problems(docs: dict[str, str]) -> list[tuple[str, str]]:
+    """Each statement that names CLOSED_TICKET without a story that took its work over, and
+    DESIGN.md's CC-114 instruction pointed at a PLAN that holds no such instruction."""
     found = []
     for rel, text in sorted(docs.items()):
         for said in statements(text):
             named = set(re.findall(r"CC-\d+", said))
-            found += [(rel, said)] if "CC-104" in named and not named & CC104_SUCCESSORS else []
+            found += [(rel, said)] if CLOSED_TICKET in named and not named & SUCCESSORS else []
             if rel == ".claude/DESIGN.md" and "CC-114" in named and re.search(r"\bPLAN\b", said):
                 found += [(rel, said)]
     return found
 
 
-def test_no_rule_file_hands_open_work_to_cc_104() -> None:
-    assert cc104_problems(prescriptive_docs()) == []
+def test_no_rule_file_hands_open_work_to_a_closed_ticket() -> None:
+    assert closed_ticket_problems(prescriptive_docs()) == []
 
 
 @pytest.mark.parametrize(
@@ -1174,10 +1176,10 @@ def test_no_rule_file_hands_open_work_to_cc_104() -> None:
         (".claude/DESIGN.md", "Do not keep the prior CC-114 workaround as a contract.", True),
     ],
 )
-def test_the_cc_104_check_reads_whether_a_successor_is_named(
+def test_the_closed_ticket_check_reads_whether_a_successor_is_named(
     rel: str, text: str, true: bool
 ) -> None:
-    assert (cc104_problems({rel: text}) == []) is true
+    assert (closed_ticket_problems({rel: text}) == []) is true
 
 
 def test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does() -> None:
