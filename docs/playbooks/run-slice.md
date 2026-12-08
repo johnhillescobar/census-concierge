@@ -69,7 +69,7 @@ new test: revert the behaviour it covers, run only that test, confirm it fails,
 restore.** A test that passes against the broken implementation is not a check.
 Revert one behaviour at a time; name the mutation for what it reverts. Commit before
 mutating: a restore by `git checkout` drops uncommitted work. Transcript to
-`evidence/slice-<N>/cc-N/gate1.txt` with `GOOD` / `BAD` above the real failure counts.
+`evidence/cc-N/gate1.txt` with `GOOD` / `BAD` above the real failure counts.
 
 ## 4. Gate 2 - cold-context review
 
@@ -84,7 +84,7 @@ the same mental model as the implementation cannot falsify that model. Two passe
   non-zero exit ends the review.
 
 Gate 1 and Gate 2's invariants pass also read the catalog for the touched paths (CLAUDE.md).
-Transcript to `evidence/slice-<N>/cc-N/gate2.txt`; findings into the PR body, "nothing" too.
+Transcript to `evidence/cc-N/gate2.txt`; findings into the PR body, "nothing" too.
 
 ## 5. Fixes are new code
 
@@ -167,7 +167,7 @@ Pass only the repo path, phase, slice, exact review base/head and evidence path,
 caller history or intent; record branch, HEAD and scoped uncommitted changes in the evidence.
 Preserve unrelated changes; run mutations one at a time, in an isolated worktree if needed,
 and never two gate phases on shared files or one evidence output. Keep earlier evidence and
-link both runs. The subagent writes `evidence/slice-<N>/cc-N/<phase>.txt`; a long run the
+link both runs. The subagent writes `evidence/cc-N/<phase>.txt`; a long run the
 coordinator starts writes its own E2E transcript, read only through aggregates. The caller
 edits neither afterward; `.gitattributes` keeps them LF and byte-stable.
 
@@ -179,7 +179,8 @@ capability is a reported blocker, never a skipped check. Live E2E needs keys and
 ### Commands a delegated agent needs
 
 `.claude/settings.json` allows these, for Bash and PowerShell; Jira is written through the
-scripts. Anything else, `git add` and `git commit` included, prompts the owner.
+scripts. Anything else, `git add` and `git commit` included, the session's permission mode decides:
+in Claude Code's `auto` mode no owner prompt was seen (the owner prompts and browser tools rows).
 
 Allowed: `uv sync --frozen`, `uv run pytest *`, `uv run ruff *`, `uv run mypy *`,
 `uv run python scripts/brief.py *`, `uv run python scripts/jira_fetch.py *`,

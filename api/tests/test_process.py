@@ -661,11 +661,12 @@ def test_the_guard_refuses_a_command_that_could_discard_or_run_anything(command:
     assert not narrow(command)
 
 
-def test_the_playbook_says_staging_and_committing_prompt_the_owner_and_what_is_not_covered() -> (
-    None
-):
+def test_staging_and_committing_are_the_permission_modes_and_not_covered_is_stated() -> None:
+    # the host table's owner prompts and browser tools rows record no owner prompt in auto mode,
+    # so the commands section may not say an unlisted command prompts the owner
     body = flat(commands_section()).lower()
-    assert "`git add` and `git commit` included, prompts the owner" in body
+    assert "`git add` and `git commit` included, the session's permission mode decides" in body
+    assert "prompts the owner" not in body and "no owner prompt was seen" in body
     assert "covered:" in body and "not covered:" in body
     assert not any(c.split()[:2] in (["git", "add"], ["git", "commit"]) for c in listed_commands())
 
@@ -842,20 +843,48 @@ def test_the_delegation_table_names_pre_flight_and_implement_as_well_as_the_gate
     assert all(phase in first for phase in ("pre-flight", "implement", "gates")), first
 
 
-def test_every_transcript_path_the_playbook_names_is_where_its_writer_puts_it() -> None:
-    # gate transcripts go in the ticket's folder; an E2E transcript where `make e2e` writes it
-    paths = [
-        p for p in backticked(RUN_SLICE_MD.read_text("utf-8")) if p.startswith("evidence/slice-")
-    ]
+def test_every_transcript_path_the_rule_files_name_is_where_its_writer_puts_it() -> None:
+    # phase transcripts go where the brief puts the ticket's folder; an E2E transcript where
+    # `make e2e` writes it
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brief
+
+    workflow = section(CLAUDE_MD.read_text("utf-8"), "## Slice workflow")
+    named = backticked(RUN_SLICE_MD.read_text("utf-8")) + backticked(workflow)
+    paths = [p for p in named if p.startswith("evidence/") and "cc-N" in p]
     e2e = [p for p in paths if "e2e" in p]
-    assert len(paths) - len(e2e) >= 3 and len(e2e) == 2
+    assert len(paths) - len(e2e) >= 4 and len(e2e) == 2
+    # a key with no folder yet, as a new ticket's is: the brief's own answer, not a copy of it
+    folder = brief.evidence_dir("CC-0")
     for path in set(paths) - set(e2e):
-        assert path.startswith("evidence/slice-<N>/cc-N/"), path
+        assert path.replace("cc-N", "cc-0").startswith(f"{folder}/"), path
     capture = (ROOT / "scripts" / "e2e_capture.py").read_text("utf-8")
     assert (
         'f"slice-{args.slice}"' in capture and 'f"{ticket.lower()}-e2e-{args.phase}.txt"' in capture
     )
     assert sorted(e2e) == [f"evidence/slice-<N>/cc-N-e2e-{phase}.txt" for phase in ("post", "pre")]
+
+
+def test_the_few_shot_rule_names_the_check_that_keeps_eval_phrasing_out_not_a_violation() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import check_invariants
+
+    rule = (ROOT / ".cursor" / "rules" / "10-api-python.mdc").read_text("utf-8")
+    body = flat(rule.split("**No few-shot examples.**", 1)[1].split("Budget:", 1)[0])
+    assert "known violation" not in flat(rule).lower(), body
+    named = body.split('"', 2)[1]
+    assert named == "eval phrasing in api/src" and named in dict(check_invariants.CHECKS), body
+
+
+def test_when_unsure_asks_in_the_phases_one_question_batch_as_the_playbook_does() -> None:
+    rule = (ROOT / ".cursor" / "rules" / "00-guardrails.mdc").read_text("utf-8")
+    body = flat(section(rule, "## When unsure")).lower()
+    assert "stop and ask" not in body, body
+    assert "one question batch" in body and "with a default" in body, body
+    assert "one question batch per phase" in playbook_section(
+        "## Session rules for long reviews and multi-write sessions"
+    ), body
+    assert "do not invent a subsystem" in body, body
 
 
 def test_the_coordinators_long_run_is_the_named_exception_to_the_subagent_writing_evidence() -> (

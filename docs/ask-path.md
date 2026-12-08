@@ -139,7 +139,8 @@ unsupported, refused, empty or partial result, or the call raised) stays unmet u
 has no URL (an override is held to its own plan's levels). `geography_level_unverified` fires when no
 level was stated, or code inferred one (query-word scan, county fallback, nationwide guess, finish's
 listing redo). A bare name with a stated null resolves to a state or place by NAME match, unflagged.
-CC-104 removes the word-reading paths.
+Removing the word-reading paths is CC-162's (single geographies, listings), CC-163's (comparisons) and
+CC-165's (recovery handoff) work.
 
 Runtime legality scans **all** matching `geography.json` rows
 (`geo_entries()` / `legal_predicate()`). Do not use `geo_levels()`: that dict
