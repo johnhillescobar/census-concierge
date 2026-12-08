@@ -1,0 +1,218 @@
+CC-174 post-merge check (make check recipe, run line by line; make is not installed)
+Tested HEAD: 80c07d30ee3170e73a0f2cd2ebf8121271845d01 (merged main, PR #193; branch docs/cc-174-post-merge-evidence)
+Date: 2026-12-08T20:30:41Z
+No E2E owed: the ticket's merges touch none of closure.E2E_PATHS.
+
+===== $ uv run ruff check .
+Using CPython 3.12.12
+Creating virtual environment at: .venv
+   Building census-concierge-api @ file:///C:/Users/johnh/AppData/Local/Temp/claude/s/264434633890/scratchpad/cc174-post/api
+      Built census-concierge-api @ file:///C:/Users/johnh/AppData/Local/Temp/claude/s/264434633890/scratchpad/cc174-post/api
+Installed 76 packages in 3.01s
+All checks passed!
+===== exit 0: uv run ruff check .
+
+===== $ uv run ruff format --check .
+323 files already formatted
+===== exit 0: uv run ruff format --check .
+
+===== $ uv run mypy api/src
+Success: no issues found in 30 source files
+===== exit 0: uv run mypy api/src
+
+===== $ uv run pytest -q -m not integration
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 32%]
+............sssssssssssssssss..sss...................................... [ 34%]
+........................................................................ [ 36%]
+......xxxx......x....................................................... [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................sssssssssss..s.ss............................... [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.......................................                                  [100%]
+============================== warnings summary ===============================
+api/tests/test_ask_loop.py::test_scripted_loop_fills_url_rows_geoid_and_universe
+  C:\Users\johnh\AppData\Local\Temp\claude\s\264434633890\scratchpad\cc174-post\.venv\Lib\site-packages\pytest_asyncio\plugin.py:916: PytestDeprecationWarning: Overriding the "event_loop_policy" fixture is deprecated and will be removed in a future version of pytest-asyncio. Use the "pytest_asyncio_loop_factories" hook to customize event loop creation.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2880 passed, 34 skipped, 1 deselected, 5 xfailed, 1 warning in 932.29s (0:15:32)
+===== exit 0: uv run pytest -q -m not integration
+
+===== $ uv run python scripts/check_invariants.py --base origin/main
+
+INVARIANTS
+
+  ok    banned agent frameworks        
+  ok    sqlite                         
+  ok    contextvars                    
+  ok    ticket-named tests             
+  ok    prompt assertions              
+  ok    forbidden module names         
+  ok    blocking clarification         
+  ok    census key in artifacts        
+  ok    empty secret defaults          
+  ok    key attached only via CensusURL
+  ok    mandatory catalogs             
+  ok    budget log matches values      
+  ok    eval phrasing in api/src       
+  ok    closure manifests              
+  ok    status or plan files           
+  ok    status in PLAN.md and slices.md
+  ok    budget increases               
+  ok    new regex                      
+  ok    new exemptions                 
+  ok    protocol weakened              
+  ok    metric records rewritten       
+
+  info  api/src regex call sites: 50 (base 50, delta +0)
+
+All invariants held.
+
+===== exit 0: uv run python scripts/check_invariants.py --base origin/main
+
+===== $ npm --prefix web ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 258 packages, and audited 259 packages in 26s
+
+44 packages are looking for funding
+  run `npm fund` for details
+
+7 vulnerabilities (1 moderate, 4 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+===== exit 0: npm --prefix web ci
+
+===== $ npm --prefix web test
+
+> test
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/johnh/AppData/Local/Temp/claude/s/264434633890/scratchpad/cc174-post/web[39m
+
+ [32m✓[39m src/csv.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m src/plan.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 58[2mms[22m[39m
+ [32m✓[39m src/ask.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m src/display.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 93[2mms[22m[39m
+ [32m✓[39m src/chart.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 312[2mms[22m[39m
+ [32m✓[39m src/restore.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[33m 1856[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mrenders a stored turn with the same elements as a freshly asked one [33m 1050[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mignores a restore that settles after an ask (resolves: true) [33m 372[2mms[22m[39m
+   [33m[2m✓[22m[39m restore in App[2m > [22mignores a restore that settles after an ask (resolves: false) [33m 302[2mms[22m[39m
+ [32m✓[39m src/PlanStrip.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[33m 2342[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanStrip[2m > [22mrenders the returned plan, not answer prose [33m 365[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanStrip[2m > [22menters edit mode, restores the draft on cancel, and returns focus to the strip [33m 504[2mms[22m[39m
+   [33m[2m✓[22m[39m PlanStrip[2m > [22mpreserves all held IDs for a year edit and applies a user-selected subset [33m 697[2mms[22m[39m
+ [32m✓[39m src/App.plan.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 5721[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts a table edit with the original question, not rewritten prompt text [33m 1352[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts a geography pick from returned candidates [33m 679[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mposts dataset, year list, and overlapping-ACS5 together [33m 596[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mkeeps the prior table visible while a refinement is in flight [33m 319[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mkeeps the prior result when the override is rejected and shows the field error [33m 415[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mkeeps the prior result when the refinement cannot reach the API [33m 321[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mdoes not send a plan when the editor is cancelled [33m 385[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22muses the original question even if the chat input changed [33m 654[2mms[22m[39m
+   [33m[2m✓[22m[39m plan refinement[2m > [22mclears a chat error after a successful plan apply [33m 717[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[33m 8358[2mms[22m[39m
+   [33m[2m✓[22m[39m App pane states[2m > [22mshows a loading state distinct from idle while the request is in flight [33m 605[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mrenders URL, estimate with MOE, GEOID, universe, and an alternative [33m 583[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mcopies the visible Census URL without a key parameter [33m 407[2mms[22m[39m
+   [33m[2m✓[22m[39m App result[2m > [22mreplaces every previous table row when a new result arrives [33m 781[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result visible while a later question is loading [33m 495[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mreplaces the active result only after a successful response [33m 478[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mkeeps the prior result and shows a later failure separately [33m 472[2mms[22m[39m
+   [33m[2m✓[22m[39m App workspace[2m > [22mmoves keyboard focus to canvas status after submit and to the alert after an error [33m 484[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m115 passed[39m[22m[90m (115)[39m
+[2m   Start at [22m 14:47:53
+[2m   Duration [22m 20.79s[2m (transform 1.90s, setup 14.50s, collect 6.09s, tests 18.84s, environment 49.51s, prepare 4.03s)[22m
+
+===== exit 0: npm --prefix web test
+
+===== $ npm --prefix web run typecheck
+
+> typecheck
+> tsc --noEmit
+
+===== exit 0: npm --prefix web run typecheck
+
+===== $ uv run python scripts/generate_client.py --check
+✨ openapi-typescript 7.9.1
+🚀 C:\Users\johnh\AppData\Local\Temp\tmp5y88v2e_\openapi.json → C:\Users\johnh\AppData\Local\Temp\tmp5y88v2e_\schema.d.ts [74.4ms]
+packages/client is up to date.
+===== exit 0: uv run python scripts/generate_client.py --check
+
+===== $ uv run python scripts/check_budgets.py
+
+BUDGETS
+
+  ok    api src LOC               5249 <= 5800
+  ok    api src files               30 <= 40
+  ok    largest file LOC           411 <= 450
+  ok    web src LOC               3348 <= 3500
+  ok    system prompt tokens      1095 <= 1200
+  ok    doc lines                 1839 <= 1860
+  ok    graph nodes                  0 <= 8
+  ok    agent tools                  4 <= 6
+  ok    api routes                   4 <= 10
+  ok    tool schemas                 8 <= 12
+  ok    domain models               11 <= 15
+  ok    direct dependencies          8 <= 25
+  excpt p95 latency (s)         23.216 <= 20
+        run 2026-12-04T21:22:55+00:00; slowest trial 36.246s (p95 leaves out the top 5%)
+        exception: baseline 28.844, CC-140 restores it, approved 2026-11-22 John Hill
+  ok    retrieval_at_10            0.9 >= 0.9
+  ok    selector_at_1            0.725 >= 0.7
+  ok    answered_rate            0.717 >= 0.7
+  ok    synthetic_alignment      0.544 >= 0.5
+
+All budgets met (1 excepted by the owner).
+
+===== exit 0: uv run python scripts/check_budgets.py
+
+===== $ uv run python scripts/closure.py check evidence/closure/CC-174.toml
+CLOSURE OK
+===== exit 0: uv run python scripts/closure.py check evidence/closure/CC-174.toml
+
+Summary: 0 step(s) exited non-zero.
