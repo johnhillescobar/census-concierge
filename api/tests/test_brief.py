@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import brief  # noqa: E402
 import closure  # noqa: E402
+import e2e_capture  # noqa: E402
 
 DESCRIPTION = "Why. Context.\nAC1. The thing works.\nAC2. It fails closed.\nTC1. A test.\nDecisions"
 OWNER, AGENT = "owner-account", "agent-account"
@@ -276,6 +277,48 @@ def test_the_owed_line_names_the_first_e2e_path_and_counts_the_rest(after_merge:
     text = brief.brief("final", "CC-9", changed, "e", after_merge=after_merge)
     assert runs_e2e(text) and "data/raw/acs/t0.json and 3999 more" in text
     assert "t1.json" not in text and max(map(len, text.splitlines())) < 120
+
+
+def written_by_make_e2e(
+    root: Path, monkeypatch: pytest.MonkeyPatch, slice_: str, phase: str
+) -> str:
+    """The transcript make e2e (scripts/e2e_capture.py) writes for CC-9, as a repository path:
+    the capture runs in-process against `root` with every step and the setup check faked."""
+    monkeypatch.setattr(e2e_capture, "ROOT", root)
+    monkeypatch.setattr(e2e_capture.e2e_setup, "check", lambda root, run: 0)
+    monkeypatch.setattr(e2e_capture, "_git", lambda *args: "fixture")
+    monkeypatch.setattr(e2e_capture, "_npm", lambda: "npm")
+    monkeypatch.setattr(e2e_capture, "index_hash", lambda store: "fixture")
+    monkeypatch.setattr(e2e_capture, "_cache", lambda root: "fixture")
+    monkeypatch.setattr(e2e_capture, "_step", lambda *args, **kwargs: None)
+    monkeypatch.setattr(e2e_capture, "_npm_ci", lambda *args, **kwargs: None)
+    argv = ["e2e_capture.py", "--slice", slice_, "--ticket", "CC-9", "--phase", phase]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert e2e_capture.main() == 0
+    (written,) = [p for p in (root / "evidence").rglob("*") if p.is_file()]
+    return written.relative_to(root).as_posix()
+
+
+@pytest.mark.parametrize("after_merge", [False, True])
+def test_the_owed_final_brief_names_the_transcript_make_e2e_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, after_merge: bool
+) -> None:
+    phase = "post" if after_merge else "pre"
+    written = written_by_make_e2e(tmp_path, monkeypatch, "7", phase)
+    # a ticket folder under a slice folder names that slice
+    folder = "evidence/slice-7/cc-9"
+    text = brief.brief("final", "CC-9", ["api/src/ask.py"], folder, after_merge=after_merge)
+    assert runs_e2e(text) and written in text, text
+    assert f"make e2e SLICE=7 TICKET=CC-9 PHASE={phase}" in text
+    # a ticket folder anywhere else leaves the slice to fill, in run-slice.md's <N> form
+    text = brief.brief(
+        "final", "CC-9", ["api/src/ask.py"], "evidence/cc-9", after_merge=after_merge
+    )
+    assert runs_e2e(text) and written.replace("slice-7", "slice-<N>") in text, text
+    assert f"make e2e SLICE=<N> TICKET=CC-9 PHASE={phase}" in text
+    assert (
+        "evidence/cc-9/e2e-" not in text and f"-e2e-{'pre' if after_merge else 'post'}" not in text
+    )
 
 
 def test_the_final_brief_reads_the_branch_diff_and_after_the_merge_what_was_merged(
