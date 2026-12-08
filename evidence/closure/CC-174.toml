@@ -1,0 +1,33 @@
+ticket = "CC-174"
+required = ["AC1", "AC2", "AC3"]
+# Criteria printed by `scripts/brief.py preflight CC-174` on 2026-12-07 at origin/main dbb1406
+# (evidence/cc-174/preflight.txt). Not yet approved: no [[approval]] row until the owner approves
+# these rows after the pre-flight question batch. Likely touched: prescriptive docs in
+# check_budgets.DOC_PATTERNS and api/tests/test_process.py; none is in closure.E2E_PATHS, so no
+# E2E is owed unless that changes. doc_lines has 0 lines of headroom (1832 <= 1832).
+approved_ids = ["AC1", "AC2", "AC3"]
+approved_sha256 = "f9efa682e204c00c33922f430f2fa9458fae2ceb6de538acd129e36805fdad0e"
+
+[[row]]
+id = "AC1"
+status = "NOT RUN"
+command = "uv run python scripts/jira_fetch.py issue CC-174 --md"
+expected = "CC-174 carries the owner's decision for each of C3, C4, C5, C6, C7 and P1: corrected, or out of scope with a reason (and a destination ticket where one owns it). Each decision is tagged owner in the Jira record; none is a default recorded as an owner decision."
+affects = []
+new_tests = false
+
+[[row]]
+id = "AC2"
+status = "NOT RUN"
+command = "uv run pytest api/tests/test_process.py -q -p no:cacheprovider; each new or changed test mutation-checked one at a time (restore the item's pre-fix text from dbb1406, run only that test, confirm it fails, restore, git status clean); then make check"
+expected = "Every item the owner decided to correct no longer contradicts the other prescriptive docs or the scripts they describe; each correction whose text is checkable is pinned by a test in api/tests/test_process.py (existing pins that encode the old text, e.g. the run-slice transcript-path and prompts-the-owner tests, are updated, not deleted); each new or changed test fails on dbb1406's text for its item and passes after; make check exits 0."
+affects = ["api/tests/test_process.py"]
+new_tests = true
+
+[[row]]
+id = "AC3"
+status = "NOT RUN"
+command = "uv run python scripts/check_budgets.py --structural-only; git diff origin/main...HEAD -- budgets.toml (empty, or only the owner's own commit)"
+expected = "doc lines at or under doc_lines as budgets.toml sets it on the branch head; budgets.toml unchanged by any agent commit (git log on budgets.toml shows only owner-authored commits since dbb1406); check_budgets exits 0."
+affects = []
+new_tests = false

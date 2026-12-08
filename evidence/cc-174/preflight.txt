@@ -1,0 +1,155 @@
+CC-174 pre-flight facts. 2026-12-07 HEAD dbb14060d8c2ac15497a38d7c3a39a928d0607bd (branch
+docs/cc-174-prescriptive-doc-contradictions, created from origin/main dbb1406 after git fetch origin).
+Windows 11, Python 3.12 (uv). Working tree: only the unrelated untracked pyrightconfig.json, untouched.
+Jira searches ran from a read-only scratchpad script (jira_fetch._search, POST /search/jql), not in the repo.
+The ticket's line numbers are at 610d496 (CC-157 Gate 2 r2 head). 610d496 is an ancestor of dbb1406;
+git diff --stat 610d496 origin/main changed run-slice.md (2 lines, the browser-tools row 161),
+00-guardrails.mdc, DESIGN.md, PLAN.md, CLAUDE.md, 30-evals-and-tests.mdc and test_process.py, and
+did NOT change docs/ask-path.md or .cursor/rules/10-api-python.mdc. Every cited line was re-located
+at dbb1406 below.
+
+== Status commands (brief) ==
+$ uv run python scripts/brief.py preflight CC-174
+  approved_ids = ["AC1", "AC2", "AC3"]
+  approved_sha256 = "f9efa682e204c00c33922f430f2fa9458fae2ceb6de538acd129e36805fdad0e"
+$ uv run python scripts/jira_fetch.py issue CC-174 --md
+  Story, In Progress, epic CC-142; items C3-C7, P1; AC1-AC3; "Final run. Not required".
+  One comment: 2026-12-07T20:49:46 by John Hill Escobar, text "Approved:" only.
+  NOTE: that owner "Approved:" comment exists and was written BEFORE this pre-flight's question batch.
+  Whether it covers the decisions below is the owner's call; no [[approval]] row was added here.
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml --pre-merge   (before this phase)
+  BLOCKED CC-174.toml: malformed manifest (FileNotFoundError) -> no manifest yet; created in this phase.
+
+== Duplicates ==
+$ uv run python scripts/jira_fetch.py epic CC-142 --list
+  Open children: CC-173 (In Progress, gate2 brief reviewed-head line: scripts/brief.py gate2 path),
+  CC-174 (this). Earlier contradiction stories CC-152, CC-153, CC-155, CC-170: Done.
+$ jira_fetch._search, project = CC AND text ~ "<topic>":
+  "Known violation" -> CC-174, CC-116 (Done, the leakage invariant). "stop and ask" -> CC-174 and Done
+  tickets only (CC-173 open, gate2 brief). "which slice owns which route" -> CC-174, CC-90/88/34 Done,
+  CC-43 To Do (follow-up plan; not about the pointer). "owner prompts" -> CC-174; open hits CC-168/149/148
+  are metric tickets. "word scan" -> CC-174, CC-135 (To Do, ZIP from wording; code), CC-133 Done,
+  CC-104 Done. "evidence path" -> CC-174, CC-173 (gate2 head line), CC-165/162 (geography code).
+  statusCategory != Done AND text ~ "contradict" -> CC-174 only.
+  VERIFIED: not already a ticket. CC-173 touches scripts/brief.py / test_brief.py, not these docs.
+
+== Source of the items ==
+$ grep -n "610d496" evidence/cc-157/gate2-r2.txt -> :8 "HEAD 610d496"; :145-160 list C3-C7 and the
+  doc-vs-script evidence-path note (P1) with the same labels as the ticket. evidence/cc-157/gate2.txt
+  (the first round) lists them under other labels (its C3 = ticket C4, C4 = C5, C5 = C6). HOLDS.
+
+== C3 run-slice.md:157 vs :181-182 ==
+$ grep -n "owner prompts\|prompts the owner" docs/playbooks/run-slice.md
+  157 "| owner prompts | none seen by a delegated agent (CC-146, `ac7-hosts.txt`) | ..."
+  182 "scripts. Anything else, `git add` and `git commit` included, prompts the owner."
+  HOLDS (same lines at 610d496 and dbb1406).
+  Extra fact: run-slice.md:161 (browser-tools row, changed since 610d496) now says the session's
+  permission mode decides each use, "`auto` on this machine (~/.claude/settings.json defaultMode,
+  observed 2026-12-06), where the auto-mode classifier decides with no owner prompt". So :182 also
+  contradicts :161, not only :157.
+$ python: json .claude/settings.json -> permissions.defaultMode None, 60 allow entries (git: status,
+  diff/log/show forms, rev-parse, ls-files, merge-base only); ~/.claude/settings.json defaultMode "auto".
+  Observed in this pre-flight: `git switch -c` (not in the allow list) ran; whether the owner was shown
+  a prompt is not observable from inside the agent.
+  Pinned today: test_process.py:664-670 test_the_playbook_says_staging_and_committing_prompt_the_owner_
+  and_what_is_not_covered asserts the :182 sentence verbatim; :695-700 pins the owner-prompts row exists;
+  :809-813 asserts no browser cell says "prompts the owner". A correction of :182 must change :668.
+
+== C4 10-api-python.mdc:255-258 "Known violation" vs PLAN.md:26 and check_invariants ==
+$ sed -n 250,260p .cursor/rules/10-api-python.mdc   (unchanged since 610d496)
+  255-258 "Known violation: `prompts.py` and `tools.py` carry eval phrasings ("Texas and Louisiana",
+  "Harris and Travis County") as worked examples ... CC-3's leakage invariant and CC-103 remove them;
+  add no more."
+$ grep -n CC-103 .claude/PLAN.md -> 26 "Finished in slice 6: ... CC-103 ...". Jira: CC-103 Done.
+$ uv run python scripts/check_invariants.py | grep phrasing -> "ok    eval phrasing in api/src"
+$ grep -rn "Texas and Louisiana" api/src -> none; grep -rn "Harris\|Travis" api/src -> none.
+  HOLDS: the rule text describes a violation that no longer exists. Not pinned by any test (grep
+  "Known violation" api/tests/test_process.py -> none). CC-116 (Done) is the leakage invariant.
+
+== C5 docs/ask-path.md word scan / fails open ==
+$ git diff --stat 610d496 origin/main -- docs/ask-path.md -> empty: line numbers hold.
+  42-45 geo.split_comparison() keyword split on "versus"/"compared to"; 96-100 county token / full-
+  sentence capitalized-name extraction; 125-126 "Any failure, a missing report or a late one fails
+  open."; 140-142 geography_level_unverified "query-word scan ..." and "CC-104 removes the word-reading
+  paths." HOLDS as quoted.
+$ grep -rn "def split_comparison\|def detect_level\|def find_state\|def place_token\|_LISTING =" api/src
+  geo.py:109 split_comparison, geo.py:101 detect_level, geo_list.py:86 find_state, geo_list.py:121
+  place_token, finish.py:60 _LISTING = re.compile(...); finish.py:246 "It fails open on anything".
+  So ask-path.md describes the code as it runs; the conflict is code vs CLAUDE.md's rule, which the docs
+  already flag as a gap. requirements.md:3-5 HOLDS ("a gap between them is a ticket's work (the
+  ambiguous-place and unclear-level stop: CC-104)"). DESIGN.md:72-74 HOLDS ("Structured intent
+  (2026-11-08; target, not yet shipped)"); it does not name CC-104.
+  CORRECTED: the ticket's "C5's code side stays with CC-104" and the docs' pointers to CC-104
+  (ask-path.md:142, requirements.md:5) name a closed ticket.
+$ uv run python scripts/jira_fetch.py issue CC-104 --md
+  "SUPERSEEDED - Make structured intent authoritative ..." Status Done. Its description (line ~139):
+  "CC-162 owns structured single-geography and listing execution; CC-163 owns named comparisons;
+  CC-165 owns the requested/executed/default/inferred handoff into recovery. CC-154 owns exact
+  parent-state membership for county listings. ... ZIP warning wording ... CC-135."
+  .claude/PLAN.md:36-41 also still list CC-104 as a dependency row (out of the ticket's named sites).
+
+== C6 10-api-python.mdc:161-162 route map pointer ==
+$ grep -n "which slice owns" .cursor/rules/*.mdc docs/*.md .claude/*.md CLAUDE.md
+  .cursor/rules/10-api-python.mdc:162 "slice 8 is 9. See `.claude/PLAN.md` for which slice owns which
+  route." (sentence spans 161-162). HOLDS.
+$ grep -n -i "route" .claude/PLAN.md .claude/DESIGN.md docs/slices.md -> PLAN.md: none; DESIGN.md: none;
+  slices.md:39 (slice 5 conversation routes, CC-41) only. No route map anywhere in DOC_PATTERNS.
+  The only other statement of the "planned surface through slice 8 is 9" is budgets.toml:45-48 (comment).
+$ uv run python scripts/check_budgets.py -> "api routes 4 <= 10". docs/ARCHITECTURE.md:47,89 list
+  POST /ask + 3 conversation routes. HOLDS.
+
+== C7 00-guardrails.mdc:81-83 "Stop and ask" vs run-slice.md:10-11, :148 ==
+$ sed -n 78,85p .cursor/rules/00-guardrails.mdc -> 81 "## When unsure", 83 "Stop and ask. Do not invent
+  a subsystem to cover an ambiguity ..." (changed lines elsewhere in the file since 610d496; these hold).
+$ sed -n 10,11p; sed -n 148p docs/playbooks/run-slice.md -> "Run the steps it prescribes (gates, E2E
+  when owed) without asking; ask only the owner's decisions." / "5. **One question batch per phase**,
+  each question with a default. Otherwise proceed." HOLDS. Not pinned by any test.
+
+== P1 transcript paths: docs evidence/slice-<N>/cc-N/ vs brief.py evidence/cc-N/ ==
+$ grep -n "slice-<N>" CLAUDE.md docs/playbooks/run-slice.md docs/ARCHITECTURE.md
+  CLAUDE.md:117 "Every phase persists to git / the PR / `evidence/slice-<N>/` and **Jira**";
+  run-slice.md:72 `evidence/slice-<N>/cc-N/gate1.txt`, :87 `evidence/slice-<N>/cc-N/gate2.txt`,
+  :170 `evidence/slice-<N>/cc-N/<phase>.txt`; :107/:110 `evidence/slice-<N>/cc-N-e2e-pre|post.txt`.
+  CORRECTED (detail): CLAUDE.md says `evidence/slice-<N>/`, not `evidence/slice-<N>/cc-N/`.
+$ sed -n 551-553p scripts/brief.py -> evidence_dir(key): the one existing evidence/*/<key> folder, else
+  evidence/<key>. python: brief.evidence_dir("CC-174") -> evidence/cc-174; ("CC-170") -> evidence/cc-170.
+$ find evidence -mindepth 2 -maxdepth 2 -type d -name 'cc-*' -> 13 folders, all evidence/slice-6/cc-114
+  .. cc-146; find evidence -maxdepth 1 -type d -name 'cc-*' -> 16 folders (cc-91, cc-118, cc-147 ..
+  cc-173). Practice since CC-147 is evidence/cc-N/. HOLDS for the phase-transcript lines (:72, :87, :170).
+  NOT a contradiction: :107/:110 E2E paths match scripts/e2e_capture.py:269 (evidence/slice-{N}) and
+  Makefile:49 `make e2e`; brief.py names no E2E transcript path.
+  Pinned today: test_process.py:845-858 test_every_transcript_path_the_playbook_names_is_where_its_
+  writer_puts_it asserts every non-E2E evidence/slice- path starts "evidence/slice-<N>/cc-N/" and that
+  there are >= 3 of them. Its own name is wrong against brief.py; a P1 correction must change it.
+
+== Scope claims ==
+$ grep -n -A12 "^DOC_PATTERNS" scripts/check_budgets.py -> 149: AGENTS.md, CLAUDE.md, DESIGN.md, PLAN.md,
+  .cursor/rules/*.mdc, .cursor/commands/*.md, skills, docs/playbooks/*.md, requirements.md, ask-path.md,
+  retrieval.md, ... Every doc the ticket names is in it. api/tests/test_process.py exists (1252 lines,
+  56 tests). HOLDS.
+  CORRECTED (form): AC1's command reads "jira_fetch.py issue CC-N --md"; for this ticket it is CC-174.
+  verify_golden.py: not applicable (no table ID, universe or geography claim in the ticket).
+
+== E2E owed? ==
+$ closure.is_e2e_path over run-slice.md, 10-api-python.mdc, 00-guardrails.mdc, ask-path.md,
+  requirements.md, PLAN.md, DESIGN.md, CLAUDE.md, api/tests/test_process.py, evidence/closure/CC-174.toml,
+  evidence/cc-174/preflight.txt -> False for every one. No pre-PR or post-merge E2E owed (agrees with the
+  ticket's "Final run. Not required"); done is a green make check and scripts/closure.py check.
+
+== Budget headroom ==
+$ uv run python scripts/check_budgets.py --structural-only -> exit 0; "doc lines 1832 <= 1832":
+  0 lines of headroom. budgets.toml:16 doc_lines = 1832 (last raise 2026-12-05, CC-155, owner).
+  Every correction must be net 0 or fewer doc lines unless the owner commits a raise (AC3). The agent
+  edits no budget. C6 (drop the pointer sentence) and C4 (shorten the stale note) can free lines;
+  P1 and C3 fit in place; C7 rewords in place.
+
+== Closure record and make check (this phase, tree = dbb1406 + the two new evidence files) ==
+$ uv run python scripts/closure.py check evidence/closure/CC-174.toml -> exit 1, "AC1/AC2/AC3: NOT RUN
+  blocks closure" only (expected before implementation). Form check, closure.check_file(...,
+  readiness=False) -> [] (well formed); check_invariants "closure manifests" ok.
+make check, recipe lines run one at a time (no make on this machine): ruff check exit 0; ruff format
+  --check exit 0; mypy api/src exit 0; pytest -q -m "not integration" -> 2817 passed, 34 skipped,
+  1 deselected, 5 xfailed in 842s, exit 0; check_invariants --base origin/main exit 0; npm --prefix web
+  ci exit 0; npm test 115 passed exit 0; npm run typecheck exit 0; generate_client --check exit 0;
+  check_budgets exit 0. Every line exit 0. (pytest alone took 14 minutes, far over the recipe's
+  60-second aim; recorded, not acted on.)
